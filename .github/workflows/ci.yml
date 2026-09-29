@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Lint has pre-existing errors (mostly no-explicit-any); report but don't block yet.
+      - run: npm run lint
+        continue-on-error: true
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://wjgfdlkxbnfjzyrjbhpv.supabase.co
+          VITE_SUPABASE_PROJECT_ID: wjgfdlkxbnfjzyrjbhpv
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fNkvvEL8TWiXm19wk7m10Q_3o_Lax6P

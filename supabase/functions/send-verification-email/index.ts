@@ -178,7 +178,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Banner image URL
-    const bannerUrl = "https://sysbtcikrbrrgafffody.supabase.co/storage/v1/object/public/email-assets/email-banner.png";
+    const bannerUrl = "https://wjgfdlkxbnfjzyrjbhpv.supabase.co/storage/v1/object/public/email-assets/email-banner.png";
 
     // Send branded email via Resend HTTP API - minimalistic dark theme
     const emailResponse = await fetch("https://api.resend.com/emails", {

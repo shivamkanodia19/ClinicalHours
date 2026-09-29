@@ -180,7 +180,7 @@ export default defineConfig(({ mode }) => {
   const VITE_SUPABASE_URL =
     env.VITE_SUPABASE_URL ?? 
     (process.env.VITE_SUPABASE_URL as string | undefined) ??
-    "https://sysbtcikrbrrgafffody.supabase.co";
+    "https://wjgfdlkxbnfjzyrjbhpv.supabase.co";
 
   const VITE_SUPABASE_PUBLISHABLE_KEY =
     env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 
