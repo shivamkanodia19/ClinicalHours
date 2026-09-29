@@ -5,6 +5,8 @@ const ALLOWED_ORIGINS = [
   "https://clinicalhours.org",
   "https://www.clinicalhours.org",
   "https://clinicalhours.lovable.app",
+  "https://clinicalhours-two.vercel.app",
+  "https://clinicalhours-shivamkanodia77-9978s-projects.vercel.app",
   "https://id-preview--c5bbc95b-0f92-42a3-b816-bdce54759b81.lovable.app",
   "http://localhost:5173",
   "http://localhost:5174",
