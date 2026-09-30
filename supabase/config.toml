@@ -37,15 +37,12 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.import-texas-hospitals]
-verify_jwt = false
+verify_jwt = true
 
 [functions.remove-duplicates]
-verify_jwt = false
+verify_jwt = true
 
 [functions.fix-coordinates]
-verify_jwt = false
-
-[functions.create-test-users]
 verify_jwt = false
 
 [functions.track]
@@ -120,11 +117,10 @@ verify_jwt = false
 [functions.mcp-server]
 verify_jwt = false
 
-[functions.mcp-server-selftest]
-verify_jwt = false
-
 # Auth is enforced inside the function via authenticateFromCookie + validateOrigin.
 # Gateway-level JWT verification rejects the CORS preflight, which surfaces to the
 # applicant as "Failed to send a request to the Edge Function" on submit.
 [functions.submit-position-application]
+verify_jwt = false
+[functions.calendly-webhook]
 verify_jwt = false

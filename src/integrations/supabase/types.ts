@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -391,6 +391,41 @@ export type Database = {
           },
         ]
       }
+      application_interview_slots: {
+        Row: {
+          application_id: string
+          created_at: string
+          id: string
+          preference_rank: number
+          slot_end: string
+          slot_start: string
+        }
+        Insert: {
+          application_id: string
+          created_at?: string
+          id?: string
+          preference_rank?: number
+          slot_end: string
+          slot_start: string
+        }
+        Update: {
+          application_id?: string
+          created_at?: string
+          id?: string
+          preference_rank?: number
+          slot_end?: string
+          slot_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "application_interview_slots_application_id_fkey"
+            columns: ["application_id"]
+            isOneToOne: false
+            referencedRelation: "applications"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       application_links: {
         Row: {
           application_url: string | null
@@ -476,6 +511,8 @@ export type Database = {
           created_at: string
           essay_responses: Json | null
           id: string
+          interview_confirmed_at: string | null
+          interview_requested_at: string | null
           opportunity_id: string
           resume_url: string | null
           status: string
@@ -488,6 +525,8 @@ export type Database = {
           created_at?: string
           essay_responses?: Json | null
           id?: string
+          interview_confirmed_at?: string | null
+          interview_requested_at?: string | null
           opportunity_id: string
           resume_url?: string | null
           status?: string
@@ -500,6 +539,8 @@ export type Database = {
           created_at?: string
           essay_responses?: Json | null
           id?: string
+          interview_confirmed_at?: string | null
+          interview_requested_at?: string | null
           opportunity_id?: string
           resume_url?: string | null
           status?: string
@@ -3782,6 +3823,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      hospital_confirm_interview: {
+        Args: { p_application_id: string; p_confirmed_at: string }
+        Returns: undefined
+      }
       hospital_confirm_interview_ha: {
         Args: { p_application_id: string; p_slot: string }
         Returns: undefined
@@ -3801,6 +3846,10 @@ export type Database = {
           student_name: string
           student_phone: string
         }[]
+      }
+      hospital_request_interview: {
+        Args: { p_application_id: string }
+        Returns: undefined
       }
       hospital_request_interview_ha: {
         Args: { p_application_id: string }

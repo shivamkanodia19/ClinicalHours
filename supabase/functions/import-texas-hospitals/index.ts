@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
+import { validateOrigin, getCorsHeaders, checkAdminRole } from "../_shared/auth.ts";
 
 interface HospitalCSVRow {
   name: string;
@@ -110,6 +110,15 @@ Deno.serve(async (req) => {
   if (!originValidation.valid) {
     return new Response(
       JSON.stringify({ error: originValidation.error }),
+      { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+    );
+  }
+
+  // Require an authenticated admin
+  const adminCheck = await checkAdminRole(req.headers.get("Authorization"), {});
+  if (!adminCheck.isAdmin) {
+    return new Response(
+      JSON.stringify({ error: adminCheck.error ?? "Admin access required" }),
       { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
   }

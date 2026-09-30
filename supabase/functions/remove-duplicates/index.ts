@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
+import { validateOrigin, getCorsHeaders, checkAdminRole } from "../_shared/auth.ts";
 
 const handler = async (req: Request): Promise<Response> => {
   const origin = req.headers.get("origin");
@@ -15,6 +15,15 @@ const handler = async (req: Request): Promise<Response> => {
   if (!originValidation.valid) {
     return new Response(
       JSON.stringify({ success: false, error: "Invalid origin" }),
+      { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+    );
+  }
+
+  // Require an authenticated admin
+  const adminCheck = await checkAdminRole(req.headers.get("Authorization"), {});
+  if (!adminCheck.isAdmin) {
+    return new Response(
+      JSON.stringify({ success: false, error: adminCheck.error ?? "Admin access required" }),
       { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
     );
   }
