@@ -1,4 +1,4 @@
-project_id = "wjgfdlkxbnfjzyrjbhpv"
+project_id = "txtzthvqbmcfciujrbpk"
 
 [functions.send-contact-email]
 verify_jwt = false
@@ -126,8 +126,8 @@ verify_jwt = false
 verify_jwt = false
 
 [auth]
-site_url = "https://clinicalhours-two.vercel.app"
-additional_redirect_urls = ["https://clinicalhours-two.vercel.app/**", "http://localhost:8080/**", "http://localhost:5173/**"]
+site_url = "https://clinicalhours.org"
+additional_redirect_urls = ["https://clinicalhours.org/**", "https://www.clinicalhours.org/**", "https://clinical-hours-shivamkanodia77-9978s-projects.vercel.app/", "https://clinical-hours-shivamkanodia77-9978s-projects.vercel.app/**", "https://clinical-*-hours-shivamkanodia77-9978s-projects.vercel.app", "https://clinical-*-hours-shivamkanodia77-9978s-projects.vercel.app/**", "http://localhost:8080/**"]
 
 [auth.mfa.totp]
 enroll_enabled = true
@@ -136,8 +136,11 @@ verify_enabled = true
 [auth.email]
 enable_signup = true
 double_confirm_changes = true
-enable_confirmations = true
+enable_confirmations = false
 secure_password_change = false
 max_frequency = "1m0s"
 otp_length = 8
 otp_expiry = 3600
+
+[storage.vector]
+enabled = false
