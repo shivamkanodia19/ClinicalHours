@@ -591,7 +591,7 @@ pg_cron at 03:00 deletes `mcp_calls` older than 90 days and `page_checks` older 
 
 ## Decisions (2026-12-01)
 
-Owner input: hero = old-2; support/publisher email **clinicalhours.org@gmail.com**; remaining choices delegated to the build lead.
+Owner input: hero = old-2; support/publisher email **shivamkanodia77@gmail.com**; remaining choices delegated to the build lead.
 
 | # | Question | Decision |
 |---|---|---|
@@ -599,7 +599,7 @@ Owner input: hero = old-2; support/publisher email **clinicalhours.org@gmail.com
 | 2 | Launch gate | Private beta first: owner + 20-50 students add it as a custom connector. Public directory submission when ≥40% of mapped facilities have a status checked in the last 30 days and the top 30 metros are covered. |
 | 3 | LLM fallback | V1 is rules-only. A capped offline fallback (≤ $10/mo, flag OFF by default) may be enabled later for changed pages the rules can't classify. |
 | 4 | Golden set labeling | Agents pre-label 250 pages with evidence quotes; owner spot-checks 50 (≈1-2 h). Precision is reported on the owner-checked subset. |
-| 5 | Publisher | Individual verification for now, support email clinicalhours.org@gmail.com; switch to business verification when a legal entity exists. |
+| 5 | Publisher | Individual verification for now, support email shivamkanodia77@gmail.com; switch to business verification when a legal entity exists. |
 | 6 | Telemetry free text | Store the `query` string capped at 80 chars for 90 days, no user identifiers, for zero-result analysis. |
 | 7 | Old service-role MCP | Retired: `supabase/functions/mcp-server` now returns 410 (commit 74118f4). |
 | 8 | Anon SELECT on `public.opportunities` | Kept: the directory is public content (already in prerendered HTML). New status/evidence columns live in the unexposed `directory` schema and are served only through capped RPCs and the MCP. |
