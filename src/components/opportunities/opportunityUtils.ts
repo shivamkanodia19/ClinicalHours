@@ -26,20 +26,20 @@ export function typeLabel(type: string | null | undefined): string {
   return type.charAt(0).toUpperCase() + type.slice(1);
 }
 
-/** Tinted badge classes per type, built from design tokens only. */
-export function typeBadgeClass(type: string | null | undefined): string {
-  switch (type) {
-    case "hospital":
-      return "border-primary/25 bg-primary/10 text-brand-soft";
-    case "clinic":
-      return "border-indigo/25 bg-indigo/10 text-indigo";
-    case "hospice":
-      return "border-info/25 bg-info/10 text-info";
-    case "emt":
-      return "border-warning/25 bg-warning/10 text-warning";
-    default:
-      return "border-border-strong bg-surface-raised text-muted-foreground";
-  }
+/**
+ * Category text class per type. Paper Ledger shows the type as plain violet-ink text in the
+ * meta line, never as a badge (spec 6.7). Kept as a function so callers don't change.
+ */
+export function typeBadgeClass(_type?: string | null): string {
+  return "text-indigo";
+}
+
+/** "Checked Oct 2026" from a timestamp, or null when we have no date. */
+export function formatChecked(date: string | null | undefined): string | null {
+  if (!date) return null;
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return null;
+  return `Checked ${d.toLocaleDateString("en-US", { month: "short", year: "numeric" })}`;
 }
 
 export function ensureHttps(url: string): string {

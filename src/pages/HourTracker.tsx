@@ -1,39 +1,24 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  BookOpen,
-  Building2,
-  CalendarDays,
-  ChevronDown,
-  Clock,
-  Download,
-  FileSpreadsheet,
-  FileText,
-  Filter,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Search,
-  Sparkles,
-  Trash2,
-  TrendingUp,
-} from "lucide-react";
+import { BookOpen, ChevronDown, Download, FileSpreadsheet, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
-import { Reveal } from "@/components/layout/Reveal";
+import { Callout } from "@/components/layout/Callout";
+import { Stat, StatRow } from "@/components/layout/Stat";
 import { TableSkeleton } from "@/components/layout/Skeletons";
 import { SEO } from "@/components/SEO";
 import { LogHoursDialog, type HourLogValues } from "@/components/LogHoursDialog";
 import { HoursHeatmap } from "@/components/dashboard/HoursHeatmap";
-import { BentoCard } from "@/components/dashboard/BentoCard";
+import { HoursRing } from "@/components/dashboard/HoursRing";
 import { HOUR_TYPES, HOUR_TYPE_COLOR, amcasCategory, hourTypeLabel } from "@/components/dashboard/hourTypes";
 import { formatHours } from "@/components/dashboard/goals";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -144,21 +129,21 @@ function ReflectionForm({
     <div className="space-y-4">
       <div>
         <Label htmlFor="refl-1">What happened?</Label>
-        <Textarea id="refl-1" className="mt-1.5" rows={3} placeholder="Describe what you did and observed…" value={whatHappened} onChange={(e) => setWhatHappened(e.target.value)} />
+        <Textarea id="refl-1" className="mt-1.5" rows={3} placeholder="What you did and what you saw" value={whatHappened} onChange={(e) => setWhatHappened(e.target.value)} />
       </div>
       <div>
         <Label htmlFor="refl-2">What stood out or surprised you?</Label>
-        <Textarea id="refl-2" className="mt-1.5" rows={3} placeholder="A moment or interaction that stuck with you…" value={whatStoodOut} onChange={(e) => setWhatStoodOut(e.target.value)} />
+        <Textarea id="refl-2" className="mt-1.5" rows={3} placeholder="A patient, a conversation, something you didn't expect" value={whatStoodOut} onChange={(e) => setWhatStoodOut(e.target.value)} />
       </div>
       <div>
         <Label htmlFor="refl-3">What did you learn about medicine, patients or yourself?</Label>
-        <Textarea id="refl-3" className="mt-1.5" rows={3} placeholder="A takeaway or insight…" value={whatLearned} onChange={(e) => setWhatLearned(e.target.value)} />
+        <Textarea id="refl-3" className="mt-1.5" rows={3} placeholder="One thing you'd tell a friend about it" value={whatLearned} onChange={(e) => setWhatLearned(e.target.value)} />
       </div>
-      <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-premium/20 bg-premium/[0.06] p-3">
-        <Switch checked={isMeaningful} onCheckedChange={setIsMeaningful} />
+      <label className="flex cursor-pointer items-start gap-3 border-t border-border pt-4">
+        <Switch checked={isMeaningful} onCheckedChange={setIsMeaningful} className="mt-0.5" />
         <span>
-          <span className="block text-sm font-medium text-foreground">Mark as a meaningful moment</span>
-          <span className="block text-xs text-muted-foreground">Prioritised for AMCAS Most Meaningful descriptions.</span>
+          <span className="block text-ui font-medium text-foreground">This one mattered</span>
+          <span className="block text-meta text-muted-foreground">We'll put it first when you draft your Most Meaningful experiences.</span>
         </span>
       </label>
       <div className="flex justify-end gap-2 pt-1">
@@ -203,7 +188,7 @@ const HourTracker = () => {
         .order("entry_date", { ascending: false });
 
       if (error) {
-        toast({ title: "Couldn't load your hours", description: "Please try again.", variant: "destructive" });
+        toast({ title: "Couldn't load your hours", description: "Try again in a moment.", variant: "destructive" });
         setLogs([]);
         return;
       }
@@ -310,7 +295,7 @@ const HourTracker = () => {
       if (isEdit && editing) {
         const { error } = await supabase.from("experience_entries").update(payload).eq("id", editing.rawId).eq("user_id", user.id);
         if (error) {
-          toast({ title: "Couldn't save changes", description: "Please try again.", variant: "destructive" });
+          toast({ title: "Couldn't save changes", description: "Try again in a moment.", variant: "destructive" });
           return false;
         }
       } else {
@@ -320,7 +305,7 @@ const HourTracker = () => {
           .select("id")
           .single();
         if (error || !data) {
-          toast({ title: "Couldn't save session", description: "Please try again.", variant: "destructive" });
+          toast({ title: "Couldn't save session", description: "Try again in a moment.", variant: "destructive" });
           return false;
         }
         if (addReflection) setReflectFor(`supabase-${data.id}`);
@@ -403,7 +388,7 @@ const HourTracker = () => {
         .eq("id", logId.replace("supabase-", ""))
         .eq("user_id", user.id);
       if (error) {
-        toast({ title: "Couldn't save reflection", description: "Please try again.", variant: "destructive" });
+        toast({ title: "Couldn't save reflection", description: "Try again in a moment.", variant: "destructive" });
         return;
       }
     } else {
@@ -568,21 +553,21 @@ const HourTracker = () => {
   );
 
   const details = (log: EnrichedLog) => (
-    <div className="space-y-3 text-sm">
+    <div className="max-w-prose space-y-3 text-ui">
       {log.reflection ? (
-        <div className="space-y-2 rounded-xl border border-border bg-surface-raised/50 p-4">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <BookOpen className="h-3.5 w-3.5 text-brand-soft" aria-hidden /> Reflection
-            {log.reflection.is_meaningful && <span className="ml-1 rounded-full bg-premium/15 px-2 py-0.5 text-[11px] font-medium text-premium">Meaningful</span>}
+        <div className="inset-text space-y-2">
+          <p className="font-semibold text-foreground">
+            Reflection
+            {log.reflection.is_meaningful && <span className="ml-2 font-normal text-muted-foreground">· Marked as meaningful</span>}
           </p>
           {log.reflection.what_happened && <p className="text-foreground">{log.reflection.what_happened}</p>}
-          {log.reflection.what_stood_out && <p className="text-muted-foreground">{log.reflection.what_stood_out}</p>}
-          {log.reflection.what_learned && <p className="text-muted-foreground">{log.reflection.what_learned}</p>}
+          {log.reflection.what_stood_out && <p className="text-foreground">{log.reflection.what_stood_out}</p>}
+          {log.reflection.what_learned && <p className="text-foreground">{log.reflection.what_learned}</p>}
         </div>
       ) : null}
-      {log.notes && <p className="whitespace-pre-wrap text-muted-foreground">{log.notes}</p>}
-      <p className="text-xs text-muted-foreground">
-        {[log.supervisor_name && `Supervisor: ${log.supervisor_name}`, log.department && `Department: ${log.department}`, `AMCAS: ${amcasCategory(log.activity_type)}`]
+      {log.notes && <p className="whitespace-pre-wrap text-foreground">{log.notes}</p>}
+      <p className="text-meta text-muted-foreground">
+        {[log.supervisor_name && `Supervisor: ${log.supervisor_name}`, log.department && `Department: ${log.department}`, `AMCAS type: ${amcasCategory(log.activity_type)}`]
           .filter(Boolean)
           .join("  ·  ")}
       </p>
@@ -612,19 +597,18 @@ const HourTracker = () => {
       />
 
       <PageHeader
-        eyebrow="Hour tracker"
-        title="Clinical hours tracker"
-        description="Log every shift, shadowing day and volunteer session. Export an AMCAS-ready summary whenever you need it."
+        title="Your hours"
+        description="Log a shift the day you do it. By Friday you won't remember who you shadowed or what you did."
         actions={
           <>
             {all.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" className="gap-1.5">
-                    <Download className="h-4 w-4" aria-hidden /> Export <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden />
+                  <Button variant="outline">
+                    <Download className="mr-1.5 h-4 w-4" aria-hidden /> Export <ChevronDown className="ml-1 h-3.5 w-3.5" aria-hidden />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuContent align="end" className="w-64">
                   <DropdownMenuItem onSelect={exportAmcas}>
                     <FileText className="mr-2 h-4 w-4" />
                     <span>
@@ -640,110 +624,108 @@ const HourTracker = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            <Button onClick={openNew} className="gap-1.5">
-              <Plus className="h-4 w-4" aria-hidden /> Log hours
+            <Button onClick={openNew} variant={all.length === 0 && !loading ? "outline" : "default"}>
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden /> Log hours
             </Button>
           </>
         }
       />
 
       {!signedIn && (
-        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-primary/20 bg-primary/[0.06] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground">Your log is saved in this browser.</span> Create a free account to keep it safe and sync it across devices.
+        <Callout className="mb-12">
+          <p className="text-ui">
+            Your log is only saved in this browser. If you clear your history or switch laptops, it's gone.{" "}
+            <Link to="/auth?mode=signup&redirect=/hours" className="link font-medium">
+              Create a free account to keep it
+            </Link>
           </p>
-          <Button asChild size="sm" variant="outline" className="shrink-0">
-            <Link to="/auth?mode=signup&redirect=/hours">Create free account</Link>
-          </Button>
-        </div>
+        </Callout>
       )}
 
       {loading ? (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="surface h-[92px] rounded-2xl" />
-            ))}
+        <div className="space-y-12">
+          <div className="flex items-center gap-8">
+            <Skeleton className="h-[152px] w-[152px] shrink-0 rounded-full" />
+            <div className="flex-1 space-y-3">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-4 w-1/3" />
+            </div>
           </div>
           <TableSkeleton rows={6} cols={4} />
         </div>
       ) : all.length === 0 ? (
         <EmptyState
-          icon={Clock}
-          title="Start your clinical hours log"
-          description="Most competitive medical school applicants document 100 to 200+ clinical hours. Log your first session now; it takes 30 seconds."
+          title="No hours logged yet"
+          description="Add your first shift: date, place, how long, and a line about what you did. It's the same detail AMCAS asks for later."
           action={
             <>
-              <Button onClick={openNew} className="gap-1.5">
-                <Plus className="h-4 w-4" aria-hidden /> Log your first hours
-              </Button>
+              <Button onClick={openNew}>Log your first shift</Button>
               <Button asChild variant="outline">
-                <Link to="/opportunities">Find opportunities</Link>
+                <Link to="/opportunities">Find a place to volunteer</Link>
               </Button>
             </>
           }
         />
       ) : (
-        <Reveal immediate className="space-y-4">
-          {/* Stats */}
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              { icon: Clock, label: "Total hours", value: formatHours(totalHours) },
-              { icon: CalendarDays, label: "Sessions", value: String(all.length) },
-              { icon: Building2, label: "Organizations", value: String(orgCount) },
-              { icon: TrendingUp, label: "Last 30 days", value: `${formatHours(last30)} h` },
-            ].map((s) => (
-              <div key={s.label} className="surface rounded-2xl p-4 sm:p-5">
-                <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <s.icon className="h-3.5 w-3.5 text-brand-soft" aria-hidden /> {s.label}
-                </dt>
-                <dd className="mt-1.5 font-display text-2xl font-bold tabular-nums text-foreground">{s.value}</dd>
+        <div className="space-y-12">
+          {/* Summary: ring + total + secondary stats, then the category legend */}
+          <section aria-labelledby="summary-title" className="grid gap-8 lg:grid-cols-12">
+            <h2 id="summary-title" className="sr-only">
+              Summary
+            </h2>
+            <div className="space-y-6 lg:col-span-7">
+              <div className="flex items-center gap-6 sm:gap-8">
+                <HoursRing segments={breakdown} total={totalHours} size={112} showTotal={false} className="shrink-0" />
+                <Stat size="hero" value={formatHours(totalHours)} label="Total hours" />
               </div>
-            ))}
-          </dl>
-
-          <div className="grid gap-4 lg:grid-cols-12">
-            <BentoCard title="Activity" icon={CalendarDays} className="lg:col-span-8">
-              <HoursHeatmap entries={heatEntries} weeks={26} className="sm:hidden" />
-              <HoursHeatmap entries={heatEntries} weeks={40} className="hidden sm:block" />
-            </BentoCard>
-            <BentoCard title="By category" icon={Filter} className="lg:col-span-4">
-              <ul className="space-y-3">
+              <div>
+                <StatRow>
+                  <Stat value={all.length} label={all.length === 1 ? "Session" : "Sessions"} />
+                  <Stat value={orgCount} label={orgCount === 1 ? "Place" : "Places"} />
+                  <Stat value={formatHours(last30)} label="Hours, last 30 days" />
+                </StatRow>
+              </div>
+            </div>
+            <div className="lg:col-span-5">
+              <h3 className="mb-2 text-ui font-semibold text-foreground">By kind of hours</h3>
+              <ul className="divide-y divide-border border-y border-border">
                 {breakdown.map(([type, hrs]) => (
-                  <li key={type}>
-                    <div className="mb-1 flex items-center justify-between gap-2 text-sm">
-                      <span className="flex min-w-0 items-center gap-2 text-foreground">
-                        <span className={cn("h-2 w-2 shrink-0 rounded-full", HOUR_TYPE_COLOR[type] ?? "bg-muted-foreground")} aria-hidden />
-                        <span className="truncate">{hourTypeLabel(type)}</span>
-                      </span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">{formatHours(hrs)} h</span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised">
-                      <div
-                        className={cn("h-full rounded-full", HOUR_TYPE_COLOR[type] ?? "bg-muted-foreground")}
-                        style={{ width: `${totalHours > 0 ? (hrs / totalHours) * 100 : 0}%` }}
-                      />
-                    </div>
+                  <li key={type} className="flex items-center justify-between gap-3 py-2 text-ui">
+                    <span className="flex min-w-0 items-center gap-2 text-foreground">
+                      <span className={cn("h-2.5 w-2.5 shrink-0 rounded-[2px]", HOUR_TYPE_COLOR[type] ?? "bg-border-strong")} aria-hidden />
+                      <span className="truncate">{hourTypeLabel(type)}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums text-foreground">
+                      {formatHours(hrs)} <span className="text-muted-foreground">hrs</span>
+                    </span>
                   </li>
                 ))}
               </ul>
               {!isPremium && (
-                <Link
-                  to="/premium"
-                  className="mt-5 flex items-center gap-2 rounded-xl border border-premium/20 bg-premium/[0.06] px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:bg-premium/10"
-                >
-                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-premium" aria-hidden />
-                  Turn these hours into AMCAS descriptions with Premium.
-                </Link>
+                <p className="mt-3 text-meta text-muted-foreground">
+                  Premium can draft your AMCAS experience descriptions from these entries.{" "}
+                  <Link to="/premium" className="link">
+                    See what's included
+                  </Link>
+                </p>
               )}
-            </BentoCard>
-          </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="activity-title">
+            <h2 id="activity-title" className="mb-1 font-sans text-h4 font-semibold text-foreground">
+              Days you logged hours
+            </h2>
+            <p className="mb-4 text-meta text-muted-foreground">Each square is a day. Darker means more hours.</p>
+            <HoursHeatmap entries={heatEntries} weeks={26} className="sm:hidden" />
+            <HoursHeatmap entries={heatEntries} weeks={40} className="hidden sm:block" />
+          </section>
 
           {/* Log */}
-          <section aria-labelledby="log-title" className="surface rounded-2xl">
-            <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <h2 id="log-title" className="text-sm font-semibold text-foreground">
-                Sessions <span className="font-normal text-muted-foreground">({filtered.length})</span>
+          <section aria-labelledby="log-title">
+            <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <h2 id="log-title" className="font-sans text-h4 font-semibold text-foreground">
+                Every session <span className="font-normal text-muted-foreground tabular-nums">({filtered.length})</span>
               </h2>
               <div className="flex gap-2">
                 <div className="relative flex-1 sm:w-56 sm:flex-none">
@@ -752,12 +734,12 @@ const HourTracker = () => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search sessions"
-                    className="h-9 pl-9 text-sm"
+                    className="pl-9"
                     aria-label="Search sessions"
                   />
                 </div>
                 <Select value={filterType} onValueChange={setFilterType}>
-                  <SelectTrigger className="h-9 w-[150px] text-sm" aria-label="Filter by activity">
+                  <SelectTrigger className="w-[170px]" aria-label="Filter by activity">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -774,11 +756,9 @@ const HourTracker = () => {
 
             {filtered.length === 0 ? (
               <EmptyState
-                variant="plain"
                 size="sm"
-                icon={Search}
                 title="No sessions match"
-                description="Try a different search or activity filter."
+                description="Try another search word or switch back to all activities."
                 action={
                   <Button
                     variant="outline"
@@ -793,16 +773,16 @@ const HourTracker = () => {
                 }
               />
             ) : (
-              <>
+              <div className="overflow-hidden rounded-lg border border-border bg-surface">
                 {/* Desktop table */}
-                <table className="hidden w-full text-sm md:table">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                      <th scope="col" className="px-5 py-2.5 font-medium">Date</th>
-                      <th scope="col" className="px-3 py-2.5 font-medium">Organization</th>
-                      <th scope="col" className="px-3 py-2.5 font-medium">Activity</th>
-                      <th scope="col" className="px-3 py-2.5 text-right font-medium">Hours</th>
-                      <th scope="col" className="w-14 px-3 py-2.5"><span className="sr-only">Actions</span></th>
+                <table className="hidden w-full text-ui md:table">
+                  <thead className="bg-surface-sunken">
+                    <tr className="border-b border-border text-left text-meta text-muted-foreground">
+                      <th scope="col" className="px-4 py-2 font-medium">Date</th>
+                      <th scope="col" className="px-3 py-2 font-medium">Place</th>
+                      <th scope="col" className="px-3 py-2 font-medium">Activity</th>
+                      <th scope="col" className="px-3 py-2 text-right font-medium">Hours</th>
+                      <th scope="col" className="w-14 px-3 py-2"><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -811,32 +791,31 @@ const HourTracker = () => {
                       const hasDetails = !!(log.notes || log.reflection || log.supervisor_name || log.department);
                       return (
                         <Fragment key={log.id}>
-                          <tr className="border-b border-border last:border-0 hover:bg-surface-raised/40">
-                            <td className="whitespace-nowrap px-5 py-3 tabular-nums text-muted-foreground">{dateLabel(log.session_date)}</td>
-                            <td className="max-w-[320px] px-3 py-3">
-                              <button
-                                type="button"
-                                onClick={() => setExpanded(open ? null : log.id)}
-                                className="flex max-w-full items-center gap-2 text-left font-medium text-foreground hover:text-brand-soft"
-                                aria-expanded={open}
-                              >
-                                <span className="truncate">{log.organization}</span>
-                                {(log.reflection || log.notes) && <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Has notes" />}
-                                {hasDetails && <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />}
-                              </button>
+                          <tr className="border-b border-border transition-[background-color] duration-150 last:border-0 hover:bg-accent/60">
+                            <td className="whitespace-nowrap px-4 py-2.5 font-mono text-meta tabular-nums text-muted-foreground">{dateLabel(log.session_date)}</td>
+                            <td className="max-w-[320px] px-3 py-2.5">
+                              {hasDetails ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpanded(open ? null : log.id)}
+                                  className="flex max-w-full items-center gap-1.5 text-left font-medium text-foreground hover:underline"
+                                  aria-expanded={open}
+                                >
+                                  <span className="truncate">{log.organization}</span>
+                                  {(log.reflection || log.notes) && <span className="shrink-0 text-meta font-normal text-muted-foreground">· notes</span>}
+                                  <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-150", open && "rotate-180")} aria-hidden />
+                                </button>
+                              ) : (
+                                <span className="block truncate font-medium text-foreground">{log.organization}</span>
+                              )}
                             </td>
-                            <td className="px-3 py-3">
-                              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                                <span className={cn("h-1.5 w-1.5 rounded-full", HOUR_TYPE_COLOR[log.activity_type] ?? "bg-muted-foreground")} aria-hidden />
-                                {hourTypeLabel(log.activity_type)}
-                              </span>
-                            </td>
-                            <td className="px-3 py-3 text-right font-medium tabular-nums text-foreground">{formatHours(log.hours)}</td>
-                            <td className="px-3 py-3 text-right">{rowActions(log)}</td>
+                            <td className="px-3 py-2.5 text-muted-foreground">{hourTypeLabel(log.activity_type)}</td>
+                            <td className="px-3 py-2.5 text-right font-medium tabular-nums text-foreground">{formatHours(log.hours)}</td>
+                            <td className="px-3 py-1 text-right">{rowActions(log)}</td>
                           </tr>
                           {open && (
-                            <tr className="border-b border-border bg-surface-raised/20">
-                              <td colSpan={5} className="px-5 py-4">
+                            <tr className="border-b border-border bg-surface-sunken/60">
+                              <td colSpan={5} className="px-4 py-4">
                                 {details(log)}
                               </td>
                             </tr>
@@ -845,41 +824,53 @@ const HourTracker = () => {
                       );
                     })}
                   </tbody>
+                  <tfoot>
+                    <tr className="border-t border-border bg-surface-sunken">
+                      <td colSpan={3} className="px-4 py-2 text-meta font-medium text-muted-foreground">
+                        Total shown
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold tabular-nums text-foreground">
+                        {formatHours(filtered.reduce((s, l) => s + l.hours, 0))}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
                 </table>
 
-                {/* Mobile list */}
+                {/* Mobile: date gutter feed */}
                 <ul className="divide-y divide-border md:hidden">
                   {filtered.map((log) => {
                     const open = expanded === log.id;
                     return (
-                      <li key={log.id} className="p-4">
+                      <li key={log.id} className="px-4 py-3">
                         <div className="flex items-start gap-3">
+                          <span className="w-14 shrink-0 pt-0.5 font-mono text-meta tabular-nums text-muted-foreground">
+                            {dateLabel(log.session_date, { month: "short", day: "numeric" })}
+                          </span>
                           <button
                             type="button"
                             onClick={() => setExpanded(open ? null : log.id)}
                             className="min-w-0 flex-1 text-left"
                             aria-expanded={open}
                           >
-                            <p className="truncate font-medium text-foreground">{log.organization}</p>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {dateLabel(log.session_date)} · {hourTypeLabel(log.activity_type)}
-                            </p>
+                            <span className="block truncate text-ui font-medium text-foreground">{log.organization}</span>
+                            <span className="mt-0.5 block text-meta text-muted-foreground">{hourTypeLabel(log.activity_type)}</span>
                           </button>
-                          <span className="shrink-0 pt-0.5 font-display text-lg font-semibold tabular-nums text-foreground">
+                          <span className="shrink-0 pt-0.5 text-ui font-semibold tabular-nums text-foreground">
                             {formatHours(log.hours)}
-                            <span className="ml-0.5 text-xs font-normal text-muted-foreground">h</span>
+                            <span className="ml-0.5 font-normal text-muted-foreground">h</span>
                           </span>
                           <div className="-mr-2 shrink-0">{rowActions(log)}</div>
                         </div>
-                        {open && <div className="mt-3">{details(log)}</div>}
+                        {open && <div className="mt-3 pl-[4.25rem]">{details(log)}</div>}
                       </li>
                     );
                   })}
                 </ul>
-              </>
+              </div>
             )}
           </section>
-        </Reveal>
+        </div>
       )}
 
       <LogHoursDialog
@@ -899,7 +890,7 @@ const HourTracker = () => {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Quick reflection</DialogTitle>
-            <DialogDescription>Three prompts. Short answers are fine.</DialogDescription>
+            <DialogDescription>Three questions. A sentence each is plenty.</DialogDescription>
           </DialogHeader>
           <ReflectionForm onSubmit={(d) => void handleReflectionSubmit(d)} onClose={() => setReflectFor(null)} />
         </DialogContent>
@@ -917,7 +908,7 @@ const HourTracker = () => {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void confirmDelete()} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+            <AlertDialogAction onClick={() => void confirmDelete()} className={buttonVariants({ variant: "destructive" })}>
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

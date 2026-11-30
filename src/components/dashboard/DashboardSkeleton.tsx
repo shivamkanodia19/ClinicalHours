@@ -1,47 +1,43 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-function Panel({ className, rows = 3 }: { className?: string; rows?: number }) {
-  return (
-    <div className={`surface rounded-2xl p-5 sm:p-6 ${className ?? ""}`}>
-      <Skeleton className="mb-5 h-4 w-32" />
-      <div className="space-y-3">
-        {Array.from({ length: rows }).map((_, i) => (
-          <Skeleton key={i} className="h-4" style={{ width: `${90 - i * 15}%` }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** Mirrors the bento grid so data arriving causes no layout jump. */
+/** Mirrors the two-column dashboard so data arriving causes no layout jump. */
 export function DashboardSkeleton() {
   return (
-    <div className="grid gap-4 lg:grid-cols-12" aria-busy="true" aria-label="Loading your dashboard">
-      <div className="surface rounded-2xl p-5 sm:p-6 lg:col-span-7">
-        <Skeleton className="mb-5 h-4 w-28" />
-        <div className="flex items-center gap-6">
-          <Skeleton className="h-[132px] w-[132px] shrink-0 rounded-full" />
-          <div className="grid flex-1 grid-cols-2 gap-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="space-y-2">
-                <Skeleton className="h-3 w-12" />
-                <Skeleton className="h-4 w-16" />
+    <div className="grid gap-12 lg:grid-cols-12 lg:gap-8" aria-busy="true" aria-label="Loading your dashboard">
+      <div className="space-y-12 lg:col-span-8">
+        <div className="rounded-lg border border-border bg-surface p-6">
+          <Skeleton className="mb-6 h-4 w-40" />
+          <div className="flex items-center gap-8">
+            <Skeleton className="h-[136px] w-[136px] shrink-0 rounded-full" />
+            <div className="flex-1 space-y-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-4" />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div>
+          <Skeleton className="mb-4 h-4 w-32" />
+          <div className="divide-y divide-border rounded-lg border border-border bg-surface">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="space-y-2 px-4 py-3">
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-3 w-1/3" />
               </div>
             ))}
           </div>
         </div>
       </div>
-      <Panel className="lg:col-span-5" rows={4} />
-      <div className="surface rounded-2xl p-5 sm:p-6 lg:col-span-12">
-        <Skeleton className="mb-5 h-4 w-40" />
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 rounded-xl" />
-          ))}
-        </div>
+      <div className="space-y-12 lg:col-span-4">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div key={i} className="space-y-3">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-4" />
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-4 w-3/5" />
+          </div>
+        ))}
       </div>
-      <Panel className="lg:col-span-5" />
-      <Panel className="lg:col-span-7" />
     </div>
   );
 }

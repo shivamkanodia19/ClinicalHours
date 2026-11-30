@@ -3,20 +3,28 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * Paper Ledger tags (spec 6.7): small rectangular, pale background with dark same-hue text.
+ * Color carries meaning only. At most one per row or card.
+ *   success  "Accepting volunteers"   warning "Waitlist"   destructive "Closed"   premium "Premium"
+ * Category/type is NOT a badge: write it as plain text-indigo in the meta line.
+ * Older variant names (default, soft, indigo, secondary, outline) map to quiet neutral tags.
+ */
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-meta font-medium [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
-        secondary: "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        destructive: "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
-        outline: "border-border-strong text-foreground",
-        soft: "border-primary/25 bg-primary/10 text-brand-soft",
-        success: "border-success/25 bg-success/10 text-success",
-        warning: "border-warning/25 bg-warning/10 text-warning",
-        premium: "border-premium/30 bg-premium/10 text-premium",
-        indigo: "border-indigo/25 bg-indigo/10 text-indigo",
+        default: "bg-primary-soft text-primary",
+        soft: "bg-primary-soft text-primary",
+        secondary: "bg-muted text-foreground",
+        outline: "border border-border-strong text-foreground",
+        destructive: "bg-destructive-soft text-destructive",
+        success: "bg-success-soft text-success",
+        warning: "bg-warning-soft text-warning",
+        premium: "bg-premium-soft text-premium",
+        indigo: "bg-indigo-soft text-indigo",
+        info: "bg-info-soft text-info",
       },
     },
     defaultVariants: {
@@ -25,10 +33,10 @@ const badgeVariants = cva(
   },
 );
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement>, VariantProps<typeof badgeVariants> {}
 
 function Badge({ className, variant, ...props }: BadgeProps) {
-  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
+  return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
 
 export { Badge, badgeVariants };

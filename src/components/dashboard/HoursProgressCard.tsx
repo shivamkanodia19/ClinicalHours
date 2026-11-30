@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Pencil, Target, TrendingDown, TrendingUp } from "lucide-react";
+import { Check, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { BentoCard } from "./BentoCard";
 import { formatHours, readApplyYear, recentWeeklyPace, useHoursGoal, weeksUntilCycle } from "./goals";
 import type { HourEntry } from "./types";
@@ -15,6 +16,7 @@ interface HoursProgressCardProps {
 const R = 52;
 const C = 2 * Math.PI * R;
 
+/** The one real card on the Dashboard: total, ring, plain stat lines and the "Log hours" action. */
 export function HoursProgressCard({ totalHours, entries, className }: HoursProgressCardProps) {
   const { goal, setGoal } = useHoursGoal();
   const [editing, setEditing] = useState(false);
@@ -42,37 +44,39 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
   };
 
   return (
-    <BentoCard title="Clinical hours" icon={Target} className={className}>
-      <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
-        <div className="relative h-[132px] w-[132px] shrink-0">
+    <BentoCard variant="card" title="Your clinical hours" className={className}>
+      <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-8">
+        <div className="relative h-[136px] w-[136px] shrink-0">
           <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden="true">
-            <circle cx="60" cy="60" r={R} fill="none" stroke="hsl(var(--border-strong))" strokeWidth="9" />
+            <circle cx="60" cy="60" r={R} fill="none" stroke="hsl(var(--sand-soft))" strokeWidth="10" />
             <circle
               cx="60"
               cy="60"
               r={R}
               fill="none"
-              stroke="hsl(var(--primary))"
-              strokeWidth="9"
+              stroke="hsl(var(--brand-coral))"
+              strokeWidth="10"
               strokeLinecap="round"
               strokeDasharray={C}
               strokeDashoffset={C * (1 - pct)}
-              className="transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none"
+              className="transition-[stroke-dashoffset] duration-ring ease-ledger motion-reduce:transition-none"
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-display text-3xl font-bold tabular-nums text-foreground">{formatHours(totalHours)}</span>
-            <span className="text-xs text-muted-foreground">of {goal} hrs</span>
+            <span className="font-display text-4xl font-medium leading-none tracking-[-0.025em] text-foreground tabular-nums">
+              {formatHours(totalHours)}
+            </span>
+            <span className="mt-1 text-meta text-muted-foreground tabular-nums">of {goal} hrs</span>
           </div>
           <span className="sr-only">
             {formatHours(totalHours)} of {goal} hour goal logged ({Math.round(pct * 100)}%)
           </span>
         </div>
 
-        <dl className="grid w-full flex-1 grid-cols-2 gap-x-4 gap-y-4 text-sm">
-          <div>
-            <dt className="text-xs text-muted-foreground">Goal</dt>
-            <dd className="mt-1">
+        <dl className="w-full flex-1 divide-y divide-border border-y border-border text-ui">
+          <div className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">Goal</dt>
+            <dd>
               {editing ? (
                 <span className="flex items-center gap-1">
                   <input
@@ -92,17 +96,19 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                       }
                     }}
                     aria-label="Hours goal"
-                    className="h-8 w-20 rounded-md border border-border-strong bg-surface-raised px-2 text-sm tabular-nums text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="h-8 w-20 rounded-md border border-border-strong bg-surface px-2 text-right text-ui tabular-nums text-foreground"
                   />
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={commit}
-                    className="rounded-md p-1 text-brand-soft hover:bg-surface-raised"
                     aria-label="Save goal"
                   >
                     <Check className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </span>
               ) : (
                 <button
@@ -111,45 +117,38 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                     setDraft(String(goal));
                     setEditing(true);
                   }}
-                  className="group inline-flex items-center gap-1.5 rounded-md font-semibold tabular-nums text-foreground hover:text-brand-soft"
+                  className="group inline-flex items-center gap-1.5 rounded-sm font-semibold tabular-nums text-foreground"
                 >
                   {goal} hrs
-                  <Pencil className="h-3 w-3 text-muted-foreground group-hover:text-brand-soft" aria-hidden="true" />
+                  <Pencil className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                   <span className="sr-only">Edit goal</span>
                 </button>
               )}
             </dd>
           </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">To go</dt>
-            <dd className="mt-1 font-semibold tabular-nums text-foreground">
+          <div className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">Left to go</dt>
+            <dd className="font-semibold tabular-nums text-foreground">
               {remaining > 0 ? `${formatHours(remaining)} hrs` : "Goal reached"}
             </dd>
           </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Your pace</dt>
-            <dd className="mt-1 font-semibold tabular-nums text-foreground">
-              {formatHours(pace)} <span className="font-normal text-muted-foreground">hrs/wk</span>
-            </dd>
+          <div className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">Your pace, last 4 weeks</dt>
+            <dd className="font-semibold tabular-nums text-foreground">{formatHours(pace)} hrs/wk</dd>
           </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">{applyYear ? `Needed by June ${applyYear}` : "Target cycle"}</dt>
-            <dd className="mt-1">
+          <div className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">{applyYear ? `Needed to hit it by June ${applyYear}` : "Application year"}</dt>
+            <dd>
               {needed !== null ? (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 font-semibold tabular-nums",
-                    onTrack ? "text-success" : "text-warning",
-                  )}
-                >
-                  {onTrack ? <TrendingUp className="h-3.5 w-3.5" aria-hidden /> : <TrendingDown className="h-3.5 w-3.5" aria-hidden />}
+                <span className={cn("font-semibold tabular-nums", onTrack ? "text-success" : "text-warning")}>
                   {formatHours(needed)} hrs/wk
+                  <span className="sr-only">{onTrack ? " (you're on pace)" : " (you're behind pace)"}</span>
                 </span>
               ) : applyYear ? (
                 <span className="font-semibold text-foreground">{remaining > 0 ? "Cycle open" : "On track"}</span>
               ) : (
-                <Link to="/settings?tab=academic" className="text-sm font-medium text-brand-soft hover:underline">
-                  Set year
+                <Link to="/settings?tab=academic" className="link font-medium">
+                  Set your year
                 </Link>
               )}
             </dd>
@@ -157,20 +156,17 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
         </dl>
       </div>
 
-      <div className="mt-5">
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-raised">
-          <div
-            className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out motion-reduce:transition-none"
-            style={{ width: `${pct * 100}%` }}
-          />
-        </div>
-        <p className="mt-2 text-xs text-muted-foreground">
+      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-[48ch] text-meta text-muted-foreground">
           {totalHours === 0
-            ? "Most competitive applicants document 100 to 200+ clinical hours."
+            ? "Log a shift the day you do it. The details are gone by Friday."
             : onTrack === false
-              ? "A little behind the pace you need. One extra shift a month closes the gap."
-              : "Every logged session becomes material for your AMCAS Work & Activities."}
+              ? "You're a bit behind the pace you set. One extra shift a month closes most of the gap."
+              : "Each entry keeps the date, place and what you did, which is what AMCAS asks for later."}
         </p>
+        <Button asChild className="shrink-0 self-start sm:self-auto">
+          <Link to="/hours?log=1">Log hours</Link>
+        </Button>
       </div>
     </BentoCard>
   );

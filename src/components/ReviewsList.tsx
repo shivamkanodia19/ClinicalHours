@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Star, ChevronDown, Trash2 } from "lucide-react";
 import { format } from "date-fns";
@@ -165,7 +164,7 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
         <Star
           key={star}
           className={`h-4 w-4 ${
-            star <= rating ? "fill-primary text-primary" : "text-muted-foreground"
+            star <= rating ? "fill-brand-coral text-brand-coral" : "text-border-strong"
           }`}
         />
       ))}
@@ -174,16 +173,16 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
 
   if (loading && reviews.length === 0) {
     return (
-      <div className="text-center py-4 text-muted-foreground">
-        Loading reviews...
+      <div className="py-4 text-ui text-muted-foreground" role="status">
+        Loading reviews…
       </div>
     );
   }
 
   if (reviews.length === 0) {
     return (
-      <div className="text-center py-4 text-muted-foreground">
-        No reviews yet. Be the first to share your experience!
+      <div className="py-4 text-ui text-muted-foreground">
+        No reviews yet. If you've volunteered or shadowed here, yours would help the next student.
       </div>
     );
   }
@@ -192,14 +191,21 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
 
   return (
     <div className="space-y-4">
-      <h4 className="font-medium text-sm text-muted-foreground">
-        {totalCount > 0 ? `${totalCount} Review${totalCount !== 1 ? "s" : ""}` : "No reviews"}
-      </h4>
+      <h3 className="font-sans text-ui font-semibold text-foreground">
+        {totalCount > 0 ? (
+          <>
+            <span className="tabular-nums">{totalCount}</span> review{totalCount !== 1 ? "s" : ""}
+          </>
+        ) : (
+          "No reviews yet"
+        )}
+      </h3>
+      <ul className="divide-y divide-border border-y border-border">
       {reviews.map((review) => {
         const canDelete = canDeleteReview(review);
         return (
-          <Card key={review.id} className="bg-muted/30">
-            <CardContent className="p-4">
+          <li key={review.id} className="py-4">
+            <div>
               <div className="flex items-start justify-between mb-3">
                 <div className="flex-1">
                   <UserProfileBadge
@@ -209,7 +215,7 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
                     graduationYear={review.profiles?.graduation_year}
                     clinicalHours={review.profiles?.clinical_hours}
                   />
-                  <p className="text-xs text-muted-foreground mt-1 ml-9">
+                  <p className="mt-1 ml-9 text-meta text-muted-foreground tabular-nums">
                     {format(new Date(review.created_at), "MMM d, yyyy")}
                   </p>
                 </div>
@@ -234,11 +240,11 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
               </div>
 
             {review.comment && (
-              <p className="text-sm text-foreground mb-3">{review.comment}</p>
+              <p className="mb-3 max-w-prose text-body text-foreground">{review.comment}</p>
             )}
 
             {/* Show individual ratings if provided */}
-            <div className="flex flex-wrap gap-4 text-xs">
+            <div className="flex flex-wrap gap-4 text-meta">
               {review.overall_experience && (
                 <div className="flex items-center gap-1">
                   <span className="text-muted-foreground">Experience:</span>
@@ -258,17 +264,18 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
                 </div>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </li>
         );
       })}
+      </ul>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Review</AlertDialogTitle>
+            <AlertDialogTitle>Delete this review?</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this review? This action cannot be undone.
+              You can't get it back after you delete it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -277,7 +284,7 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
               onClick={handleDeleteReview}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Delete
+              Delete review
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -285,14 +292,13 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
       
       {hasMore && (
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
-          className="w-full"
           onClick={handleLoadMore}
           disabled={loading}
         >
-          <ChevronDown className="h-4 w-4 mr-2" />
-          {loading ? "Loading..." : `Show More Reviews (${totalCount - reviews.length} remaining)`}
+          <ChevronDown strokeWidth={1.75} />
+          {loading ? "Loading…" : `Show ${totalCount - reviews.length} more`}
         </Button>
       )}
     </div>

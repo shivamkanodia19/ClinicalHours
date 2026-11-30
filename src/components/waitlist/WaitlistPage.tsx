@@ -80,12 +80,6 @@ export default function WaitlistPage() {
     })();
   }, [slug, directWaitlistId]);
 
-  useEffect(() => {
-    const prev = document.body.style.backgroundColor;
-    document.body.style.backgroundColor = '#0f0f0f';
-    return () => { document.body.style.backgroundColor = prev; };
-  }, []);
-
   if (loading) {
     return (
       <div className="wl-root pa-root">
@@ -99,7 +93,7 @@ export default function WaitlistPage() {
   if (notFound) {
     return (
       <div className="wl-root pa-root">
-        <Helmet><title>Waitlist Not Found | ClinicalHours</title></Helmet>
+        <Helmet><title>Waitlist not found | ClinicalHours</title></Helmet>
         <nav className="pa-topnav">
           <Link to="/" className="pa-nav-logo"><img src={logo} alt="" /><span className="logo-wordmark"><span className="logo-light">Clinical</span><span className="logo-bold">Hours</span></span></Link>
         </nav>
@@ -109,7 +103,7 @@ export default function WaitlistPage() {
               <Clock size={24} style={{ color: 'var(--pa-text-3)' }} />
             </div>
             <h1 className="wl-closed-title">Waitlist not found</h1>
-            <p className="wl-closed-body">This waitlist link is invalid or has been removed.</p>
+            <p className="wl-closed-body">This link doesn't match a waitlist. The clinic may have removed it.</p>
           </div>
         </div>
       </div>
@@ -131,8 +125,8 @@ export default function WaitlistPage() {
       <nav className="pa-topnav">
         <Link to="/" className="pa-nav-logo"><img src={logo} alt="" /><span className="logo-wordmark"><span className="logo-light">Clinical</span><span className="logo-bold">Hours</span></span></Link>
         <div className="pa-nav-links">
-          <Link to="/opportunities">Browse Opportunities</Link>
-          <Link to="/auth">Sign In</Link>
+          <Link to="/opportunities">Find places</Link>
+          <Link to="/auth">Sign in</Link>
         </div>
       </nav>
 
@@ -145,7 +139,7 @@ export default function WaitlistPage() {
               {clinicLocation && <><span style={{ margin: '0 4px' }}>·</span>{clinicLocation}</>}
             </div>
             <h1 className="pa-pos-title">
-              {selectedWaitlist ? selectedWaitlist.title : 'Join a Waitlist'}
+              {selectedWaitlist ? selectedWaitlist.title : 'Join a waitlist'}
             </h1>
             <div className="pa-pos-tags">
               <span className="pa-tag pa-tag-accent">Waitlist</span>
@@ -160,7 +154,7 @@ export default function WaitlistPage() {
             </div>
             <h1 className="wl-closed-title">Waitlist is currently closed</h1>
             <p className="wl-closed-body">
-              This clinic's waitlist is not accepting new submissions at this time. Please check back later.
+              This clinic isn't taking new names right now. Waitlists usually reopen when a volunteer cohort wraps up, so check back in a few weeks.
             </p>
           </div>
         ) : selectedClosed ? (
@@ -185,7 +179,7 @@ export default function WaitlistPage() {
                     style={{ background: 'none', border: 'none', color: 'var(--pa-accent)', cursor: 'pointer', padding: 0, fontSize: 13 }}
                     onClick={() => setSelectedWaitlist(null)}
                   >
-                    ← Choose a different waitlist
+                    Choose a different waitlist
                   </button>
                 )}
               </div>
@@ -202,7 +196,7 @@ export default function WaitlistPage() {
               <Clock size={24} style={{ color: 'var(--pa-text-3)' }} />
             </div>
             <h1 className="wl-closed-title">No open waitlists</h1>
-            <p className="wl-closed-body">There are no waitlists accepting signups right now. Please check back later.</p>
+            <p className="wl-closed-body">None of this clinic's waitlists are taking signups right now. Check back in a few weeks.</p>
           </div>
         ) : (
           <div className="pa-section-card">
@@ -224,7 +218,7 @@ export default function WaitlistPage() {
                     padding: 14,
                     cursor: 'pointer',
                     border: '1px solid var(--pa-border)',
-                    borderRadius: 8,
+                    borderRadius: 'var(--radius)',
                     background: 'transparent',
                     color: 'inherit',
                   }}

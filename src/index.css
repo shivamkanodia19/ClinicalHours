@@ -1,32 +1,62 @@
 /*
- * ClinicalHours design system — tokens + base styles.
- * Documentation: docs/revamp/design-system.md
+ * ClinicalHours visual system: "Paper Ledger".
+ * Spec: docs/revamp/ui-direction-paper-ledger.md
+ * Usage: docs/revamp/design-system.md
  *
- * All colors are HSL triplets consumed as hsl(var(--token) / <alpha>).
- * The app is forced dark (next-themes forcedTheme="dark"), so :root and .dark
- * share the same dark palette; there is no light theme to maintain.
+ * Colors are HSL triplets consumed as hsl(var(--token) / <alpha>).
+ * Light is the default (:root). Dark lives under .dark (next-themes, class strategy).
  */
 
 /* ---------- Fonts: latin subset only (self-hosted via @fontsource-variable) ---------- */
 @font-face {
-  font-family: "Inter Variable";
+  font-family: "Fraunces Variable";
   font-style: normal;
   font-display: swap;
   font-weight: 100 900;
-  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+  src: url("@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2") format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
     U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 @font-face {
-  font-family: "Plus Jakarta Sans Variable";
+  font-family: "Hanken Grotesk Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 200 800;
-  src: url("@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2")
+  font-weight: 100 900;
+  src: url("@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2")
     format("woff2-variations");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
     U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Metric-matched fallbacks so the swap from system font to webfont doesn't shift layout. */
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Georgia");
+  size-adjust: 104%;
+  ascent-override: 92%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Hanken Fallback";
+  src: local("Arial");
+  size-adjust: 97%;
+  ascent-override: 98%;
+  descent-override: 26%;
+  line-gap-override: 0%;
 }
 
 @tailwind base;
@@ -35,101 +65,199 @@
 
 /* ---------- Tokens ---------- */
 @layer base {
-  :root,
-  .dark {
-    color-scheme: dark;
+  :root {
+    color-scheme: light;
 
     /* Type */
-    --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-      Roboto, "Helvetica Neue", Arial, sans-serif;
-    --font-display: "Plus Jakarta Sans Variable", "Inter Variable", ui-sans-serif, system-ui, -apple-system,
-      BlinkMacSystemFont, "Segoe UI", sans-serif;
-    /* Back-compat alias: existing CSS (position-apply.css, waitlist-form.css) reads --font-heading */
+    --font-display: "Fraunces Variable", "Fraunces Fallback", Georgia, serif;
+    --font-sans: "Hanken Grotesk Variable", "Hanken Fallback", ui-sans-serif, system-ui, -apple-system,
+      "Segoe UI", Arial, sans-serif;
+    --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* Back-compat alias: position-apply.css and waitlist-form.css read --font-heading */
     --font-heading: var(--font-display);
-    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-    /* Core surfaces — near-black ink with a cool blue cast */
-    --background: 222 22% 5%;
-    --foreground: 220 20% 96%;
+    /* Surfaces */
+    --background: 36 33% 97%; /* #faf8f5 paper */
+    --surface: 0 0% 100%; /* panels, row containers */
+    --surface-raised: 0 0% 100%; /* popovers: elevation comes from shadow, not color */
+    --surface-sunken: 36 24% 94%; /* filter rail, table header, empty states, code */
+    --surface-overlay: 0 0% 100%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 24% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 24% 14%;
 
-    --surface: 222 18% 8%; /* default card / panel */
-    --surface-raised: 222 17% 10.5%; /* popovers, hovered cards, inputs */
-    --surface-overlay: 222 16% 13%; /* menus, highest elevation */
+    /* Content */
+    --foreground: 222 24% 14%; /* #1b202c ink */
+    --muted-foreground: 222 10% 40%; /* #5c6270 lightest allowed text */
 
-    --card: 222 18% 8%;
-    --card-foreground: 220 20% 96%;
+    /* Accent: one color, three jobs (action, link, selection) */
+    --primary: 5 45% 38%; /* #8d3d35 deep logo coral */
+    --primary-hover: 5 48% 32%;
+    --primary-foreground: 0 0% 100%;
+    --primary-soft: 8 50% 94%; /* selected row, saved state background */
 
-    --popover: 222 17% 10.5%;
-    --popover-foreground: 220 20% 96%;
+    /* Brand pastels: decoration and data only, never text */
+    --brand-coral: 4 45% 61%;
+    --peach: 18 52% 74%;
+    --sky: 199 34% 78%;
+    --sand: 22 26% 79%;
+    --peach-soft: 18 55% 94%;
+    --sky-soft: 199 30% 93%;
+    --sand-soft: 30 30% 93%;
+    --indigo: 270 13% 40%; /* violet ink for category text (name kept) */
+    --indigo-soft: 270 18% 94%;
+    --indigo-foreground: 0 0% 100%;
+    --sky-ink: 200 40% 28%;
 
-    /* Brand: clinical teal/emerald */
-    --primary: 4 50% 62%; /* logo coral #ca7670 */
-    --primary-foreground: 222 30% 6%;
-    --primary-soft: 10 62% 76%; /* lighter coral for accent text/icons on dark */
-    --peach: 18 52% 74%; /* logo peach #d7ab98 */
-    --sky: 199 34% 78%; /* logo sky #baced7 */
+    /* Neutrals for shadcn */
+    --secondary: 36 24% 94%;
+    --secondary-foreground: 222 24% 14%;
+    --muted: 36 24% 94%;
+    --accent: 36 20% 92%; /* hover background for ghost buttons and menu items */
+    --accent-foreground: 222 24% 14%;
 
-    /* Secondary accent: indigo (use sparingly) */
-    --indigo: 272 22% 72%; /* logo violet #8f8099, lifted for dark surfaces (token name kept) */
-    --indigo-foreground: 222 30% 6%;
-
-    --secondary: 222 15% 14%;
-    --secondary-foreground: 220 16% 90%;
-
-    --muted: 222 15% 12%;
-    --muted-foreground: 220 10% 64%; /* ≥ 4.5:1 on background */
-
-    --accent: 222 15% 14%;
-    --accent-foreground: 220 20% 96%;
-
-    /* Status */
-    --success: 152 62% 45%;
-    --success-foreground: 222 30% 6%;
-    --warning: 38 92% 55%;
-    --warning-foreground: 222 30% 6%;
-    --destructive: 0 72% 58%;
+    /* Status: meaning only, always paired with a word or icon */
+    --success: 150 45% 26%;
+    --success-soft: 150 35% 93%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 70% 28%;
+    --warning-soft: 38 70% 92%;
+    --warning-foreground: 0 0% 100%;
+    --destructive: 0 60% 40%;
+    --destructive-soft: 0 60% 95%;
     --destructive-foreground: 0 0% 100%;
-    --premium: 43 96% 58%; /* amber */
-    --premium-foreground: 30 40% 8%;
-    --info: 210 90% 64%;
-    --info-foreground: 222 30% 6%;
+    --info: 200 40% 28%;
+    --info-soft: 199 30% 93%;
+    --info-foreground: 0 0% 100%;
+    --premium: 32 70% 28%;
+    --premium-soft: 38 70% 92%;
+    --premium-foreground: 0 0% 100%;
 
-    /* Lines */
-    /* Opaque triplets (≈ white/8% and white/14% over the ink background) so Tailwind
-       opacity modifiers like border-border/50 keep working. */
-    --border: 222 14% 14.5%;
-    --border-strong: 222 12% 21%;
-    --input: 222 13% 17%;
-    --ring: 4 55% 64%;
+    /* Stroke */
+    --border: 30 16% 87%; /* hairline dividers, decorative */
+    --border-strong: 28 12% 54%; /* input and checkbox borders, 3.4:1 on white */
+    --input: 28 12% 54%;
+    --ring: 5 45% 38%;
+    --scrim: 222 24% 10%; /* modal backdrop, used at ~45% */
 
-    --radius: 0.75rem;
+    /* Charts (data only) */
+    --chart-1: 4 45% 55%;
+    --chart-2: 270 13% 52%;
+    --chart-3: 199 30% 50%;
+    --chart-4: 18 45% 60%;
+    --chart-5: 150 30% 40%;
 
-    /* Elevation */
-    --shadow-sm: 0 1px 2px 0 hsl(222 40% 2% / 0.4);
-    --shadow-md: 0 4px 12px -2px hsl(222 40% 2% / 0.45), 0 2px 4px -2px hsl(222 40% 2% / 0.3);
-    --shadow-lg: 0 12px 32px -8px hsl(222 40% 2% / 0.55), 0 4px 8px -4px hsl(222 40% 2% / 0.35);
-    --shadow-xl: 0 24px 64px -16px hsl(222 40% 2% / 0.65);
-    --highlight: inset 0 1px 0 0 hsl(0 0% 100% / 0.05); /* soft top inner highlight */
-    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.35), 0 8px 28px -6px hsl(var(--primary) / 0.35);
+    --radius: 0.375rem; /* 6px */
 
-    /* Motion */
-    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-    --duration-fast: 150ms;
-    --duration-base: 220ms;
-    --transition-base: all var(--duration-base) var(--ease-out);
-    --transition-smooth: all 0.3s var(--ease-out);
+    /* Elevation: only floating things get a shadow */
+    --shadow-border: 0 0 0 1px hsl(var(--border));
+    --shadow-sm: 0 1px 2px hsl(222 24% 14% / 0.06);
+    --shadow-md: 0 4px 12px -2px hsl(222 24% 14% / 0.1), 0 1px 3px hsl(222 24% 14% / 0.06);
+    --shadow-lg: 0 16px 40px -12px hsl(222 24% 14% / 0.18);
+    --shadow-xl: var(--shadow-lg);
+    /* Retired. Kept as no-ops so old box-shadow lists still parse. */
+    --highlight: 0 0 #0000;
+    --shadow-glow: 0 0 #0000;
+
+    /* Motion: one curve, one duration */
+    --duration: 150ms;
+    --duration-overlay: 200ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    /* Back-compat names used by older CSS */
+    --ease-out: var(--ease);
+    --duration-fast: var(--duration);
+    --duration-base: var(--duration);
 
     /* Layout */
     --nav-height: 4rem;
 
-    --sidebar-background: 222 20% 6.5%;
-    --sidebar-foreground: 220 16% 90%;
-    --sidebar-primary: 4 50% 62%;
-    --sidebar-primary-foreground: 222 30% 6%;
-    --sidebar-accent: 222 15% 12%;
-    --sidebar-accent-foreground: 220 20% 96%;
-    --sidebar-border: 222 14% 14.5%;
-    --sidebar-ring: 4 55% 64%;
+    --sidebar-background: 36 24% 94%;
+    --sidebar-foreground: 222 24% 14%;
+    --sidebar-primary: 5 45% 38%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 36 20% 90%;
+    --sidebar-accent-foreground: 222 24% 14%;
+    --sidebar-border: 30 16% 87%;
+    --sidebar-ring: 5 45% 38%;
+  }
+
+  .dark {
+    color-scheme: dark;
+
+    --background: 222 18% 9%;
+    --surface: 222 16% 12%;
+    --surface-raised: 222 15% 15%;
+    --surface-sunken: 222 18% 7%;
+    --surface-overlay: 222 15% 15%;
+    --card: 222 16% 12%;
+    --card-foreground: 36 24% 93%;
+    --popover: 222 15% 15%;
+    --popover-foreground: 36 24% 93%;
+
+    --foreground: 36 24% 93%;
+    --muted-foreground: 222 10% 66%;
+
+    --primary: 6 58% 72%;
+    --primary-hover: 6 62% 78%;
+    --primary-foreground: 222 24% 10%;
+    --primary-soft: 6 25% 18%;
+
+    --brand-coral: 4 45% 61%;
+    --peach-soft: 18 20% 18%;
+    --sky-soft: 199 18% 17%;
+    --sand-soft: 30 12% 18%;
+    --indigo: 270 20% 76%;
+    --indigo-soft: 270 14% 19%;
+    --indigo-foreground: 222 24% 10%;
+    --sky-ink: 199 40% 76%;
+
+    --secondary: 222 14% 17%;
+    --secondary-foreground: 36 24% 93%;
+    --muted: 222 14% 17%;
+    --accent: 222 14% 19%;
+    --accent-foreground: 36 24% 93%;
+
+    --success: 150 40% 62%;
+    --success-soft: 150 25% 15%;
+    --success-foreground: 222 24% 10%;
+    --warning: 36 70% 64%;
+    --warning-soft: 36 35% 15%;
+    --warning-foreground: 222 24% 10%;
+    --destructive: 0 65% 70%;
+    --destructive-soft: 0 35% 17%;
+    --destructive-foreground: 222 24% 10%;
+    --info: 199 40% 72%;
+    --info-soft: 199 25% 16%;
+    --info-foreground: 222 24% 10%;
+    --premium: 36 70% 64%;
+    --premium-soft: 36 35% 15%;
+    --premium-foreground: 222 24% 10%;
+
+    --border: 222 12% 20%;
+    --border-strong: 222 10% 44%;
+    --input: 222 10% 44%;
+    --ring: 6 58% 72%;
+    --scrim: 0 0% 0%;
+
+    --chart-1: 4 55% 66%;
+    --chart-2: 270 20% 70%;
+    --chart-3: 199 34% 66%;
+    --chart-4: 18 52% 70%;
+    --chart-5: 150 35% 58%;
+
+    --shadow-sm: 0 0 0 1px hsl(var(--border));
+    --shadow-md: 0 0 0 1px hsl(var(--border)), 0 4px 12px -2px hsl(0 0% 0% / 0.4);
+    --shadow-lg: 0 0 0 1px hsl(var(--border)), 0 16px 40px -12px hsl(0 0% 0% / 0.4);
+
+    --sidebar-background: 222 18% 7%;
+    --sidebar-foreground: 36 24% 93%;
+    --sidebar-primary: 6 58% 72%;
+    --sidebar-primary-foreground: 222 24% 10%;
+    --sidebar-accent: 222 14% 17%;
+    --sidebar-accent-foreground: 36 24% 93%;
+    --sidebar-border: 222 12% 20%;
+    --sidebar-ring: 6 58% 72%;
   }
 }
 
@@ -149,10 +277,10 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.6;
     font-weight: 400;
-    font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits */
     overflow-x: clip;
-    text-rendering: optimizeLegibility;
   }
 
   #root {
@@ -160,115 +288,224 @@
   }
 
   h1,
-  h2,
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-optical-sizing: auto;
+    font-variation-settings: "SOFT" 50, "WONK" 0;
+    text-wrap: balance;
+    color: hsl(var(--foreground));
+  }
+
+  h1 {
+    font-size: 2.25rem;
+    line-height: 1.1;
+    letter-spacing: -0.022em;
+  }
+
+  h2 {
+    font-size: 1.75rem;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
   h3,
   h4,
   h5,
   h6 {
-    font-family: var(--font-display);
+    font-family: var(--font-sans);
     font-weight: 600;
-    letter-spacing: -0.02em;
     text-wrap: balance;
   }
 
-  h1 {
-    font-weight: 700;
-    letter-spacing: -0.03em;
+  h3 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+    letter-spacing: -0.012em;
+  }
+
+  h4 {
+    font-size: 1.0625rem;
+    line-height: 1.4;
+    letter-spacing: -0.005em;
   }
 
   p {
     text-wrap: pretty;
   }
 
+  /* Prose defaults. Anything inside .prose-ledger reads like a guide page without one-off classes.
+     .prose-ledger carries one class of specificity so it beats Tailwind preflight (ul{list-style:none},
+     p{margin:0}); utilities still win because they come later in the cascade. A bare <article> only
+     gets zero-specificity hints so cards built on <article> are not affected. */
+  .prose-ledger :where(p, ul, ol, blockquote, table),
+  :where(article) :where(p, ul, ol, blockquote, table) {
+    margin-block: 0 1rem;
+  }
+  .prose-ledger :where(ul),
+  :where(article) :where(ul) {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  .prose-ledger :where(ol),
+  :where(article) :where(ol) {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+  .prose-ledger :where(li),
+  :where(article) :where(li) {
+    margin-block: 0.25rem;
+  }
+  .prose-ledger :where(h2),
+  :where(article) :where(h2) {
+    margin-block: 2.5rem 0.75rem;
+  }
+  .prose-ledger :where(h3),
+  :where(article) :where(h3) {
+    margin-block: 2rem 0.5rem;
+  }
+  .prose-ledger :where(h4),
+  :where(article) :where(h4) {
+    margin-block: 1.5rem 0.5rem;
+  }
+
+  /* Inline links are underlined; the underline thickens on hover (NHS pattern). */
+  :where(.prose-ledger, article, p, li, dd, td, blockquote, label) > a:where(:not([class])),
+  a.link {
+    color: hsl(var(--primary));
+    text-decoration: underline;
+    text-decoration-thickness: max(1px, 0.0625rem);
+    text-underline-offset: 0.16em;
+  }
+  :where(.prose-ledger, article, p, li, dd, td, blockquote, label) > a:where(:not([class])):hover,
+  a.link:hover {
+    color: hsl(var(--primary-hover));
+    text-decoration-thickness: max(3px, 0.1875rem, 0.12em);
+  }
+  :where(.prose-ledger) a:where(:not([class])):visited {
+    color: hsl(270 25% 35%);
+  }
+  .dark :where(.prose-ledger) a:where(:not([class])):visited {
+    color: hsl(270 25% 76%);
+  }
+
+  blockquote {
+    border-left: 4px solid hsl(var(--border-strong));
+    padding-left: 1rem;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+
   ::selection {
-    background: hsl(var(--primary) / 0.3);
+    background: hsl(var(--primary-soft));
     color: hsl(var(--foreground));
   }
 
+  /* One focus ring, everywhere. Transparent-safe so forced-colors mode works. */
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
   }
 
-  /* Elements that draw their own ring via Tailwind (ring-*) opt out of the default outline */
+  /* Elements that draw their own ring via Tailwind (ring-*) can opt out of the default outline */
   .focus-ring-custom:focus-visible {
     outline: none;
   }
 
-  /* Thin, quiet scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: hsl(0 0% 100% / 0.14) transparent;
+    scrollbar-color: hsl(var(--border-strong) / 0.5) transparent;
   }
 }
 
 /* ---------- Components ---------- */
 @layer components {
-  /* Standard bordered surface — what cards use */
+  /* Resting panel: white, 1px border, no shadow */
   .surface {
     background-color: hsl(var(--surface));
     border: 1px solid hsl(var(--border));
-    box-shadow: var(--highlight), var(--shadow-sm);
   }
 
+  /* Floating panel: same, plus the medium shadow */
   .surface-raised {
     background-color: hsl(var(--surface-raised));
     border: 1px solid hsl(var(--border));
-    box-shadow: var(--highlight), var(--shadow-md);
+    box-shadow: var(--shadow-md);
   }
 
-  /* Glass — ONLY for nav bars and overlays */
+  .surface-sunken {
+    background-color: hsl(var(--surface-sunken));
+  }
+
+  /* Retired: glass. Now a solid page-colored bar with a bottom hairline. */
   .glass {
-    background-color: hsl(var(--background) / 0.72);
-    border-color: hsl(var(--border));
-    -webkit-backdrop-filter: saturate(160%) blur(14px);
-    backdrop-filter: saturate(160%) blur(14px);
+    background-color: hsl(var(--background));
+    border-bottom: 1px solid hsl(var(--border));
   }
 
-  /* Gradient text for a single emphasized phrase in a hero headline */
+  /* Retired: gradient text. Plain foreground. */
   .text-gradient-brand {
-    background-image: linear-gradient(
-      100deg,
-      hsl(var(--peach)) 0%,
-      hsl(var(--primary)) 40%,
-      hsl(var(--indigo)) 75%,
-      hsl(var(--sky)) 100%
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: inherit;
   }
 
-  /* Small uppercase label above section headings */
+  /* Retired: uppercase eyebrow. Plain sentence-case small muted text. */
   .eyebrow {
-    font-size: 0.75rem;
-    line-height: 1rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: hsl(var(--primary-soft));
+    font-size: 0.875rem;
+    line-height: 1.45;
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    color: hsl(var(--muted-foreground));
   }
 
-  /* Fine grid texture (use inside AuroraBackground or a hero) */
-  .bg-grid {
-    background-image: linear-gradient(to right, hsl(0 0% 100% / 0.035) 1px, transparent 1px),
-      linear-gradient(to bottom, hsl(0 0% 100% / 0.035) 1px, transparent 1px);
-    background-size: 56px 56px;
-  }
-
-  .mask-fade-b {
-    -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
-    mask-image: linear-gradient(to bottom, #000 40%, transparent);
-  }
-
+  /* Retired: grid texture and masks. No-ops. */
+  .bg-grid,
+  .mask-fade-b,
   .mask-radial {
-    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
-    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+    background-image: none;
+  }
+
+  /* Data label: JetBrains Mono 11px uppercase. ONLY for true data labels (HOURS, MIN AGE). */
+  .data-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1.3;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+
+  /* Inset text (GOV.UK) */
+  .inset-text {
+    border-left: 4px solid hsl(var(--border-strong));
+    padding: 0.25rem 0 0.25rem 1rem;
+  }
+
+  /* Tip / info callout */
+  .callout-info {
+    background-color: hsl(var(--info-soft));
+    color: hsl(var(--foreground));
+    border-left: 4px solid hsl(var(--info));
+    border-radius: 0 calc(var(--radius)) calc(var(--radius)) 0;
+    padding: 1rem;
+  }
+
+  .prose-ledger {
+    max-width: 68ch;
   }
 }
 
 @layer utilities {
-  /* Horizontal scroll regions: smoother on iOS */
   .overflow-x-auto-touch {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -281,7 +518,6 @@
     display: none;
   }
 
-  /* Opt-in 44px touch target (replace the old global mobile rule) */
   .touch-target {
     min-height: 44px;
     min-width: 44px;
@@ -290,24 +526,24 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+
+  /* Named-property transitions only (never transition-all). */
+  .transition-ledger {
+    transition-property: color, background-color, border-color, opacity, transform;
+    transition-duration: var(--duration);
+    transition-timing-function: var(--ease);
+  }
 }
 
 /* ---------- Legacy animation classes (kept safe) ----------
- * The old bouncy keyframes were removed. These classes remain only because
- * existing markup still references them; they now use a short, subtle fade-up
- * and NEVER leave content invisible (no opacity:0 resting state outside the
- * animation). New code should use src/lib/motion.ts instead.
+ * Scroll-reveal fade-ups are gone. These classes still exist because older markup references
+ * them; they are now no-ops so content is always at full opacity.
  */
-@keyframes ch-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 
 .animate-fade-in-up,
 .animate-fade-in-up-delay-1,
@@ -326,61 +562,30 @@
 .animate-fade-in-right,
 .animate-scale-in,
 .animate-bounce-in {
-  animation: ch-fade-up 0.5s var(--ease-out) both;
-}
-.animate-fade-in-up-delay-1,
-.animate-stagger-2 {
-  animation-delay: 0.08s;
-}
-.animate-fade-in-up-delay-2,
-.animate-stagger-3 {
-  animation-delay: 0.16s;
-}
-.animate-fade-in-up-delay-3,
-.animate-stagger-4 {
-  animation-delay: 0.24s;
-}
-.animate-stagger-5 {
-  animation-delay: 0.32s;
-}
-.animate-stagger-6 {
-  animation-delay: 0.4s;
+  animation: none;
+  opacity: 1;
 }
 
+/* Retired: hover lift. Hover never moves things. */
 .hover-lift {
-  transition:
-    transform var(--duration-base) var(--ease-out),
-    box-shadow var(--duration-base) var(--ease-out);
-}
-@media (hover: hover) {
-  .hover-lift:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-md);
-  }
+  transition: none;
 }
 
-/* ---------- Skeleton shimmer ---------- */
-@keyframes ch-shimmer {
-  0% {
-    background-position: -200% 0;
-  }
+/* Skeleton: flat sunken block with a slow opacity pulse. No shimmer gradient. */
+@keyframes ch-pulse {
+  0%,
   100% {
-    background-position: 200% 0;
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
   }
 }
 
 .skeleton-shimmer {
   background-color: hsl(var(--muted));
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    hsl(0 0% 100% / 0.04) 40%,
-    hsl(0 0% 100% / 0.07) 50%,
-    hsl(0 0% 100% / 0.04) 60%,
-    transparent 100%
-  );
-  background-size: 200% 100%;
-  animation: ch-shimmer 1.6s linear infinite;
+  background-image: none;
+  animation: ch-pulse 1.2s ease-in-out infinite;
 }
 
 /* ---------- Mobile ---------- */
@@ -411,7 +616,6 @@
 
   .skeleton-shimmer {
     animation: none;
-    background-image: none;
   }
 }
 

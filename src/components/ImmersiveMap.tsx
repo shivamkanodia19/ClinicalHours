@@ -4,15 +4,12 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Bookmark,
   BookmarkCheck,
-  Clock,
   ExternalLink,
   List as ListIcon,
   Loader2,
   LocateFixed,
-  MapPin,
   Search,
   SlidersHorizontal,
-  Star,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -280,10 +277,10 @@ const ImmersiveMap = () => {
           </SelectContent>
         </Select>
         {near ? (
-          <div className="flex items-center gap-1 rounded-[0.625rem] border border-primary/30 bg-primary/10 pl-2.5 text-sm text-brand-soft">
-            <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="flex items-center gap-1 rounded-md border border-border-strong bg-primary-soft pl-2.5 text-ui text-foreground">
+            <LocateFixed className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
             <Select value={String(radius)} onValueChange={changeRadius}>
-              <SelectTrigger className="h-8 w-[5.5rem] border-0 bg-transparent px-1.5 text-brand-soft shadow-none focus:ring-0" aria-label="Radius">
+              <SelectTrigger className="h-8 w-[5.5rem] border-0 bg-transparent px-1.5 shadow-none" aria-label="Radius">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -300,10 +297,10 @@ const ImmersiveMap = () => {
                 setNear(null);
                 trackFilterChanged("location", "cleared", { source: "map" });
               }}
-              className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-sm hover:bg-accent"
               aria-label="Stop filtering by your location"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
           </div>
         ) : (
@@ -313,23 +310,23 @@ const ImmersiveMap = () => {
           </Button>
         )}
         <Button
-          variant={savedOnly ? "secondary" : "outline"}
+          variant="outline"
           size="sm"
           onClick={toggleSavedOnly}
           aria-pressed={savedOnly}
-          className="h-9 gap-1.5"
+          className={cn("h-9", savedOnly && "bg-primary-soft hover:bg-primary-soft")}
         >
-          <Bookmark className="h-4 w-4" />
-          Saved
+          <Bookmark strokeWidth={1.75} />
+          Saved only
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground" aria-live="polite">
+      <p className="text-ui text-muted-foreground" aria-live="polite">
         {loading ? (
           "Loading sites…"
         ) : (
           <>
             <span className="font-medium tabular-nums text-foreground">{filtered.length.toLocaleString()}</span>{" "}
-            {filtered.length === 1 ? "site" : "sites"}
+            {filtered.length === 1 ? "place" : "places"}
             {near ? ` within ${radius} mi` : " on the map"}
           </>
         )}
@@ -341,39 +338,28 @@ const ImmersiveMap = () => {
     <div className="space-y-3">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <span className={cn("inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium", typeBadgeClass(selected.type))}>
-            {typeLabel(selected.type)}
-          </span>
-          <h2 className="mt-1.5 font-display text-base font-semibold leading-snug">{selected.name}</h2>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-              {selected.location}
-            </span>
-            {formatDistance(selectedDistance) && <span className="tabular-nums text-brand-soft">{formatDistance(selectedDistance)}</span>}
+          <h2 className="font-sans text-h4 font-semibold leading-snug text-foreground">{selected.name}</h2>
+          <p className="mt-0.5 text-meta text-muted-foreground">
+            <span className={typeBadgeClass(selected.type)}>{typeLabel(selected.type)}</span> · {selected.location}
+            {formatDistance(selectedDistance) && <> · <span className="tabular-nums">{formatDistance(selectedDistance)}</span></>}
           </p>
         </div>
         <button
           type="button"
           onClick={() => setSelectedId(null)}
-          className="-mr-1 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-mr-1 -mt-1 inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           aria-label="Close"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" strokeWidth={1.75} />
         </button>
       </div>
       {detail ? (
-        <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          {cleanHours(detail.hours_required) && (
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-              {cleanHours(detail.hours_required)}
-            </span>
-          )}
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-meta text-muted-foreground">
+          {cleanHours(detail.hours_required) && <span className="tabular-nums">{cleanHours(detail.hours_required)}</span>}
           {detail.review_count > 0 && detail.avg_rating != null && (
-            <span className="inline-flex items-center gap-1 tabular-nums">
-              <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-hidden="true" />
-              {detail.avg_rating.toFixed(1)} ({detail.review_count})
+            <span className="tabular-nums">
+              {detail.avg_rating.toFixed(1)}
+              <span className="sr-only"> out of 5</span> rating ({detail.review_count})
             </span>
           )}
         </div>
@@ -382,14 +368,14 @@ const ImmersiveMap = () => {
       )}
       <div className="grid grid-cols-[auto_1fr] gap-2">
         <Button
-          variant={saved.savedIds.has(selected.id) ? "secondary" : "outline"}
+          variant="outline"
           size="icon"
           onClick={() => toggleSave(selected.id)}
           disabled={saved.pendingIds.has(selected.id)}
           aria-pressed={saved.savedIds.has(selected.id)}
           aria-label={saved.savedIds.has(selected.id) ? "Remove from saved" : "Save"}
         >
-          {saved.savedIds.has(selected.id) ? <BookmarkCheck className="h-4 w-4 text-brand-soft" /> : <Bookmark className="h-4 w-4" />}
+          {saved.savedIds.has(selected.id) ? <BookmarkCheck className="text-primary" strokeWidth={1.75} /> : <Bookmark strokeWidth={1.75} />}
         </Button>
         <Button asChild>
           <Link to={opportunityPath(selected)} state={{ from: "map" }}>
@@ -403,9 +389,10 @@ const ImmersiveMap = () => {
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => trackOutboundApplyClick(selected.id, ensureHttps(detail.website!), { source: "map", label: "website" })}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-brand-soft underline-offset-4 hover:underline"
+          className="link inline-flex items-center gap-1.5 text-ui"
         >
-          Visit website <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          Visit website <ExternalLink className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+          <span className="sr-only">(opens in a new tab)</span>
         </a>
       )}
     </div>
@@ -430,47 +417,47 @@ const ImmersiveMap = () => {
 
       {/* Desktop panel */}
       <div className="absolute left-4 top-4 hidden max-h-[calc(100%-2rem)] w-[22rem] flex-col gap-3 md:flex">
-        <div className="glass rounded-2xl border border-border-strong p-4 shadow-elev-lg">
-          <h1 className="mb-3 text-lg font-semibold">Opportunity map</h1>
+        <div className="rounded-lg border border-border bg-surface p-4 shadow-md">
+          <h1 className="mb-3 font-sans text-h4 font-semibold">Places on the map</h1>
           {filtersUI}
-          {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+          {error && <p className="mt-2 text-ui text-destructive">{error}</p>}
         </div>
         {selectedCard ? (
-          <div className="glass rounded-2xl border border-border-strong p-4 shadow-elev-lg">{selectedCard}</div>
+          <div className="rounded-lg border border-border bg-surface p-4 shadow-md">{selectedCard}</div>
         ) : nearestList.length > 0 ? (
-          <div className="glass min-h-0 overflow-y-auto rounded-2xl border border-border-strong p-2 shadow-elev-lg">
-            <p className="px-2 pb-1 pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Nearest to you</p>
-            <ul>
+          <div className="min-h-0 overflow-y-auto rounded-lg border border-border bg-surface shadow-md">
+            <p className="border-b border-border px-4 py-2 text-ui font-semibold text-foreground">Nearest to you</p>
+            <ul className="divide-y divide-border">
               {nearestList.map((p) => (
                 <li key={p.id}>
                   <button
                     type="button"
                     onClick={() => handleSelect(p.id)}
-                    className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{p.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {typeLabel(p.type)} · {p.location}
+                      <span className="block truncate text-ui font-semibold text-foreground">{p.name}</span>
+                      <span className="block truncate text-meta text-muted-foreground">
+                        <span className="text-indigo">{typeLabel(p.type)}</span> · {p.location}
                       </span>
                     </span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDistance(p.distance)}</span>
+                    <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{formatDistance(p.distance)}</span>
                   </button>
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
-        <Button variant="outline" asChild className="glass self-start">
+        <Button variant="outline" asChild className="self-start shadow-md">
           <Link to="/opportunities">
-            <ListIcon className="h-4 w-4" /> List view
+            <ListIcon strokeWidth={1.75} /> Show as a list
           </Link>
         </Button>
       </div>
 
       {/* Mobile top bar */}
       <div className="absolute inset-x-3 top-3 md:hidden">
-        <div className="glass flex items-center gap-2 rounded-2xl border border-border-strong p-2 shadow-elev-lg">
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-surface p-2 shadow-md">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
@@ -479,33 +466,33 @@ const ImmersiveMap = () => {
               onChange={(e) => setQuery(e.target.value.slice(0, 100))}
               placeholder="Search name or city"
               aria-label="Search the map by name or city"
-              className="h-9 border-0 bg-transparent pl-9 shadow-none focus-visible:ring-0"
+              className="h-9 border-0 bg-transparent pl-9 shadow-none"
             />
           </div>
           <Button
-            variant={panelOpen ? "secondary" : "ghost"}
+            variant="ghost"
             size="icon"
             onClick={() => setPanelOpen((o) => !o)}
             aria-expanded={panelOpen}
             aria-label="Filters"
-            className="h-9 w-9"
+            className={cn("h-9 w-9", panelOpen && "bg-accent")}
           >
-            <SlidersHorizontal className="h-4 w-4" />
+            <SlidersHorizontal strokeWidth={1.75} />
           </Button>
           <Button variant="ghost" size="icon" asChild className="h-9 w-9">
             <Link to="/opportunities" aria-label="List view">
-              <ListIcon className="h-4 w-4" />
+              <ListIcon strokeWidth={1.75} />
             </Link>
           </Button>
         </div>
         <AnimatePresence initial={false}>
           {panelOpen && (
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
-              transition={{ duration: 0.2, ease: EASE_OUT }}
-              className="glass mt-2 rounded-2xl border border-border-strong p-3 shadow-elev-lg"
+              initial={reduceMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15, ease: EASE_OUT }}
+              className="mt-2 rounded-lg border border-border bg-surface p-3 shadow-md"
             >
               {filtersUI}
             </motion.div>
@@ -518,11 +505,11 @@ const ImmersiveMap = () => {
         {selected && (
           <motion.div
             key={selected.id}
-            initial={reduceMotion ? false : { y: 24, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { y: 24, opacity: 0 }}
-            transition={{ duration: 0.25, ease: EASE_OUT }}
-            className="absolute inset-x-0 bottom-0 z-10 rounded-t-2xl border-t border-border-strong bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-elev-lg md:hidden"
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15, ease: EASE_OUT }}
+            className="absolute inset-x-0 bottom-0 z-10 rounded-t-lg border-t border-border bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg md:hidden"
             role="dialog"
             aria-label={selected.name}
           >

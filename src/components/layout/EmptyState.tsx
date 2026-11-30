@@ -3,18 +3,23 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface EmptyStateProps {
+  /** Optional small line icon. Shown plain (no tile), in muted color. */
   icon?: LucideIcon;
+  /** A plain sentence: "No hours logged yet". */
   title: ReactNode;
+  /** One short line suggesting the next step. */
   description?: ReactNode;
-  /** Primary/secondary buttons. */
+  /** One primary action, maybe one secondary. */
   action?: ReactNode;
-  /** "card" = bordered dashed panel (default); "plain" = no border. */
+  /** "card" = sunken area with a dashed outline (default). "plain" = no box. */
   variant?: "card" | "plain";
   size?: "sm" | "md";
+  /** "left" (default) or "center". Centered is for full-page empty views like a saved list. */
+  align?: "left" | "center";
   className?: string;
 }
 
-/** Friendly zero-data / no-results state. Always offer a next step via `action`. */
+/** Plain empty / zero-results state (spec 6.11). Always offer a next step via `action`. */
 export function EmptyState({
   icon: Icon,
   title,
@@ -22,32 +27,26 @@ export function EmptyState({
   action,
   variant = "card",
   size = "md",
+  align = "left",
   className,
 }: EmptyStateProps) {
+  const centered = align === "center";
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center text-center",
-        size === "sm" ? "gap-2 px-4 py-8" : "gap-3 px-6 py-14",
-        variant === "card" && "rounded-2xl border border-dashed border-border-strong bg-surface/50",
+        "flex flex-col",
+        centered ? "items-center text-center" : "items-start text-left",
+        size === "sm" ? "gap-1.5 px-4 py-6" : "gap-2 px-6 py-12",
+        variant === "card" && "rounded-lg border border-dashed border-border-strong bg-surface-sunken",
         className,
       )}
     >
-      {Icon && (
-        <div
-          className={cn(
-            "mb-1 flex items-center justify-center rounded-xl border border-border bg-surface-raised text-brand-soft shadow-elev-sm",
-            size === "sm" ? "h-9 w-9" : "h-11 w-11",
-          )}
-        >
-          <Icon className={size === "sm" ? "h-4 w-4" : "h-5 w-5"} aria-hidden="true" />
-        </div>
+      {Icon && <Icon className="mb-1 h-6 w-6 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />}
+      <h3 className="font-sans text-h4 font-semibold text-foreground">{title}</h3>
+      {description && <p className="max-w-[52ch] text-ui text-muted-foreground">{description}</p>}
+      {action && (
+        <div className={cn("mt-3 flex flex-wrap items-center gap-2", centered && "justify-center")}>{action}</div>
       )}
-      <h3 className={cn("font-display font-semibold text-foreground", size === "sm" ? "text-base" : "text-lg")}>
-        {title}
-      </h3>
-      {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
-      {action && <div className="mt-3 flex flex-wrap items-center justify-center gap-2">{action}</div>}
     </div>
   );
 }

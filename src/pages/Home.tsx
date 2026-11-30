@@ -1,36 +1,27 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  Bookmark,
-  CheckCircle2,
-  ClipboardList,
-  Clock,
-  Download,
-  MapPin,
-  PenLine,
-  Search,
-  Sparkles,
-  Star,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { Section, SectionHeading } from "@/components/layout/Section";
-import { AuroraBackground } from "@/components/layout/AuroraBackground";
-import { Reveal, RevealGroup, RevealItem } from "@/components/layout/Reveal";
+import { Stat, StatRow } from "@/components/layout/Stat";
+import { DataLabel } from "@/components/layout/DataLabel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ProductVideo } from "@/components/media/ProductVideo";
-import { posterFor } from "@/components/media/mediaSources";
-import { useSiteStats, roundedPlus, STUDENT_COUNT_RPC as STUDENT_COUNT_ENABLED } from "@/components/marketing/useSiteStats";
+import { HumanHeroVideo } from "@/components/media/HumanHeroVideo";
+import { PRODUCT_CLIPS } from "@/components/media/clips";
+import { getHumanClip } from "@/components/media/humanClips";
+import { useSiteStats, STUDENT_COUNT_RPC as STUDENT_COUNT_ENABLED } from "@/components/marketing/useSiteStats";
 import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
 import { hasStoredSession } from "@/components/marketing/storedSession";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SUPPORT_EMAIL } from "@/lib/site";
 import { trackOpportunitySearch } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
+import logoMark from "@/assets/logo.png";
 
 /* ------------------------------------------------------------------------- */
 /* Content                                                                    */
@@ -65,23 +56,36 @@ const FAQS: { q: string; a: string }[] = [
   },
 ];
 
-const STEPS = [
+const STEPS: { title: string; body: string; link?: { to: string; label: string } }[] = [
   {
-    icon: Search,
-    title: "Search near you",
-    body: "Type a city or ZIP to see hospitals, clinics, hospices and EMT programs sorted by distance, or explore them on the map.",
+    title: "Find a place",
+    body: "Search your city or ZIP. Before you get attached to one, check the minimum age and whether it takes students at all.",
+    link: { to: "/opportunities", label: "Search opportunities" },
   },
   {
-    icon: Bookmark,
-    title: "Save and apply",
-    body: "Save the programs that fit, follow each one's application steps, and track every status from interested to accepted.",
+    title: "Call or apply",
+    body: "Follow the steps on the listing. A lot of hospitals want a TB test, a background check and an orientation first, so start a few weeks before you want to begin. Mark each place as saved, applied or accepted so you know who you're waiting on.",
   },
   {
-    icon: Clock,
-    title: "Log hours and write",
-    body: "Record your shifts and reflections as you go, then export them when it is time to write your application.",
+    title: "Log your hours",
+    body: "After each shift, write down the date, the hours and one thing you saw. When AMCAS opens you export the list instead of digging through old notes.",
+    link: { to: "/clinical-hours-tracker", label: "See how the hour tracker works" },
   },
 ];
+
+const FEATURED_GUIDE = {
+  slug: "how-many-clinical-hours-for-medical-school",
+  title: "How many clinical hours do you need for medical school?",
+  body: "There's no official minimum for MD or DO programs. This guide collects the ranges advisors actually give for clinical, shadowing and volunteer hours, with sources.",
+};
+
+const MORE_GUIDES = [
+  { slug: "what-counts-as-clinical-experience", title: "What counts as clinical experience" },
+  { slug: "how-to-find-physician-shadowing", title: "How to find physician shadowing, with an email template" },
+  { slug: "hospice-volunteering-for-pre-meds", title: "Hospice volunteering: what you do and how to start" },
+];
+
+const fmt = (n: number) => n.toLocaleString("en-US");
 
 /* ------------------------------------------------------------------------- */
 /* Page                                                                       */
@@ -149,23 +153,23 @@ function Landing() {
         ]}
       />
 
-      <Hero opportunities={stats.opportunities} />
-      <StatsRow stats={stats} />
-      <Features />
-      <BrowseByState />
+      <Hero stats={stats} />
+      <ProductTour />
       <HowItWorks />
+      <BrowseByState />
+      <Guides />
       <Faq />
-      <FinalCta />
       <OurStory />
+      <ProofBand opportunities={stats.opportunities} />
     </PageShell>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Hero                                                                       */
+/* Search (hero and closing band)                                            */
 /* ------------------------------------------------------------------------- */
 
-function HeroSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
+function HomeSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
 
@@ -180,382 +184,242 @@ function HeroSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
     go(q, `home_${id}`);
   };
 
+  const lg = size === "lg";
+
   return (
     <form role="search" onSubmit={onSubmit} className="w-full">
-      <label htmlFor={`home-search-${id}`} className="sr-only">
-        City, state or ZIP code
+      <label htmlFor={`home-search-${id}`} className={cn("mb-2 block text-ui font-medium text-foreground", !lg && "sr-only")}>
+        Where are you looking?
       </label>
-      <div
-        className={cn(
-          "flex items-center gap-2 rounded-2xl border border-border-strong bg-surface/90 p-1.5 shadow-elev-md transition-shadow",
-          "focus-within:border-primary/60 focus-within:shadow-glow",
-        )}
-      >
-        <MapPin className="ml-2.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <input
-          id={`home-search-${id}`}
-          type="search"
-          inputMode="search"
-          enterKeyHint="search"
-          autoComplete="address-level2"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="City, state or ZIP code"
-          className={cn(
-            "min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none",
-            size === "lg" ? "h-11 text-base" : "h-10 text-sm",
-          )}
-        />
-        <Button type="submit" size={size === "lg" ? "lg" : "default"} className="shrink-0 gap-2 px-4 sm:px-5">
-          <Search className="h-4 w-4" aria-hidden="true" />
-          <span>Search</span>
+      <div className="flex gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            id={`home-search-${id}`}
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            autoComplete="address-level2"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="City, state or ZIP code"
+            className={cn(
+              "w-full rounded-md border border-border-strong bg-surface pl-9 pr-3 text-foreground transition-colors duration-150 ease-ledger placeholder:text-muted-foreground hover:border-foreground/60",
+              lg ? "h-12 text-body" : "h-10 text-ui",
+            )}
+          />
+        </div>
+        <Button type="submit" size={lg ? "lg" : "default"} className="shrink-0">
+          Search
         </Button>
       </div>
-      {size === "lg" && (
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-1 gap-y-1.5 text-sm text-muted-foreground">
-          <span className="mr-1">Popular:</span>
-          {POPULAR_SEARCHES.map((city) => (
-            <Link
-              key={city}
-              to={`/opportunities?q=${encodeURIComponent(city)}`}
-              onClick={() => trackOpportunitySearch(city, Number.NaN, { source: "home_popular" })}
-              className="rounded-full px-2 py-0.5 transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {city}
-            </Link>
+      {lg && (
+        <p className="mt-3 text-meta text-muted-foreground">
+          <span className="mr-1">Try</span>
+          {POPULAR_SEARCHES.map((city, i) => (
+            <span key={city} className="whitespace-nowrap">
+              {i > 0 && <span aria-hidden="true"> · </span>}
+              <Link
+                to={`/opportunities?q=${encodeURIComponent(city)}`}
+                onClick={() => trackOpportunitySearch(city, Number.NaN, { source: "home_popular" })}
+                className="text-muted-foreground underline decoration-1 underline-offset-[0.16em] transition-colors duration-150 ease-ledger hover:text-foreground"
+              >
+                {city}
+              </Link>
+            </span>
           ))}
-        </div>
+        </p>
       )}
     </form>
   );
 }
 
-function Hero({ opportunities }: { opportunities: number | null }) {
-  const countText = opportunities ? `${roundedPlus(opportunities)} ` : "";
+/* ------------------------------------------------------------------------- */
+/* Hero                                                                       */
+/* ------------------------------------------------------------------------- */
+
+function CountValue({ value, ready }: { value: number | null; ready: boolean }) {
+  if (value !== null) return <>{fmt(value)}</>;
+  if (!ready) return <Skeleton className="h-6 w-16" aria-label="Loading" />;
+  return <>Not available</>;
+}
+
+function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
+  const count = stats.opportunities;
   return (
-    <section className="relative isolate overflow-hidden" aria-labelledby="hero-title">
-      <AuroraBackground variant="section" grid />
-      <div className="container flex flex-col items-center pt-[calc(var(--nav-height)+3.5rem)] text-center sm:pt-[calc(var(--nav-height)+5rem)]">
-        <div className="flex min-h-[min(58dvh,560px)] w-full max-w-3xl flex-col items-center justify-center">
-          <Reveal immediate>
-            <Badge variant="soft" className="mb-6 gap-1.5 rounded-full px-3 py-1 text-xs font-medium">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Free for pre-med, pre-PA and pre-nursing students
-            </Badge>
-          </Reveal>
-          <Reveal immediate delay={0.05}>
-            <h1
-              id="hero-title"
-              className="font-display text-4xl font-semibold leading-[1.05] tracking-tightest text-foreground sm:text-5xl md:text-6xl lg:text-7xl"
-            >
-              Find clinical hours <span className="text-gradient-brand">near you.</span>
-            </h1>
-          </Reveal>
-          <Reveal immediate delay={0.1}>
-            <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              The free national directory of {countText}hospitals, clinics, hospices and EMT programs for pre-med,
-              pre-PA and pre-nursing students.
-            </p>
-          </Reveal>
-          <Reveal immediate delay={0.15} className="mt-8 w-full max-w-xl">
-            <HeroSearch id="hero" />
-          </Reveal>
-          <Reveal immediate delay={0.2} className="mt-6 flex flex-col items-center gap-3 sm:flex-row">
-            <Button asChild variant="outline" size="lg" className="gap-2">
-              <Link to="/auth?mode=signup">
-                Create free account
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+    <section
+      aria-labelledby="hero-title"
+      className="relative pb-16 pt-[calc(var(--nav-height)+2.5rem)] md:pb-24 md:pt-[calc(var(--nav-height)+4rem)]"
+    >
+      <div className="container grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-6">
+          <h1 id="hero-title" className="font-display text-display font-medium text-foreground">
+            Find clinical hours near you, then keep track of them.
+          </h1>
+          <p className="mt-6 max-w-[34rem] text-body-lg text-muted-foreground">
+            A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}hospitals, clinics,
+            hospices and EMT programs in all 50 states. Search your city, see what's closest, and start calling
+            this week.
+          </p>
+          <div className="mt-8 max-w-[34rem]">
+            <HomeSearch id="hero" />
+          </div>
+
+          <StatRow className="mt-12">
+            <Stat value={<CountValue value={stats.hospitals} ready={stats.ready} />} label="Hospitals" />
+            <Stat value={<CountValue value={stats.clinics} ready={stats.ready} />} label="Clinics" />
+            {STUDENT_COUNT_ENABLED && (
+              <Stat value={<CountValue value={stats.students} ready={stats.ready} />} label="Students signed up" />
+            )}
+            <Stat value="50 + DC" label="States covered" />
+          </StatRow>
+
+          <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Button asChild variant="secondary">
+              <Link to="/auth?mode=signup">Create a free account</Link>
             </Button>
-            <Button asChild variant="ghost" size="lg">
-              <Link to="/map">Explore the map</Link>
-            </Button>
-          </Reveal>
+            <Link to="/map" className="link text-ui">
+              Or browse the map
+            </Link>
+          </div>
         </div>
 
-        <Reveal immediate delay={0.25} className="mt-10 w-full max-w-5xl pb-16 sm:mt-14 md:pb-24">
-          <div className="relative">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-10 -top-10 bottom-0 -z-10 rounded-[2rem] opacity-70"
-              style={{
-                background:
-                  "radial-gradient(60% 55% at 50% 20%, hsl(var(--primary) / 0.18), transparent 70%)",
-              }}
-            />
-            <ProductVideo priority />
-          </div>
-        </Reveal>
+        <div className="lg:col-span-6">
+          <HumanHeroVideo className="aspect-[4/3] rounded-lg border border-border lg:aspect-[5/6]" />
+        </div>
       </div>
     </section>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Stats                                                                      */
+/* Product tour: editorial, alternating text + real recordings                */
 /* ------------------------------------------------------------------------- */
 
-function StatsRow({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
-  type Stat = { key: string; value: number | string | null; label: string; dynamic: boolean };
-  const items: Stat[] = [
-    { key: "listings", value: stats.opportunities, label: "Opportunities listed", dynamic: true },
-    { key: "hospitals", value: stats.hospitals, label: "Hospitals", dynamic: true },
-    { key: "clinics", value: stats.clinics, label: "Clinics", dynamic: true },
-    ...(STUDENT_COUNT_ENABLED ? [{ key: "students", value: stats.students, label: "Students", dynamic: true }] : []),
-    { key: "states", value: "50 + DC", label: "States covered", dynamic: false },
-    { key: "free", value: "$0", label: "To search and track", dynamic: false },
-  ];
-  // Layout is decided statically (no items appearing/disappearing after fetch => no shift).
-  const visible = items;
+function ProductTour() {
+  const [search, map] = PRODUCT_CLIPS;
+  const rows = [
+    {
+      clip: search,
+      title: "Results come back sorted by distance",
+      body: "Type a city or ZIP and every hospital, clinic, hospice and EMT program comes back closest first. Save the ones worth a call. You don't need an account to look around.",
+      link: { to: "/opportunities", label: "Search opportunities" },
+    },
+    {
+      clip: map,
+      title: "Or zoom in on the map",
+      body: "Every listing is pinned. Zoom into your town, or the one you'll be in for the summer, and click a pin to open the listing.",
+      link: { to: "/map", label: "Browse the map" },
+    },
+  ].filter((r) => r.clip);
 
   return (
-    <section aria-label="ClinicalHours by the numbers" className="border-y border-border bg-surface/40">
-      <div className="container">
-        <dl className="mx-auto grid max-w-5xl grid-cols-2 divide-border sm:grid-cols-3 lg:flex lg:justify-between lg:divide-x">
-          {visible.map((s, i) => (
-            <div
-              key={s.key}
-              className={cn(
-                "flex flex-col items-center gap-1 px-4 py-6 text-center lg:flex-1 lg:py-8",
-                visible.length % 2 === 1 && i === visible.length - 1 && "col-span-2 sm:col-span-1",
-              )}
-            >
-              <dt className="order-2 text-xs text-muted-foreground sm:text-sm">{s.label}</dt>
-              <dd className="order-1 font-display text-2xl font-semibold tabular-nums tracking-tight text-foreground sm:text-3xl">
-                {typeof s.value === "number" ? (
-                  roundedPlus(s.value)
-                ) : s.value ? (
-                  s.value
-                ) : stats.ready ? (
-                  "—"
-                ) : (
-                  <Skeleton className="mx-auto h-8 w-20" aria-label="Loading" />
-                )}
-              </dd>
+    <Section spacing="md" contained divider aria-labelledby="tour-title">
+      <SectionHeading
+        id="tour-title"
+        title="This is what searching looks like"
+        description="Real screen recordings of the site, not mockups."
+      />
+      <div className="space-y-16 md:space-y-24">
+        {rows.map((row, i) => (
+          <div key={row.clip.name} className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <div className={cn("lg:col-span-4", i % 2 === 1 && "lg:order-2 lg:col-start-9")}>
+              <h3 className="text-h3 font-semibold text-foreground">{row.title}</h3>
+              <p className="mt-3 text-body text-muted-foreground">{row.body}</p>
+              <p className="mt-4 text-ui">
+                <Link to={row.link.to} className="link">
+                  {row.link.label}
+                </Link>
+              </p>
             </div>
-          ))}
-        </dl>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------------- */
-/* Features (bento)                                                           */
-/* ------------------------------------------------------------------------- */
-
-function BentoCard({
-  className,
-  icon: Icon,
-  title,
-  body,
-  href,
-  cta,
-  badge,
-  children,
-}: {
-  className?: string;
-  icon: typeof Search;
-  title: string;
-  body: string;
-  href: string;
-  cta: string;
-  badge?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <RevealItem className={cn("h-full", className)}>
-      <Link
-        to={href}
-        className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-elev-sm transition-colors hover:border-border-strong hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-      >
-        {children && (
-          <div className="relative flex min-h-40 flex-1 flex-col overflow-hidden border-b border-border">{children}</div>
-        )}
-        <div className="flex flex-col p-5 sm:p-6">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
-              <Icon className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <h3 className="font-display text-lg font-semibold text-foreground">{title}</h3>
-            {badge}
+            <div className={cn("lg:col-span-8", i % 2 === 1 && "lg:order-1 lg:col-start-1 lg:row-start-1")}>
+              <ProductVideo clips={[row.clip]} showTabs={false} />
+            </div>
           </div>
-          <p className="text-sm leading-relaxed text-muted-foreground">{body}</p>
-          <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-brand-soft">
-            {cta}
-            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </span>
-        </div>
-      </Link>
-    </RevealItem>
-  );
-}
-
-function PosterCrop({ name, alt, position = "top" }: { name: string; alt: string; position?: string }) {
-  return (
-    <img
-      src={posterFor(name)}
-      alt={alt}
-      width={1920}
-      height={1100}
-      loading="lazy"
-      decoding="async"
-      className="aspect-[16/8] w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
-      style={{ objectPosition: position }}
-    />
-  );
-}
-
-function TrackerMock() {
-  const cols = [
-    { label: "Saved", n: 4, tone: "bg-foreground/20" },
-    { label: "Applied", n: 2, tone: "bg-indigo/60" },
-    { label: "Accepted", n: 1, tone: "bg-primary" },
-  ];
-  return (
-    <div aria-hidden="true" className="grid flex-1 grid-cols-3 gap-2 bg-background/40 p-4">
-      {cols.map((c) => (
-        <div key={c.label} className="flex flex-col gap-1.5 rounded-lg border border-border bg-surface p-2">
-          <div className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
-            <span className={cn("h-1.5 w-1.5 rounded-full", c.tone)} />
-            {c.label}
-          </div>
-          {Array.from({ length: Math.min(c.n, 3) }).map((_, i) => (
-            <div key={i} className="h-4 rounded bg-surface-raised" />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function HoursMock() {
-  const bars = [30, 55, 40, 70, 48, 85, 62];
-  return (
-    <div aria-hidden="true" className="flex flex-1 flex-col justify-between bg-background/40 p-4">
-      <div className="flex items-baseline justify-between">
-        <span className="font-display text-2xl font-semibold tabular-nums text-foreground">142.5</span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground">
-          <Download className="h-3 w-3" /> AMCAS
-        </span>
-      </div>
-      <div className="flex h-14 items-end gap-1.5">
-        {bars.map((h, i) => (
-          <div key={i} className="flex-1 rounded-sm bg-primary/70" style={{ height: `${h}%` }} />
         ))}
       </div>
-    </div>
-  );
-}
-
-function WriterMock() {
-  return (
-    <div aria-hidden="true" className="flex flex-1 flex-col gap-2 bg-background/40 p-4">
-      <div className="h-2 w-1/3 rounded bg-premium/40" />
-      <div className="h-2 w-full rounded bg-foreground/15" />
-      <div className="h-2 w-[92%] rounded bg-foreground/15" />
-      <div className="h-2 w-[85%] rounded bg-foreground/15" />
-      <div className="h-2 w-[60%] rounded bg-foreground/15" />
-      <div className="mt-auto flex items-center gap-1.5 text-[10px] text-muted-foreground">
-        <PenLine className="h-3 w-3" /> 700 characters
-      </div>
-    </div>
-  );
-}
-
-function ReviewsMock() {
-  return (
-    <div aria-hidden="true" className="flex flex-1 flex-col justify-center gap-3 bg-background/40 p-4">
-      {[5, 4].map((n, i) => (
-        <div key={i} className="rounded-lg border border-border bg-surface p-2.5">
-          <div className="mb-1.5 flex gap-0.5">
-            {Array.from({ length: 5 }).map((_, s) => (
-              <Star
-                key={s}
-                className={cn("h-3 w-3", s < n ? "fill-warning text-warning" : "text-foreground/20")}
-              />
-            ))}
-          </div>
-          <div className="h-1.5 w-4/5 rounded bg-foreground/15" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Features() {
-  return (
-    <Section spacing="lg" contained aria-labelledby="features-title">
-      <SectionHeading
-        id="features-title"
-        eyebrow="Everything in one place"
-        title="From first search to submitted application"
-        description="ClinicalHours replaces scattered hospital pages, spreadsheets and notes with one calm workspace."
-        align="center"
-      />
-      <RevealGroup className="grid gap-4 md:grid-cols-6" gap={0.06}>
-        <BentoCard
-          className="md:col-span-4"
-          icon={MapPin}
-          title="Search and map"
-          body="Every listing sorted by distance from your city or ZIP, with type filters and a nationwide map of hospitals, clinics, hospices and EMT programs."
-          href="/opportunities"
-          cta="Browse opportunities"
-        >
-          <PosterCrop name="dashboard-2" alt="The ClinicalHours opportunity map showing clustered hospitals and clinics" position="center 35%" />
-        </BentoCard>
-        <BentoCard
-          className="md:col-span-2"
-          icon={ClipboardList}
-          title="Save and track"
-          body="Save programs and move each one from saved to applied to accepted, so nothing slips."
-          href="/auth?mode=signup"
-          cta="Start tracking free"
-        >
-          <TrackerMock />
-        </BentoCard>
-        <BentoCard
-          className="md:col-span-2"
-          icon={Clock}
-          title="Hour tracker"
-          body="Log shifts, contacts and reflections as you go, then export everything for AMCAS Work & Activities."
-          href="/clinical-hours-tracker"
-          cta="See the tracker"
-        >
-          <HoursMock />
-        </BentoCard>
-        <BentoCard
-          className="md:col-span-2"
-          icon={PenLine}
-          title="AMCAS description writer"
-          body="Turn your logged experiences into focused 700-character activity descriptions."
-          href="/amcas"
-          cta="Try the writer"
-          badge={
-            <Badge variant="premium" className="ml-auto">
-              Premium
-            </Badge>
-          }
-        >
-          <WriterMock />
-        </BentoCard>
-        <BentoCard
-          className="md:col-span-2"
-          icon={Star}
-          title="Reviews from students"
-          body="Read what other pre-health students say about each program, ask questions, and share what you learn."
-          href="/opportunities"
-          cta="Read reviews"
-        >
-          <ReviewsMock />
-        </BentoCard>
-      </RevealGroup>
     </Section>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Browse by state                                                            */
+/* How it works: numbered process list                                        */
+/* ------------------------------------------------------------------------- */
+
+function HowItWorks() {
+  const frontDesk = getHumanClip("human-3");
+  return (
+    <Section spacing="md" contained divider aria-labelledby="how-title">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-12">
+        <div className="lg:col-span-5">
+          <SectionHeading
+            id="how-title"
+            title="How most students get their first shift"
+            description="Three steps. The slow part is usually waiting for the volunteer office to call you back."
+          />
+          {frontDesk && (
+            <figure className="hidden lg:block">
+              <img
+                src={frontDesk.poster}
+                alt={frontDesk.alt}
+                width={1920}
+                height={1080}
+                loading="lazy"
+                decoding="async"
+                className="aspect-[4/3] w-full rounded-lg border border-border object-cover"
+              />
+            </figure>
+          )}
+        </div>
+
+        <ol className="lg:col-span-6 lg:col-start-7">
+          {STEPS.map((step, i) => (
+            <li key={step.title} className="relative pb-10 pl-14 last:pb-0">
+              {i < STEPS.length - 1 && (
+                <span aria-hidden="true" className="absolute bottom-0 left-4 top-9 w-px bg-border-strong" />
+              )}
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-primary bg-background text-ui font-semibold tabular-nums text-primary"
+              >
+                {i + 1}
+              </span>
+              <h3 className="pt-1 text-h3 font-semibold text-foreground">
+                <span className="sr-only">Step {i + 1}: </span>
+                {step.title}
+              </h3>
+              <p className="mt-2 text-body text-muted-foreground">{step.body}</p>
+              {step.link && (
+                <p className="mt-3 text-ui">
+                  <Link to={step.link.to} className="link">
+                    {step.link.label}
+                  </Link>
+                </p>
+              )}
+              {i === STEPS.length - 1 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-ui text-muted-foreground">
+                  <span>
+                    Want a first draft of your 700-character descriptions?{" "}
+                    <Link to="/amcas" className="link">
+                      Try the AMCAS writer
+                    </Link>
+                  </span>
+                  <Badge variant="premium">Premium</Badge>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </Section>
+  );
+}
+
+/* ------------------------------------------------------------------------- */
+/* Browse by state: plain link columns                                        */
 /* ------------------------------------------------------------------------- */
 
 function BrowseByState() {
@@ -563,174 +427,184 @@ function BrowseByState() {
     <Section spacing="md" contained divider aria-labelledby="states-title">
       <SectionHeading
         id="states-title"
-        eyebrow="Browse by state"
-        title="Clinical volunteering across the country"
-        description="Listings in all 50 states and Washington, DC. Start with the states that have the most opportunities."
+        title="Start with your state"
+        description="These 12 have the most listings. Every state and DC has at least a few."
         action={
-          <Button asChild variant="outline" size="sm">
-            <Link to="/clinical-volunteering">All states</Link>
-          </Button>
+          <Link to="/clinical-volunteering" className="link">
+            See all 50 states and DC
+          </Link>
         }
       />
-      <RevealGroup as="ul" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" gap={0.03}>
+      <ul className="grid grid-cols-2 gap-x-8 border-t border-border sm:grid-cols-3 lg:grid-cols-4">
         {TOP_STATES.map((s) => (
-          <RevealItem as="li" key={s.slug}>
+          <li key={s.slug} className="border-b border-border">
             <Link
               to={stateHref(s)}
-              className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3.5 transition-colors hover:border-border-strong hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex items-baseline justify-between gap-3 py-3 text-ui font-medium text-foreground"
             >
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="inline-flex h-8 w-9 shrink-0 items-center justify-center rounded-md bg-surface-overlay text-xs font-semibold text-brand-soft">
-                  {s.abbr}
-                </span>
-                <span className="truncate text-sm font-medium text-foreground">{s.name}</span>
-              </span>
-              <ArrowRight
-                className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
-                aria-hidden="true"
-              />
+              <span className="decoration-1 underline-offset-[0.16em] group-hover:underline">{s.name}</span>
+              <DataLabel className="text-muted-foreground">{s.abbr}</DataLabel>
             </Link>
-          </RevealItem>
+          </li>
         ))}
-      </RevealGroup>
+      </ul>
     </Section>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* How it works                                                               */
+/* Guides: one featured, a few plain links                                    */
 /* ------------------------------------------------------------------------- */
 
-function HowItWorks() {
+function Guides() {
   return (
-    <Section spacing="lg" contained divider aria-labelledby="how-title">
-      <SectionHeading id="how-title" eyebrow="How it works" title="Three steps to your first shift" align="center" />
-      <RevealGroup as="ul" className="relative grid gap-4 md:grid-cols-3" gap={0.08}>
-        {STEPS.map((step, i) => (
-          <RevealItem as="li" key={step.title} className="relative">
-            <div className="h-full rounded-2xl border border-border bg-surface p-6 shadow-elev-sm">
-              <div className="mb-5 flex items-center justify-between">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-brand-soft">
-                  <step.icon className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <span className="font-display text-sm font-semibold tabular-nums text-muted-foreground">
-                  0{i + 1}
-                </span>
-              </div>
-              <h3 className="font-display text-lg font-semibold text-foreground">{step.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.body}</p>
-            </div>
-          </RevealItem>
-        ))}
-      </RevealGroup>
-    </Section>
-  );
-}
-
-/* ------------------------------------------------------------------------- */
-/* FAQ                                                                        */
-/* ------------------------------------------------------------------------- */
-
-function Faq() {
-  return (
-    <Section spacing="lg" contained divider aria-labelledby="faq-title">
-      <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
-        <SectionHeading
-          id="faq-title"
-          eyebrow="FAQ"
-          title="Questions students ask"
-          description={
-            <>
-              Something else?{" "}
-              <Link to="/contact" className="text-brand-soft underline-offset-4 hover:underline">
-                Contact us
+    <Section spacing="md" contained divider aria-labelledby="guides-title">
+      <SectionHeading
+        id="guides-title"
+        title="Read this before you call anyone"
+        description="Short guides that start with the answer. Each one lists its sources."
+        action={
+          <Link to="/guides" className="link">
+            All guides
+          </Link>
+        }
+      />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-12 lg:gap-12">
+        <Link
+          to={`/guides/${FEATURED_GUIDE.slug}`}
+          className="group block rounded-lg border border-border bg-surface p-6 transition-colors duration-150 ease-ledger hover:border-border-strong md:p-8 lg:col-span-7"
+        >
+          <h3 className="font-display text-h2 font-medium text-foreground decoration-1 underline-offset-[0.12em] group-hover:underline">
+            {FEATURED_GUIDE.title}
+          </h3>
+          <p className="mt-4 max-w-prose text-body-lg text-muted-foreground">{FEATURED_GUIDE.body}</p>
+          <p className="mt-6 text-ui font-medium text-primary">Read the guide</p>
+        </Link>
+        <ul className="divide-y divide-border border-y border-border lg:col-span-5 lg:self-start">
+          {MORE_GUIDES.map((g) => (
+            <li key={g.slug}>
+              <Link
+                to={`/guides/${g.slug}`}
+                className="block py-4 text-body font-medium text-foreground decoration-1 underline-offset-[0.16em] hover:underline"
+              >
+                {g.title}
               </Link>
-              .
-            </>
-          }
-          className="lg:mb-0"
-        />
-        <Reveal>
-          <Accordion type="single" collapsible className="w-full">
-            {FAQS.map((f, i) => (
-              <AccordionItem key={f.q} value={`faq-${i}`} className="border-border">
-                <AccordionTrigger className="gap-4 py-5 text-left font-display text-base font-medium text-foreground hover:no-underline sm:text-lg">
-                  {f.q}
-                </AccordionTrigger>
-                <AccordionContent className="pb-5 text-sm leading-relaxed text-muted-foreground sm:text-base">
-                  {f.a}
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
-        </Reveal>
+            </li>
+          ))}
+        </ul>
       </div>
     </Section>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Final CTA + story                                                          */
+/* FAQ: plain disclosure list                                                 */
 /* ------------------------------------------------------------------------- */
 
-function FinalCta() {
+function Faq() {
   return (
-    <Section spacing="md" contained aria-labelledby="cta-title">
-      <Reveal>
-        <div className="relative isolate overflow-hidden rounded-3xl border border-border-strong bg-surface px-6 py-14 text-center shadow-elev-md sm:px-12 sm:py-20">
-          <AuroraBackground variant="section" grid />
-          <h2
-            id="cta-title"
-            className="mx-auto max-w-2xl font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl md:text-5xl"
-          >
-            Your next clinical experience is closer than you think.
-          </h2>
-          <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground sm:text-lg">
-            Search for free. Create an account when you are ready to save, track and log hours.
-          </p>
-          <div className="mx-auto mt-8 max-w-lg">
-            <HeroSearch id="cta" size="md" />
-          </div>
-          <ul className="mx-auto mt-6 flex max-w-lg flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
-            {["No account needed to search", "Free hour tracker", "AMCAS export"].map((t) => (
-              <li key={t} className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-brand-soft" aria-hidden="true" />
-                {t}
-              </li>
-            ))}
-          </ul>
-          <Button asChild size="lg" className="mt-8 gap-2">
-            <Link to="/auth?mode=signup">
-              Create free account
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
-      </Reveal>
+    <Section spacing="md" contained divider aria-labelledby="faq-title">
+      <div className="max-w-[48rem]">
+        <SectionHeading
+          id="faq-title"
+          title="Questions students ask us"
+          description={
+            <>
+              Something else?{" "}
+              <Link to="/contact" className="link">
+                Send us a message
+              </Link>
+              .
+            </>
+          }
+        />
+        <Accordion type="single" collapsible className="w-full border-t border-border">
+          {FAQS.map((f, i) => (
+            <AccordionItem key={f.q} value={`faq-${i}`} className="border-border">
+              <AccordionTrigger className="gap-4 py-4 text-left text-body font-semibold text-foreground hover:no-underline">
+                {f.q}
+              </AccordionTrigger>
+              <AccordionContent className="max-w-prose pb-5 text-body text-muted-foreground">{f.a}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </div>
     </Section>
   );
 }
 
+/* ------------------------------------------------------------------------- */
+/* Story + proof band                                                         */
+/* ------------------------------------------------------------------------- */
+
 function OurStory() {
   return (
-    <Section spacing="md" contained aria-labelledby="story-title" className="pb-20 md:pb-28">
-      <Reveal className="mx-auto max-w-2xl">
-        <p className="eyebrow mb-3">Our story</p>
-        <h2 id="story-title" className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          Built by students who went through it
+    <Section spacing="md" contained divider aria-labelledby="story-title">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12 lg:gap-12">
+        <h2
+          id="story-title"
+          className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2 lg:col-span-4"
+        >
+          Why we built this
         </h2>
-        <div className="mt-5 space-y-4 text-base leading-relaxed text-muted-foreground">
+        <div className="max-w-prose space-y-4 text-body-lg text-muted-foreground lg:col-span-7 lg:col-start-6">
           <p>
-            As a pre-med student, finding clinical experience was harder than it needed to be. Opportunities were
-            scattered across hospital websites, outdated lists and word of mouth, with no clear way to tell what was
+            As a pre-med, finding clinical experience took far longer than it should have. The openings were spread
+            across hospital websites, old lists and word of mouth, and there was no easy way to tell which ones were
             real or open to students.
           </p>
           <p>
-            Together with an engineering student who saw the missing structure, we built ClinicalHours to put real
-            clinical opportunities in one clear, reliable place, for every student still navigating the process.
+            An engineering student friend saw the same mess from the outside. Together we built ClinicalHours so the
+            next student can see every option in one place and spend their time actually volunteering.
           </p>
         </div>
-      </Reveal>
+      </div>
+    </Section>
+  );
+}
+
+function ProofBand({ opportunities }: { opportunities: number | null }) {
+  return (
+    <Section spacing="md" tone="sunken" aria-labelledby="proof-title" className="overflow-hidden border-t border-border">
+      {/* The logo swirl, used once on this page: large, faint, cropped at the right edge. */}
+      <img
+        src={logoMark}
+        alt=""
+        aria-hidden="true"
+        width={512}
+        height={512}
+        loading="lazy"
+        decoding="async"
+        className="pointer-events-none absolute -right-24 top-1/2 hidden h-96 w-96 -translate-y-1/2 select-none object-contain opacity-[0.08] md:block"
+      />
+      <div className="container relative">
+        <div className="max-w-[40rem]">
+          <h2
+            id="proof-title"
+            className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2"
+          >
+            Search is free, and you don't need an account.
+          </h2>
+          <p className="mt-3 text-body-lg text-muted-foreground">
+            {opportunities ? (
+              <>
+                <span className="tabular-nums">{fmt(opportunities)}</span> listings across all 50 states and DC.{" "}
+              </>
+            ) : (
+              <>Listings across all 50 states and DC. </>
+            )}
+            Sign up only when you want to save places, track applications or log hours.
+          </p>
+          <div className="mt-8">
+            <HomeSearch id="cta" size="md" />
+          </div>
+          <p className="mt-4 text-ui">
+            <Link to="/auth?mode=signup" className="link">
+              Create a free account
+            </Link>
+          </p>
+        </div>
+      </div>
     </Section>
   );
 }

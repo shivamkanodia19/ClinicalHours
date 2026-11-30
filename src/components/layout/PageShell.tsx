@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { cn } from "@/lib/utils";
-import { AuroraBackground } from "./AuroraBackground";
 
 interface PageShellProps {
   children: ReactNode;
@@ -10,11 +9,14 @@ interface PageShellProps {
   footer?: boolean;
   /** Render the top navigation (default true). */
   nav?: boolean;
-  /** Background treatment (default "aurora-subtle"). */
-  background?: "aurora" | "aurora-subtle" | "plain";
-  /** Constrain content to the site container (default true). Set false for full-bleed pages. */
+  /**
+   * Background treatment. The aurora options are retired and render the same flat paper
+   * background as "plain". "sunken" uses --surface-sunken (rare: full-page empty states).
+   */
+  background?: "aurora" | "aurora-subtle" | "plain" | "sunken";
+  /** Constrain content to the site container (72rem content width). Default true. */
   contained?: boolean;
-  /** Offset content below the fixed nav (default true). Set false for heroes that sit under a transparent nav. */
+  /** Offset content below the fixed nav (default true). */
   offsetNav?: boolean;
   className?: string;
   /** Extra classes for <main>. */
@@ -22,31 +24,34 @@ interface PageShellProps {
 }
 
 /**
- * Standard page frame: Navigation + <main> + Footer over the ink/aurora background.
- * Handles nav offset (var(--nav-height)), the container gutter and bottom padding for
- * the mobile tab bar.
+ * Standard page frame: Navigation + <main> + Footer on the flat paper background.
+ * Handles the nav offset (var(--nav-height)), the container gutter and bottom padding for the
+ * mobile tab bar.
  */
 export function PageShell({
   children,
   footer = true,
   nav = true,
-  background = "aurora-subtle",
+  background = "plain",
   contained = true,
   offsetNav = true,
   className,
   mainClassName,
 }: PageShellProps) {
   return (
-    <div className={cn("relative isolate flex min-h-dvh flex-col bg-background", className)}>
-      {background !== "plain" && (
-        <AuroraBackground intensity={background === "aurora" ? "default" : "subtle"} />
+    <div
+      className={cn(
+        "relative isolate flex min-h-dvh flex-col",
+        background === "sunken" ? "bg-surface-sunken" : "bg-background",
+        className,
       )}
+    >
       {nav && <Navigation />}
       <main
         id="main"
         className={cn(
           "flex-1 pb-24 md:pb-16",
-          offsetNav && "pt-[calc(var(--nav-height)+1.5rem)] md:pt-[calc(var(--nav-height)+2.5rem)]",
+          offsetNav && "pt-[calc(var(--nav-height)+2rem)] md:pt-[calc(var(--nav-height)+3rem)]",
           contained && "container",
           mainClassName,
         )}

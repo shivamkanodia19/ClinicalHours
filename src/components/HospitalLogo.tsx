@@ -3,9 +3,9 @@ import { cn } from '@/lib/utils';
 
 /** Token-based monogram tints (no hard-coded colors). */
 const MONOGRAM_TINTS = [
-  'border-primary/25 bg-primary/10 text-brand-soft',
-  'border-indigo/25 bg-indigo/10 text-indigo',
-  'border-info/25 bg-info/10 text-info',
+  'border-border bg-surface-sunken text-muted-foreground',
+  'border-border bg-sand-soft text-foreground',
+  'border-border bg-indigo-soft text-indigo',
 ] as const;
 
 function hashName(name: string): number {
@@ -30,9 +30,9 @@ const sizeMap = {
 } as const;
 
 const textSizeMap = {
-  sm: 'text-sm',
-  md: 'text-lg',
-  lg: 'text-2xl',
+  sm: 'text-ui',
+  md: 'text-h4',
+  lg: 'text-h3',
 } as const;
 
 /** Organization logo, falling back to a calm tinted monogram when there is no image (or it fails). */
@@ -52,9 +52,9 @@ export default function HospitalLogo({
   return (
     <div
       className={cn(
-        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border',
-        // Most logos are dark artwork on transparent backgrounds, so images sit on a light tile.
-        showImage ? 'border-border bg-foreground' : tint,
+        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-md border',
+        // Most logos are dark artwork on transparent backgrounds, so images always sit on a light tile.
+        showImage ? 'border-border bg-surface dark:bg-foreground' : tint,
         className,
       )}
       style={{ width: px, height: px }}
@@ -71,7 +71,7 @@ export default function HospitalLogo({
           onError={() => setImgError(true)}
         />
       ) : (
-        <span className={cn('select-none font-display font-semibold', textSizeMap[size])} aria-hidden="true">
+        <span className={cn('select-none font-sans font-semibold', textSizeMap[size])} aria-hidden="true">
           {letter}
         </span>
       )}

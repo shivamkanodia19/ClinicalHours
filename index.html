@@ -1,13 +1,14 @@
 <!doctype html>
-<html lang="en" class="dark" style="color-scheme: dark; background-color: hsl(222 22% 5%)">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
-    <!-- Design: dark-only. theme-color matches --background (hsl 222 22% 5%) to avoid a white flash. -->
-    <meta name="theme-color" content="#0a0c10" />
-    <meta name="color-scheme" content="dark" />
-    <!-- Fonts (Inter Variable + Plus Jakarta Sans Variable, latin only) are self-hosted via @font-face in src/index.css -->
+    <!-- Paper Ledger: light by default, dark follows the OS (next-themes, class strategy). theme-color matches --background. -->
+    <meta name="theme-color" content="#faf8f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#13151b" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Fonts (Fraunces, Hanken Grotesk, JetBrains Mono; variable, latin only) are self-hosted via @font-face in src/index.css -->
     <!-- Security headers are set via vercel.json (meta tags are ignored by browsers). -->
 
     <link rel="icon" href="/favicon.ico" sizes="48x48" />

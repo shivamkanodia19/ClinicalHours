@@ -10,7 +10,7 @@ faqs:
   - q: "What is the fastest way to get clinical hours?"
     a: "Hospital volunteering, free-clinic volunteering and medical scribe jobs are usually the fastest. Most need only an application, an orientation, a background check and health screening, so you can often start within 4 to 12 weeks. Certification roles like EMT and CNA take a course first."
   - q: "Do I need a certification to get clinical experience?"
-    a: "No. Hospital, clinic and hospice volunteering and many scribe and patient-transport jobs train you on site. Certifications such as EMT, CNA, phlebotomy or medical assistant unlock more hands-on patient care and paid work, but they are not required to start."
+    a: "No. Hospital, clinic and hospice volunteering and many scribe and patient-transport jobs train you on site. Certifications such as EMT, CNA, phlebotomy or medical assistant open up more hands-on patient care and paid work, but they are not required to start."
   - q: "Can I get clinical hours online?"
     a: "Not really. Clinical experience means being with patients. Virtual shadowing and online courses can help you learn about medicine, but most admissions committees do not count them as clinical hours."
   - q: "When should pre-meds start getting clinical hours?"

@@ -20,7 +20,7 @@ const PasswordRequirements = ({ password }: PasswordRequirementsProps) => {
   if (password.length === 0) return null;
 
   return (
-    <div className="space-y-1 text-xs">
+    <div className="space-y-1 text-meta">
       <PasswordReq met={password.length >= 8} label="At least 8 characters" />
       <PasswordReq met={/[a-zA-Z]/.test(password)} label="Contains a letter" />
       <PasswordReq met={/[0-9]/.test(password)} label="Contains a number" />

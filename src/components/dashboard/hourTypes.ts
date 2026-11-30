@@ -28,15 +28,30 @@ export function amcasCategory(value: string | null | undefined): string {
   return BY_VALUE.get(value ?? "clinical_volunteering")?.amcas ?? "Other";
 }
 
-/** Chart colors per type, as token classes (teal family first, indigo second). */
+/**
+ * Data colors per type, from the logo swirl (spec 8: the brand motif becomes data).
+ * Decoration and data only, never text. `HOUR_TYPE_STROKE` is the same palette for SVG strokes.
+ */
 export const HOUR_TYPE_COLOR: Record<string, string> = {
-  clinical_volunteering: "bg-primary",
-  shadowing: "bg-indigo",
-  clinical_employment: "bg-success",
-  volunteering: "bg-info",
-  community_service: "bg-info",
-  research: "bg-warning",
-  teaching_tutoring: "bg-premium",
-  leadership: "bg-premium",
-  other: "bg-muted-foreground",
+  clinical_volunteering: "bg-brand-coral",
+  shadowing: "bg-chart-2",
+  clinical_employment: "bg-chart-5",
+  volunteering: "bg-sky",
+  community_service: "bg-sky",
+  research: "bg-sand",
+  teaching_tutoring: "bg-peach",
+  leadership: "bg-peach",
+  other: "bg-border-strong",
+};
+
+export const HOUR_TYPE_STROKE: Record<string, string> = {
+  clinical_volunteering: "hsl(var(--brand-coral))",
+  shadowing: "hsl(var(--chart-2))",
+  clinical_employment: "hsl(var(--chart-5))",
+  volunteering: "hsl(var(--sky))",
+  community_service: "hsl(var(--sky))",
+  research: "hsl(var(--sand))",
+  teaching_tutoring: "hsl(var(--peach))",
+  leadership: "hsl(var(--peach))",
+  other: "hsl(var(--border-strong))",
 };

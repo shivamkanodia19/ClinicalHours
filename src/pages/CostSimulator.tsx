@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Calculator, GraduationCap, Plane, ReceiptText, TrendingDown } from "lucide-react";
 import { ToolLayout, ToolPanel } from "@/components/tools/ToolLayout";
 import { TOOLS, getTool } from "@/components/tools/tools";
 import { Section, SectionHeading } from "@/components/layout/Section";
+import { RowList, Row } from "@/components/layout/RowList";
+import { DataLabel } from "@/components/layout/DataLabel";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -98,7 +99,7 @@ function NumberField({
         value={value}
         onChange={(e) => onChange(clampInt(e.target.value, min, max))}
       />
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-1 text-meta text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -122,8 +123,8 @@ function ToggleRow({
     <div className="py-3 first:pt-0 last:pb-0">
       <div className="flex items-center justify-between gap-4">
         <label htmlFor={id} className="min-w-0 cursor-pointer">
-          <span className="block text-sm text-foreground">{label}</span>
-          {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+          <span className="block text-ui font-medium text-foreground">{label}</span>
+          {hint && <span className="block text-meta tabular-nums text-muted-foreground">{hint}</span>}
         </label>
         <Switch id={id} checked={checked} onCheckedChange={onChange} />
       </div>
@@ -134,7 +135,7 @@ function ToggleRow({
 
 function CostRow({ label, amount, tone }: { label: string; amount: number; tone?: "success" }) {
   return (
-    <div className={cn("flex items-center justify-between gap-3 py-2.5 text-sm", tone === "success" ? "text-success" : "text-muted-foreground")}>
+    <div className={`flex items-center justify-between gap-3 py-2.5 text-ui ${tone === "success" ? "text-success" : "text-muted-foreground"}`}>
       <span className="min-w-0">{label}</span>
       <span className={cn("shrink-0 tabular-nums", tone !== "success" && "text-foreground")}>
         {tone === "success" ? `−${usd(amount)}` : usd(amount)}
@@ -225,7 +226,7 @@ const CostSimulator = () => {
       icon={TOOL.icon}
       tier={TOOL.tier}
       width="narrow"
-      description="Estimate what your medical school application cycle will cost: primaries, secondaries, tests and interviews, with or without AAMC Fee Assistance."
+      description="Put in how many schools you're applying to and get an itemized estimate for primaries, secondaries, tests and interviews, with or without AAMC Fee Assistance."
       seo={{
         title: "Medical school application cost calculator (AMCAS, AACOMAS, TMDSAS)",
         description:
@@ -236,7 +237,7 @@ const CostSimulator = () => {
     >
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
-          <ToolPanel title="Schools" description="How many programs you plan to apply to." icon={GraduationCap}>
+          <ToolPanel title="Schools" description="How many programs you plan to apply to.">
             <div className="grid gap-4 sm:grid-cols-3">
               <NumberField id="md" label="MD (AMCAS)" value={mdSchools} onChange={setMdSchools} max={60} />
               <NumberField id="do" label="DO (AACOMAS)" value={doSchools} onChange={setDoSchools} max={40} />
@@ -244,7 +245,7 @@ const CostSimulator = () => {
             </div>
           </ToolPanel>
 
-          <ToolPanel title="Tests and resources" icon={ReceiptText}>
+          <ToolPanel title="Tests and resources">
             <div className="divide-y divide-border">
               <ToggleRow id="mcat" label="MCAT registration" hint={usd(APPLICATION_COSTS.mcat)} checked={takingMCAT} onChange={setTakingMCAT} />
               <ToggleRow
@@ -260,10 +261,10 @@ const CostSimulator = () => {
               </ToggleRow>
               <ToggleRow id="msar" label="MSAR subscription" hint={usd(APPLICATION_COSTS.msar)} checked={msar} onChange={setMsar} />
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">PREview ({usd(APPLICATION_COSTS.preview)}) is always included.</p>
+            <p className="mt-3 text-meta text-muted-foreground">PREview ({usd(APPLICATION_COSTS.preview)}) is always included.</p>
           </ToolPanel>
 
-          <ToolPanel title="Secondaries, interviews and transcripts" icon={Plane}>
+          <ToolPanel title="Secondaries, interviews and transcripts">
             <div className="grid gap-4 sm:grid-cols-2">
               <NumberField
                 id="secondary"
@@ -288,15 +289,15 @@ const CostSimulator = () => {
 
           <div
             className={cn(
-              "rounded-2xl border p-5 transition-colors duration-200",
-              feeAssistance ? "border-success/30 bg-success/[0.07]" : "border-border bg-card shadow-elev-sm",
+              "rounded-lg border p-4 transition-[background-color,border-color] duration-150 sm:p-6",
+              feeAssistance ? "border-success bg-success-soft" : "border-border bg-surface",
             )}
           >
             <div className="flex items-center gap-4">
               <Switch id="fap" checked={feeAssistance} onCheckedChange={setFeeAssistance} />
               <label htmlFor="fap" className="min-w-0 cursor-pointer">
-                <span className="block text-sm font-medium text-foreground">AAMC Fee Assistance Program (FAP)</span>
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-ui font-medium text-foreground">AAMC Fee Assistance Program (FAP)</span>
+                <span className="block text-meta text-muted-foreground">
                   Models AMCAS fees waived (up to {usd(FAP_AMCAS_CAP)}) and the MCAT fee covered.
                 </span>
               </label>
@@ -306,11 +307,12 @@ const CostSimulator = () => {
 
         <div className="lg:col-span-2">
           <div className="space-y-4 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)]">
-            <ToolPanel title="Estimated total" icon={Calculator}>
-              <p className="font-display text-4xl font-bold tabular-nums tracking-tight text-foreground" aria-live="polite">
+            <ToolPanel>
+              <DataLabel as="p">Estimated total</DataLabel>
+              <p className="mt-1 text-h1 font-semibold tabular-nums text-foreground" aria-live="polite">
                 {usd(costs.total)}
               </p>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-meta tabular-nums text-muted-foreground">
                 {schoolCount} school{schoolCount === 1 ? "" : "s"} · applications and secondaries {usd(costs.applying)}
               </p>
 
@@ -329,34 +331,34 @@ const CostSimulator = () => {
               </div>
 
               {costs.feeAssistanceSavings > 0 && (
-                <div className="mt-4 flex items-start gap-2 rounded-xl border border-success/20 bg-success/10 p-3">
-                  <TrendingDown className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-                  <p className="text-xs text-foreground">FAP saves you about {usd(costs.feeAssistanceSavings)} on AMCAS and MCAT fees.</p>
-                </div>
+                <p className="mt-4 text-ui text-success">
+                  FAP saves you about <span className="tabular-nums">{usd(costs.feeAssistanceSavings)}</span> on AMCAS and MCAT fees.
+                </p>
               )}
-              <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-                Estimates only. Fees change every cycle. Confirm current amounts with AAMC, AACOM and TMDSAS.
+              <p className="mt-4 text-meta text-muted-foreground">
+                These are estimates. Fees change every cycle, so check current amounts with AAMC, AACOM and TMDSAS.
               </p>
             </ToolPanel>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-elev-sm">
-              <p className="text-sm font-medium text-foreground">Still building your application?</p>
-              <p className="mt-1 text-xs text-muted-foreground">Find clinical volunteering and shadowing near you, then log the hours as you go.</p>
-              <div className="mt-3 flex flex-col gap-1.5 text-sm">
-                <Link to="/opportunities" className="inline-flex items-center gap-1.5 text-brand-soft hover:underline">
-                  Browse opportunities <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <div className="inset-text">
+              <p className="text-ui font-semibold text-foreground">Still getting hours in?</p>
+              <p className="mt-1 text-ui text-muted-foreground">
+                <Link to="/opportunities" className="link">
+                  Find volunteering and shadowing near you
+                </Link>{" "}
+                and{" "}
+                <Link to="/clinical-hours-tracker" className="link">
+                  log the hours as you go
                 </Link>
-                <Link to="/clinical-hours-tracker" className="inline-flex items-center gap-1.5 text-brand-soft hover:underline">
-                  Free clinical hours tracker <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
+                .
+              </p>
             </div>
           </div>
         </div>
       </div>
 
       <Section spacing="md" divider className="mt-16" aria-labelledby="cost-faq">
-        <SectionHeading id="cost-faq" eyebrow="FAQ" title="Application cost questions" />
+        <SectionHeading id="cost-faq" title="Questions about application costs" />
         <Accordion type="single" collapsible className="max-w-3xl">
           {FAQ.map((f, i) => (
             <AccordionItem key={f.q} value={`q${i}`}>
@@ -369,19 +371,17 @@ const CostSimulator = () => {
 
       <Section spacing="sm" divider aria-labelledby="more-tools">
         <SectionHeading id="more-tools" as="h3" title="More tools" />
-        <div className="grid gap-3 sm:grid-cols-3">
+        <RowList aria-labelledby="more-tools">
           {TOOLS.filter((t) => ["hours", "opportunities", "amcas"].includes(t.id)).map((t) => (
-            <Link
+            <Row
               key={t.id}
               to={t.href}
-              className="group rounded-2xl border border-border bg-card p-4 shadow-elev-sm transition-colors duration-200 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <t.icon className="mb-2 h-5 w-5 text-brand-soft" aria-hidden="true" />
-              <p className="text-sm font-medium text-foreground">{t.name}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">{t.tagline}</p>
-            </Link>
+              title={t.task}
+              description={t.tagline}
+              trailing={<DataLabel className="whitespace-nowrap">{t.tier === "premium" ? "Premium" : "Free"}</DataLabel>}
+            />
           ))}
-        </div>
+        </RowList>
       </Section>
     </ToolLayout>
   );

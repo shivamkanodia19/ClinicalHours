@@ -87,7 +87,7 @@ export default function GoogleAuthCallback() {
               <CheckCircle2 className="h-6 w-6" aria-hidden />
             </AuthStatusIcon>
             <p className="font-medium text-foreground">{message}</p>
-            <p className="mt-1 text-sm text-muted-foreground">Taking you back…</p>
+            <p className="mt-1 text-ui text-muted-foreground">Taking you back…</p>
           </>
         )}
         {status === "error" && (

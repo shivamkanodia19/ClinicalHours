@@ -1,13 +1,8 @@
 import { useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Map as MapIcon, MapPinOff, Search } from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { PageShell } from "@/components/layout/PageShell";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Section, SectionHeading } from "@/components/layout/Section";
-import { EmptyState } from "@/components/layout/EmptyState";
-import { ListSkeleton } from "@/components/layout/Skeletons";
+import { EmptyState, ListSkeleton, PageHeader, PageShell, RowList, Section, SectionHeading } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Crumbs, FaqList, ListingRow } from "@/components/seo/SeoParts";
 import { loadStateDetail } from "@/lib/seo/hubData";
@@ -57,7 +52,6 @@ export default function CityHub() {
       <PageShell>
         <SEO title="Location not found" path={path} noindex />
         <EmptyState
-          icon={MapPinOff}
           title="We couldn't find that location"
           action={
             <Button asChild>
@@ -102,20 +96,15 @@ export default function CityHub() {
       />
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
-        eyebrow={`${cityName}, ${st.abbr}`}
-        title={`Clinical volunteering in ${cityName}, ${st.abbr}`}
+        title={`Clinical opportunities in ${cityName}, ${st.abbr}`}
         description={ready ? cityIntro(cityName, st.name, items) : undefined}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild>
-              <Link to={searchHref}>
-                <Search className="h-4 w-4" aria-hidden /> Search {cityName}
-              </Link>
+              <Link to={searchHref}>Search places in {cityName}</Link>
             </Button>
             <Button asChild variant="outline">
-              <Link to={`${searchHref}&view=map`}>
-                <MapIcon className="h-4 w-4" aria-hidden /> Map
-              </Link>
+              <Link to={`${searchHref}&view=map`}>See the map</Link>
             </Button>
           </div>
         }
@@ -125,17 +114,15 @@ export default function CityHub() {
 
       {isError && (
         <EmptyState
-          icon={MapPinOff}
-          title="Couldn't load listings"
+          title="We couldn't load these listings"
           description="Check your connection and try again."
-          action={<Button onClick={() => refetch()}>Retry</Button>}
+          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
         />
       )}
 
       {!isLoading && !isError && !ready && (
         <EmptyState
-          icon={MapPinOff}
-          title={`No listings in ${cityName} yet`}
+          title={`We don't have any listings in ${cityName} yet`}
           description={`See every site in ${st.name}, or search by distance.`}
           action={
             <>
@@ -153,58 +140,56 @@ export default function CityHub() {
       {ready && (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <section aria-labelledby="sites">
-              <h2 id="sites" className="mb-4 text-2xl font-semibold tracking-tight">
-                {items.length} clinical sites in {cityName}
+            <section aria-labelledby="sites" className="min-w-0">
+              <h2 id="sites" className="mb-4 font-display text-[1.5rem] font-medium leading-tight tracking-[-0.02em] sm:text-h2">
+                <span className="tabular-nums">{items.length}</span> {items.length === 1 ? "place" : "places"} in {cityName}
               </h2>
-              <ul className="-mx-3 space-y-0.5">
+              <RowList aria-labelledby="sites">
                 {items.map((i) => (
                   <ListingRow key={i.slug} item={i} showCity={false} />
                 ))}
-              </ul>
+              </RowList>
             </section>
-            <aside className="space-y-8">
+            <aside className="space-y-10">
               {nearby.length > 0 && (
                 <section aria-labelledby="nearby">
-                  <h2 id="nearby" className="mb-3 text-lg font-semibold">
+                  <h2 id="nearby" className="mb-3 font-sans text-h4 font-semibold">
                     Other cities in {st.name}
                   </h2>
-                  <ul className="space-y-1">
+                  <ul className="border-t border-border text-ui">
                     {nearby.map((c) => (
-                      <li key={c.slug}>
-                        <Link
-                          to={cityHubPath(st, c.slug)}
-                          className="flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span className="text-foreground">{c.name}</span>
+                      <li key={c.slug} className="border-b border-border">
+                        <Link to={cityHubPath(st, c.slug)} className="group flex items-baseline justify-between gap-3 py-2">
+                          <span className="text-foreground underline-offset-[0.16em] group-hover:underline">{c.name}</span>
                           <span className="tabular-nums text-muted-foreground">{c.count}</span>
                         </Link>
                       </li>
                     ))}
                   </ul>
-                  <Link
-                    to={stateHubPath(st)}
-                    className="mt-3 inline-flex items-center gap-1 px-3 text-sm text-brand-soft hover:underline"
-                  >
-                    All of {st.name} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                  </Link>
+                  <p className="mt-3 text-ui">
+                    <Link to={stateHubPath(st)} className="link">
+                      See all of {st.name}
+                    </Link>
+                  </p>
                 </section>
               )}
-              <section className="rounded-2xl border border-border bg-surface p-5">
-                <h2 className="text-lg font-semibold">Before you apply</h2>
-                <ul className="mt-3 space-y-2 text-sm">
+              <section aria-labelledby="before-apply">
+                <h2 id="before-apply" className="mb-3 font-sans text-h4 font-semibold">
+                  Before you apply
+                </h2>
+                <ul className="space-y-2 text-ui">
                   <li>
-                    <Link className="text-brand-soft hover:underline" to="/guides/how-to-get-clinical-hours">
+                    <Link className="link" to="/guides/how-to-get-clinical-hours">
                       How to get clinical hours
                     </Link>
                   </li>
                   <li>
-                    <Link className="text-brand-soft hover:underline" to="/guides/how-to-find-physician-shadowing">
+                    <Link className="link" to="/guides/how-to-find-physician-shadowing">
                       How to find physician shadowing
                     </Link>
                   </li>
                   <li>
-                    <Link className="text-brand-soft hover:underline" to="/clinical-hours-tracker">
+                    <Link className="link" to="/clinical-hours-tracker">
                       Free clinical hours tracker
                     </Link>
                   </li>
@@ -214,7 +199,7 @@ export default function CityHub() {
           </div>
 
           <Section spacing="sm" divider aria-labelledby="faq">
-            <SectionHeading id="faq" eyebrow="FAQ" title={`Clinical hours in ${cityName}: common questions`} />
+            <SectionHeading id="faq" title={`Common questions about clinical hours in ${cityName}`} />
             <FaqList faqs={faqs} className="max-w-3xl" />
           </Section>
         </>

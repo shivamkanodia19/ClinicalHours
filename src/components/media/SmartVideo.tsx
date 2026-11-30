@@ -25,6 +25,10 @@ export interface SmartVideoProps {
   label?: string;
   className?: string;
   style?: CSSProperties;
+  /** Show the poster only and never mount the <video> (e.g. Save-Data on a decorative hero). */
+  posterOnly?: boolean;
+  /** CSS object-position for poster and video, e.g. "center 30%". */
+  objectPosition?: string;
   /** Fires on timeupdate with 0..1 progress. */
   onProgress?: (fraction: number) => void;
   onEnded?: () => void;
@@ -35,10 +39,10 @@ export interface SmartVideoProps {
  *
  * - Poster <img> renders immediately inside a fixed aspect-ratio box: no black frame, no CLS.
  * - The <video> is only mounted when the box nears the viewport; until then no bytes are fetched.
- * - Sources: AV1, then H.264. Phones, Save-Data and 2G/3G get the 720p H.264 encode only.
+ * - Sources: AV1, then H.264, then 720p H.264. Phones, Save-Data and 2G/3G get the 720p H.264 encode only.
  * - Plays only while at least a quarter visible and `active`; pauses off-screen.
  * - The video fades in over the poster once frames are decoding.
- * - prefers-reduced-motion: poster only, the video is never mounted.
+ * - prefers-reduced-motion or `posterOnly`: poster only, the video is never mounted.
  */
 export function SmartVideo({
   name,
@@ -50,12 +54,15 @@ export function SmartVideo({
   label,
   className,
   style,
+  posterOnly = false,
+  objectPosition,
   onProgress,
   onEnded,
 }: SmartVideoProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [reduce] = useState(prefersReducedMotion);
+  const [prefersStill] = useState(prefersReducedMotion);
+  const reduce = prefersStill || posterOnly;
   const [light] = useState(prefersLightMedia);
   const [near, setNear] = useState(priority);
   const [visible, setVisible] = useState(false);
@@ -136,6 +143,7 @@ export function SmartVideo({
         {...({ fetchpriority: priority ? "high" : "auto" } as Record<string, string>)}
         draggable={false}
         className={cn("absolute inset-0 h-full w-full select-none", fitClass)}
+        style={objectPosition ? { objectPosition } : undefined}
       />
       {!reduce && near && (
         <video
@@ -164,10 +172,11 @@ export function SmartVideo({
           }
           onEnded={onEnded}
           className={cn(
-            "absolute inset-0 h-full w-full transition-opacity duration-500 ease-out",
+            "absolute inset-0 h-full w-full transition-opacity duration-500 ease-ledger",
             fitClass,
             ready ? "opacity-100" : "opacity-0",
           )}
+          style={objectPosition ? { objectPosition } : undefined}
         >
           {sources.map((s) => (
             <source key={s.src} src={s.src} type={s.type} />

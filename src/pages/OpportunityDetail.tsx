@@ -1,26 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Bookmark, BookmarkCheck, ChevronRight, ExternalLink, Loader2, Mail, Phone } from "lucide-react";
 import {
-  ArrowUpRight,
-  Bookmark,
-  BookmarkCheck,
-  CalendarClock,
-  ChevronRight,
-  Clock,
-  ExternalLink,
-  Globe,
-  Info,
-  Loader2,
-  Mail,
-  MapPin,
-  MapPinOff,
-  Phone,
-  ShieldCheck,
-  Star,
-  Users,
-} from "lucide-react";
-import { PageShell } from "@/components/layout/PageShell";
-import { EmptyState } from "@/components/layout/EmptyState";
+  Callout,
+  DataLabel,
+  EmptyState,
+  PageShell,
+  Row,
+  RowList,
+  SummaryList,
+  type SummaryItem,
+} from "@/components/layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,8 +26,8 @@ import {
   formatDistance,
   hostOf,
   opportunityPath,
+  formatChecked,
   parseLocation,
-  typeBadgeClass,
   typeLabel,
 } from "@/components/opportunities/opportunityUtils";
 import { supabase } from "@/integrations/supabase/client";
@@ -167,37 +157,44 @@ function LazyMount({ children, fallback, rootMargin = "400px" }: { children: Rea
   return <div ref={ref}>{visible ? <Suspense fallback={fallback}>{children}</Suspense> : fallback}</div>;
 }
 
-function SectionCard({ id, title, children, className, action }: { id?: string; title: string; children: ReactNode; className?: string; action?: ReactNode }) {
+function DetailSection({
+  id,
+  title,
+  children,
+  className,
+  description,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+  className?: string;
+  description?: ReactNode;
+}) {
   return (
-    <section aria-labelledby={id} className={cn("rounded-2xl border border-border bg-card p-5 shadow-elev-sm sm:p-6", className)}>
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 id={id} className="text-lg font-semibold">
-          {title}
-        </h2>
-        {action}
-      </div>
-      {children}
+    <section aria-labelledby={`${id}-title`} id={id} className={cn("scroll-mt-24", className)}>
+      <h2 id={`${id}-title`} className="font-display text-[1.375rem] font-medium leading-tight tracking-[-0.02em] text-foreground sm:text-h3">
+        {title}
+      </h2>
+      {description && <p className="mt-1 text-ui text-muted-foreground">{description}</p>}
+      <div className="mt-4">{children}</div>
     </section>
   );
 }
 
 function DetailSkeleton() {
   return (
-    <div className="mx-auto max-w-6xl" role="status" aria-label="Loading opportunity">
+    <div className="mx-auto max-w-page" role="status" aria-label="Loading opportunity">
       <Skeleton className="h-4 w-48" />
-      <div className="mt-6 flex items-start gap-4">
-        <Skeleton className="h-16 w-16 rounded-lg" />
-        <div className="flex-1 space-y-3">
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="h-4 w-1/3" />
-        </div>
+      <div className="mt-6 space-y-3">
+        <Skeleton className="h-9 w-2/3" />
+        <Skeleton className="h-4 w-1/3" />
       </div>
-      <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-6">
-          <Skeleton className="h-40 rounded-2xl" />
-          <Skeleton className="h-56 rounded-2xl" />
+          <Skeleton className="h-32 rounded-lg" />
+          <Skeleton className="h-56 rounded-lg" />
         </div>
-        <Skeleton className="hidden h-64 rounded-2xl lg:block" />
+        <Skeleton className="hidden h-48 rounded-lg lg:block" />
       </div>
     </div>
   );
@@ -448,9 +445,8 @@ const OpportunityDetail = () => {
         <SEO title={loadError ? "Something went wrong" : "Opportunity not found"} noindex />
         <div className="mx-auto max-w-xl pt-8">
           <EmptyState
-            icon={MapPinOff}
-            title={loadError ? "We couldn't load this opportunity" : "Opportunity not found"}
-            description={loadError ? "Check your connection and try again." : "This listing may have moved or been removed."}
+            title={loadError ? "We couldn't load this place" : "We can't find this listing"}
+            description={loadError ? "Check your connection and try again." : "It may have moved, or we took it down because it closed."}
             action={
               <>
                 {loadError && (
@@ -459,7 +455,7 @@ const OpportunityDetail = () => {
                   </Button>
                 )}
                 <Button asChild>
-                  <Link to="/opportunities">Browse opportunities</Link>
+                  <Link to="/opportunities">Search all places</Link>
                 </Button>
               </>
             }
@@ -470,129 +466,175 @@ const OpportunityDetail = () => {
   }
 
   const stateName = place.state ? STATE_NAME_BY_ABBR[place.state] : null;
-  const facts: Array<{ icon: typeof Clock; label: string; value: ReactNode }> = [
-    { icon: Info, label: "Type", value: typeLabel(opportunity.type) },
-    { icon: MapPin, label: "Location", value: opportunity.address ? `${opportunity.address}, ${placeLabel}` : placeLabel },
-    ...(hours ? [{ icon: Clock, label: "Time commitment", value: hours }] : []),
-    ...(opportunity.acceptance_likelihood && ACCEPTANCE_LABEL[opportunity.acceptance_likelihood]
-      ? [{ icon: Users, label: "Availability", value: ACCEPTANCE_LABEL[opportunity.acceptance_likelihood] }]
+  const checked = formatChecked(opportunity.last_verified_at);
+  const methodLabel = opportunity.application_method ? METHOD_LABEL[opportunity.application_method] : undefined;
+  const acceptanceLabel = opportunity.acceptance_likelihood ? ACCEPTANCE_LABEL[opportunity.acceptance_likelihood] : undefined;
+  const correctionLink = (
+    <Link to="/contact" state={{ topic: "correction", opportunityId: opportunity.id, opportunityName: opportunity.name }} className="link text-meta">
+      Suggest a correction
+    </Link>
+  );
+
+  const facts: SummaryItem[] = [
+    { label: "Type", value: typeLabel(opportunity.type) },
+    { label: "Address", value: opportunity.address ? `${opportunity.address}, ${placeLabel}` : placeLabel },
+    ...(opportunity.phone
+      ? [
+          {
+            label: "Phone",
+            value: (
+              <a href={`tel:${opportunity.phone}`} className="link tabular-nums" onClick={() => onOutbound(`tel:${opportunity.phone}`, "phone")}>
+                {opportunity.phone}
+              </a>
+            ),
+          },
+        ]
       : []),
-    ...(opportunity.application_method && METHOD_LABEL[opportunity.application_method]
-      ? [{ icon: ArrowUpRight, label: "How to apply", value: METHOD_LABEL[opportunity.application_method] }]
+    ...(opportunity.email
+      ? [
+          {
+            label: "Email",
+            value: (
+              <a href={`mailto:${opportunity.email}`} className="link break-all" onClick={() => onOutbound(`mailto:${opportunity.email}`, "email")}>
+                {opportunity.email}
+              </a>
+            ),
+          },
+        ]
       : []),
+    ...(websiteUrl && websiteHost
+      ? [
+          {
+            label: "Website",
+            value: (
+              <a href={websiteUrl} target="_blank" rel="noopener noreferrer" className="link break-all" onClick={() => onOutbound(websiteUrl, "website")}>
+                {websiteHost}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            ),
+          },
+        ]
+      : []),
+    ...(hours ? [{ label: "Time commitment", value: <span className="tabular-nums">{hours}</span> }] : []),
+    ...(acceptanceLabel ? [{ label: "Availability", value: acceptanceLabel }] : []),
+    ...(methodLabel ? [{ label: "How to apply", value: methodLabel }] : []),
     ...(opportunity.seasonality
-      ? [{ icon: CalendarClock, label: "Season", value: SEASON_LABEL[opportunity.seasonality] ?? opportunity.seasonality }]
+      ? [{ label: "Season", value: SEASON_LABEL[opportunity.seasonality] ?? opportunity.seasonality }]
       : []),
     ...(opportunity.last_verified_at
       ? [
           {
-            icon: ShieldCheck,
-            label: "Last verified",
-            value: `${new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}${
-              opportunity.verification_source ? ` · ${opportunity.verification_source}` : ""
-            }`,
+            label: "Last checked",
+            value: (
+              <span className="tabular-nums">
+                {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+                {opportunity.verification_source ? ` · ${opportunity.verification_source}` : ""}
+              </span>
+            ),
           },
         ]
       : []),
   ];
 
+  const summary: Array<{ label: string; value: string }> = [
+    { label: "Typical commitment", value: hours ?? "Not listed. Ask the volunteer office." },
+    { label: "How to apply", value: methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office") },
+    ...(acceptanceLabel ? [{ label: "Openings", value: acceptanceLabel }] : []),
+  ];
+
   const saveButton = (full = false) => (
     <Button
-      variant={isSaved ? "secondary" : "outline"}
+      variant={isSaved ? "outline" : "default"}
       onClick={handleSave}
       disabled={saved.loading || saved.pendingIds.has(opportunity.id)}
       aria-pressed={isSaved}
-      className={cn("gap-2", full && "w-full")}
+      className={cn(full && "w-full", isSaved && "bg-primary-soft hover:bg-primary-soft")}
     >
       {saved.pendingIds.has(opportunity.id) ? (
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <Loader2 className="animate-spin" />
       ) : isSaved ? (
-        <BookmarkCheck className="h-4 w-4 text-brand-soft" />
+        <BookmarkCheck className="text-primary" strokeWidth={1.75} />
       ) : (
-        <Bookmark className="h-4 w-4" />
+        <Bookmark strokeWidth={1.75} />
       )}
-      {isSaved ? "Saved" : "Save"}
+      {isSaved ? "Saved" : "Save place"}
     </Button>
   );
 
   const websiteButton = (full = false) =>
     websiteUrl ? (
-      <Button asChild className={cn("gap-2", full && "w-full")}>
+      <Button asChild variant="outline" className={cn(full && "w-full")}>
         <a href={websiteUrl} target="_blank" rel="noopener noreferrer" onClick={() => onOutbound(websiteUrl, "website")}>
           Visit website
-          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          <ExternalLink strokeWidth={1.75} aria-hidden="true" />
+          <span className="sr-only">(opens in a new tab)</span>
         </a>
       </Button>
     ) : null;
 
   const hasTabBar = !!user || isGuest;
+  const nearbyRows = (nearby ?? []).slice(0, 5);
 
   return (
     <PageShell mainClassName="pb-40 sm:pb-24 md:pb-16">
       {seo && <SEO title={seo.title} description={seo.description} path={canonicalPath} jsonLd={seo.jsonLd} />}
 
-      <div className="mx-auto max-w-6xl">
+      <div className="mx-auto max-w-page">
         {/* Breadcrumbs */}
-        <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
+        <nav aria-label="Breadcrumb" className="text-meta text-muted-foreground">
           <ol className="flex flex-wrap items-center gap-1.5">
             <li>
-              <Link to="/" className="hover:text-foreground">
+              <Link to="/" className="underline-offset-[0.16em] hover:text-foreground hover:underline">
                 Home
               </Link>
             </li>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             <li>
-              <Link to="/opportunities" className="hover:text-foreground">
+              <Link to="/opportunities" className="underline-offset-[0.16em] hover:text-foreground hover:underline">
                 Opportunities
               </Link>
             </li>
             {place.state && stateName && (
               <>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                 <li>
-                  <Link to={`/opportunities?state=${place.state}`} className="hover:text-foreground">
+                  <Link to={`/opportunities?state=${place.state}`} className="underline-offset-[0.16em] hover:text-foreground hover:underline">
                     {stateName}
                   </Link>
                 </li>
               </>
             )}
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
             <li aria-current="page" className="max-w-[16rem] truncate text-foreground">
               {opportunity.name}
             </li>
           </ol>
         </nav>
 
-        {/* Hero header */}
-        <header className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+        {/* Header */}
+        <header className="mt-6 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="flex min-w-0 items-start gap-4">
-            <HospitalLogo logoUrl={opportunity.logo_url} hospitalName={opportunity.name} size="lg" />
-            <div className="min-w-0">
-              <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium", typeBadgeClass(opportunity.type))}>
-                {typeLabel(opportunity.type)}
-              </span>
-              <h1 className="mt-2 text-2xl font-semibold leading-tight tracking-tight sm:text-3xl md:text-4xl">{opportunity.name}</h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="h-4 w-4" aria-hidden="true" />
-                  {placeLabel}
-                </span>
+            {opportunity.logo_url && (
+              <HospitalLogo logoUrl={opportunity.logo_url} hospitalName={opportunity.name} size="md" className="mt-1 hidden sm:flex" />
+            )}
+            <div className="min-w-0 max-w-[60ch]">
+              <h1 className="font-display text-[1.875rem] font-medium leading-[1.1] tracking-[-0.022em] text-foreground sm:text-h1">
+                {opportunity.name}
+              </h1>
+              <p className="mt-2 text-ui text-muted-foreground">
+                <span className="text-indigo">{typeLabel(opportunity.type)}</span> · {placeLabel}
                 {rated && (
-                  <a href="#community" className="inline-flex items-center gap-1 tabular-nums hover:text-foreground">
-                    <Star className="h-4 w-4 fill-warning text-warning" aria-hidden="true" />
-                    <span className="text-foreground">{opportunity.avg_rating!.toFixed(1)}</span>
-                    <span>
-                      ({opportunity.review_count} review{opportunity.review_count === 1 ? "" : "s"})
-                    </span>
-                  </a>
+                  <>
+                    {" · "}
+                    <a href="#community" className="tabular-nums underline-offset-[0.16em] hover:text-foreground hover:underline">
+                      {opportunity.avg_rating!.toFixed(1)}
+                      <span className="sr-only"> out of 5</span> rating from {opportunity.review_count} review
+                      {opportunity.review_count === 1 ? "" : "s"}
+                    </a>
+                  </>
                 )}
-                {websiteHost && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Globe className="h-4 w-4" aria-hidden="true" />
-                    {websiteHost}
-                  </span>
-                )}
-              </div>
+                {checked && <> · <span className="tabular-nums">{checked}</span></>}
+              </p>
             </div>
           </div>
           <div className="hidden shrink-0 gap-2 sm:flex">
@@ -601,156 +643,212 @@ const OpportunityDetail = () => {
           </div>
         </header>
 
-        <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
           {/* ── Main column ───────────────────────────────────── */}
-          <div className="min-w-0 space-y-6">
-            <SectionCard id="about" title={`About ${opportunity.name}`}>
+          <div className="min-w-0 space-y-12">
+            {/* Summary box */}
+            <dl className="grid gap-4 rounded-lg bg-surface-sunken p-6 sm:grid-cols-3 sm:gap-6">
+              {summary.map((row) => (
+                <div key={row.label}>
+                  <DataLabel as="dt">{row.label}</DataLabel>
+                  <dd className="mt-1 text-ui text-foreground">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <DetailSection id="about" title={`About ${opportunity.name}`}>
               {opportunity.description ? (
-                <p className="whitespace-pre-line text-[0.95rem] leading-relaxed text-muted-foreground">{opportunity.description}</p>
+                <p className="max-w-prose whitespace-pre-line text-body text-foreground">{opportunity.description}</p>
               ) : (
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {opportunity.name} is a {typeLabel(opportunity.type).toLowerCase()} in {placeLabel}. Many sites like this
-                  run volunteer, patient-support or shadowing programs for pre-health students. Check the organization's
-                  website or contact its volunteer office to confirm current openings.
+                <p className="max-w-prose text-body text-foreground">
+                  {opportunity.name} is a {typeLabel(opportunity.type).toLowerCase()} in {placeLabel}. A lot of sites like
+                  this run volunteer, patient-support or shadowing programs for pre-health students. Check their website or
+                  call the volunteer office to see what's open right now.
                 </p>
               )}
-              <dl className="mt-6 grid gap-x-6 gap-y-4 border-t border-border pt-5 sm:grid-cols-2">
-                {facts.map((f) => (
-                  <div key={f.label} className="flex gap-3">
-                    <f.icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-soft" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{f.label}</dt>
-                      <dd className="mt-0.5 break-words text-sm text-foreground">{f.value}</dd>
-                    </div>
-                  </div>
-                ))}
-              </dl>
-            </SectionCard>
+            </DetailSection>
 
-            <SectionCard id="requirements" title="Requirements">
+            <DetailSection id="details" title="Details">
+              <SummaryList items={facts} />
+              <p className="mt-3 text-meta text-muted-foreground">Something here out of date? {correctionLink}</p>
+            </DetailSection>
+
+            <DetailSection id="requirements" title="Requirements">
               {opportunity.requirements.length > 0 ? (
-                <ul className="space-y-2">
+                <ul className="max-w-prose list-disc space-y-1.5 pl-5 text-body text-foreground marker:text-muted-foreground">
                   {opportunity.requirements.map((r) => (
-                    <li key={r} className="flex gap-2.5 text-sm text-foreground">
-                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-                      {r}
-                    </li>
+                    <li key={r}>{r}</li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  No specific requirements are listed. Most hospital volunteer programs ask for a minimum age (often 16 or
-                  18), a background check, immunization records (including a TB test and flu shot) and an orientation.
-                  Confirm the details with the organization before applying.
+                <p className="max-w-prose text-body text-foreground">
+                  They haven't listed any. Most hospital programs ask for a minimum age (often 16 or 18), a background check,
+                  immunization records (usually a TB test and a flu shot) and an orientation. Confirm with them before you
+                  apply.
                 </p>
               )}
-            </SectionCard>
+            </DetailSection>
 
             {activePositions.length > 0 && (
-              <SectionCard id="positions" title="Open positions on ClinicalHours">
-                <ul className="space-y-3">
+              <DetailSection id="positions" title="Open positions on ClinicalHours">
+                <RowList aria-label="Open positions">
                   {activePositions.map((pos) => (
-                    <li key={pos.id} className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <p className="font-medium">{pos.title}</p>
-                        <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                          <span>{POSITION_TYPE_LABELS[pos.position_type]}</span>
-                          {pos.hours_per_week != null && <span>{pos.hours_per_week} hrs/week</span>}
-                          {pos.application_deadline && <span>Due {new Date(pos.application_deadline).toLocaleDateString()}</span>}
+                    <Row
+                      key={pos.id}
+                      title={pos.title}
+                      description={POSITION_TYPE_LABELS[pos.position_type]}
+                      meta={
+                        <>
+                          {pos.hours_per_week != null && <span className="tabular-nums">{pos.hours_per_week} hrs/week</span>}
+                          {pos.application_deadline && (
+                            <span className="tabular-nums">Due {new Date(pos.application_deadline).toLocaleDateString()}</span>
+                          )}
                           {pos.spots_available != null && (
-                            <span>
+                            <span className="tabular-nums">
                               {pos.spots_available} spot{pos.spots_available === 1 ? "" : "s"} left
                             </span>
                           )}
-                        </p>
-                      </div>
-                      <Button onClick={() => applyInternally(pos.id)} className="shrink-0">
-                        Apply now
-                      </Button>
-                    </li>
+                        </>
+                      }
+                      trailing={
+                        <Button variant="outline" size="sm" onClick={() => applyInternally(pos.id)}>
+                          Apply
+                        </Button>
+                      }
+                    />
                   ))}
-                </ul>
-              </SectionCard>
+                </RowList>
+              </DetailSection>
             )}
 
-            <SectionCard id="how-to-apply" title="How to apply">
-              <ol className="space-y-4">
-                <li className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-xs font-semibold text-brand-soft">1</span>
-                  <p className="text-sm text-muted-foreground">
-                    <span className="font-medium text-foreground">Find the volunteer or shadowing page.</span>{" "}
-                    {websiteUrl ? "Start on the organization's website and look for “Volunteer”, “Careers” or “Student programs”." : "Search the organization's name with “volunteer” or call the main line and ask for volunteer services."}
-                  </p>
-                </li>
-                <li className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-xs font-semibold text-brand-soft">2</span>
-                  <p className="text-sm text-muted-foreground">
-                    <span className="font-medium text-foreground">Contact the volunteer office.</span> Ask about openings,
-                    minimum age, the weekly commitment and whether they offer shadowing.
-                  </p>
-                </li>
-                <li className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-xs font-semibold text-brand-soft">3</span>
-                  <p className="text-sm text-muted-foreground">
-                    <span className="font-medium text-foreground">Save it and track your progress.</span> Saved sites appear on
-                    your dashboard, where you can log hours once you start.
-                  </p>
-                </li>
+            <DetailSection id="how-to-apply" title="How to apply">
+              <ol className="max-w-prose space-y-4">
+                {[
+                  {
+                    lead: "Find their volunteer or shadowing page.",
+                    body: websiteUrl
+                      ? "Start on their website and look for “Volunteer”, “Careers” or “Student programs”."
+                      : "Search their name with “volunteer”, or call the main line and ask for volunteer services.",
+                  },
+                  {
+                    lead: "Contact the volunteer office.",
+                    body: "Ask what's open, the minimum age, how many hours a week they expect and whether they offer shadowing.",
+                  },
+                  {
+                    lead: "Save it so you don't lose track.",
+                    body: "Saved places show up on your dashboard, and you can log hours there once you start.",
+                  },
+                ].map((step, i) => (
+                  <li key={step.lead} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-3">
+                    <span
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-border-strong text-ui font-semibold tabular-nums text-foreground"
+                      aria-hidden="true"
+                    >
+                      {i + 1}
+                    </span>
+                    <p className="pt-0.5 text-body text-foreground">
+                      <span className="font-semibold">{step.lead}</span> <span className="text-muted-foreground">{step.body}</span>
+                    </p>
+                  </li>
+                ))}
               </ol>
-              <div className="mt-5 flex flex-wrap gap-2 border-t border-border pt-5">
-                {opportunity.phone && (
-                  <Button variant="outline" asChild className="gap-2">
-                    <a href={`tel:${opportunity.phone}`} onClick={() => onOutbound(`tel:${opportunity.phone}`, "phone")}>
-                      <Phone className="h-4 w-4" aria-hidden="true" />
-                      {opportunity.phone}
-                    </a>
-                  </Button>
+              <Callout className="mt-6 max-w-prose">
+                Call the volunteer office before you show up. Most sites need you to finish an orientation first.
+              </Callout>
+              {(opportunity.phone || opportunity.email) && (
+                <div className="mt-6 flex flex-wrap gap-2">
+                  {opportunity.phone && (
+                    <Button variant="outline" asChild>
+                      <a href={`tel:${opportunity.phone}`} onClick={() => onOutbound(`tel:${opportunity.phone}`, "phone")}>
+                        <Phone strokeWidth={1.75} aria-hidden="true" />
+                        <span className="tabular-nums">Call {opportunity.phone}</span>
+                      </a>
+                    </Button>
+                  )}
+                  {opportunity.email && (
+                    <Button variant="outline" asChild>
+                      <a href={`mailto:${opportunity.email}`} onClick={() => onOutbound(`mailto:${opportunity.email}`, "email")}>
+                        <Mail strokeWidth={1.75} aria-hidden="true" />
+                        Email them
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              )}
+            </DetailSection>
+
+            {(opportunity.latitude != null || nearbyRows.length > 0) && (
+              <DetailSection id="nearby" title="Nearby places">
+                {nearby === null && opportunity.latitude != null ? (
+                  <RowList aria-label="Loading nearby places">
+                    {Array.from({ length: 3 }).map((_, i) => (
+                      <li key={i} className="space-y-2 px-4 py-3" aria-hidden="true">
+                        <Skeleton className="h-4 w-1/2" />
+                        <Skeleton className="h-3 w-1/3" />
+                      </li>
+                    ))}
+                  </RowList>
+                ) : nearbyRows.length > 0 ? (
+                  <RowList aria-label="Nearby places">
+                    {nearbyRows.map((n) => (
+                      <Row
+                        key={n.id}
+                        title={n.name}
+                        to={opportunityPath(n)}
+                        description={
+                          <>
+                            <span className="text-indigo">{typeLabel(n.type)}</span> · {n.location}
+                            {formatDistance(n.distance) && <> · <span className="tabular-nums">{formatDistance(n.distance)}</span></>}
+                          </>
+                        }
+                      />
+                    ))}
+                  </RowList>
+                ) : (
+                  <p className="text-ui text-muted-foreground">We don't have any other listings within 60 miles yet.</p>
                 )}
-                {opportunity.email && (
-                  <Button variant="outline" asChild className="gap-2">
-                    <a href={`mailto:${opportunity.email}`} onClick={() => onOutbound(`mailto:${opportunity.email}`, "email")}>
-                      <Mail className="h-4 w-4" aria-hidden="true" />
-                      Email
-                    </a>
-                  </Button>
+                {place.state && (
+                  <p className="mt-3 text-ui">
+                    <Link to={`/opportunities?state=${place.state}`} className="link">
+                      See all places in {stateName ?? place.state}
+                    </Link>
+                  </p>
                 )}
-                {websiteButton()}
-              </div>
-            </SectionCard>
+              </DetailSection>
+            )}
 
             {/* Community: lazy-loaded */}
-            <section id="community" aria-labelledby="community-title" className="scroll-mt-24 rounded-2xl border border-border bg-card p-5 shadow-elev-sm sm:p-6">
-              <h2 id="community-title" className="text-lg font-semibold">
-                Reviews &amp; questions
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">From students who have volunteered or shadowed here.</p>
-              <LazyMount fallback={<div className="mt-5 space-y-3"><Skeleton className="h-10 w-full" /><Skeleton className="h-24 w-full" /></div>}>
-                <Tabs defaultValue="reviews" className="mt-5 w-full">
-                  <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="reviews">Reviews{opportunity.review_count > 0 ? ` (${opportunity.review_count})` : ""}</TabsTrigger>
-                    <TabsTrigger value="qa">Q&amp;A</TabsTrigger>
+            <DetailSection id="community" title="Reviews and questions" description="From students who've volunteered or shadowed here.">
+              <LazyMount fallback={<div className="space-y-3"><Skeleton className="h-10 w-full" /><Skeleton className="h-24 w-full" /></div>}>
+                <Tabs defaultValue="reviews" className="w-full">
+                  <TabsList>
+                    <TabsTrigger value="reviews">
+                      Reviews{opportunity.review_count > 0 ? <span className="ml-1 tabular-nums">({opportunity.review_count})</span> : ""}
+                    </TabsTrigger>
+                    <TabsTrigger value="qa">Questions</TabsTrigger>
                   </TabsList>
-                  <TabsContent value="reviews" className="mt-5 space-y-4">
+                  <TabsContent value="reviews" className="mt-6 space-y-6">
                     <ReviewForm opportunityId={opportunity.id} opportunityName={opportunity.name} onReviewSubmitted={handleReviewSubmitted} />
                     <ReviewsList opportunityId={opportunity.id} refreshTrigger={reviewRefresh} />
                   </TabsContent>
-                  <TabsContent value="qa" className="mt-5">
+                  <TabsContent value="qa" className="mt-6">
                     <QASection opportunityId={opportunity.id} opportunityName={opportunity.name} />
                   </TabsContent>
                 </Tabs>
               </LazyMount>
-            </section>
+            </DetailSection>
           </div>
 
           {/* ── Sidebar ─────────────────────────────────────────── */}
-          <aside className="space-y-6 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)] lg:self-start">
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-elev-sm">
-              <h2 className="text-base font-semibold">Ready to apply?</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {websiteHost ? `Applications happen on ${websiteHost}.` : "Contact the organization directly to apply."}
+          <aside className="lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)] lg:self-start" aria-labelledby="apply-title">
+            <div className="border-t border-border pt-6 lg:border-0 lg:pt-0">
+              <h2 id="apply-title" className="font-sans text-h4 font-semibold text-foreground">
+                Applying
+              </h2>
+              <p className="mt-1 text-ui text-muted-foreground">
+                {websiteHost ? `Applications happen on ${websiteHost}, not here.` : "You apply by contacting them directly."}
               </p>
               <div className="mt-4 flex flex-col gap-2">
-                {websiteButton(true)}
                 {activePositions.length === 0 && (
                   <FindApplicationButton
                     key={opportunity.id}
@@ -762,73 +860,35 @@ const OpportunityDetail = () => {
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
                 )}
-                {saveButton(true)}
                 {user && (
                   <Suspense fallback={<Skeleton className="h-10 w-full" />}>
-                  <ReminderDialog
-                    opportunityId={opportunity.id}
-                    opportunityName={opportunity.name}
-                    opportunityLocation={opportunity.location}
-                    opportunityDescription={opportunity.description || undefined}
-                    opportunityWebsite={opportunity.website || undefined}
-                    userId={user.id}
-                  />
+                    <ReminderDialog
+                      opportunityId={opportunity.id}
+                      opportunityName={opportunity.name}
+                      opportunityLocation={opportunity.location}
+                      opportunityDescription={opportunity.description || undefined}
+                      opportunityWebsite={opportunity.website || undefined}
+                      userId={user.id}
+                    />
                   </Suspense>
                 )}
               </div>
-            </div>
-
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-elev-sm">
-              <h2 className="text-base font-semibold">Nearby opportunities</h2>
-              {nearby === null && opportunity.latitude != null ? (
-                <div className="mt-4 space-y-3" aria-hidden="true">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <Skeleton key={i} className="h-10 w-full" />
-                  ))}
-                </div>
-              ) : nearby && nearby.length > 0 ? (
-                <ul className="mt-3 divide-y divide-border">
-                  {nearby.map((n) => (
-                    <li key={n.id}>
-                      <Link to={opportunityPath(n)} className="group flex items-center gap-3 py-2.5 focus-visible:outline-none">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium group-hover:text-brand-soft group-focus-visible:text-brand-soft">{n.name}</p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {typeLabel(n.type)} · {n.location}
-                          </p>
-                        </div>
-                        {formatDistance(n.distance) && (
-                          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDistance(n.distance)}</span>
-                        )}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-sm text-muted-foreground">No other listings within 60 miles yet.</p>
-              )}
-              {place.state && (
-                <Link to={`/opportunities?state=${place.state}`} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-brand-soft hover:underline">
-                  All opportunities in {stateName ?? place.state}
-                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              )}
             </div>
           </aside>
         </div>
       </div>
 
-      {/* Mobile sticky CTA */}
+      {/* Mobile sticky actions */}
       <div
-        className="glass fixed inset-x-0 z-30 border-t border-border p-3 sm:hidden"
+        className="fixed inset-x-0 z-30 border-t border-border bg-background p-3 sm:hidden"
         style={{ bottom: hasTabBar ? "calc(56px + env(safe-area-inset-bottom))" : 0, paddingBottom: hasTabBar ? undefined : "calc(0.75rem + env(safe-area-inset-bottom))" }}
       >
         <div className="flex gap-2">
-          {saveButton()}
+          <div className="flex-1">{saveButton(true)}</div>
           {websiteUrl ? (
             <div className="flex-1">{websiteButton(true)}</div>
           ) : (
-            <Button asChild className="flex-1">
+            <Button asChild variant="outline" className="flex-1">
               <a href="#how-to-apply">How to apply</a>
             </Button>
           )}

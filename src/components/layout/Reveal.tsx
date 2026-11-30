@@ -1,104 +1,61 @@
 import type { ReactNode } from "react";
-import { motion, useReducedMotion, type Variants } from "motion/react";
-import { VIEWPORT, canObserve, fadeUp, stagger } from "@/lib/motion";
+import type { Variants } from "motion/react";
 
 type RevealTag = "div" | "section" | "li" | "ul" | "article" | "header" | "span";
 
 interface RevealProps {
   children: ReactNode;
   className?: string;
-  /** Variants to use (default fadeUp). */
+  /** Ignored. Kept for compatibility with older call sites. */
   variants?: Variants;
-  /** Seconds to delay the reveal. */
+  /** Ignored. Kept for compatibility. */
   delay?: number;
   as?: RevealTag;
-  /** Animate on mount instead of when scrolled into view (use for above-the-fold). */
+  /** Ignored. Kept for compatibility. */
   immediate?: boolean;
   id?: string;
 }
 
 /**
- * Fades + rises content once when it enters the viewport.
- * Renders statically (fully visible) under reduced motion or without IntersectionObserver.
+ * Paper Ledger has no scroll reveals (spec section 9). <Reveal> renders its element as-is, fully
+ * opaque, with no animation. (Even a short CSS fade can sit at partial opacity while a tab is in
+ * the background or during a screenshot, which is the washed-out card bug.)
  */
-export function Reveal({ children, className, variants = fadeUp, delay = 0, as = "div", immediate, id }: RevealProps) {
-  const reduce = useReducedMotion();
-  const Tag = motion[as];
-
-  if (reduce || (!immediate && !canObserve())) {
-    const Static = as;
-    return (
-      <Static className={className} id={id}>
-        {children}
-      </Static>
-    );
-  }
-
-  const trigger = immediate ? { animate: "visible" } : { whileInView: "visible", viewport: VIEWPORT };
-
+export function Reveal({ children, className, as = "div", id }: RevealProps) {
+  const Tag = as;
   return (
-    <Tag
-      id={id}
-      className={className}
-      initial="hidden"
-      {...trigger}
-      variants={variants}
-      transition={delay ? { delay } : undefined}
-    >
+    <Tag id={id} className={className}>
       {children}
     </Tag>
   );
 }
 
 interface RevealGroupProps extends Omit<RevealProps, "variants" | "delay"> {
-  /** Seconds between children. */
+  /** Ignored. Kept for compatibility. */
   gap?: number;
 }
 
-/** Staggers its <RevealItem> children. */
-export function RevealGroup({ children, className, as = "div", gap = 0.06, immediate, id }: RevealGroupProps) {
-  const reduce = useReducedMotion();
-  const Tag = motion[as];
-
-  if (reduce || (!immediate && !canObserve())) {
-    const Static = as;
-    return (
-      <Static className={className} id={id}>
-        {children}
-      </Static>
-    );
-  }
-
-  const trigger = immediate ? { animate: "visible" } : { whileInView: "visible", viewport: VIEWPORT };
-
+/** Plain wrapper (no stagger). */
+export function RevealGroup({ children, className, as = "div", id }: RevealGroupProps) {
+  const Tag = as;
   return (
-    <Tag id={id} className={className} initial="hidden" {...trigger} variants={stagger(gap)}>
+    <Tag id={id} className={className}>
       {children}
     </Tag>
   );
 }
 
-/** Child of <RevealGroup>. Inherits the parent's hidden/visible state. */
+/** Plain element. The group already faded in. */
 export function RevealItem({
   children,
   className,
   as = "div",
-  variants = fadeUp,
 }: {
   children: ReactNode;
   className?: string;
   as?: RevealTag;
   variants?: Variants;
 }) {
-  const reduce = useReducedMotion();
-  if (reduce || !canObserve()) {
-    const Static = as;
-    return <Static className={className}>{children}</Static>;
-  }
-  const Tag = motion[as];
-  return (
-    <Tag className={className} variants={variants}>
-      {children}
-    </Tag>
-  );
+  const Tag = as;
+  return <Tag className={className}>{children}</Tag>;
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SmartVideo } from "./SmartVideo";
 import { posterFor, prefersLightMedia, prefetchClip } from "./mediaSources";
@@ -18,7 +17,7 @@ interface ProductVideoProps {
 const ASPECT = "16 / 9.2";
 
 /**
- * Product screen recordings in a browser frame.
+ * Product screen recordings in a plain 1px frame.
  * Only one <video> decodes at a time; the next clip is prefetched once the current one
  * is half played, and its poster is shown instantly on swap.
  */
@@ -64,22 +63,9 @@ export function ProductVideo({ clips = PRODUCT_CLIPS, priority = false, showTabs
 
   return (
     <figure className={cn("relative", className)}>
-      <div className="overflow-hidden rounded-2xl border border-border-strong bg-surface shadow-elev-lg">
-        {/* Browser chrome */}
-        <div className="flex h-9 items-center gap-3 border-b border-border bg-surface-raised/80 px-3 sm:h-10 sm:px-4">
-          <div className="flex gap-1.5" aria-hidden="true">
-            <span className="h-2.5 w-2.5 rounded-full bg-foreground/15" />
-            <span className="h-2.5 w-2.5 rounded-full bg-foreground/15" />
-            <span className="h-2.5 w-2.5 rounded-full bg-foreground/15" />
-          </div>
-          <div className="mx-auto flex h-6 min-w-0 max-w-xs flex-1 items-center justify-center gap-1.5 rounded-md bg-background/60 px-3 text-[11px] text-muted-foreground sm:text-xs">
-            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span className="truncate">clinicalhours.org/{clip.path}</span>
-          </div>
-          <div className="w-[42px]" aria-hidden="true" />
-        </div>
-
-        {/* Viewport: fixed aspect box so swaps never shift layout */}
+      {/* Plain 1px frame. The recording speaks for itself: no fake browser chrome, no glow. */}
+      <div className="overflow-hidden rounded-lg border border-border bg-surface">
+        {/* Fixed aspect box so swaps never shift layout */}
         <div className="relative" style={{ aspectRatio: ASPECT }}>
           <AnimatePresence initial={false}>
             <motion.div
@@ -88,7 +74,7 @@ export function ProductVideo({ clips = PRODUCT_CLIPS, priority = false, showTabs
               initial={reduce ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={reduce ? undefined : { opacity: 0 }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
             >
               <SmartVideo
                 name={clip.name}
@@ -107,40 +93,34 @@ export function ProductVideo({ clips = PRODUCT_CLIPS, priority = false, showTabs
       </div>
 
       {tabs && (
-        <div className="mt-4 flex justify-center">
-          <div
-            role="group"
-            aria-label="Choose product preview"
-            className="inline-flex gap-1 rounded-full border border-border bg-surface/80 p-1"
-          >
-            {clips.map((c, i) => {
-              const isActive = i === index;
-              return (
-                <button
-                  key={c.name}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => {
-                    setProgress(0);
-                    setIndex(i);
-                  }}
-                  className={cn(
-                    "relative overflow-hidden rounded-full px-4 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    isActive ? "bg-surface-overlay text-foreground" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {c.label}
-                  {isActive && !reduce && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0.5 h-px origin-left bg-primary/70"
-                      style={{ transform: `scaleX(${progress})` }}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        <div role="group" aria-label="Choose which recording to play" className="mt-3 flex gap-6 border-b border-border">
+          {clips.map((c, i) => {
+            const isActive = i === index;
+            return (
+              <button
+                key={c.name}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => {
+                  setProgress(0);
+                  setIndex(i);
+                }}
+                className={cn(
+                  "relative -mb-px pb-2 pt-1 text-ui font-medium transition-colors duration-150 ease-ledger",
+                  isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {c.label}
+                {isActive && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-primary"
+                    style={reduce ? undefined : { transform: `scaleX(${Math.max(progress, 0.04)})` }}
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </figure>

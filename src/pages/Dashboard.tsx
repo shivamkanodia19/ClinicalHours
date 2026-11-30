@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { PageShell } from "@/components/layout/PageShell";
-import { RevealGroup, RevealItem } from "@/components/layout/Reveal";
 import { SEO } from "@/components/SEO";
 import HeroBanner from "@/components/HeroBanner";
 import OpportunityDialog from "@/components/OpportunityDialog";
@@ -49,15 +48,15 @@ const Dashboard = () => {
     <PageShell>
       <SEO title="Dashboard" description="Your clinical hours, saved opportunities and reflections in one place." path="/dashboard" noindex />
 
-      <div className="space-y-6">
-        <HeroBanner
-          firstName={firstName}
-          isGuest={isGuest || !user}
-          totalHours={data.totalHours}
-          savedCount={data.opportunities.length}
-        />
+      <HeroBanner
+        firstName={firstName}
+        isGuest={isGuest || !user}
+        totalHours={data.totalHours}
+        savedCount={data.opportunities.length}
+      />
 
-        {!data.loading && (
+      {!data.loading && (
+        <div className="mb-12">
           <NextStepCard
             isGuest={!signedIn}
             hasLocation={data.profile.hasLocation}
@@ -67,52 +66,32 @@ const Dashboard = () => {
             isPremium={isPremium}
             onDismiss={signedIn && !data.profile.dashboardTutorialComplete ? () => void data.markTutorialComplete() : undefined}
           />
-        )}
+        </div>
+      )}
 
-        {data.loading ? (
-          <DashboardSkeleton />
-        ) : (
-          <RevealGroup immediate className="grid gap-4 md:grid-cols-2 lg:grid-cols-12" gap={0.05}>
-            <RevealItem className="md:col-span-2 lg:col-span-7">
-              <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} className="h-full" />
-            </RevealItem>
-            <RevealItem className="md:col-span-2 lg:col-span-5">
-              <ThisWeekCard entries={data.hourEntries} opportunities={data.opportunities} className="h-full" />
-            </RevealItem>
-
+      {data.loading ? (
+        <DashboardSkeleton />
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-12 lg:gap-8">
+          <div className="min-w-0 space-y-12 lg:col-span-8">
+            <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} />
             {signedIn && (
-              <RevealItem className="md:col-span-2 lg:col-span-12">
-                <SavedKanban
-                  opportunities={data.opportunities}
-                  onOpen={openOpportunity}
-                  onStatusChange={data.updateStatus}
-                  onRemove={data.removeSaved}
-                />
-              </RevealItem>
-            )}
-
-            <RevealItem className={signedIn ? "lg:col-span-4" : "lg:col-span-6"}>
-              <ReflectionsCard
-                reflections={data.reflections}
-                onDelete={signedIn ? data.deleteReflection : undefined}
-                className="h-full"
+              <SavedKanban
+                opportunities={data.opportunities}
+                onOpen={openOpportunity}
+                onStatusChange={data.updateStatus}
+                onRemove={data.removeSaved}
               />
-            </RevealItem>
-            <RevealItem className={signedIn ? "lg:col-span-5" : "lg:col-span-6"}>
-              <RecommendedStrip
-                savedOpportunityIds={savedIds}
-                onSave={signedIn ? data.saveOpportunity : undefined}
-                className="h-full"
-              />
-            </RevealItem>
-            {signedIn && (
-              <RevealItem className="md:col-span-2 lg:col-span-3">
-                <ApplicationsCard applications={data.applications} className="h-full" />
-              </RevealItem>
             )}
-          </RevealGroup>
-        )}
-      </div>
+            <RecommendedStrip savedOpportunityIds={savedIds} onSave={signedIn ? data.saveOpportunity : undefined} />
+          </div>
+          <aside className="min-w-0 space-y-12 lg:col-span-4" aria-label="This week and recent activity">
+            <ThisWeekCard entries={data.hourEntries} opportunities={data.opportunities} />
+            {signedIn && <ApplicationsCard applications={data.applications} />}
+            <ReflectionsCard reflections={data.reflections} onDelete={signedIn ? data.deleteReflection : undefined} />
+          </aside>
+        </div>
+      )}
 
       <OpportunityDialog
         opportunity={dialogOpp}

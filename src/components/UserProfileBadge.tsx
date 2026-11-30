@@ -1,4 +1,4 @@
-import { User, GraduationCap, Clock } from "lucide-react";
+import { User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface UserProfileBadgeProps {
@@ -25,20 +25,20 @@ export function UserProfileBadge({
   if (variant === "compact") {
     return (
       <div className={cn("flex items-center gap-2", className)}>
-        <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-          <User className="h-3.5 w-3.5 text-primary" />
+        <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-border bg-surface-sunken">
+          <User className="h-3.5 w-3.5 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <p className="line-clamp-2 break-words text-sm font-medium">{fullName || "Anonymous"}</p>
+          <p className="line-clamp-2 break-words text-ui font-medium text-foreground">{fullName || "Anonymous"}</p>
           {hasDetails && (
-            <p className="line-clamp-2 break-words text-xs text-muted-foreground">
+            <p className="line-clamp-2 break-words text-meta text-muted-foreground">
               {[
                 university,
                 major,
                 graduationYear ? `'${String(graduationYear).slice(-2)}` : null,
               ]
                 .filter(Boolean)
-                .join(" • ")}
+                .join(" · ")}
             </p>
           )}
         </div>
@@ -48,34 +48,31 @@ export function UserProfileBadge({
 
   // Full variant - for profile preview on Profile page
   return (
-    <div className={cn("p-4 border rounded-lg bg-muted/30 space-y-2", className)}>
+    <div className={cn("space-y-2 rounded-lg border border-border bg-surface p-4", className)}>
       <div className="flex items-center gap-3">
-        <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-          <User className="h-5 w-5 text-primary" />
+        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-border bg-surface-sunken">
+          <User className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
         </div>
         <div>
-          <p className="font-medium">{fullName || "Your Name"}</p>
+          <p className="font-semibold text-foreground">{fullName || "Your name"}</p>
           {hasDetails && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-meta text-muted-foreground">
               {[
                 university,
                 major,
                 graduationYear ? `Class of ${graduationYear}` : null,
               ]
                 .filter(Boolean)
-                .join(" • ")}
+                .join(" · ")}
             </p>
           )}
         </div>
       </div>
       
       {(clinicalHours !== null && clinicalHours !== undefined && clinicalHours > 0) && (
-        <div className="flex items-center gap-4 pt-2 text-sm text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <Clock className="h-3.5 w-3.5" />
-            {clinicalHours} clinical hours
-          </span>
-        </div>
+        <p className="pt-2 text-meta text-muted-foreground">
+          <span className="font-semibold text-foreground tabular-nums">{clinicalHours}</span> clinical hours
+        </p>
       )}
     </div>
   );

@@ -67,7 +67,7 @@ export default function WaitlistForm({ clinicId, clinicName, waitlistId }: Waitl
         <div className="pa-success-icon">
           <svg width="24" height="24" fill="none" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke="var(--pa-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </div>
-        <h1 className="pa-success-title">You're on the waitlist!</h1>
+        <h1 className="pa-success-title">You're on the waitlist</h1>
         <p className="pa-success-body">
           Thank you for your interest in {clinicName}. We'll reach out when applications open.
         </p>

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Bookmark, Loader2, Mail } from "lucide-react";
+import { Loader2, Mail } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -75,32 +75,29 @@ export function SignInPrompt({ open, onOpenChange, action = "continue", returnTo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm gap-0 p-6">
         <DialogHeader className="items-start text-left">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-brand-soft">
-            <Bookmark className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <DialogTitle className="text-xl">Sign in to {action}</DialogTitle>
+          <DialogTitle className="text-h3">Sign in to {action}</DialogTitle>
           <DialogDescription className="pt-1">
-            ClinicalHours is free. Create an account to save opportunities, track your hours and share reviews.
+            It's free. An account lets you save places, log your hours and leave reviews.
           </DialogDescription>
         </DialogHeader>
 
         <div className="mt-6 flex flex-col gap-2.5">
-          <Button size="lg" variant="outline" onClick={handleGoogle} disabled={googleLoading} className="w-full gap-2">
+          <Button variant="outline" onClick={handleGoogle} disabled={googleLoading} className="w-full gap-2">
             {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <GoogleMark />}
             Continue with Google
           </Button>
-          <Button size="lg" onClick={() => handleEmail("signup")} className="w-full gap-2">
+          <Button onClick={() => handleEmail("signup")} className="w-full gap-2">
             <Mail className="h-4 w-4" aria-hidden="true" />
             Sign up with email
           </Button>
         </div>
 
-        <p className="mt-5 text-center text-sm text-muted-foreground">
+        <p className="mt-5 text-ui text-muted-foreground">
           Already have an account?{" "}
           <button
             type="button"
             onClick={() => handleEmail("signin")}
-            className="font-medium text-brand-soft underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-none"
+            className="font-medium text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]"
           >
             Sign in
           </button>

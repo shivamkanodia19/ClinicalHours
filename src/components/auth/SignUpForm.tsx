@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Building2, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AuthField, FieldErrors, HospitalOption } from "./types";
 import { FieldError, PasswordInput } from "./PasswordInput";
@@ -90,7 +90,7 @@ const SignUpForm = ({
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       {/* Hospital toggle */}
-      <div className="flex items-center gap-3 rounded-[0.625rem] border border-border bg-surface/60 p-3">
+      <div className="flex items-center gap-3 border-b border-border pb-4">
         <Checkbox
           id="hospital-toggle"
           checked={isHospitalSignup}
@@ -99,10 +99,9 @@ const SignUpForm = ({
         />
         <Label
           htmlFor="hospital-toggle"
-          className="text-sm font-medium cursor-pointer flex items-center gap-2"
+          className="cursor-pointer text-ui font-normal text-foreground"
         >
-          <Building2 className="h-4 w-4 text-muted-foreground" />
-          I'm registering as a hospital / clinical site
+          I'm signing up for a hospital or clinic, not as a student
         </Label>
       </div>
 
@@ -139,7 +138,7 @@ const SignUpForm = ({
           disabled={disabled}
           aria-invalid={!!fieldErrors.fullName}
           aria-describedby={describe("fullName")}
-          className={cn("h-11", fieldErrors.fullName && "border-destructive/60")}
+          className={cn(fieldErrors.fullName && "border-destructive")}
         />
         <FieldError id="signup-fullName-error" message={fieldErrors.fullName} />
       </div>
@@ -161,14 +160,14 @@ const SignUpForm = ({
           disabled={disabled}
           aria-invalid={!!fieldErrors.email}
           aria-describedby={describe("email")}
-          className={cn("h-11", fieldErrors.email && "border-destructive/60")}
+          className={cn(fieldErrors.email && "border-destructive")}
         />
         <FieldError id="signup-email-error" message={fieldErrors.email} />
-        {emailPreFilled && <p className="text-xs text-success">Email pre-filled from your hospital page</p>}
+        {emailPreFilled && <p className="text-meta text-success">We filled this in from your hospital's page.</p>}
       </div>
       <div className="space-y-2">
         <Label htmlFor="signup-phone">
-          Phone Number <span className="text-muted-foreground text-xs">(optional)</span>
+          Phone number <span className="font-normal text-muted-foreground">(optional)</span>
         </Label>
         <Input
           id="signup-phone"
@@ -181,7 +180,7 @@ const SignUpForm = ({
           disabled={disabled}
           aria-invalid={!!fieldErrors.phone}
           aria-describedby={describe("phone")}
-          className={cn("h-11", fieldErrors.phone && "border-destructive/60")}
+          className={cn(fieldErrors.phone && "border-destructive")}
         />
         <FieldError id="signup-phone-error" message={fieldErrors.phone} />
       </div>
@@ -200,12 +199,12 @@ const SignUpForm = ({
           disabled={disabled}
           aria-invalid={!!fieldErrors.password}
           aria-describedby={describe("password")}
-          className={cn(fieldErrors.password && "border-destructive/60")}
+          className={cn(fieldErrors.password && "border-destructive")}
         />
         <FieldError id="signup-password-error" message={fieldErrors.password} />
         <PasswordRequirements password={password} />
       </div>
-      <div className="flex items-start space-x-3 pt-1">
+      <div className="flex items-start gap-3 pt-1">
         <Checkbox
           id="email-opt-in"
           checked={emailOptIn}
@@ -215,34 +214,34 @@ const SignUpForm = ({
         />
         <Label
           htmlFor="email-opt-in"
-          className="text-sm font-normal text-muted-foreground cursor-pointer leading-tight"
+          className="cursor-pointer text-ui font-normal leading-snug text-foreground"
         >
-          Send me updates about new clinical opportunities
+          Email me when new places open up near me
         </Label>
       </div>
       <Button
         type="submit"
-        className="h-11 w-full text-[15px]"
+        className="w-full"
         disabled={disabled || (isHospitalSignup && !selectedOpportunity)}
       >
         {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
-        {loading ? "Creating account…" : isHospitalSignup ? "Register hospital" : "Create free account"}
+        {loading ? "Creating account…" : isHospitalSignup ? "Register hospital" : "Create account"}
       </Button>
 
       {isHospitalSignup && (
-        <p className="text-xs text-muted-foreground text-center">
-          Hospital accounts require admin approval before access is granted.
+        <p className="text-center text-meta text-muted-foreground">
+          We check every hospital account by hand before it goes live. It usually takes a day or two.
         </p>
       )}
 
-      <p className="text-xs text-muted-foreground text-center mt-3">
+      <p className="mt-3 text-center text-meta text-muted-foreground">
         By signing up, you agree to our{" "}
-        <Link to="/terms" className="text-brand-soft hover:underline">
+        <Link to="/terms" className="link">
           Terms
         </Link>{" "}
         and{" "}
-        <Link to="/privacy" className="text-brand-soft hover:underline">
-          Privacy Policy
+        <Link to="/privacy" className="link">
+          privacy policy
         </Link>
         .
       </p>

@@ -13,7 +13,7 @@ export function LoadingScreen({ layout }: LoadingScreenProps) {
       <Skeleton className="h-4 w-40" />
       <Skeleton className="h-9 w-2/3" />
       <Skeleton className="h-4 w-1/2" />
-      <Skeleton className="h-64 w-full rounded-2xl" />
+      <Skeleton className="h-64 w-full rounded-md" />
       <Skeleton className="h-11 w-40" />
     </div>,
   );
@@ -94,7 +94,7 @@ export function ClosedScreen({ layout, deadline }: ClosedScreenProps) {
           <p className="pa-sub">
             {deadline
               ? `The deadline passed on ${new Date(deadline).toLocaleDateString()}.`
-              : 'Please return to the opportunities page to explore currently open positions.'}
+              : 'Head back to the opportunities list to see what is open now.'}
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link to="/opportunities" className="pa-btn pa-btn-primary">

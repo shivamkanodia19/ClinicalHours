@@ -81,16 +81,20 @@ export function roundHours(n: number): number {
 }
 
 /** Status pill classes (token based). */
+/** Tag classes per status (pale background, same-hue dark text). Pair with `tagBase`. */
 export const statusColors: Record<OpportunityStatus, string> = {
-  Saved: "border-border-strong bg-surface-raised text-muted-foreground",
-  Researching: "border-info/30 bg-info/10 text-info",
-  Applied: "border-indigo/30 bg-indigo/10 text-indigo",
-  Waiting: "border-warning/30 bg-warning/10 text-warning",
-  Interview: "border-warning/30 bg-warning/10 text-warning",
-  Accepted: "border-success/30 bg-success/10 text-success",
-  Rejected: "border-destructive/30 bg-destructive/10 text-destructive",
-  Archived: "border-border bg-surface text-muted-foreground",
+  Saved: "bg-muted text-foreground",
+  Researching: "bg-info-soft text-info",
+  Applied: "bg-indigo-soft text-indigo",
+  Waiting: "bg-warning-soft text-warning",
+  Interview: "bg-warning-soft text-warning",
+  Accepted: "bg-success-soft text-success",
+  Rejected: "bg-destructive-soft text-destructive",
+  Archived: "bg-muted text-muted-foreground",
 };
+
+/** Shared geometry for status tags (spec 6.7): small rectangle, no pill, no border. */
+export const tagBase = "inline-flex shrink-0 items-center rounded-sm px-1.5 py-0.5 text-meta font-medium";
 
 export const typeLabel = (type: string) =>
   type === "emt" ? "EMT" : type ? type.charAt(0).toUpperCase() + type.slice(1) : "Other";
@@ -105,11 +109,11 @@ export const KANBAN_LANES: { key: string; label: string; statuses: OpportunitySt
 
 /** Application status pill classes (token based). */
 export const applicationStatusClass: Record<ApplicationStatus, string> = {
-  new: "border-info/30 bg-info/10 text-info",
-  under_review: "border-warning/30 bg-warning/10 text-warning",
-  interview: "border-indigo/30 bg-indigo/10 text-indigo",
-  accepted: "border-success/30 bg-success/10 text-success",
-  rejected: "border-destructive/30 bg-destructive/10 text-destructive",
-  waitlisted: "border-border-strong bg-surface-raised text-muted-foreground",
+  new: "bg-info-soft text-info",
+  under_review: "bg-warning-soft text-warning",
+  interview: "bg-indigo-soft text-indigo",
+  accepted: "bg-success-soft text-success",
+  rejected: "bg-destructive-soft text-destructive",
+  waitlisted: "bg-muted text-foreground",
 };
 

@@ -1,33 +1,15 @@
 import { Link } from "react-router-dom";
-import {
-  ArrowRight,
-  BookOpen,
-  Calendar,
-  Check,
-  Clock,
-  Cloud,
-  Download,
-  FileSpreadsheet,
-  FileText,
-  HardDrive,
-  LayoutGrid,
-  ListChecks,
-  Search,
-  Sparkles,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Section, SectionHeading } from "@/components/layout/Section";
-import { Reveal, RevealGroup, RevealItem } from "@/components/layout/Reveal";
-import { HourTrackerPreview } from "@/components/tools/ToolPreviews";
+import { SummaryList } from "@/components/layout/SummaryList";
+import { DataLabel } from "@/components/layout/DataLabel";
 import { ProductVideo, PRODUCT_CLIPS } from "@/components/media";
+import { getHumanClip } from "@/components/media/humanClips";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { absoluteUrl } from "@/lib/site";
 
 const PATH = "/clinical-hours-tracker";
@@ -38,37 +20,34 @@ const DESCRIPTION =
 /** Real screen recording of finding an opportunity and adding it to the tracker. */
 const SEARCH_CLIPS = PRODUCT_CLIPS.filter((c) => c.name === "dashboard-1");
 
+/** Real photo: a student with a stethoscope taking notes next to a patient. */
+const HERO_PHOTO = getHumanClip("human-2");
+
 /** Fields come straight from the HourTracker log form. */
-const SESSION_FIELDS: Array<{ icon: LucideIcon; title: string; text: string }> = [
+const SESSION_FIELDS: Array<{ title: string; text: string }> = [
   {
-    icon: FileText,
     title: "Organization",
-    text: "Type the hospital or clinic, or link a saved opportunity so it syncs with your dashboard.",
+    text: "Type the hospital or clinic, or link a place you saved so it lines up with your dashboard.",
   },
   {
-    icon: Calendar,
     title: "Date and hours",
-    text: "One entry per session, in decimal hours. Totals update as you log.",
+    text: "One entry per shift, in decimal hours (3.5, not 3:30). Totals update as you go.",
   },
   {
-    icon: ListChecks,
     title: "Activity type",
-    text: "Clinical volunteering, shadowing, paid clinical work, research and more, each mapped to its AMCAS experience type.",
+    text: "Clinical volunteering, shadowing, paid clinical work, research and more. Each maps to an AMCAS experience type.",
   },
   {
-    icon: UserRound,
     title: "Supervisor",
-    text: "Keep the name of who you worked with, ready for the contact field on your application.",
+    text: "Who you worked with. You'll need a contact for each experience on your application.",
   },
   {
-    icon: BookOpen,
     title: "Notes",
-    text: "A line or two about what you did, so your descriptions write themselves later.",
+    text: "A line or two about what you did. This is what you'll write your descriptions from later.",
   },
   {
-    icon: LayoutGrid,
     title: "Totals and charts",
-    text: "See total hours, hours by category and an activity heatmap. Search or filter any session.",
+    text: "Total hours, hours by type and a calendar heatmap. You can search or filter any session.",
   },
 ];
 
@@ -79,7 +58,7 @@ const EXPORT_STEPS = [
   },
   {
     title: "Open Export and pick a format",
-    text: "Choose the AMCAS summary (.txt) or a spreadsheet (.csv). The file is built in your browser and downloads straight away.",
+    text: "Choose the AMCAS summary (.txt) or a spreadsheet (.csv). The file is built in your browser and downloads right away.",
   },
   {
     title: "Get one block per experience",
@@ -143,117 +122,100 @@ export default function ClinicalHoursTrackerLanding() {
   ];
 
   return (
-    <PageShell background="aurora">
-      <div className="mx-auto w-full max-w-6xl">
+    <PageShell>
+      <div className="mx-auto w-full max-w-page">
         <SEO title={TITLE} description={DESCRIPTION} path={PATH} jsonLd={jsonLd} />
 
         {/* Hero */}
-        <div className="grid items-center gap-10 pb-8 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:pb-12">
-          <Reveal immediate>
+        <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 pb-12 lg:grid-cols-12 lg:gap-12">
+          <div className="lg:col-span-7">
             <PageHeader
-              size="hero"
               className="mb-0 md:mb-0"
-              eyebrow="Free clinical hours tracker"
-              title={
-                <>
-                  Track every <span className="text-gradient-brand">clinical hour</span> for your application
-                </>
-              }
-              description="Log shadowing, volunteering and clinical work as you go. When it's time to apply, export an organized summary for AMCAS, AACOMAS or CASPA."
+              title="Log your clinical hours before you forget them"
+              description="Add each shift the day you do it: where, how long, who supervised. When you apply, export one tidy summary for AMCAS, AACOMAS or CASPA."
             />
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Button size="lg" className="gap-2" asChild>
-                <Link to="/hours">
-                  Start logging hours <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <Button asChild>
+                <Link to="/hours">Start logging hours</Link>
               </Button>
-              <Button size="lg" variant="outline" asChild>
-                <Link to="/opportunities">Find opportunities</Link>
+              <Button variant="outline" asChild>
+                <Link to="/opportunities">Find a place to volunteer</Link>
               </Button>
             </div>
-            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
-              {["Free forever", "No account needed to start", "Export anytime"].map((t) => (
-                <li key={t} className="flex items-center gap-1.5">
-                  <Check className="h-4 w-4 text-success" aria-hidden="true" />
-                  {t}
-                </li>
-              ))}
-            </ul>
-          </Reveal>
-          <Reveal immediate delay={0.1}>
-            <HourTrackerPreview className="mx-auto max-w-lg lg:max-w-none" />
-            <p className="mt-2 text-center text-xs text-muted-foreground">Illustration with sample data</p>
-          </Reveal>
+            <p className="mt-4 text-meta text-muted-foreground">
+              Free. You don't need an account to start. Export whenever you want.
+            </p>
+          </div>
+          {HERO_PHOTO && (
+            <figure className="lg:col-span-5">
+              <img
+                src={HERO_PHOTO.poster}
+                alt={HERO_PHOTO.alt}
+                width={HERO_PHOTO.width}
+                height={HERO_PHOTO.height}
+                loading="eager"
+                decoding="async"
+                className="aspect-[4/3] w-full rounded-lg border border-border object-cover"
+              />
+            </figure>
+          )}
         </div>
 
         {/* What it tracks */}
-        <Section spacing="md" divider aria-labelledby="what-it-tracks">
-          <SectionHeading
-            id="what-it-tracks"
-            eyebrow="What it tracks"
-            title="Everything your application will ask about"
-            description="Each session captures the details you'll need months later, when the hours are hard to remember."
-          />
-          <RevealGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" gap={0.05}>
-            {SESSION_FIELDS.map((f) => (
-              <RevealItem key={f.title} className="rounded-2xl border border-border bg-card p-5 shadow-elev-sm">
-                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/10">
-                  <f.icon className="h-5 w-5 text-brand-soft" aria-hidden="true" />
-                </div>
-                <h3 className="font-display text-base font-semibold text-foreground">{f.title}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{f.text}</p>
-              </RevealItem>
-            ))}
-          </RevealGroup>
-          <Reveal className="mt-8">
-            <p className="mb-3 text-sm font-medium text-foreground">Activity types</p>
-            <div className="flex flex-wrap gap-2">
-              {HOUR_TYPES.map((t) => (
-                <Badge key={t.value} variant="soft">
-                  {t.label}
-                </Badge>
-              ))}
+        <Section spacing="sm" divider aria-labelledby="what-it-tracks">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-12 lg:gap-12">
+            <SectionHeading
+              id="what-it-tracks"
+              className="lg:col-span-4"
+              title="What you write down for each shift"
+              description="The details your application asks for, saved while you still remember them."
+            />
+            <div className="lg:col-span-8">
+              <SummaryList items={SESSION_FIELDS.map((f) => ({ label: f.title, value: f.text }))} />
+              <div className="mt-6">
+                <DataLabel as="p">Activity types</DataLabel>
+                <p className="mt-2 text-ui text-foreground">{HOUR_TYPES.map((t) => t.label).join(" · ")}</p>
+              </div>
             </div>
-          </Reveal>
+          </div>
         </Section>
 
         {/* Export */}
-        <Section spacing="md" divider aria-labelledby="export">
-          <div className="grid gap-10 lg:grid-cols-2 lg:gap-14">
+        <Section spacing="sm" divider aria-labelledby="export">
+          <div className="grid gap-10 lg:grid-cols-2 lg:gap-12">
             <div>
               <SectionHeading
                 id="export"
-                eyebrow="Export"
-                title="From logbook to application in one click"
-                description="The export turns months of sessions into one tidy summary per experience, or a spreadsheet you can sort yourself."
-                className="md:mb-8"
+                title="Months of shifts become one summary per experience"
+                description="Or a spreadsheet with one row per session, if you'd rather sort it yourself."
               />
-              <ol className="space-y-5">
+              <ol className="relative space-y-6">
                 {EXPORT_STEPS.map((s, i) => (
-                  <Reveal as="li" key={s.title} delay={i * 0.04} className="flex gap-4">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-sm font-semibold tabular-nums text-brand-soft">
+                  <li key={s.title} className="relative flex gap-4">
+                    {i < EXPORT_STEPS.length - 1 && (
+                      <span aria-hidden="true" className="absolute left-4 top-8 h-[calc(100%-0.5rem)] w-px bg-border" />
+                    )}
+                    <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-strong bg-background text-ui font-semibold tabular-nums text-foreground">
                       {i + 1}
                     </span>
-                    <div>
-                      <h3 className="text-base font-semibold text-foreground">{s.title}</h3>
-                      <p className="mt-0.5 text-sm text-muted-foreground">{s.text}</p>
+                    <div className="pt-1">
+                      <h3 className="font-sans text-h4 font-semibold text-foreground">{s.title}</h3>
+                      <p className="mt-1 text-ui text-muted-foreground">{s.text}</p>
                     </div>
-                  </Reveal>
+                  </li>
                 ))}
               </ol>
             </div>
 
-            <Reveal>
-              <figure className="overflow-hidden rounded-2xl border border-border bg-card shadow-elev-md">
-                <div className="flex items-center gap-2 border-b border-border px-4 py-3 text-xs text-muted-foreground">
-                  <Download className="h-3.5 w-3.5 text-brand-soft" aria-hidden="true" />
-                  amcas-activities.txt
-                </div>
-                <pre
-                  aria-label="Example export file with sample data"
-                  className="overflow-x-auto whitespace-pre p-4 font-mono text-[11px] leading-relaxed text-muted-foreground sm:text-xs"
-                >
-                  {`AMCAS WORK & ACTIVITIES SUMMARY
+            <figure className="self-start overflow-hidden rounded-lg border border-border bg-surface">
+              <div className="border-b border-border bg-surface-sunken px-4 py-2 font-mono text-meta text-muted-foreground">
+                amcas-activities.txt
+              </div>
+              <pre
+                aria-label="Example export file with sample data"
+                className="overflow-x-auto whitespace-pre p-4 font-mono text-meta leading-relaxed text-foreground"
+              >
+                {`AMCAS WORK & ACTIVITIES SUMMARY
 Total hours: 15.5  ·  Sessions: 4
 
 ────────────────────────────────
@@ -268,74 +230,59 @@ Notes and reflections:
   • Oct 12, 2026 (4h)
     Restocked trauma bays, walked
     families to triage, ...`}
-                </pre>
-                <figcaption className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
-                  <span>Sample data. Your file uses your own sessions.</span>
-                  <span className="inline-flex shrink-0 items-center gap-1">
-                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" /> CSV also available
-                  </span>
-                </figcaption>
-              </figure>
-            </Reveal>
+              </pre>
+              <figcaption className="border-t border-border px-4 py-2 text-meta text-muted-foreground">
+                Sample data. Your file uses your own sessions. A CSV export is there too.
+              </figcaption>
+            </figure>
           </div>
         </Section>
 
         {/* Screen recording */}
         {SEARCH_CLIPS.length > 0 && (
-          <Section spacing="md" divider aria-labelledby="find-and-log">
-            <div className="grid items-center gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-14">
+          <Section spacing="sm" divider aria-labelledby="find-and-log">
+            <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12">
               <SectionHeading
                 id="find-and-log"
-                eyebrow="Find, then log"
-                title="Start with the right opportunity"
-                description="Search clinical opportunities near you, add the ones you contact to your tracker, then link them when you log a session so your hours and outreach stay in one place."
-                className="md:mb-0"
+                className="mb-0 lg:col-span-4"
+                title="Find the place first, then log hours against it"
+                description="Search opportunities near you and save the ones you contact. When you log a shift, link it to the saved place so your outreach and hours sit together."
               />
-              <Reveal>
+              <div className="lg:col-span-8">
                 <ProductVideo clips={SEARCH_CLIPS} showTabs={false} />
-              </Reveal>
+              </div>
             </div>
           </Section>
         )}
 
         {/* Storage + premium */}
         <Section spacing="sm" divider aria-labelledby="storage">
-          <h2 id="storage" className="sr-only">
-            Where your hours are saved
-          </h2>
-          <RevealGroup className="grid gap-4 md:grid-cols-3" gap={0.05}>
-            <RevealItem className="rounded-2xl border border-border bg-card p-5 shadow-elev-sm">
-              <HardDrive className="mb-3 h-5 w-5 text-brand-soft" aria-hidden="true" />
-              <h3 className="font-display text-base font-semibold text-foreground">Start as a guest</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Without an account, sessions are saved in this browser only.
-              </p>
-            </RevealItem>
-            <RevealItem className="rounded-2xl border border-border bg-card p-5 shadow-elev-sm">
-              <Cloud className="mb-3 h-5 w-5 text-brand-soft" aria-hidden="true" />
-              <h3 className="font-display text-base font-semibold text-foreground">Sync with a free account</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Signed in, sessions save to your profile and appear on every device.
-              </p>
-            </RevealItem>
-            <RevealItem className="rounded-2xl border border-premium/25 bg-card p-5 shadow-elev-sm">
-              <Sparkles className="mb-3 h-5 w-5 text-premium" aria-hidden="true" />
-              <h3 className="font-display text-base font-semibold text-foreground">Optional: Premium reflections</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Add a structured reflection to each session, then draft AMCAS descriptions from them.{" "}
-                <Link to="/premium" className="text-brand-soft underline-offset-4 hover:underline">
-                  Learn more
-                </Link>
-              </p>
-            </RevealItem>
-          </RevealGroup>
+          <SectionHeading id="storage" title="Where your hours are saved" />
+          <SummaryList
+            className="max-w-3xl"
+            items={[
+              { label: "Without an account", value: "Sessions are saved in this browser only. Clear your browser data and they're gone." },
+              { label: "With a free account", value: "Sessions save to your profile and show up on every device you sign in on." },
+              {
+                label: "With Premium",
+                value: (
+                  <>
+                    You can add a structured reflection to each session and draft AMCAS descriptions from them.{" "}
+                    <Link to="/premium" className="link">
+                      What Premium costs
+                    </Link>
+                  </>
+                ),
+              },
+            ]}
+          />
         </Section>
 
         {/* FAQ */}
-        <Section spacing="md" divider aria-labelledby="faq">
-          <div className="grid gap-8 lg:grid-cols-[1fr_1.6fr] lg:gap-14">
-            <SectionHeading id="faq" eyebrow="FAQ" title="Questions about tracking hours" className="md:mb-0" />
-            <Accordion type="single" collapsible>
+        <Section spacing="sm" divider aria-labelledby="faq">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-12 lg:gap-12">
+            <SectionHeading id="faq" className="mb-0 lg:col-span-4" title="Questions about tracking hours" />
+            <Accordion type="single" collapsible className="lg:col-span-8">
               {FAQ.map((f, i) => (
                 <AccordionItem key={f.q} value={`q${i}`}>
                   <AccordionTrigger className="text-left">{f.q}</AccordionTrigger>
@@ -347,28 +294,23 @@ Notes and reflections:
         </Section>
 
         {/* CTA */}
-        <Section spacing="md" divider aria-labelledby="cta">
-          <Reveal className="relative mx-auto max-w-3xl overflow-hidden rounded-2xl border border-border bg-card px-6 py-10 text-center shadow-elev-md sm:px-10">
-            <Clock className="mx-auto mb-4 h-8 w-8 text-brand-soft" aria-hidden="true" />
-            <h2 id="cta" className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              Log your first session in under a minute
+        <Section spacing="sm" divider aria-labelledby="cta">
+          <div className="max-w-[60ch]">
+            <h2 id="cta" className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2">
+              Log your last shift now
             </h2>
-            <p className="mx-auto mt-3 max-w-xl text-muted-foreground">
-              Your future self, writing AMCAS descriptions, will thank you.
+            <p className="mt-2 text-body-lg text-muted-foreground">
+              It takes about a minute: the place, the date, the hours. Add a note while it's fresh.
             </p>
-            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-              <Button size="lg" className="gap-2" asChild>
-                <Link to="/hours">
-                  Open the hours tracker <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Button asChild>
+                <Link to="/hours">Open the hours tracker</Link>
               </Button>
-              <Button size="lg" variant="ghost" className="gap-2" asChild>
-                <Link to="/opportunities">
-                  <Search className="h-4 w-4" aria-hidden="true" /> Find clinical opportunities
-                </Link>
-              </Button>
+              <Link to="/opportunities" className="link text-ui">
+                Or find clinical opportunities near you
+              </Link>
             </div>
-          </Reveal>
+          </div>
         </Section>
       </div>
     </PageShell>

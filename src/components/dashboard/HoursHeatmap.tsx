@@ -11,7 +11,8 @@ interface HoursHeatmapProps {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LEVELS = ["bg-surface-raised", "bg-primary/25", "bg-primary/45", "bg-primary/70", "bg-primary"];
+/** One hue ramp (logo coral), sand-soft for empty days. Data only. */
+const LEVELS = ["bg-sand-soft", "bg-brand-coral/30", "bg-brand-coral/55", "bg-brand-coral/80", "bg-primary"];
 
 function level(h: number) {
   if (h <= 0) return 0;
@@ -60,7 +61,7 @@ export function HoursHeatmap({ entries, weeks = 26, className }: HoursHeatmapPro
     <div className={cn("min-w-0", className)}>
       <div className="overflow-x-auto scrollbar-none">
         <div className="inline-block">
-          <div className="relative mb-1.5 h-4 text-[10px] text-muted-foreground" aria-hidden>
+          <div className="relative mb-1.5 h-4 text-[11px] text-muted-foreground" aria-hidden>
             {months.map((m, i) =>
               // Skip a label that would collide with the previous one.
               i > 0 && m.col - months[i - 1].col < 3 ? null : (
@@ -76,7 +77,7 @@ export function HoursHeatmap({ entries, weeks = 26, className }: HoursHeatmapPro
                 {col.map((cell) => (
                   <span
                     key={cell.k}
-                    className={cn("h-[11px] w-[11px] rounded-[3px]", cell.future ? "bg-transparent" : LEVELS[level(cell.hours)])}
+                    className={cn("h-[11px] w-[11px] rounded-[2px]", cell.future ? "bg-transparent" : LEVELS[level(cell.hours)])}
                     title={
                       cell.future
                         ? undefined
@@ -89,14 +90,14 @@ export function HoursHeatmap({ entries, weeks = 26, className }: HoursHeatmapPro
           </div>
         </div>
       </div>
-      <div className="mt-3 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>
+      <div className="mt-3 flex items-center justify-between text-meta text-muted-foreground">
+        <span className="tabular-nums">
           {activeDays} active {activeDays === 1 ? "day" : "days"}
         </span>
         <span className="flex items-center gap-1" aria-hidden>
           Less
           {LEVELS.map((l) => (
-            <span key={l} className={cn("h-[10px] w-[10px] rounded-[3px]", l)} />
+            <span key={l} className={cn("h-[10px] w-[10px] rounded-[2px]", l)} />
           ))}
           More
         </span>

@@ -141,16 +141,16 @@ export function CommandPalette({ open, onOpenChange, inApp }: CommandPaletteProp
         <DialogDescription className="sr-only">Jump to a page or search clinical opportunities by name.</DialogDescription>
         <Command
           shouldFilter={false}
-          className="bg-transparent [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-input-wrapper]]:border-border [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:gap-0 [&_[cmdk-item]]:rounded-lg [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-2.5 [&_[cmdk-item][data-selected=true]]:bg-surface-overlay [&_[cmdk-item]_svg]:h-4 [&_[cmdk-item]_svg]:w-4 [&_[cmdk-item]_svg]:shrink-0"
+          className="bg-transparent [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-input-wrapper]]:border-border [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:gap-0 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-2.5 [&_[cmdk-item][data-selected=true]]:bg-accent [&_[cmdk-item]_svg]:h-4 [&_[cmdk-item]_svg]:w-4 [&_[cmdk-item]_svg]:shrink-0"
         >
       <CommandInput
         value={query}
         onValueChange={setQuery}
-        placeholder="Search pages or opportunities…"
+        placeholder="Search hospitals, cities or pages…"
         aria-label="Search pages or opportunities"
       />
       <CommandList className="max-h-[min(60vh,420px)]">
-        <CommandEmpty>{searching ? "Searching…" : "No matches."}</CommandEmpty>
+        <CommandEmpty>{searching ? "Searching…" : "Nothing matches that. Try a city or a hospital name."}</CommandEmpty>
 
         {trimmed.length > 0 && (
           <CommandGroup heading="Opportunities">
@@ -169,8 +169,8 @@ export function CommandPalette({ open, onOpenChange, inApp }: CommandPaletteProp
               >
                 <Building2 className="mr-2 text-muted-foreground" aria-hidden />
                 <div className="min-w-0">
-                  <p className="truncate text-sm text-foreground">{r.name}</p>
-                  {r.location && <p className="truncate text-xs text-muted-foreground">{r.location}</p>}
+                  <p className="truncate text-ui text-foreground">{r.name}</p>
+                  {r.location && <p className="truncate text-meta text-muted-foreground">{r.location}</p>}
                 </div>
               </CommandItem>
             ))}
@@ -190,14 +190,14 @@ export function CommandPalette({ open, onOpenChange, inApp }: CommandPaletteProp
           </CommandGroup>
         )}
       </CommandList>
-          <div className="hidden items-center justify-between border-t border-border px-3 py-2 text-xs text-muted-foreground sm:flex">
+          <div className="hidden items-center justify-between border-t border-border bg-surface-sunken px-3 py-2 text-meta text-muted-foreground sm:flex">
             <span>
-              <kbd className="rounded border border-border-strong bg-surface-raised px-1.5 py-0.5 font-sans">↑↓</kbd> to
-              move <kbd className="ml-2 rounded border border-border-strong bg-surface-raised px-1.5 py-0.5 font-sans">↵</kbd>{" "}
+              <kbd className="rounded-sm border border-border bg-surface px-1 font-mono text-[11px]">↑↓</kbd> to
+              move <kbd className="ml-2 rounded-sm border border-border bg-surface px-1 font-mono text-[11px]">↵</kbd>{" "}
               to open
             </span>
             <span>
-              <kbd className="rounded border border-border-strong bg-surface-raised px-1.5 py-0.5 font-sans">esc</kbd> to close
+              <kbd className="rounded-sm border border-border bg-surface px-1 font-mono text-[11px]">esc</kbd> to close
             </span>
           </div>
         </Command>

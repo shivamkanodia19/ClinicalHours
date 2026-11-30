@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { MessageCircle, ChevronUp, ChevronDown, Send, MessageSquare, Trash2 } from "lucide-react";
+import { ChevronUp, ChevronDown, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
@@ -397,7 +397,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       // Store timestamp for 5-minute spam prevention
       localStorage.setItem(`last_question_time:${user.id}`, Date.now().toString());
       
-      toast({ title: "Question posted!" });
+      toast({ title: "Question posted" });
       setNewQuestion({ title: "", body: "" });
       setShowAskForm(false);
       fetchQuestions();
@@ -509,7 +509,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       logger.error("Answer submission error", error);
       toast({ title: "Error posting answer", description: sanitizeErrorMessage(error), variant: "destructive" });
     } else {
-      toast({ title: "Answer posted!" });
+      toast({ title: "Answer posted" });
       setNewAnswer(prev => ({ ...prev, [questionId]: "" }));
       fetchAnswers(questionId);
       fetchQuestions(); // Update answer count
@@ -696,26 +696,25 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       />
 
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <MessageCircle className="h-4 w-4" />
-          <span>{totalQuestionCount} questions</span>
-        </div>
+        <h3 className="font-sans text-ui font-semibold text-foreground">
+          <span className="tabular-nums">{totalQuestionCount}</span> {totalQuestionCount === 1 ? "question" : "questions"}
+        </h3>
         {!showAskForm && (
           <Button
             variant="outline"
             size="sm"
             onClick={handleShowAskForm}
           >
-            Ask a Question
+            Ask a question
           </Button>
         )}
       </div>
 
       {showAskForm && (
-        <div className="space-y-3 p-4 border rounded-lg bg-muted/30">
+        <div className="space-y-3 rounded-lg bg-surface-sunken p-4">
           <div className="space-y-1">
             <Input
-              placeholder="What's your question about this opportunity?"
+              placeholder="What do you want to know about volunteering here?"
               value={newQuestion.title}
               onChange={(e) => setNewQuestion(prev => ({ ...prev, title: e.target.value }))}
               maxLength={200}
@@ -738,7 +737,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
           </div>
           <div className="flex gap-2">
             <Button size="sm" onClick={handleAskQuestion}>
-              Post Question
+              Post question
             </Button>
             <Button
               size="sm"
@@ -755,22 +754,23 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       )}
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Loading questions...</p>
+        <p className="text-ui text-muted-foreground" role="status">Loading questions…</p>
       ) : questions.length === 0 ? (
-        <p className="text-sm text-muted-foreground py-4 text-center">
-          No questions yet. Be the first to ask!
+        <p className="py-4 text-ui text-muted-foreground">
+          No questions yet. Ask about hours, minimum age or orientation, and students who've been here can answer.
         </p>
       ) : (
-        <div className="space-y-3">
+        <div>
+          <ul className="divide-y divide-border border-y border-border">
           {questions.map((question) => {
             const questionAnswers = answers[question.id] || [];
             const totalAnswers = answerCounts[question.id] || question.answer_count;
             const hasMoreAnswers = questionAnswers.length < totalAnswers;
 
             return (
-              <div key={question.id} className="border rounded-lg overflow-hidden">
+              <li key={question.id}>
                 <div
-                  className="flex gap-3 p-3 cursor-pointer hover:bg-muted/30 transition-colors"
+                  className="flex cursor-pointer gap-3 py-3 transition-[background-color] duration-150 hover:bg-accent"
                   onClick={() => toggleQuestion(question.id)}
                 >
                   {/* Vote buttons */}
@@ -780,7 +780,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                         e.stopPropagation();
                         handleVote(question.id, "question", 1);
                       }}
-                      className={`p-1 rounded hover:bg-muted ${
+                      className={`rounded-sm p-1 hover:bg-surface ${
                         userVotes[question.id] === 1 ? "text-primary" : "text-muted-foreground"
                       }`}
                       aria-label="Upvote question"
@@ -788,13 +788,13 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                     >
                       <ChevronUp className="h-4 w-4" />
                     </button>
-                    <span className="text-sm font-medium">{question.vote_count}</span>
+                    <span className="text-ui font-medium tabular-nums">{question.vote_count}</span>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
                         handleVote(question.id, "question", -1);
                       }}
-                      className={`p-1 rounded hover:bg-muted ${
+                      className={`rounded-sm p-1 hover:bg-surface ${
                         userVotes[question.id] === -1 ? "text-destructive" : "text-muted-foreground"
                       }`}
                       aria-label="Downvote question"
@@ -806,14 +806,14 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
 
                   {/* Question content */}
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-sm">{question.title}</h4>
+                    <h4 className="text-body font-semibold text-foreground">{question.title}</h4>
                     {question.body && (
-                      <p className="text-sm text-muted-foreground mt-1 line-clamp-2">
+                      <p className="mt-1 line-clamp-2 text-ui text-muted-foreground">
                         {question.body}
                       </p>
                     )}
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground flex-wrap">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted-foreground">
                         <UserProfileBadge
                           fullName={question.author_name}
                           university={question.author_university}
@@ -821,12 +821,11 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                           graduationYear={question.author_graduation_year}
                           className="scale-90 origin-left"
                         />
-                        <span>•</span>
+                        <span aria-hidden>·</span>
                         <span>{formatDistanceToNow(new Date(question.created_at), { addSuffix: true })}</span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1">
-                          <MessageSquare className="h-3 w-3" />
-                          {totalAnswers} answers
+                        <span aria-hidden>·</span>
+                        <span className="tabular-nums">
+                          {totalAnswers} {totalAnswers === 1 ? "answer" : "answers"}
                         </span>
                       </div>
                       {userId && question.user_id === userId && (() => {
@@ -858,26 +857,26 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                 {/* Expanded answers */}
                 <Collapsible open={expandedQuestion === question.id}>
                   <CollapsibleContent>
-                    <div className="border-t bg-muted/20 p-3 space-y-3">
+                    <div className="mb-3 ml-[52px] space-y-3 border-l-2 border-border pl-4">
                       {questionAnswers.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">No answers yet.</p>
+                        <p className="text-ui text-muted-foreground">No answers yet.</p>
                       ) : (
                         <>
                           {questionAnswers.map((answer) => (
-                            <div key={answer.id} className="flex gap-3 p-2 rounded bg-background">
+                            <div key={answer.id} className="flex gap-3 py-1">
                               <div className="flex flex-col items-center gap-0.5 min-w-[32px]">
                                 <button
                                   onClick={() => handleVote(answer.id, "answer", 1)}
-                                  className={`p-0.5 rounded hover:bg-muted ${
+                                  className={`rounded-sm p-0.5 hover:bg-accent ${
                                     userVotes[answer.id] === 1 ? "text-primary" : "text-muted-foreground"
                                   }`}
                                 >
                                   <ChevronUp className="h-3 w-3" />
                                 </button>
-                                <span className="text-xs font-medium">{answer.vote_count}</span>
+                                <span className="text-meta font-medium tabular-nums">{answer.vote_count}</span>
                                 <button
                                   onClick={() => handleVote(answer.id, "answer", -1)}
-                                  className={`p-0.5 rounded hover:bg-muted ${
+                                  className={`rounded-sm p-0.5 hover:bg-accent ${
                                     userVotes[answer.id] === -1 ? "text-destructive" : "text-muted-foreground"
                                   }`}
                                 >
@@ -885,9 +884,9 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                                 </button>
                               </div>
                               <div className="flex-1">
-                                <p className="text-sm">{answer.body}</p>
+                                <p className="max-w-prose text-body text-foreground">{answer.body}</p>
                                 <div className="flex items-center justify-between mt-2">
-                                  <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
+                                  <div className="flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
                                     <UserProfileBadge
                                       fullName={answer.author_name}
                                       university={answer.author_university}
@@ -895,7 +894,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                                       graduationYear={answer.author_graduation_year}
                                       className="scale-90 origin-left"
                                     />
-                                    <span>•</span>
+                                    <span aria-hidden>·</span>
                                     <span>{formatDistanceToNow(new Date(answer.created_at), { addSuffix: true })}</span>
                                   </div>
                                   {userId && answer.user_id === userId && (() => {
@@ -932,8 +931,8 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                             onClick={() => handleLoadMoreAnswers(question.id)}
                             aria-label={`Show more answers for ${question.title}`}
                           >
-                            <ChevronDown className="h-4 w-4 mr-2" />
-                            Show More Answers ({totalAnswers - questionAnswers.length} remaining)
+                            <ChevronDown strokeWidth={1.75} />
+                            Show {totalAnswers - questionAnswers.length} more
                           </Button>
                           )}
                         </>
@@ -944,10 +943,10 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                         <div className="flex gap-2">
                           <div className="flex-1 space-y-1">
                             <Textarea
-                              placeholder="Write an answer..."
+                              placeholder="Write an answer"
                               value={newAnswer[question.id] || ""}
                               onChange={(e) => setNewAnswer(prev => ({ ...prev, [question.id]: e.target.value }))}
-                              className="min-h-[40px] text-sm"
+                              className="min-h-[40px]"
                               maxLength={5000}
                             />
                             <p className="text-xs text-muted-foreground text-right">
@@ -968,11 +967,13 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
                     </div>
                   </CollapsibleContent>
                 </Collapsible>
-              </div>
+              </li>
             );
           })}
-          
+          </ul>
+
           {hasMoreQuestions && (
+            <div className="pt-4">
             <Button
               variant="ghost"
               size="sm"
@@ -981,9 +982,10 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
               disabled={loading}
               aria-label="Load more questions"
             >
-              <ChevronDown className="h-4 w-4 mr-2" />
-              {loading ? "Loading..." : `Show More Questions (${totalQuestionCount - questions.length} remaining)`}
+              <ChevronDown strokeWidth={1.75} />
+              {loading ? "Loading…" : `Show ${totalQuestionCount - questions.length} more questions`}
             </Button>
+            </div>
           )}
         </div>
       )}
@@ -991,9 +993,9 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {itemToDelete?.type === 'question' ? 'Question' : 'Answer'}</AlertDialogTitle>
+            <AlertDialogTitle>Delete this {itemToDelete?.type === 'question' ? 'question' : 'answer'}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete this {itemToDelete?.type === 'question' ? 'question' : 'answer'}? This action cannot be undone.
+              You can't get it back after you delete it.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

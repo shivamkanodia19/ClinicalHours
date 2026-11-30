@@ -61,7 +61,7 @@ const ResetPassword = () => {
       }
 
       setStatus("success");
-      toast.success("Password reset successfully!");
+      toast.success("Password updated. You can sign in with it now.");
     } catch (error: unknown) {
       logger.error("Error resetting password", error);
       setStatus("error");
@@ -70,7 +70,7 @@ const ResetPassword = () => {
         ? "This reset link is invalid or has expired. Please request a new one."
         : errMsg.includes("password") || errMsg.includes("length") || errMsg.includes("character") || errMsg.includes("letter") || errMsg.includes("number") || errMsg.includes("digit")
         ? "Password needs at least 8 characters with both letters and numbers."
-        : "Failed to reset password. Please try again.";
+        : "Failed to reset password. Try again in a moment.";
       setErrorMessage(displayMessage);
       toast.error(displayMessage);
     } finally {
@@ -89,10 +89,10 @@ const ResetPassword = () => {
           <XCircle className="h-6 w-6" aria-hidden />
         </AuthStatusIcon>
         <div className="text-center">
-          <h1 className="font-display text-2xl font-bold tracking-tight">Invalid reset link</h1>
-          <p className="mt-2 text-muted-foreground">This password reset link is invalid or has expired.</p>
+          <h1 className="font-display text-h2 font-medium text-foreground">Invalid reset link</h1>
+          <p className="mt-2 text-ui text-muted-foreground">This password reset link is invalid or has expired.</p>
         </div>
-        <Button asChild className="mt-7 h-11 w-full">
+        <Button asChild className="mt-6 w-full">
           <Link to="/auth">Back to sign in</Link>
         </Button>
       </AuthShell>
@@ -107,10 +107,10 @@ const ResetPassword = () => {
           <CheckCircle className="h-6 w-6" aria-hidden />
         </AuthStatusIcon>
         <div className="text-center">
-          <h1 className="font-display text-2xl font-bold tracking-tight">Password updated</h1>
-          <p className="mt-2 text-muted-foreground">You can now sign in with your new password.</p>
+          <h1 className="font-display text-h2 font-medium text-foreground">Password updated</h1>
+          <p className="mt-2 text-ui text-muted-foreground">You can now sign in with your new password.</p>
         </div>
-        <Button onClick={() => navigate("/auth")} className="mt-7 h-11 w-full">
+        <Button onClick={() => navigate("/auth")} className="mt-6 w-full">
           Sign in
         </Button>
       </AuthShell>
@@ -125,20 +125,20 @@ const ResetPassword = () => {
           <XCircle className="h-6 w-6" aria-hidden />
         </AuthStatusIcon>
         <div className="text-center">
-          <h1 className="font-display text-2xl font-bold tracking-tight">Couldn't reset password</h1>
-          <p className="mt-2 text-muted-foreground">{errorMessage}</p>
+          <h1 className="font-display text-h2 font-medium text-foreground">Couldn't reset password</h1>
+          <p className="mt-2 text-ui text-muted-foreground">{errorMessage}</p>
         </div>
-        <div className="mt-7 space-y-2.5">
+        <div className="mt-6 space-y-2">
           <Button
             onClick={() => {
               setStatus("idle");
               setErrorMessage("");
             }}
-            className="h-11 w-full"
+            className="w-full"
           >
             Try again
           </Button>
-          <Button asChild variant="ghost" className="h-11 w-full">
+          <Button asChild variant="ghost" className="w-full">
             <Link to="/auth">Back to sign in</Link>
           </Button>
         </div>
@@ -153,11 +153,11 @@ const ResetPassword = () => {
         <Lock className="h-6 w-6" aria-hidden />
       </AuthStatusIcon>
       <div className="text-center">
-        <h1 className="font-display text-2xl font-bold tracking-tight">Set a new password</h1>
-        <p className="mt-2 text-muted-foreground">Use at least 8 characters with a letter and a number.</p>
+        <h1 className="font-display text-h2 font-medium text-foreground">Set a new password</h1>
+        <p className="mt-2 text-ui text-muted-foreground">Use at least 8 characters with a letter and a number.</p>
       </div>
 
-      <form onSubmit={handleResetPassword} className="mt-7 space-y-4" noValidate>
+      <form onSubmit={handleResetPassword} className="mt-6 space-y-4" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="password">New password</Label>
           <PasswordInput
@@ -194,7 +194,7 @@ const ResetPassword = () => {
           />
           <FieldError id="reset-form-error" message={formError} />
         </div>
-        <Button type="submit" className="h-11 w-full" disabled={loading}>
+        <Button type="submit" className="w-full" disabled={loading}>
           {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
           {loading ? "Saving…" : "Update password"}
         </Button>

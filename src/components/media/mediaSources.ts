@@ -40,12 +40,20 @@ export function prefersReducedMotion(): boolean {
   return matches("(prefers-reduced-motion: reduce)");
 }
 
+/** True when the browser asks for reduced data use (Save-Data / Lite mode). */
+export function prefersSaveData(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const conn = (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
+  return Boolean(conn?.saveData) || matches("(prefers-reduced-data: reduce)");
+}
+
 /** <source> list in priority order. The browser takes the first it can play. */
 export function sourcesFor(name: string, light: boolean): MediaSource[] {
   if (light) return [{ src: `/media/${name}.720.mp4`, type: H264_TYPE }];
   return [
     { src: `/media/${name}.av1.mp4`, type: AV1_TYPE },
     { src: `/media/${name}.mp4`, type: H264_TYPE },
+    { src: `/media/${name}.720.mp4`, type: H264_TYPE },
   ];
 }
 

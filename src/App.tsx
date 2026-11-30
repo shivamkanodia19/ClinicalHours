@@ -319,7 +319,8 @@ function AppContent() {
 const App = () => (
   <HelmetProvider>
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider attribute="class" defaultTheme="dark" forcedTheme="dark" storageKey="clinicalhours-theme">
+      {/* Light by default; first visit follows the OS setting. New storage key so old forced-dark values are ignored. */}
+      <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange storageKey="ch-theme">
         <AuthProvider>
           <ErrorBoundary>
             <AppContent />

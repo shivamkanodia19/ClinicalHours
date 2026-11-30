@@ -1,14 +1,17 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Database, ArrowRight } from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { PageShell } from "@/components/layout/PageShell";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Section, SectionHeading } from "@/components/layout/Section";
-import { EmptyState } from "@/components/layout/EmptyState";
-import { StatSkeleton, TableSkeleton } from "@/components/layout/Skeletons";
-import { Reveal } from "@/components/layout/Reveal";
+import {
+  EmptyState,
+  PageHeader,
+  PageShell,
+  Section,
+  SectionHeading,
+  StatRow,
+  StatSkeleton,
+  TableSkeleton,
+} from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Crumbs, Stat } from "@/components/seo/SeoParts";
 import { loadDatasetSummary } from "@/lib/seo/hubData";
@@ -60,7 +63,6 @@ export default function DataPage() {
       <SEO title={title} description={description} path="/data" jsonLd={jsonLd} />
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
-        eyebrow="Open data"
         title="ClinicalHours by the numbers"
         description="How many hospitals, clinics, hospices and EMT programs ClinicalHours lists for pre-med, pre-PA and pre-nursing students, by state and type. You're welcome to cite these numbers with a link to this page."
       />
@@ -74,23 +76,22 @@ export default function DataPage() {
 
       {isError && (
         <EmptyState
-          icon={Database}
-          title="Couldn't load the numbers"
+          title="We couldn't load the numbers"
           description="Check your connection and try again."
-          action={<Button onClick={() => refetch()}>Retry</Button>}
+          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
         />
       )}
 
       {data && (
         <>
-          <Reveal immediate className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatRow>
             <Stat label="Total listings" value={fmt(data.total)} />
             <Stat label="Hospitals" value={fmt(data.byType.hospital ?? 0)} />
             <Stat label="Clinics" value={fmt(data.byType.clinic ?? 0)} />
-            <Stat label="States & territories" value={String(data.statesCovered)} />
-          </Reveal>
+            <Stat label="States and territories" value={String(data.statesCovered)} />
+          </StatRow>
           {updated && (
-            <p className="mt-4 text-sm text-muted-foreground">
+            <p className="mt-6 max-w-prose text-ui text-muted-foreground">
               Updated <time dateTime={updated}>{formatGuideDate(updated)}</time>. {fmt(data.withWebsite)} listings link to an
               official website.
               {data.unlocated > 0 ? ` ${fmt(data.unlocated)} listings have no usable location and are not counted by state.` : ""}
@@ -99,18 +100,18 @@ export default function DataPage() {
 
           <Section spacing="sm" aria-labelledby="by-type">
             <SectionHeading id="by-type" title="Listings by type" />
-            <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+              <table className="w-full text-ui">
                 <caption className="sr-only">ClinicalHours listings by opportunity type</caption>
                 <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground">
-                    <th scope="col" className="px-4 py-3 font-medium">
+                  <tr className="border-b border-border bg-surface-sunken text-left text-meta text-muted-foreground">
+                    <th scope="col" className="px-4 py-2.5 font-medium">
                       Type
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right font-medium">
+                    <th scope="col" className="px-4 py-2.5 text-right font-medium">
                       Listings
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right font-medium">
+                    <th scope="col" className="px-4 py-2.5 text-right font-medium">
                       Share
                     </th>
                   </tr>
@@ -138,21 +139,21 @@ export default function DataPage() {
               title="Listings by state"
               description="State comes from the listing's address, or from its coordinates when the address has no state."
             />
-            <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-              <table className="w-full min-w-[34rem] text-sm">
+            <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+              <table className="w-full min-w-[34rem] text-ui">
                 <caption className="sr-only">ClinicalHours listings by US state and type</caption>
                 <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground">
-                    <th scope="col" className="px-4 py-3 font-medium">
+                  <tr className="border-b border-border bg-surface-sunken text-left text-meta text-muted-foreground">
+                    <th scope="col" className="px-4 py-2.5 font-medium">
                       State
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right font-medium">
+                    <th scope="col" className="px-4 py-2.5 text-right font-medium">
                       Total
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right font-medium">
+                    <th scope="col" className="px-4 py-2.5 text-right font-medium">
                       Hospitals
                     </th>
-                    <th scope="col" className="px-4 py-3 text-right font-medium">
+                    <th scope="col" className="px-4 py-2.5 text-right font-medium">
                       Clinics
                     </th>
                     <th scope="col" className="hidden px-4 py-3 font-medium sm:table-cell">
@@ -164,7 +165,7 @@ export default function DataPage() {
                   {data.states.map((s) => (
                     <tr key={s.slug} className="border-b border-border last:border-0">
                       <th scope="row" className="px-4 py-2.5 text-left font-medium">
-                        <Link to={stateHubPath(s)} className="text-foreground hover:text-brand-soft hover:underline">
+                        <Link to={stateHubPath(s)} className="link">
                           {s.name}
                         </Link>
                       </th>
@@ -172,9 +173,9 @@ export default function DataPage() {
                       <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">{fmt(s.byType.hospital ?? 0)}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">{fmt(s.byType.clinic ?? 0)}</td>
                       <td className="hidden w-40 px-4 py-2.5 sm:table-cell" aria-hidden>
-                        <div className="h-1.5 rounded-full bg-surface-overlay">
+                        <div className="h-1.5 rounded-sm bg-sand-soft">
                           <div
-                            className="h-1.5 rounded-full bg-primary"
+                            className="h-1.5 rounded-sm bg-brand-coral"
                             style={{ width: `${Math.max(2, (s.count / maxCount) * 100)}%` }}
                           />
                         </div>
@@ -188,7 +189,7 @@ export default function DataPage() {
 
           <Section spacing="sm" divider aria-labelledby="method">
             <SectionHeading id="method" title="Method and citation" />
-            <div className="max-w-3xl space-y-3 text-sm leading-relaxed text-muted-foreground">
+            <div className="max-w-prose space-y-3 text-body text-foreground">
               <p>
                 Listings are compiled from public hospital and clinic datasets and from program websites. A listing means the site is a plausible place to look for clinical volunteering,
                 shadowing or a clinical job. It does not mean the site has an opening today; always check the site's own
@@ -199,16 +200,18 @@ export default function DataPage() {
                 {updated ? `, updated ${formatGuideDate(updated)}` : ""}.
               </p>
             </div>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild>
-                <Link to="/clinical-volunteering">
-                  Browse by state <ArrowRight className="h-4 w-4" aria-hidden />
+            <ul className="mt-6 space-y-2 text-body">
+              <li>
+                <Link className="link" to="/clinical-volunteering">
+                  See the listings state by state
                 </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link to="/guides">Read the guides</Link>
-              </Button>
-            </div>
+              </li>
+              <li>
+                <Link className="link" to="/guides">
+                  Read the guides
+                </Link>
+              </li>
+            </ul>
           </Section>
         </>
       )}

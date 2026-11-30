@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
-import { Building2, CalendarCheck, Check, CheckSquare, ChevronDown, Compass, ExternalLink, FileText, Square } from "lucide-react";
+import { CalendarCheck, Check, CheckSquare, ChevronDown, ExternalLink, Square } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { ListSkeleton } from "@/components/layout/Skeletons";
-import { RevealGroup, RevealItem } from "@/components/layout/Reveal";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { APPLICATION_STATUS_LABELS, POSITION_TYPE_LABELS } from "@/types/positions";
 import type { ApplicationStatus, PositionType, QuestionType } from "@/types/positions";
-import { applicationStatusClass } from "@/components/dashboard/types";
+import { applicationStatusClass, tagBase } from "@/components/dashboard/types";
 import { cn } from "@/lib/utils";
 
 interface SubmittedAnswer {
@@ -71,7 +69,7 @@ function StatusTimeline({ status }: { status: ApplicationStatus }) {
   const decided = current === 3;
   const decisionLabel = decided ? APPLICATION_STATUS_LABELS[status] : STAGES[3];
   const decisionTone =
-    status === "accepted" ? "bg-success text-success-foreground" : status === "rejected" ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground";
+    status === "accepted" ? "bg-success text-background" : status === "rejected" ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground";
 
   return (
     <ol className="flex items-center" aria-label={`Status: ${APPLICATION_STATUS_LABELS[status] ?? status}`}>
@@ -84,15 +82,15 @@ function StatusTimeline({ status }: { status: ApplicationStatus }) {
             <div className="flex flex-col items-center gap-1.5">
               <span
                 className={cn(
-                  "flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold",
+                  "flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-medium tabular-nums",
                   done && (isLast ? cn("border-transparent", decisionTone) : "border-transparent bg-primary text-primary-foreground"),
-                  active && "border-primary bg-primary/15 text-brand-soft",
+                  active && "border-primary bg-primary-soft text-primary",
                   !done && !active && "border-border-strong bg-surface text-muted-foreground",
                 )}
               >
                 {done ? <Check className="h-3.5 w-3.5" aria-hidden /> : i + 1}
               </span>
-              <span className={cn("whitespace-nowrap text-[11px]", i <= current ? "text-foreground" : "text-muted-foreground")}>
+              <span className={cn("whitespace-nowrap text-meta", i <= current ? "text-foreground" : "text-muted-foreground")}>
                 {isLast ? decisionLabel : label}
               </span>
             </div>
@@ -107,7 +105,7 @@ function StatusTimeline({ status }: { status: ApplicationStatus }) {
 function AnswerValue({ ans }: { ans: SubmittedAnswer }) {
   if (ans.answer_file_url) {
     return (
-      <a href={ans.answer_file_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm text-brand-soft underline underline-offset-2">
+      <a href={ans.answer_file_url} target="_blank" rel="noopener noreferrer" className="link inline-flex items-center gap-1.5 text-ui">
         {ans.answer_text?.trim() || "View uploaded file"}
         <ExternalLink className="h-3 w-3" aria-hidden />
       </a>
@@ -117,8 +115,8 @@ function AnswerValue({ ans }: { ans: SubmittedAnswer }) {
     return (
       <ul className="mt-1 space-y-1">
         {ans.answer_options.map((opt, i) => (
-          <li key={i} className="flex items-center gap-2 text-sm">
-            <CheckSquare className="h-3.5 w-3.5 shrink-0 text-brand-soft" aria-hidden />
+          <li key={i} className="flex items-center gap-2 text-ui">
+            <CheckSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
             {opt}
           </li>
         ))}
@@ -128,15 +126,15 @@ function AnswerValue({ ans }: { ans: SubmittedAnswer }) {
   if (ans.question?.question_type === "yes_no") {
     const yes = ans.answer_text?.toLowerCase() === "yes";
     return (
-      <p className="mt-1 flex items-center gap-2 text-sm capitalize">
+      <p className="mt-1 flex items-center gap-2 text-ui capitalize">
         {yes ? <CheckSquare className="h-4 w-4 text-success" aria-hidden /> : <Square className="h-4 w-4 text-muted-foreground" aria-hidden />}
         {ans.answer_text || "—"}
       </p>
     );
   }
   return (
-    <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-      {ans.answer_text?.trim() || <span className="italic text-muted-foreground">No answer provided</span>}
+    <p className="mt-1 max-w-prose whitespace-pre-wrap text-ui text-foreground">
+      {ans.answer_text?.trim() || <span className="text-muted-foreground">No answer</span>}
     </p>
   );
 }
@@ -144,27 +142,31 @@ function AnswerValue({ ans }: { ans: SubmittedAnswer }) {
 function ApplicationCard({ app }: { app: AppItem }) {
   const [open, setOpen] = useState(false);
   return (
-    <article className="surface rounded-2xl">
-      <div className="p-5 sm:p-6">
+    <article>
+      <div className="px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <p className="text-meta text-muted-foreground">
               {app.opportunity_slug ? (
-                <Link to={`/opportunities/${app.opportunity_slug}`} className="truncate hover:text-foreground">
+                <Link to={`/opportunities/${app.opportunity_slug}`} className="truncate hover:text-foreground hover:underline">
                   {app.site}
                 </Link>
               ) : (
                 <span className="truncate">{app.site}</span>
               )}
             </p>
-            <h2 className="mt-1 text-lg font-semibold text-foreground">{app.title}</h2>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {app.position_type && <Badge variant="outline">{POSITION_TYPE_LABELS[app.position_type] ?? app.position_type}</Badge>}
-              <span>Applied {format(new Date(app.submitted_at), "MMM d, yyyy")}</span>
+            <h2 className="mt-0.5 font-sans text-h4 font-semibold text-foreground">{app.title}</h2>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-meta text-muted-foreground">
+              {app.position_type && (
+                <>
+                  <span className="text-indigo">{POSITION_TYPE_LABELS[app.position_type] ?? app.position_type}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
+              <span className="tabular-nums">Applied {format(new Date(app.submitted_at), "MMM d, yyyy")}</span>
             </div>
           </div>
-          <span className={cn("self-start rounded-full border px-2.5 py-1 text-xs font-medium", applicationStatusClass[app.status] ?? applicationStatusClass.new)}>
+          <span className={cn(tagBase, "self-start", applicationStatusClass[app.status] ?? applicationStatusClass.new)}>
             {APPLICATION_STATUS_LABELS[app.status] ?? app.status}
           </span>
         </div>
@@ -174,15 +176,15 @@ function ApplicationCard({ app }: { app: AppItem }) {
         </div>
 
         {app.interview_confirmed_at && (
-          <p className="mt-4 flex items-center gap-2 rounded-xl border border-success/25 bg-success/10 px-3 py-2 text-sm text-success">
+          <p className="mt-4 flex items-center gap-2 text-ui font-medium text-success">
             <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden />
-            Interview scheduled for {format(new Date(app.interview_confirmed_at), "PPp")}
+            Interview set for for {format(new Date(app.interview_confirmed_at), "PPp")}
           </p>
         )}
         {app.status === "interview" && !app.interview_confirmed_at && (
-          <p className="mt-4 text-sm text-muted-foreground">The site will contact you by email to schedule your interview.</p>
+          <p className="mt-4 text-ui text-muted-foreground">They'll email you to pick an interview time.</p>
         )}
-        {app.notes && <p className="mt-4 border-l-2 border-border-strong pl-3 text-sm italic text-muted-foreground">{app.notes}</p>}
+        {app.notes && <p className="inset-text mt-4 text-ui text-foreground">{app.notes}</p>}
       </div>
 
       {app.answers.length > 0 && (
@@ -191,18 +193,18 @@ function ApplicationCard({ app }: { app: AppItem }) {
             type="button"
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="flex w-full items-center justify-between px-5 py-3 text-sm text-muted-foreground transition-colors hover:text-foreground sm:px-6"
+            className="flex w-full items-center justify-between px-4 py-3 text-ui font-medium text-foreground transition-[background-color] duration-150 hover:bg-accent sm:px-6"
           >
-            Your responses ({app.answers.length})
-            <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden />
+            <span>What you sent <span className="font-normal text-muted-foreground tabular-nums">({app.answers.length} answers)</span></span>
+            <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform duration-150", open && "rotate-180")} aria-hidden />
           </button>
           {open && (
-            <ol className="space-y-5 px-5 pb-5 sm:px-6">
+            <ol className="space-y-4 px-4 pb-6 sm:px-6">
               {app.answers.map((ans, idx) => (
                 <li key={ans.id} className="flex gap-3">
-                  <span className="w-5 shrink-0 pt-0.5 text-xs font-semibold tabular-nums text-muted-foreground">{idx + 1}.</span>
+                  <span className="w-5 shrink-0 pt-0.5 text-meta tabular-nums text-muted-foreground">{idx + 1}.</span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-foreground">{ans.question?.question_text || "Question"}</p>
+                    <p className="text-ui font-semibold text-foreground">{ans.question?.question_text || "Question"}</p>
                     <AnswerValue ans={ans} />
                   </div>
                 </li>
@@ -331,14 +333,13 @@ export default function MyApplications() {
   return (
     <PageShell>
       <SEO title="My applications" path="/my-applications" noindex />
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-3xl">
         <PageHeader
-          eyebrow="Applications"
-          title="My applications"
+          title="Your applications"
           description={
             items && items.length > 0
-              ? `${items.length} ${items.length === 1 ? "application" : "applications"}, ${active} in progress.`
-              : "Applications you send through ClinicalHours appear here with their status."
+              ? `${items.length} sent, ${active} still waiting on a decision.`
+              : "Anything you apply to on ClinicalHours shows up here, with where it stands."
           }
         />
 
@@ -346,25 +347,22 @@ export default function MyApplications() {
           <ListSkeleton rows={3} />
         ) : items.length === 0 ? (
           <EmptyState
-            icon={FileText}
-            title="No applications yet"
-            description="Some clinics accept applications directly on ClinicalHours. Look for “Apply on ClinicalHours” on an opportunity."
+            title="You haven't applied anywhere yet"
+            description="A few clinics take applications right here. Their listings have an “Apply on ClinicalHours” button. For everywhere else, you apply on their own site."
             action={
               <Button asChild>
-                <Link to="/opportunities">
-                  <Compass className="mr-1.5 h-4 w-4" aria-hidden /> Explore opportunities
-                </Link>
+                <Link to="/opportunities">Browse places near you</Link>
               </Button>
             }
           />
         ) : (
-          <RevealGroup immediate className="space-y-4">
+          <ul className="divide-y divide-border rounded-lg border border-border bg-surface" aria-label="Your applications">
             {items.map((app) => (
-              <RevealItem key={`${app.kind}-${app.id}`}>
+              <li key={`${app.kind}-${app.id}`}>
                 <ApplicationCard app={app} />
-              </RevealItem>
+              </li>
             ))}
-          </RevealGroup>
+          </ul>
         )}
       </div>
     </PageShell>

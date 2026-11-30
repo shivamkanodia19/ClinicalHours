@@ -1,14 +1,19 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Map as MapIcon, MapPinOff, Search } from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { PageShell } from "@/components/layout/PageShell";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Section, SectionHeading } from "@/components/layout/Section";
-import { EmptyState } from "@/components/layout/EmptyState";
-import { ListSkeleton, StatSkeleton } from "@/components/layout/Skeletons";
-import { Reveal } from "@/components/layout/Reveal";
+import {
+  EmptyState,
+  ListSkeleton,
+  PageHeader,
+  PageShell,
+  RowList,
+  Section,
+  SectionHeading,
+  StatRow,
+  StatSkeleton,
+  SummaryList,
+} from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Crumbs, FaqList, ListingRow, Stat, StateLinkGrid } from "@/components/seo/SeoParts";
 import { loadDatasetSummary, loadStateDetail } from "@/lib/seo/hubData";
@@ -74,7 +79,6 @@ function StatesIndex() {
       <SEO title={title} description={description} path="/clinical-volunteering" jsonLd={jsonLd} />
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
-        eyebrow="Clinical volunteering"
         title="Find clinical hours in your state"
         description={
           data
@@ -83,9 +87,7 @@ function StatesIndex() {
         }
         actions={
           <Button asChild variant="outline">
-            <Link to="/opportunities?view=map">
-              <MapIcon className="h-4 w-4" aria-hidden /> Open the map
-            </Link>
+            <Link to="/opportunities?view=map">See them on a map</Link>
           </Button>
         }
       />
@@ -99,41 +101,44 @@ function StatesIndex() {
 
       {isError && (
         <EmptyState
-          icon={MapPinOff}
-          title="Couldn't load states"
+          title="We couldn't load the state list"
           description="Check your connection and try again."
-          action={<Button onClick={() => refetch()}>Retry</Button>}
+          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
         />
       )}
 
       {data && (
         <>
-          <Reveal immediate className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Stat label="Listings" value={fmt(data.total)} hint="Hospitals, clinics, hospices, EMT" />
+          <StatRow>
+            <Stat label="Listings" value={fmt(data.total)} />
             <Stat label="Hospitals" value={fmt(data.byType.hospital ?? 0)} />
-            <Stat label="States & territories" value={String(data.statesCovered)} />
-          </Reveal>
+            <Stat label="States and territories" value={String(data.statesCovered)} />
+          </StatRow>
 
           <Section spacing="sm" aria-labelledby="states">
-            <SectionHeading id="states" title="All states" description="Sorted by number of listings." />
+            <SectionHeading id="states" title="Every state we list" description="Sorted by how many places we have in each." />
             <StateLinkGrid states={data.states} />
           </Section>
 
           <Section spacing="sm" divider aria-labelledby="next">
-            <SectionHeading id="next" title="New to clinical hours?" />
-            <div className="flex flex-wrap gap-3">
-              <Button asChild variant="outline">
-                <Link to="/guides/how-to-get-clinical-hours">How to get clinical hours</Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link to="/guides/how-many-clinical-hours-for-medical-school">How many hours you need</Link>
-              </Button>
-              <Button asChild variant="ghost">
-                <Link to="/clinical-hours-tracker">
-                  Track your hours <ArrowRight className="h-4 w-4" aria-hidden />
+            <SectionHeading id="next" title="If you're just starting out" />
+            <ul className="space-y-2 text-body">
+              <li>
+                <Link className="link" to="/guides/how-to-get-clinical-hours">
+                  How to get clinical hours
                 </Link>
-              </Button>
-            </div>
+              </li>
+              <li>
+                <Link className="link" to="/guides/how-many-clinical-hours-for-medical-school">
+                  How many hours you need for medical school
+                </Link>
+              </li>
+              <li>
+                <Link className="link" to="/clinical-hours-tracker">
+                  Log your hours in the free tracker
+                </Link>
+              </li>
+            </ul>
           </Section>
         </>
       )}
@@ -173,7 +178,6 @@ function StatePage({ slug }: { slug: string }) {
       <PageShell>
         <SEO title="State not found" path={path} noindex />
         <EmptyState
-          icon={MapPinOff}
           title="We couldn't find that state"
           description="Pick a state from the full list."
           action={
@@ -208,20 +212,15 @@ function StatePage({ slug }: { slug: string }) {
       <SEO title={title} description={description} path={path} jsonLd={jsonLd} noindex={Boolean(data === null)} />
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
-        eyebrow={st.name}
-        title={`Clinical volunteering in ${st.name}`}
+        title={`Clinical opportunities in ${st.name}`}
         description={data ? stateIntro(data) : undefined}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild>
-              <Link to={searchHref}>
-                <Search className="h-4 w-4" aria-hidden /> Search {st.abbr}
-              </Link>
+              <Link to={searchHref}>Search places in {st.abbr}</Link>
             </Button>
             <Button asChild variant="outline">
-              <Link to={`${searchHref}&view=map`}>
-                <MapIcon className="h-4 w-4" aria-hidden /> Map
-              </Link>
+              <Link to={`${searchHref}&view=map`}>See the map</Link>
             </Button>
           </div>
         }
@@ -236,18 +235,16 @@ function StatePage({ slug }: { slug: string }) {
 
       {isError && (
         <EmptyState
-          icon={MapPinOff}
-          title="Couldn't load listings"
+          title="We couldn't load these listings"
           description="Check your connection and try again."
-          action={<Button onClick={() => refetch()}>Retry</Button>}
+          action={<Button variant="outline" onClick={() => refetch()}>Try again</Button>}
         />
       )}
 
       {data === null && (
         <EmptyState
-          icon={MapPinOff}
-          title={`No listings in ${st.name} yet`}
-          description="Search nearby states or the full map."
+          title={`We don't have any listings in ${st.name} yet`}
+          description="Try a neighboring state, or search the full map."
           action={
             <Button asChild>
               <Link to="/clinical-volunteering">All states</Link>
@@ -258,18 +255,18 @@ function StatePage({ slug }: { slug: string }) {
 
       {data && (
         <>
-          <Reveal immediate className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <StatRow>
             <Stat label="Listings" value={fmt(data.count)} />
             <Stat label="Hospitals" value={fmt(data.byType.hospital ?? 0)} />
             <Stat label="Clinics" value={fmt(data.byType.clinic ?? 0)} />
             <Stat label="Cities" value={fmt(data.cities.length)} />
-          </Reveal>
+          </StatRow>
 
-          <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <section aria-labelledby="sites">
+          <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <section aria-labelledby="sites" className="min-w-0">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                <h2 id="sites" className="text-2xl font-semibold tracking-tight">
-                  Clinical sites in {st.name}
+                <h2 id="sites" className="font-display text-[1.5rem] font-medium leading-tight tracking-[-0.02em] sm:text-h2">
+                  Places in {st.name}
                 </h2>
                 <TypeFilter
                   byType={data.byType}
@@ -280,41 +277,35 @@ function StatePage({ slug }: { slug: string }) {
                   }}
                 />
               </div>
-              <ul className="-mx-3 space-y-0.5">
+              <RowList aria-labelledby="sites">
                 {items.slice(0, LIST_LIMIT).map((i) => (
                   <ListingRow key={i.slug} item={i} />
                 ))}
-              </ul>
+              </RowList>
               {items.length > LIST_LIMIT && (
-                <div className="mt-6 rounded-2xl border border-border bg-surface p-5">
-                  <p className="text-sm text-muted-foreground">
-                    Showing {LIST_LIMIT} of {fmt(items.length)}
-                    {typeFilter ? ` ${OPPORTUNITY_TYPE_PLURAL[typeFilter] ?? ""}` : " listings"}. Search to filter by
-                    distance and type.
-                  </p>
-                  <Button asChild className="mt-3" size="sm">
-                    <Link to={typeFilter ? `${searchHref}&type=${typeFilter}` : searchHref}>
-                      See all {fmt(items.length)} in search <ArrowRight className="h-4 w-4" aria-hidden />
-                    </Link>
-                  </Button>
-                </div>
+                <p className="mt-4 text-ui text-muted-foreground">
+                  Showing <span className="tabular-nums">{LIST_LIMIT}</span> of{" "}
+                  <span className="tabular-nums">{fmt(items.length)}</span>
+                  {typeFilter ? ` ${OPPORTUNITY_TYPE_PLURAL[typeFilter] ?? ""}` : " listings"}.{" "}
+                  <Link className="link" to={typeFilter ? `${searchHref}&type=${typeFilter}` : searchHref}>
+                    See all <span className="tabular-nums">{fmt(items.length)}</span> in search
+                  </Link>
+                  , where you can sort by distance.
+                </p>
               )}
             </section>
 
-            <aside className="space-y-8">
+            <aside className="order-first space-y-10 lg:order-none">
               {bigCities.length > 0 && (
                 <section aria-labelledby="cities">
-                  <h2 id="cities" className="mb-3 text-lg font-semibold">
-                    Top cities
+                  <h2 id="cities" className="mb-3 font-sans text-h4 font-semibold">
+                    Cities with the most places
                   </h2>
-                  <ul className="space-y-1">
+                  <ul className="border-t border-border text-ui">
                     {bigCities.slice(0, 15).map((c) => (
-                      <li key={c.slug}>
-                        <Link
-                          to={cityHubPath(st, c.slug)}
-                          className="flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span className="text-foreground">{c.name}</span>
+                      <li key={c.slug} className="border-b border-border">
+                        <Link to={cityHubPath(st, c.slug)} className="group flex items-baseline justify-between gap-3 py-2">
+                          <span className="text-foreground underline-offset-[0.16em] group-hover:underline">{c.name}</span>
                           <span className="tabular-nums text-muted-foreground">{c.count}</span>
                         </Link>
                       </li>
@@ -322,23 +313,37 @@ function StatePage({ slug }: { slug: string }) {
                   </ul>
                 </section>
               )}
-              <section aria-labelledby="guides" className="rounded-2xl border border-border bg-surface p-5">
-                <h2 id="guides" className="text-lg font-semibold">
-                  Guides
+              <section aria-labelledby="by-type">
+                <h2 id="by-type" className="mb-3 font-sans text-h4 font-semibold">
+                  By type
                 </h2>
-                <ul className="mt-3 space-y-2 text-sm">
+                <SummaryList
+                  className="[&>div]:grid-cols-[1fr_auto] [&>div]:py-2 sm:[&>div]:grid-cols-[1fr_auto] [&_dd:last-child]:hidden"
+                  items={Object.entries(data.byType)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([t, n]) => ({
+                      label: <span className="font-normal">{OPPORTUNITY_TYPE_PLURAL[t] ?? OPPORTUNITY_TYPE_LABEL[t] ?? t}</span>,
+                      value: <span className="block text-right tabular-nums">{fmt(n)}</span>,
+                    }))}
+                />
+              </section>
+              <section aria-labelledby="guides">
+                <h2 id="guides" className="mb-3 font-sans text-h4 font-semibold">
+                  Worth reading first
+                </h2>
+                <ul className="space-y-2 text-ui">
                   <li>
-                    <Link className="text-brand-soft hover:underline" to="/guides/how-to-get-clinical-hours">
+                    <Link className="link" to="/guides/how-to-get-clinical-hours">
                       How to get clinical hours
                     </Link>
                   </li>
                   <li>
-                    <Link className="text-brand-soft hover:underline" to="/guides/what-counts-as-clinical-experience">
+                    <Link className="link" to="/guides/what-counts-as-clinical-experience">
                       What counts as clinical experience
                     </Link>
                   </li>
                   <li>
-                    <Link className="text-brand-soft hover:underline" to="/clinical-hours-tracker">
+                    <Link className="link" to="/clinical-hours-tracker">
                       Free clinical hours tracker
                     </Link>
                   </li>
@@ -348,7 +353,7 @@ function StatePage({ slug }: { slug: string }) {
           </div>
 
           <Section spacing="sm" divider aria-labelledby="faq">
-            <SectionHeading id="faq" eyebrow="FAQ" title={`Clinical hours in ${st.name}: common questions`} />
+            <SectionHeading id="faq" title={`Common questions about clinical hours in ${st.name}`} />
             <FaqList faqs={faqs} className="max-w-3xl" />
           </Section>
         </>
@@ -369,10 +374,10 @@ function TypeFilter({
   const types = Object.entries(byType).sort((a, b) => b[1] - a[1]);
   if (types.length < 2) return null;
   const btn = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+    `inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-meta font-medium transition-[background-color,border-color,color] duration-150 ${
       active
-        ? "border-primary/30 bg-primary/10 text-brand-soft"
-        : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground"
+        ? "border-primary bg-primary-soft text-foreground"
+        : "border-border-strong bg-surface text-muted-foreground hover:bg-accent hover:text-foreground"
     }`;
   return (
     <div role="group" aria-label="Filter by type" className="flex flex-wrap gap-1.5">
@@ -381,7 +386,7 @@ function TypeFilter({
       </button>
       {types.map(([t, n]) => (
         <button key={t} type="button" className={btn(value === t)} aria-pressed={value === t} onClick={() => onChange(t)}>
-          {OPPORTUNITY_TYPE_LABEL[t] ?? t} <span className="tabular-nums opacity-70">{n}</span>
+          {OPPORTUNITY_TYPE_LABEL[t] ?? t} <span className="tabular-nums text-muted-foreground">{n}</span>
         </button>
       ))}
     </div>

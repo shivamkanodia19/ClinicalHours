@@ -8,7 +8,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { UserCircle, AlertCircle } from "lucide-react";
 
 interface ProfileGateProps {
   open: boolean;
@@ -34,38 +33,27 @@ export function ProfileGate({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-              <UserCircle className="h-6 w-6 text-primary" />
-            </div>
-            <DialogTitle>Complete Your Profile</DialogTitle>
-          </div>
+          <DialogTitle>Finish your profile first</DialogTitle>
           <DialogDescription className="text-left">
-            To {action}, please complete your profile first. This helps other students
-            know who's sharing their experiences.
+            To {action}, add a few details to your profile. Other students see your name next to what you share.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4">
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50 border">
-            <AlertCircle className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-medium mb-1">Missing required fields:</p>
-              <ul className="text-sm text-muted-foreground space-y-0.5">
-                {missingFields.map((field) => (
-                  <li key={field}>• {field}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
+        <div className="py-2">
+          <p className="mb-1 text-ui font-semibold text-foreground">Still missing</p>
+          <ul className="list-disc space-y-0.5 pl-5 text-ui text-foreground">
+            {missingFields.map((field) => (
+              <li key={field}>{field}</li>
+            ))}
+          </ul>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter className="gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button onClick={handleCompleteProfile}>
-            Complete Profile
+            Go to your profile
           </Button>
         </DialogFooter>
       </DialogContent>

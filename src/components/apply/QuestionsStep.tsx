@@ -149,8 +149,8 @@ export default function QuestionsStep({
           <div className="pa-section-head">
             <h2>Application questions</h2>
             <p>
-              {hospitalName ? `Questions from ${hospitalName}` : 'Application questions'} — take your time with
-              these.
+              {hospitalName ? `${hospitalName} wrote these.` : 'The site wrote these.'} Short, honest answers are
+              fine. Coordinators read a lot of them.
             </p>
           </div>
           <div className="pa-section-body">

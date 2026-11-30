@@ -72,7 +72,7 @@ const VerifyEmail = () => {
       logger.error("Verification error", error);
       
       // Extract meaningful error message
-      let message = "Failed to verify email. Please try again.";
+      let message = "Failed to verify email. Try again in a moment.";
       if (error instanceof Error) {
         // Clean up edge function error messages
         const rawMessage = error.message;
@@ -117,31 +117,31 @@ const VerifyEmail = () => {
             <CheckCircle2 className="h-6 w-6" aria-hidden />
           </AuthStatusIcon>
         )}
-        <h1 className="font-display text-2xl font-bold tracking-tight">{copy.title}</h1>
-        <p className="mt-2 text-muted-foreground">{copy.body}</p>
+        <h1 className="font-display text-h2 font-medium text-foreground">{copy.title}</h1>
+        <p className="mt-2 text-ui text-muted-foreground">{copy.body}</p>
         {status === "success" && email && (
-          <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <p className="mt-3 inline-flex items-center gap-1.5 text-ui text-muted-foreground">
             <Mail className="h-4 w-4" aria-hidden /> {email}
           </p>
         )}
       </div>
 
       {status !== "loading" && (
-        <div className="mt-7 space-y-2.5">
+        <div className="mt-6 space-y-2">
           {status === "error" ? (
             <>
-              <Button onClick={() => navigate(user ? "/settings" : "/auth")} className="h-11 w-full">
+              <Button onClick={() => navigate(user ? "/settings" : "/auth")} className="w-full">
                 {user ? "Resend from settings" : "Back to sign in"}
               </Button>
-              <p className="pt-1 text-center text-xs text-muted-foreground">
+              <p className="pt-1 text-center text-meta text-muted-foreground">
                 Need help? Email{" "}
-                <a href="mailto:support@clinicalhours.org" className="text-brand-soft hover:underline">
+                <a href="mailto:support@clinicalhours.org" className="link">
                   support@clinicalhours.org
                 </a>
               </p>
             </>
           ) : (
-            <Button onClick={() => navigate(user ? "/dashboard" : "/auth")} className="h-11 w-full">
+            <Button onClick={() => navigate(user ? "/dashboard" : "/auth")} className="w-full">
               {user ? "Go to dashboard" : "Sign in"}
             </Button>
           )}

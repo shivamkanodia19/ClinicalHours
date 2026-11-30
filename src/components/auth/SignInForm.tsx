@@ -49,9 +49,10 @@ const SignInForm = ({
       {authError && (
         <div
           role="alert"
-          className="rounded-[0.625rem] border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+          className="border-l-4 border-destructive bg-destructive-soft py-3 pl-4 pr-3 text-ui"
         >
-          {authError}
+          <p className="font-semibold text-foreground">We couldn't sign you in</p>
+          <p className="mt-0.5 text-destructive">{authError}</p>
         </div>
       )}
       <div className="space-y-1.5">
@@ -69,7 +70,7 @@ const SignInForm = ({
           disabled={disabled}
           aria-invalid={!!fieldErrors.email}
           aria-describedby={fieldErrors.email ? "signin-email-error" : undefined}
-          className={cn("h-11", fieldErrors.email && "border-destructive/60")}
+          className={cn(fieldErrors.email && "border-destructive")}
         />
         <FieldError id="signin-email-error" message={fieldErrors.email} />
       </div>
@@ -79,7 +80,7 @@ const SignInForm = ({
           <button
             type="button"
             onClick={onForgotPassword}
-            className="rounded text-[13px] font-medium text-brand-soft hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="link rounded-sm text-meta font-medium"
           >
             Forgot password?
           </button>
@@ -96,7 +97,7 @@ const SignInForm = ({
           disabled={disabled}
           aria-invalid={!!fieldErrors.password}
           aria-describedby={fieldErrors.password ? "signin-password-error" : undefined}
-          className={cn(fieldErrors.password && "border-destructive/60")}
+          className={cn(fieldErrors.password && "border-destructive")}
         />
         <FieldError id="signin-password-error" message={fieldErrors.password} />
       </div>
@@ -107,11 +108,11 @@ const SignInForm = ({
           onCheckedChange={(checked) => onRememberMeChange(checked === true)}
           disabled={disabled}
         />
-        <Label htmlFor="remember-me" className="cursor-pointer text-sm font-normal text-muted-foreground">
+        <Label htmlFor="remember-me" className="cursor-pointer text-ui font-normal text-foreground">
           Keep me signed in
         </Label>
       </div>
-      <Button type="submit" className="h-11 w-full text-[15px]" disabled={disabled}>
+      <Button type="submit" className="w-full" disabled={disabled}>
         {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
         {loading ? "Signing in…" : "Sign in"}
       </Button>

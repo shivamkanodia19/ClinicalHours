@@ -212,7 +212,7 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
         throw error;
       }
 
-      toast.success("Review submitted successfully!");
+      toast.success("Thanks. Your review is up.");
       setOpen(false);
       setComment("");
       setRatings(ratings.map((r) => ({ ...r, value: 0 })));
@@ -248,13 +248,13 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
               onChange(star);
             }
           }}
-          className="focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded transition-transform hover:scale-110"
+          className="rounded-sm p-0.5 transition-[background-color] duration-150 hover:bg-accent"
           aria-label={`Rate ${star} out of 5 stars`}
           aria-pressed={star <= value}
         >
           <Star
             className={`h-6 w-6 ${
-              star <= value ? "fill-primary text-primary" : "text-muted-foreground"
+              star <= value ? "fill-brand-coral text-brand-coral" : "text-border-strong"
             }`}
           />
         </button>
@@ -270,8 +270,8 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
         onClick={handleOpenReviewDialog}
         disabled={profileLoading}
       >
-        <Star className="mr-2 h-4 w-4" />
-        Write Review
+        <Star strokeWidth={1.75} />
+        Write a review
       </Button>
 
       <ProfileGate
@@ -298,14 +298,14 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
           <DialogHeader>
             <DialogTitle>Review {opportunityName}</DialogTitle>
             <DialogDescription>
-              Share your experience to help other students
+              What was it actually like? The next student will read this before they apply.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-6 py-4">
             {ratings.map((rating) => (
               <div key={rating.key} className="space-y-2">
-                <Label className="text-sm font-medium">
+                <Label className="text-ui font-medium">
                   {rating.label}
                   {rating.key === "rating" && <span className="text-destructive ml-1">*</span>}
                 </Label>
@@ -322,11 +322,11 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
                 id="comment"
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="Share details about your experience..."
+                placeholder="What did you do on a shift? How did they treat volunteers?"
                 rows={4}
                 maxLength={2000}
               />
-              <p className="text-xs text-muted-foreground text-right">
+              <p className="text-right text-meta text-muted-foreground tabular-nums">
                 {comment.length}/2000 characters
               </p>
             </div>
@@ -339,11 +339,11 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
             <Button onClick={handleSubmit} disabled={loading}>
               {loading ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Submitting...
+                  <Loader2 className="animate-spin" />
+                  Posting…
                 </>
               ) : (
-                "Submit Review"
+                "Post review"
               )}
             </Button>
           </div>

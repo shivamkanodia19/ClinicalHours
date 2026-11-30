@@ -4,27 +4,35 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
+/**
+ * Paper Ledger buttons (spec 6.5).
+ * - default: the one primary action per view (deep coral, white text).
+ * - secondary / outline: white with a 1px strong border. Use for everything else.
+ * - ghost: toolbars and icon buttons.
+ * - link: inline link style.
+ * - destructive: delete, inside confirm dialogs only.
+ * Focus uses the global 2px outline (index.css); no glow rings.
+ */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[0.625rem] text-sm font-medium ring-offset-background transition-[color,background-color,border-color,box-shadow,transform] duration-200 ease-out-expo focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-ui font-medium transition-[color,background-color,border-color,opacity,transform] duration-150 ease-ledger active:translate-y-px disabled:pointer-events-none disabled:opacity-50 motion-reduce:active:translate-y-0 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground font-semibold shadow-[inset_0_1px_0_0_hsl(0_0%_100%/0.2),0_1px_2px_0_hsl(222_40%_2%/0.4)] hover:bg-primary/90",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover focus-visible:outline-offset-[3px]",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        outline:
-          "border border-border-strong bg-surface/60 text-foreground shadow-elev-sm hover:bg-surface-raised hover:border-foreground/20",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-        link: "text-brand-soft underline-offset-4 hover:underline",
+        outline: "border border-border-strong bg-surface text-foreground hover:bg-accent",
+        secondary: "border border-border-strong bg-surface text-foreground hover:bg-accent",
+        ghost: "text-foreground hover:bg-accent hover:text-accent-foreground",
+        link: "h-auto px-0 text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 px-3",
-        lg: "h-11 px-6 text-[0.9375rem]",
-        icon: "h-10 w-10",
+        default: "h-10 px-4",
+        sm: "h-8 px-3",
+        lg: "h-12 px-5",
+        icon: "h-10 w-10 [&_svg]:size-5",
       },
     },
+    compoundVariants: [{ variant: "link", className: "h-auto px-0" }],
     defaultVariants: {
       variant: "default",
       size: "default",

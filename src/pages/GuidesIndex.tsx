@@ -1,14 +1,10 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
 import { SEO } from "@/components/SEO";
-import { PageShell } from "@/components/layout/PageShell";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { Section, SectionHeading } from "@/components/layout/Section";
-import { RevealGroup, RevealItem } from "@/components/layout/Reveal";
+import { PageHeader, PageShell, Row, RowList, Section, SectionHeading } from "@/components/layout";
 import { Crumbs, FindNearYou } from "@/components/seo/SeoParts";
 import { GUIDES } from "@/lib/seo/guideContent";
-import { GUIDE_CATEGORY_ORDER, formatGuideDate, guidePath } from "@/lib/seo/guides";
+import { GUIDE_CATEGORY_ORDER, formatGuideDate, guidePath, readingMinutes } from "@/lib/seo/guides";
 import { breadcrumbJsonLd, collectionPageJsonLd, itemListJsonLd } from "@/lib/seo/jsonld";
 
 
@@ -39,45 +35,56 @@ export default function GuidesIndex() {
     itemListJsonLd(GUIDES.map((g) => ({ name: g.title, path: guidePath(g.slug) })), "Guides"),
   ];
 
+  const featured = groups[0]?.[1][0];
+
   return (
     <PageShell>
       <SEO title={TITLE} description={DESCRIPTION} path="/guides" jsonLd={jsonLd} />
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
-        eyebrow="Guides"
         title="Clinical hours, answered"
-        description="Short, sourced guides for pre-med, pre-PA and pre-nursing students. Each one starts with the answer, then the detail."
+        description="Short guides for pre-med, pre-PA and pre-nursing students, with sources. Each one gives you the answer first, then the detail."
       />
 
+      {featured && (
+        <Link
+          to={guidePath(featured.slug)}
+          className="group block rounded-lg border border-border bg-surface p-6 transition-[border-color] duration-150 hover:border-border-strong md:p-8"
+        >
+          <p className="text-meta text-muted-foreground">Start here</p>
+          <h2 className="mt-2 max-w-[40ch] font-display text-[1.5rem] font-medium leading-tight tracking-[-0.02em] text-foreground decoration-1 underline-offset-[0.16em] group-hover:underline sm:text-h2">
+            {featured.title}
+          </h2>
+          <p className="mt-3 max-w-prose text-body-lg text-muted-foreground">{featured.description}</p>
+          <p className="mt-4 text-meta text-muted-foreground tabular-nums">
+            {readingMinutes(featured.body)} min read · Updated <time dateTime={featured.updated}>{formatGuideDate(featured.updated)}</time>
+          </p>
+        </Link>
+      )}
+
       {groups.map(([category, guides], gi) => (
-        <Section key={category} spacing="sm" divider={gi > 0} aria-labelledby={`cat-${gi}`}>
-          <SectionHeading id={`cat-${gi}`} title={category} />
-          <RevealGroup className="grid gap-3 md:grid-cols-2" immediate={gi === 0}>
-            {guides.map((g) => (
-              <RevealItem key={g.slug}>
-                <Link
-                  to={guidePath(g.slug)}
-                  className="group flex h-full flex-col rounded-2xl border border-border bg-surface p-5 shadow-elev-sm transition-colors hover:border-border-strong hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span className="font-display text-lg font-semibold text-foreground group-hover:text-brand-soft">
-                    {g.title}
+        <Section key={category} spacing="sm" className={gi === 0 ? "pt-12" : undefined} aria-labelledby={`cat-${gi}`}>
+          <SectionHeading id={`cat-${gi}`} title={category} className="mb-4" />
+          <RowList aria-labelledby={`cat-${gi}`}>
+            {guides.filter((g) => g.slug !== featured?.slug).map((g) => (
+              <Row
+                key={g.slug}
+                title={g.title}
+                titleAs="h3"
+                to={guidePath(g.slug)}
+                description={<span className="line-clamp-1">{g.description}</span>}
+                meta={
+                  <span className="tabular-nums">
+                    {readingMinutes(g.body)} min read · Updated <time dateTime={g.updated}>{formatGuideDate(g.updated)}</time>
                   </span>
-                  <span className="mt-2 flex-1 text-sm leading-relaxed text-muted-foreground">{g.description}</span>
-                  <span className="mt-4 flex items-center justify-between text-xs text-muted-foreground">
-                    <time dateTime={g.updated}>Updated {formatGuideDate(g.updated)}</time>
-                    <ArrowRight
-                      className="h-4 w-4 text-brand-soft transition-transform group-hover:translate-x-0.5"
-                      aria-hidden
-                    />
-                  </span>
-                </Link>
-              </RevealItem>
+                }
+              />
             ))}
-          </RevealGroup>
+          </RowList>
         </Section>
       ))}
 
-      <div className="mx-auto max-w-3xl">
+      <div className="max-w-prose">
         <FindNearYou />
       </div>
     </PageShell>

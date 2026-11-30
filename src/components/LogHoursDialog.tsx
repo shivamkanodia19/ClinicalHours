@@ -267,7 +267,7 @@ export function LogHoursDialog({
 
           {!editing &&
             (canReflect ? (
-              <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-surface-raised/50 p-3">
+              <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface-sunken p-3">
                 <Switch checked={addReflection} onCheckedChange={setAddReflection} />
                 <span>
                   <span className="block text-sm font-medium text-foreground">Add a guided reflection next</span>
@@ -275,7 +275,7 @@ export function LogHoursDialog({
                 </span>
               </label>
             ) : (
-              <p className="rounded-xl border border-premium/20 bg-premium/[0.06] px-3 py-2.5 text-xs text-muted-foreground">
+              <p className="rounded-r-md border-l-4 border-premium bg-premium-soft px-3 py-2.5 text-meta text-foreground">
                 Guided reflections for AMCAS Most Meaningful essays are part of{" "}
                 <Link to="/premium" className="font-medium text-premium hover:underline">
                   Premium

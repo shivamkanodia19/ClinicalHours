@@ -12,10 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Clock,
-  FileText,
-  ClipboardList,
-  Info,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -301,27 +297,27 @@ export default function OpportunityDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-lg">{opp.name}</DialogTitle>
-          <p className="text-sm text-muted-foreground">
-            {opp.type} &middot; {opp.location}
+          <DialogTitle className="text-h3">{opp.name}</DialogTitle>
+          <p className="text-meta text-muted-foreground">
+            <span className="text-indigo">{opp.type}</span> &middot; {opp.location}
           </p>
         </DialogHeader>
 
         <Tabs defaultValue={resolvedDefault} key={`${opp.id}-${resolvedDefault}`} className="mt-2">
           <TabsList className="w-full justify-start gap-1">
             {isApplicationFlow && (
-              <TabsTrigger value="checklist" className="gap-1.5 text-xs">
-                <ClipboardList className="h-3.5 w-3.5" /> Checklist
+              <TabsTrigger value="checklist" >
+                Checklist
               </TabsTrigger>
             )}
-            <TabsTrigger value="overview" className="gap-1.5 text-xs">
-              <Info className="h-3.5 w-3.5" /> Overview
+            <TabsTrigger value="overview" >
+              Overview
             </TabsTrigger>
-            <TabsTrigger value="hours" className="gap-1.5 text-xs">
-              <Clock className="h-3.5 w-3.5" /> Log Hours
+            <TabsTrigger value="hours" >
+              Log hours
             </TabsTrigger>
-            <TabsTrigger value="reflections" className="gap-1.5 text-xs">
-              <FileText className="h-3.5 w-3.5" /> Reflections
+            <TabsTrigger value="reflections" >
+              Reflections
             </TabsTrigger>
           </TabsList>
 
@@ -332,9 +328,9 @@ export default function OpportunityDialog({
                 <p className="text-sm text-muted-foreground">
                   {completedCount} of {checklist.length} completed
                 </p>
-                <div className="h-2 w-32 rounded-full bg-muted overflow-hidden">
+                <div className="h-1.5 w-32 overflow-hidden rounded-sm bg-sand-soft">
                   <div
-                    className="h-full rounded-full bg-primary transition-all"
+                    className="h-full rounded-sm bg-brand-coral transition-[width] duration-150"
                     style={{
                       width: checklist.length
                         ? `${(completedCount / checklist.length) * 100}%`
@@ -344,11 +340,11 @@ export default function OpportunityDialog({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="border-t border-border">
                 {checklist.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center gap-3 rounded-md border border-border bg-card/50 p-3 group"
+                    className="group flex items-center gap-3 border-b border-border py-2.5"
                   >
                     <Checkbox
                       checked={item.checked}
@@ -380,11 +376,11 @@ export default function OpportunityDialog({
                 <Input
                   value={newChecklistItem}
                   onChange={(e) => setNewChecklistItem(e.target.value)}
-                  placeholder="Add a checklist item..."
+                  placeholder="Add a step, like “Get TB test”"
                   className="text-sm"
                   onKeyDown={(e) => e.key === "Enter" && addChecklistItem()}
                 />
-                <Button size="sm" onClick={addChecklistItem} className="gap-1">
+                <Button size="sm" variant="outline" onClick={addChecklistItem} className="gap-1">
                   <Plus className="h-3.5 w-3.5" /> Add
                 </Button>
               </div>
@@ -393,22 +389,22 @@ export default function OpportunityDialog({
 
           {/* ─── Overview Tab ──────────────────────────────────── */}
           <TabsContent value="overview" className="mt-4 space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-md border border-border bg-card/50 p-4">
-                <p className="text-xs text-muted-foreground mb-1">Status</p>
-                <p className="text-sm font-medium text-foreground">{opp.status}</p>
+            <dl className="divide-y divide-border border-y border-border text-ui">
+              <div className="grid grid-cols-[40%_1fr] gap-4 py-2.5">
+                <dt className="font-semibold text-foreground">Status</dt>
+                <dd className="text-foreground">{opp.status}</dd>
               </div>
-              <div className="rounded-md border border-border bg-card/50 p-4">
-                <p className="text-xs text-muted-foreground mb-1">Hours Logged</p>
-                <p className="text-sm font-medium text-foreground">{totalHoursLogged}h</p>
+              <div className="grid grid-cols-[40%_1fr] gap-4 py-2.5">
+                <dt className="font-semibold text-foreground">Hours logged</dt>
+                <dd className="tabular-nums text-foreground">{totalHoursLogged} hrs</dd>
               </div>
-              <div className="rounded-md border border-border bg-card/50 p-4">
-                <p className="text-xs text-muted-foreground mb-1">Reflections</p>
-                <p className="text-sm font-medium text-foreground">{reflections.length}</p>
+              <div className="grid grid-cols-[40%_1fr] gap-4 py-2.5">
+                <dt className="font-semibold text-foreground">Reflections</dt>
+                <dd className="tabular-nums text-foreground">{reflections.length}</dd>
               </div>
-              <div className="rounded-md border border-border bg-card/50 p-4">
-                <p className="text-xs text-muted-foreground mb-1">Deadline</p>
-                <p className="text-sm font-medium text-foreground">
+              <div className="grid grid-cols-[40%_1fr] gap-4 py-2.5">
+                <dt className="font-semibold text-foreground">Deadline</dt>
+                <dd className="tabular-nums text-foreground">
                   {opp.deadline
                     ? new Date(opp.deadline).toLocaleDateString("en-US", {
                         month: "short",
@@ -416,18 +412,18 @@ export default function OpportunityDialog({
                         year: "numeric",
                       })
                     : "None set"}
-                </p>
+                </dd>
               </div>
-            </div>
+            </dl>
             {opp.website && (
               <a
                 href={/^https?:\/\//i.test(opp.website) ? opp.website : `https://${opp.website}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => trackOutboundApplyClick(opp.opportunityId, /^https?:\/\//i.test(opp.website) ? opp.website : `https://${opp.website}`, { source: "dialog", label: "website" })}
-                className="text-sm text-brand-soft hover:underline"
+                className="link text-ui"
               >
-                Visit website &rarr;
+                Visit website<span className="sr-only"> (opens in a new tab)</span>
               </a>
             )}
           </TabsContent>
@@ -435,11 +431,11 @@ export default function OpportunityDialog({
           {/* ─── Log Hours Tab ─────────────────────────────────── */}
           <TabsContent value="hours" className="mt-4 space-y-4">
             {/* Add form */}
-            <div className="rounded-md border border-border bg-card/50 p-4 space-y-3">
+            <div className="space-y-3 rounded-lg bg-surface-sunken p-4">
               <p className="text-sm font-medium text-foreground">Log New Hours</p>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Label className="text-xs">Date</Label>
+                  <Label>Date</Label>
                   <Input
                     type="date"
                     value={newHoursDate}
@@ -448,7 +444,7 @@ export default function OpportunityDialog({
                   />
                 </div>
                 <div>
-                  <Label className="text-xs">Hours</Label>
+                  <Label>Hours</Label>
                   <Input
                     type="number"
                     min="0.5"
@@ -461,7 +457,7 @@ export default function OpportunityDialog({
                 </div>
               </div>
               <div>
-                <Label className="text-xs">Note (optional)</Label>
+                <Label>Note (optional)</Label>
                 <Input
                   value={newHoursNote}
                   onChange={(e) => setNewHoursNote(e.target.value)}
@@ -479,13 +475,13 @@ export default function OpportunityDialog({
               <p className="text-sm text-muted-foreground text-center py-4">Loading entries...</p>
             ) : hours.length > 0 && (
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground font-medium">
+                <p className="text-ui font-semibold text-foreground">
                   Previous Entries ({totalHoursLogged}h total)
                 </p>
                 {hours.map((h) => (
                   <div
                     key={h.id}
-                    className="flex items-start justify-between rounded-md border border-border bg-card/50 p-3 group"
+                    className="group flex items-start justify-between border-b border-border py-2.5"
                   >
                     <div>
                       <div className="flex items-center gap-2 text-sm">
@@ -524,7 +520,7 @@ export default function OpportunityDialog({
           {/* ─── Reflections Tab ───────────────────────────────── */}
           <TabsContent value="reflections" className="mt-4 space-y-4">
             {/* Add form */}
-            <div className="rounded-md border border-border bg-card/50 p-4 space-y-3">
+            <div className="space-y-3 rounded-lg bg-surface-sunken p-4">
               <p className="text-sm font-medium text-foreground">Add Reflection</p>
               <Textarea
                 value={newReflectionText}
@@ -540,13 +536,13 @@ export default function OpportunityDialog({
             {/* Existing reflections */}
             {reflections.length > 0 && (
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground font-medium">
+                <p className="text-ui font-semibold text-foreground">
                   Previous Reflections
                 </p>
                 {reflections.map((r) => (
                   <div
                     key={r.id}
-                    className="rounded-md border border-border bg-card/50 p-3"
+                    className="border-b border-border py-3"
                   >
                     <p className="text-xs text-muted-foreground mb-1.5">
                       {new Date(r.date).toLocaleDateString("en-US", {

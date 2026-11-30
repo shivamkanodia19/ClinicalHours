@@ -1,17 +1,16 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Section, SectionHeading } from "@/components/layout/Section";
-import { Reveal } from "@/components/layout/Reveal";
+import { SummaryList } from "@/components/layout/SummaryList";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Mail, MapPin, Loader2, Linkedin, Clock, Send, Check } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
@@ -46,12 +45,11 @@ const CONTACT_FAQS: { q: string; a: string }[] = [
 ];
 
 const HELP_TOPICS = [
-  "Finding clinical opportunities",
-  "Account or profile issues",
-  "Reporting incorrect listing information",
-  "Partnerships and collaborations",
-  "Feature requests and feedback",
-  "General questions about the platform",
+  "A place near you that isn't listed yet",
+  "A listing with the wrong phone number, age limit or link",
+  "Trouble signing in or with your account",
+  "Something you wish the site did",
+  "Partnerships with schools or pre-health clubs",
 ];
 
 const Contact = () => {
@@ -59,6 +57,9 @@ const Contact = () => {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const isStudentFeedback = searchParams.get("intent") === "student-feedback";
+  const location = useLocation();
+  const navState = (location.state ?? null) as { topic?: string; opportunityId?: string; opportunityName?: string } | null;
+  const correctionFor = navState?.topic === "correction" ? navState : null;
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
@@ -87,10 +88,21 @@ const Contact = () => {
         message: base.message,
       });
       setMessagePlaceholder("What should we fix, add, or make easier?");
+    } else if (correctionFor) {
+      const fullName = user?.user_metadata?.full_name || user?.user_metadata?.name || "";
+      const listing = correctionFor.opportunityName ?? "a listing";
+      setFormData({
+        name: base.name || fullName,
+        email: base.email || user?.email || "",
+        subject: `Correction: ${listing}`.slice(0, MAX_LENGTHS.CONTACT_SUBJECT),
+        message: correctionFor.opportunityId ? `Listing ID: ${correctionFor.opportunityId}\n\n` : "",
+      });
+      setMessagePlaceholder("What's wrong or out of date? A phone number, a closed program, a new age minimum. A link to the source helps us check it.");
     } else if (savedDraft) {
       setFormData(savedDraft);
     }
-  }, [isStudentFeedback, user]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per entry point, not on every state object
+  }, [isStudentFeedback, user, correctionFor?.opportunityId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,8 +135,8 @@ const Contact = () => {
       if (error) throw error;
 
       toast({
-        title: "Message Sent!",
-        description: "Thank you for reaching out. We'll get back to you soon.",
+        title: "Message sent",
+        description: "Thanks for writing. We'll reply within a couple of days.",
       });
       // Clear form and auto-saved draft
       setFormData({ name: "", email: "", subject: "", message: "" });
@@ -193,203 +205,179 @@ const Contact = () => {
         ]}
       />
 
-      <div className="mx-auto max-w-5xl">
-        <PageHeader
-          eyebrow="Contact"
-          title={isStudentFeedback ? "Tell us what to improve" : "Get in touch"}
-          description="Questions about opportunities, a listing that needs fixing, or a problem with your account? We read every message and usually reply within 24 to 48 hours."
-        />
+      <PageHeader
+        title={isStudentFeedback ? "Tell us what to improve" : "Get in touch"}
+        description="A listing that's wrong, a place we're missing, or a problem with your account. We read every message and usually reply within 24 to 48 hours."
+      />
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_1.5fr] lg:gap-8">
-          {/* Contact details */}
-          <Reveal immediate className="space-y-4">
-            <div className="rounded-2xl border border-border bg-surface p-5 shadow-elev-sm">
-              <ul className="space-y-5">
-                <li className="flex gap-3">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
-                    <Mail className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-foreground">Email</p>
-                    <a href={`mailto:${SUPPORT_EMAIL}`} className="break-all text-sm text-brand-soft hover:underline">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-12">
+        {/* Form */}
+        <section aria-labelledby="contact-form-title" className="lg:col-span-7">
+          <h2 id="contact-form-title" className="text-h3 font-semibold text-foreground">
+            Send a message
+          </h2>
+          <p className="mt-1 text-meta text-muted-foreground">All fields are required.</p>
+          <form onSubmit={handleSubmit} className="mt-6 space-y-6">
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="name">Name</Label>
+                <Input
+                  id="name"
+                  name="name"
+                  autoComplete="name"
+                  value={formData.name}
+                  onChange={handleChange}
+                  placeholder="Your name"
+                  required
+                  maxLength={MAX_LENGTHS.CONTACT_NAME}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="you@example.com"
+                  required
+                  maxLength={MAX_LENGTHS.CONTACT_EMAIL}
+                  onBlur={handleEmailBlur}
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={emailError ? "email-error" : undefined}
+                />
+                {emailError && (
+                  <p id="email-error" className="flex items-center gap-1.5 text-meta text-destructive">
+                    <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {emailError}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="subject">Subject</Label>
+              <Input
+                id="subject"
+                name="subject"
+                value={formData.subject}
+                onChange={handleChange}
+                placeholder="What is this about?"
+                required
+                maxLength={MAX_LENGTHS.CONTACT_SUBJECT}
+              />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-baseline justify-between">
+                <Label htmlFor="message">Message</Label>
+                <span className="text-meta tabular-nums text-muted-foreground" aria-live="polite">
+                  {counter(formData.message.length, MAX_LENGTHS.CONTACT_MESSAGE)}
+                </span>
+              </div>
+              <Textarea
+                id="message"
+                name="message"
+                value={formData.message}
+                onChange={handleChange}
+                placeholder={messagePlaceholder}
+                rows={7}
+                required
+                maxLength={MAX_LENGTHS.CONTACT_MESSAGE}
+              />
+            </div>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <Button type="submit" className="gap-2 sm:w-auto" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Sending
+                  </>
+                ) : (
+                  "Send message"
+                )}
+              </Button>
+              <p className="text-meta text-muted-foreground">
+                Sending this means you agree to our{" "}
+                <Link to="/privacy" className="link">
+                  privacy policy
+                </Link>{" "}
+                and{" "}
+                <Link to="/terms" className="link">
+                  terms
+                </Link>
+                .
+              </p>
+            </div>
+          </form>
+        </section>
+
+        {/* Details */}
+        <aside className="space-y-10 lg:col-span-4 lg:col-start-9">
+          <section aria-labelledby="contact-details-title">
+            <h2 id="contact-details-title" className="mb-3 text-h4 font-semibold text-foreground">
+              Other ways to reach us
+            </h2>
+            <SummaryList
+              items={[
+                {
+                  label: "Email",
+                  value: (
+                    <a href={`mailto:${SUPPORT_EMAIL}`} className="link break-all">
                       {SUPPORT_EMAIL}
                     </a>
-                  </div>
-                </li>
-                <li className="flex gap-3">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
-                    <Linkedin className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium text-foreground">LinkedIn</p>
+                  ),
+                },
+                {
+                  label: "LinkedIn",
+                  value: (
                     <a
                       href="https://linkedin.com/company/clinicalhours"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-sm text-brand-soft hover:underline"
+                      className="link"
                     >
-                      Follow ClinicalHours
+                      ClinicalHours
                     </a>
-                  </div>
-                </li>
-                <li className="flex gap-3">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Response time</p>
-                    <p className="text-sm text-muted-foreground">
-                      24 to 48 hours on business days. Put &quot;URGENT&quot; in the subject if it can&apos;t wait.
-                    </p>
-                  </div>
-                </li>
-                <li className="flex gap-3">
-                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
-                    <MapPin className="h-4 w-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium text-foreground">Location</p>
-                    <p className="text-sm text-muted-foreground">Dallas, Texas, United States</p>
-                  </div>
-                </li>
-              </ul>
-            </div>
+                  ),
+                },
+                {
+                  label: "Reply time",
+                  value: "24 to 48 hours on weekdays. Put URGENT in the subject if it can't wait.",
+                },
+                { label: "Based in", value: "Dallas, Texas" },
+              ]}
+            />
+          </section>
 
-            <div className="rounded-2xl border border-border bg-surface p-5 shadow-elev-sm">
-              <h2 className="font-display text-base font-semibold text-foreground">We can help with</h2>
-              <ul className="mt-3 space-y-2">
-                {HELP_TOPICS.map((t) => (
-                  <li key={t} className="flex items-start gap-2 text-sm text-muted-foreground">
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-soft" aria-hidden="true" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Reveal>
+          <section aria-labelledby="contact-topics-title">
+            <h2 id="contact-topics-title" className="mb-3 text-h4 font-semibold text-foreground">
+              Things people write to us about
+            </h2>
+            <ul className="list-disc space-y-1 pl-5 text-ui text-muted-foreground">
+              {HELP_TOPICS.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </section>
+        </aside>
+      </div>
 
-          {/* Form */}
-          <Reveal immediate delay={0.05}>
-            <Card>
-              <CardHeader>
-                <CardTitle>Send a message</CardTitle>
-                <CardDescription>All fields are required.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handleSubmit} className="space-y-5">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                      <Label htmlFor="name">Name</Label>
-                      <Input
-                        id="name"
-                        name="name"
-                        autoComplete="name"
-                        value={formData.name}
-                        onChange={handleChange}
-                        placeholder="Your name"
-                        required
-                        maxLength={MAX_LENGTHS.CONTACT_NAME}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="email">Email</Label>
-                      <Input
-                        id="email"
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        value={formData.email}
-                        onChange={handleChange}
-                        placeholder="you@example.com"
-                        required
-                        maxLength={MAX_LENGTHS.CONTACT_EMAIL}
-                        onBlur={handleEmailBlur}
-                        aria-invalid={emailError ? true : undefined}
-                        aria-describedby={emailError ? "email-error" : undefined}
-                      />
-                      {emailError && (
-                        <p id="email-error" className="text-xs text-destructive">
-                          {emailError}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="subject">Subject</Label>
-                    <Input
-                      id="subject"
-                      name="subject"
-                      value={formData.subject}
-                      onChange={handleChange}
-                      placeholder="What is this about?"
-                      required
-                      maxLength={MAX_LENGTHS.CONTACT_SUBJECT}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-baseline justify-between">
-                      <Label htmlFor="message">Message</Label>
-                      <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
-                        {counter(formData.message.length, MAX_LENGTHS.CONTACT_MESSAGE)}
-                      </span>
-                    </div>
-                    <Textarea
-                      id="message"
-                      name="message"
-                      value={formData.message}
-                      onChange={handleChange}
-                      placeholder={messagePlaceholder}
-                      rows={7}
-                      required
-                      maxLength={MAX_LENGTHS.CONTACT_MESSAGE}
-                    />
-                  </div>
-                  <Button type="submit" size="lg" className="w-full gap-2" disabled={loading}>
-                    {loading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        Sending…
-                      </>
-                    ) : (
-                      <>
-                        <Send className="h-4 w-4" aria-hidden="true" />
-                        Send message
-                      </>
-                    )}
-                  </Button>
-                  <p className="text-center text-xs text-muted-foreground">
-                    By sending this form you agree to our{" "}
-                    <Link to="/privacy" className="text-brand-soft hover:underline">
-                      Privacy Policy
-                    </Link>{" "}
-                    and{" "}
-                    <Link to="/terms" className="text-brand-soft hover:underline">
-                      Terms of Service
-                    </Link>
-                    .
-                  </p>
-                </form>
-              </CardContent>
-            </Card>
-          </Reveal>
-        </div>
-
-        <Section spacing="md" aria-labelledby="contact-faq">
-          <SectionHeading id="contact-faq" eyebrow="FAQ" title="Common questions" />
-          <Accordion type="single" collapsible className="w-full">
+      <Section spacing="md" divider className="mt-16" aria-labelledby="contact-faq">
+        <div className="max-w-[48rem]">
+          <SectionHeading id="contact-faq" title="Common questions" />
+          <Accordion type="single" collapsible className="w-full border-t border-border">
             {CONTACT_FAQS.map((f, i) => (
               <AccordionItem key={f.q} value={`faq-${i}`} className="border-border">
-                <AccordionTrigger className="gap-4 py-5 text-left font-display text-base font-medium text-foreground hover:no-underline">
+                <AccordionTrigger className="gap-4 py-4 text-left text-body font-semibold text-foreground hover:no-underline">
                   {f.q}
                 </AccordionTrigger>
-                <AccordionContent className="pb-5 text-sm leading-relaxed text-muted-foreground">
-                  {f.a}
-                </AccordionContent>
+                <AccordionContent className="max-w-prose pb-5 text-body text-muted-foreground">{f.a}</AccordionContent>
               </AccordionItem>
             ))}
           </Accordion>
-        </Section>
-      </div>
+        </div>
+      </Section>
     </PageShell>
   );
 };

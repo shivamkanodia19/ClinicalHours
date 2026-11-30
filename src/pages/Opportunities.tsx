@@ -1,21 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-  ChevronDown,
-  List,
-  Loader2,
-  LocateFixed,
-  Map as MapIcon,
-  MapPin,
-  RotateCcw,
-  Search,
-  SearchX,
-  WifiOff,
-  X,
-} from "lucide-react";
-import { PageShell } from "@/components/layout/PageShell";
-import { EmptyState } from "@/components/layout/EmptyState";
+import { ChevronDown, List, Loader2, LocateFixed, Map as MapIcon, Search, X } from "lucide-react";
+import { Callout, EmptyState, PageHeader, PageShell, RowList } from "@/components/layout";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -283,15 +270,17 @@ const Opportunities = () => {
     if (loading && !results.length) return "Searching…";
     if (near) return `${results.length}${hasMore ? "+" : ""} within ${radius} mi of you`;
     const n = total ?? results.length;
-    return `${n.toLocaleString()} ${n === 1 ? "opportunity" : "opportunities"}`;
+    return `${n.toLocaleString()} ${n === 1 ? "place" : "places"}`;
   })();
-  const sortLabel = near ? "Nearest first" : "A–Z";
+  const sortLabel = near ? "Nearest first" : "A to Z";
+  const activeFilterCount = [q, type, near ? "near" : stateCode].filter(Boolean).length;
 
   const headline = stateCode
     ? `Clinical opportunities in ${STATE_NAME_BY_ABBR[stateCode]}`
-    : "Clinical volunteering & shadowing opportunities";
+    : "Find a hospital, clinic or hospice that takes student volunteers";
 
   const mapPoints = results;
+  const splitWithMap = isDesktop && showMapPref;
 
   return (
     <PageShell contained={false} footer={view !== "map" || isDesktop} mainClassName="!pb-24 md:!pb-12">
@@ -313,26 +302,41 @@ const Opportunities = () => {
 
       {/* ── Header ───────────────────────────────────────────────── */}
       <div className="container">
-        <p className="eyebrow">Explore</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{headline}</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground sm:text-base">
-          {catalogTotal ? (
-            <>
-              <span className="tabular-nums text-foreground">{catalogTotal.toLocaleString()}</span> hospitals, clinics,
-              hospices and EMT programs. Free to browse, save and track.
-            </>
-          ) : (
-            "Hospitals, clinics, hospices and EMT programs. Free to browse, save and track."
-          )}
-        </p>
+        <PageHeader
+          className="mb-6 md:mb-8"
+          title={headline}
+          description={
+            catalogTotal ? (
+              <>
+                <span className="tabular-nums text-foreground">{catalogTotal.toLocaleString()}</span> hospitals, clinics,
+                hospices and EMT programs. Search by name or city, or sort by distance from you.
+              </>
+            ) : (
+              "Hospitals, clinics, hospices and EMT programs. Search by name or city, or sort by distance from you."
+            )
+          }
+        />
       </div>
 
-      {/* ── Filter bar ───────────────────────────────────────────── */}
-      <div className="glass sticky top-nav z-30 mt-5 border-y border-border">
-        <div className="container flex flex-col gap-2 py-3 lg:h-[4.25rem] lg:flex-row lg:items-center lg:py-0">
+      <div
+        className={cn(
+          "container lg:grid lg:items-start lg:gap-8",
+          splitWithMap
+            ? "lg:grid-cols-[13.5rem_minmax(0,1fr)_minmax(0,0.9fr)] lg:gap-6 xl:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1fr)]"
+            : "lg:grid-cols-[15rem_minmax(0,1fr)]",
+        )}
+      >
+        {/* ── Filter rail (desktop) / filter bar (mobile) ─────────── */}
+        <aside
+          aria-label="Filters"
+          className={cn(
+            "sticky top-nav z-30 -mx-4 border-y border-border bg-background px-4 py-3 sm:-mx-6 sm:px-6",
+            "lg:top-[calc(var(--nav-height)+1.5rem)] lg:mx-0 lg:rounded-lg lg:border lg:bg-surface-sunken lg:p-4",
+          )}
+        >
           <form
             role="search"
-            className="relative flex-1"
+            className="lg:mb-5"
             onSubmit={(e) => {
               e.preventDefault();
               const next = searchInput.trim();
@@ -341,152 +345,179 @@ const Opportunities = () => {
               (document.activeElement as HTMLElement | null)?.blur();
             }}
           >
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input
-              type="search"
-              inputMode="search"
-              enterKeyHint="search"
-              placeholder="Search by name or city"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value.slice(0, 100))}
-              className="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
-              maxLength={100}
-              aria-label="Search opportunities by name or city"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="Clear search"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </form>
-
-          <div className="flex gap-2 overflow-x-auto scrollbar-none lg:overflow-visible">
-            <Select value={type || ANY} onValueChange={setType}>
-              <SelectTrigger className="h-10 w-[8.5rem] shrink-0" aria-label="Filter by type">
-                <SelectValue placeholder="All types" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANY}>All types</SelectItem>
-                {OPPORTUNITY_TYPES.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {near ? (
-              <div className="flex shrink-0 items-center gap-1 rounded-[0.625rem] border border-primary/30 bg-primary/10 pl-3 text-sm text-brand-soft">
-                <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="whitespace-nowrap">Near you</span>
-                <Select value={String(radius)} onValueChange={setRadius}>
-                  <SelectTrigger className="h-8 w-[5.75rem] border-0 bg-transparent px-2 text-brand-soft shadow-none focus:ring-0" aria-label="Search radius">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {RADIUS_OPTIONS.map((r) => (
-                      <SelectItem key={r} value={String(r)}>
-                        {r} mi
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <label htmlFor="opp-search" className="mb-1.5 hidden text-ui font-medium text-foreground lg:block">
+              Name or city
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />
+              <Input
+                id="opp-search"
+                type="search"
+                inputMode="search"
+                enterKeyHint="search"
+                placeholder="Search by name or city"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value.slice(0, 100))}
+                className="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
+                maxLength={100}
+                aria-label="Search opportunities by name or city"
+              />
+              {searchInput && (
                 <button
                   type="button"
-                  onClick={clearNear}
-                  className="mr-1 inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label="Stop searching near your location"
+                  onClick={() => setSearchInput("")}
+                  className="absolute right-1.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                  aria-label="Clear search"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
-              </div>
-            ) : (
-              <>
-                <Select value={stateCode || ANY} onValueChange={setStateFilter}>
-                  <SelectTrigger className="h-10 w-[9.5rem] shrink-0" aria-label="Filter by state">
-                    <SelectValue placeholder="Any state" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    <SelectItem value={ANY}>Any state</SelectItem>
-                    {STATE_OPTIONS.map((s) => (
-                      <SelectItem key={s.abbr} value={s.abbr}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button type="button" variant="outline" onClick={requestLocation} disabled={locating} className="h-10 shrink-0 gap-1.5">
-                  {locating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
-                  Use my location
-                </Button>
-              </>
-            )}
+              )}
+            </div>
+          </form>
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={toggleDesktopMap}
-              className="hidden h-10 shrink-0 gap-1.5 lg:inline-flex"
-              aria-pressed={showMapPref}
-            >
-              <MapIcon className="h-4 w-4" />
-              {showMapPref ? "Hide map" : "Show map"}
-            </Button>
+          <div className="mt-2 flex gap-2 overflow-x-auto scrollbar-none lg:mt-0 lg:flex-col lg:gap-5 lg:overflow-visible">
+            <div className="shrink-0">
+              <span id="opp-type-label" className="mb-1.5 hidden text-ui font-medium text-foreground lg:block">
+                Type
+              </span>
+              <Select value={type || ANY} onValueChange={setType}>
+                <SelectTrigger className="h-10 w-[8.5rem] lg:w-full" aria-label="Filter by type">
+                  <SelectValue placeholder="All types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANY}>All types</SelectItem>
+                  {OPPORTUNITY_TYPES.map((t) => (
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex shrink-0 gap-2 lg:flex-col lg:gap-2">
+              <span className="mb-[-0.125rem] hidden text-ui font-medium text-foreground lg:block">Location</span>
+              {near ? (
+                <div className="flex shrink-0 items-center gap-1 rounded-md border border-border-strong bg-primary-soft pl-3 text-ui text-foreground">
+                  <LocateFixed className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="whitespace-nowrap">Near you</span>
+                  <Select value={String(radius)} onValueChange={setRadius}>
+                    <SelectTrigger className="h-9 w-[5.75rem] border-0 bg-transparent px-2 shadow-none" aria-label="Search radius">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {RADIUS_OPTIONS.map((r) => (
+                        <SelectItem key={r} value={String(r)}>
+                          {r} mi
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <button
+                    type="button"
+                    onClick={clearNear}
+                    className="ml-auto mr-1 inline-flex h-7 w-7 items-center justify-center rounded-sm hover:bg-accent"
+                    aria-label="Stop searching near your location"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.75} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <Select value={stateCode || ANY} onValueChange={setStateFilter}>
+                    <SelectTrigger className="h-10 w-[9.5rem] shrink-0 lg:w-full" aria-label="Filter by state">
+                      <SelectValue placeholder="Any state" />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      <SelectItem value={ANY}>Any state</SelectItem>
+                      {STATE_OPTIONS.map((s) => (
+                        <SelectItem key={s.abbr} value={s.abbr}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button type="button" variant="outline" onClick={requestLocation} disabled={locating} className="h-10 shrink-0 lg:w-full">
+                    {locating ? <Loader2 className="animate-spin" /> : <LocateFixed strokeWidth={1.75} />}
+                    Use my location
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      </div>
+        </aside>
 
-      {/* ── Results ──────────────────────────────────────────────── */}
-      <div
-        className={cn(
-          "container pt-5",
-          isDesktop && showMapPref && "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]",
-        )}
-      >
-        <section aria-label="Results" className={cn(!isDesktop && view === "map" && "hidden", !showMapPref && "mx-auto max-w-3xl")}>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              <span className="font-medium text-foreground tabular-nums">{countLabel}</span>
+        {/* ── Results ──────────────────────────────────────────────── */}
+        <section aria-label="Results" className={cn("pt-5 lg:pt-0", !isDesktop && view === "map" && "hidden")}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="text-ui text-muted-foreground" aria-live="polite">
+              <span className="font-semibold text-foreground tabular-nums">{countLabel}</span>
               {!loading && results.length > 0 && <span> · {sortLabel}</span>}
             </p>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={clearAll}
-                className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:underline"
-              >
-                <RotateCcw className="h-3.5 w-3.5" /> Reset
-              </button>
-            )}
+            <div
+              role="group"
+              aria-label="Map"
+              className="hidden overflow-hidden rounded-md border border-border-strong text-ui lg:inline-flex"
+            >
+              {[
+                { on: false, label: "List" },
+                { on: true, label: "List and map" },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  aria-pressed={showMapPref === opt.on}
+                  onClick={() => showMapPref !== opt.on && toggleDesktopMap()}
+                  className={cn(
+                    "h-8 px-3 font-medium transition-[background-color,color] duration-150 [&+&]:border-l [&+&]:border-border-strong",
+                    showMapPref === opt.on ? "bg-primary-soft text-foreground" : "bg-surface text-muted-foreground hover:bg-accent hover:text-foreground",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
 
+          {hasFilters && (
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              {q && <FilterChip label={`Search: “${q}”`} onRemove={() => { setSearchInput(""); lastPushedQ.current = ""; updateParams({ q: null }); }} />}
+              {type && <FilterChip label={`Type: ${typeLabel(type)}`} onRemove={() => setType(ANY)} />}
+              {stateCode && !near && <FilterChip label={`State: ${stateCode}`} onRemove={() => setStateFilter(ANY)} />}
+              {near && <FilterChip label={`Within ${radius} mi of you`} onRemove={clearNear} />}
+              {activeFilterCount > 1 && (
+                <button type="button" onClick={clearAll} className="text-meta text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]">
+                  Clear all
+                </button>
+              )}
+            </div>
+          )}
+
           {error && !results.length ? (
-            <EmptyState
-              icon={WifiOff}
-              title="Couldn't load opportunities"
-              description={error}
-              action={
-                <Button variant="outline" onClick={() => void retry()}>
-                  Try again
-                </Button>
-              }
-            />
+            <div className="rounded-lg border border-border bg-surface p-6">
+              <Callout variant="warning" title="We couldn't load places right now.">
+                <p className="font-normal text-muted-foreground">{error}</p>
+              </Callout>
+              <Button variant="link" onClick={() => void retry()} className="ml-10 mt-2">
+                Try again
+              </Button>
+            </div>
           ) : loading && !results.length ? (
-            <div className="space-y-3" role="status" aria-label="Loading opportunities">
+            <RowList aria-label="Loading opportunities">
               {Array.from({ length: 6 }).map((_, i) => (
                 <HospitalCardSkeleton key={i} />
               ))}
-            </div>
+            </RowList>
           ) : !results.length ? (
             <EmptyState
-              icon={SearchX}
-              title={q ? `No matches for “${q}”` : "No opportunities match these filters"}
-              description="Try a nearby city, a wider radius, or fewer filters."
+              title={
+                q
+                  ? `No places match “${q}”`
+                  : activeFilterCount > 1
+                    ? `No places match all ${activeFilterCount} filters`
+                    : "No places match this filter"
+              }
+              description="Try a nearby city, a wider radius, or drop a filter."
               action={
                 <>
                   {near && radius < 250 && (
@@ -504,7 +535,7 @@ const Opportunities = () => {
                   )}
                   {type && (
                     <Button variant="outline" onClick={() => setType(ANY)}>
-                      All types
+                      Show all types
                     </Button>
                   )}
                   <Button onClick={clearAll}>Clear all filters</Button>
@@ -513,7 +544,10 @@ const Opportunities = () => {
             />
           ) : (
             <>
-              <div className={cn("space-y-3 transition-opacity duration-200", loading && "opacity-60")}>
+              <RowList
+                aria-label="Opportunities"
+                className={cn("transition-opacity duration-150", loading && "opacity-60")}
+              >
                 {results.map((opp, i) => (
                   <HospitalCard
                     key={opp.id}
@@ -525,24 +559,24 @@ const Opportunities = () => {
                     isActive={selectedId === opp.id}
                     hasDirectApply={opp.hospital_id ? directApplyIds.has(opp.hospital_id) : false}
                     onToggleSave={handleToggleSave}
-                    onHover={isDesktop && showMapPref ? setHoveredId : undefined}
+                    onHover={splitWithMap ? setHoveredId : undefined}
                   />
                 ))}
-              </div>
+              </RowList>
               {hasMore && (
                 <div className="flex justify-center pt-5">
-                  <Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore} className="min-w-[11rem] gap-2">
-                    {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronDown className="h-4 w-4" />}
-                    {loadingMore ? "Loading…" : "Show more"}
+                  <Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore} className="min-w-[11rem]">
+                    {loadingMore ? <Loader2 className="animate-spin" /> : <ChevronDown strokeWidth={1.75} />}
+                    {loadingMore ? "Loading…" : "Show more places"}
                   </Button>
                 </div>
               )}
-              {error && results.length > 0 && <p className="pt-3 text-center text-sm text-destructive">{error}</p>}
+              {error && results.length > 0 && <p className="pt-3 text-center text-ui text-destructive">{error}</p>}
               {!hasMore && results.length > 12 && (
-                <p className="pt-6 text-center text-sm text-muted-foreground">
-                  That's everything. Can't find a site?{" "}
-                  <Link to="/contact" className="text-brand-soft underline-offset-4 hover:underline">
-                    Tell us
+                <p className="pt-6 text-center text-ui text-muted-foreground">
+                  That's the full list. Know a site we're missing?{" "}
+                  <Link to="/contact" className="link">
+                    Tell us about it
                   </Link>
                   .
                 </p>
@@ -556,8 +590,8 @@ const Opportunities = () => {
             aria-label="Map"
             className={cn(
               isDesktop
-                ? "sticky top-[calc(var(--nav-height)+4.25rem+1.25rem)] h-[calc(100dvh-var(--nav-height)-4.25rem-2.5rem)] overflow-hidden rounded-2xl border border-border shadow-elev-sm"
-                : "relative -mx-4 h-[calc(100dvh-var(--nav-height)-12rem)] min-h-[22rem] overflow-hidden border-y border-border sm:mx-0 sm:rounded-2xl sm:border",
+                ? "sticky top-[calc(var(--nav-height)+1.5rem)] h-[calc(100dvh-var(--nav-height)-3rem)] overflow-hidden rounded-lg border border-border"
+                : "relative -mx-4 mt-3 h-[calc(100dvh-var(--nav-height)-14rem)] min-h-[22rem] overflow-hidden border-y border-border sm:mx-0 sm:rounded-lg sm:border",
             )}
           >
             <Suspense fallback={<div className="skeleton-shimmer absolute inset-0" aria-hidden="true" />}>
@@ -572,8 +606,8 @@ const Opportunities = () => {
               />
             </Suspense>
             {near && hasMore && (
-              <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-border bg-background/80 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
-                Showing the {results.length} nearest
+              <div className="pointer-events-none absolute left-3 top-3 rounded-sm border border-border bg-background px-2 py-1 text-meta text-muted-foreground">
+                Showing the <span className="tabular-nums">{results.length}</span> nearest
               </div>
             )}
             {!isDesktop && <MobilePreview opportunity={selected} onClose={() => setSelectedId(null)} reduceMotion={!!reduceMotion} />}
@@ -590,10 +624,10 @@ const Opportunities = () => {
           <Button
             type="button"
             onClick={() => updateParams({ view: view === "map" ? null : "map" })}
-            className="pointer-events-auto gap-2 rounded-full px-5 shadow-elev-lg"
+            className="pointer-events-auto px-5 shadow-md"
           >
-            {view === "map" ? <List className="h-4 w-4" /> : <MapIcon className="h-4 w-4" />}
-            {view === "map" ? "List" : "Map"}
+            {view === "map" ? <List strokeWidth={1.75} /> : <MapIcon strokeWidth={1.75} />}
+            {view === "map" ? "Show list" : "Show map"}
           </Button>
         </div>
       )}
@@ -602,6 +636,22 @@ const Opportunities = () => {
     </PageShell>
   );
 };
+
+function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <span className="inline-flex h-7 items-center gap-1 rounded-sm border border-border-strong bg-surface pl-2 text-meta text-foreground">
+      {label}
+      <button
+        type="button"
+        onClick={onRemove}
+        className="inline-flex h-full w-7 items-center justify-center rounded-r-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-label={`Remove filter ${label}`}
+      >
+        <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+      </button>
+    </span>
+  );
+}
 
 function MobilePreview({
   opportunity,
@@ -617,33 +667,31 @@ function MobilePreview({
       {opportunity && (
         <motion.div
           key={opportunity.id}
-          initial={reduceMotion ? false : { y: 16, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={reduceMotion ? { opacity: 0 } : { y: 16, opacity: 0 }}
-          transition={{ duration: 0.25, ease: EASE_OUT }}
-          className="absolute inset-x-3 bottom-3 z-10 rounded-2xl border border-border-strong bg-surface p-4 shadow-elev-lg"
+          initial={reduceMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15, ease: EASE_OUT }}
+          className="absolute inset-x-3 bottom-3 z-10 rounded-lg border border-border bg-surface p-4 shadow-md"
           role="dialog"
           aria-label={opportunity.name}
         >
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-brand-soft">{typeLabel(opportunity.type)}</p>
-              <p className="mt-0.5 font-display text-base font-semibold leading-snug">{opportunity.name}</p>
-              <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">{opportunity.location}</span>
+              <p className="font-sans text-h4 font-semibold leading-snug text-foreground">{opportunity.name}</p>
+              <p className="mt-0.5 text-meta text-muted-foreground">
+                <span className="text-indigo">{typeLabel(opportunity.type)}</span> · {opportunity.location}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="-mr-1 -mt-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="-mr-1 -mt-1 inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               aria-label="Close preview"
             >
-              <X className="h-4 w-4" />
+              <X className="h-5 w-5" strokeWidth={1.75} />
             </button>
           </div>
-          <Button asChild className="mt-3 w-full">
+          <Button asChild variant="outline" className="mt-3 w-full">
             <Link to={opportunityPath(opportunity)} state={{ from: "map" }}>
               View details
             </Link>

@@ -72,7 +72,7 @@ export function FindApplicationButton({
       <Button variant="outline" asChild className={base}>
         <Link to="/premium/purchase">
           <Lock className="h-4 w-4" />
-          Daily link lookups used. Upgrade for more
+          You've used today's free lookups
         </Link>
       </Button>
     );
@@ -117,7 +117,7 @@ export function FindApplicationButton({
   }
   if (status === "premium-required") {
     return (
-      <Button variant="outline" asChild className={cn(base, "border-premium/30 text-premium")}>
+      <Button variant="outline" asChild className={base}>
         <Link to="/premium/purchase">
           <Lock className="h-4 w-4" />
           Premium required
@@ -143,13 +143,13 @@ export function FindApplicationButton({
   }
   if (status === "error") {
     return (
-      <Button variant="outline" onClick={handleSearch} className={cn(base, "border-destructive/40 text-destructive")}>
-        Lookup failed. Try again
+      <Button variant="outline" onClick={handleSearch} className={base}>
+        That didn't work. Try again
       </Button>
     );
   }
   if (status === "empty") {
-    return <p className="px-1 text-center text-sm text-muted-foreground">No direct application link found.</p>;
+    return <p className="px-1 text-ui text-muted-foreground">We couldn't find a direct application link.</p>;
   }
 
   const top = links[0];
@@ -160,7 +160,7 @@ export function FindApplicationButton({
       rel="noopener noreferrer"
       onClick={() => onOutboundClick?.(top.url)}
       className={cn(
-        "flex min-w-0 items-center gap-2 rounded-[0.625rem] border border-border-strong bg-surface-raised px-3 py-2 text-sm text-foreground transition-colors hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex min-w-0 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-ui text-foreground transition-[background-color] duration-150 hover:bg-accent",
         className,
       )}
       title={top.label}

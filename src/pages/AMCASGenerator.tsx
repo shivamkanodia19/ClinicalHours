@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { PremiumGate } from "@/components/PremiumGate";
-import { ToolLayout, ToolPanel, ToolStat } from "@/components/tools/ToolLayout";
+import { ToolLayout, ToolPanel } from "@/components/tools/ToolLayout";
 import { AmcasPreview } from "@/components/tools/ToolPreviews";
 import { getTool } from "@/components/tools/tools";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { Stat, StatRow } from "@/components/layout/Stat";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { FileText, Plus, Sparkles, Loader2, Star, RotateCcw, Copy, Check, Save, PencilLine } from "lucide-react";
+import { Plus, Loader2, RotateCcw, Copy, Check } from "lucide-react";
 import { AMCAS_CATEGORIES } from "@/lib/premium";
 import { localInsert, localSelect, localUpdate, TABLES } from "@/lib/localStore";
 import { trackToolUsed } from "@/lib/tracking";
@@ -55,7 +56,7 @@ function CharCounter({ text, max }: { text: string; max: number }) {
   const pct = (len / max) * 100;
   const color = pct > 100 ? "text-destructive" : pct > 90 ? "text-warning" : "text-muted-foreground";
   return (
-    <span className={cn("text-xs tabular-nums", color)} aria-live="polite">
+    <span className={`text-meta tabular-nums ${color}`} aria-live="polite">
       {len} / {max}
     </span>
   );
@@ -63,9 +64,9 @@ function CharCounter({ text, max }: { text: string; max: number }) {
 
 function GeneratingBlock({ label, rows }: { label: string; rows: number }) {
   return (
-    <div className="rounded-[0.625rem] border border-border bg-surface-raised p-4" aria-busy="true">
-      <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin text-brand-soft" aria-hidden="true" />
+    <div className="rounded-md border border-border bg-surface-sunken p-4" aria-busy="true">
+      <div className="mb-3 flex items-center gap-2 text-ui text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         {label}
       </div>
       <div className="space-y-2">
@@ -191,26 +192,25 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <ToolStat icon={FileText} label="Activities (AMCAS allows 15)" value={`${drafts.length}`} />
-        <ToolStat icon={Star} label="Most Meaningful (up to 3)" value={`${meaningfulCount} / 3`} tone="premium" />
-        <ToolStat icon={Sparkles} label="Descriptions drafted" value={generatedCount} tone="success" />
-      </div>
+      <StatRow>
+        <Stat value={<>{drafts.length} <span className="text-ui font-normal text-muted-foreground">of 15</span></>} label="Activities" />
+        <Stat value={<>{meaningfulCount} <span className="text-ui font-normal text-muted-foreground">of 3</span></>} label="Most Meaningful" />
+        <Stat value={generatedCount} label="Descriptions drafted" />
+      </StatRow>
 
       <ToolPanel
         title="Activities"
-        description="Drafts are saved in this browser."
-        icon={FileText}
+        description="Drafts are saved in this browser only."
         bodyClassName={drafts.length > 0 ? "p-0 sm:p-0" : undefined}
       >
         {drafts.length === 0 ? (
           <EmptyState
             variant="plain"
-            icon={FileText}
+            className="px-0 py-6"
             title="No activities yet"
-            description="Add an activity, jot a few notes about what you did, and generate a 700-character first draft."
+            description="Add one activity, write a few lines about what you actually did, and you'll get a 700-character first draft to rework."
             action={
-              <Button onClick={() => setShowAdd(true)} className="gap-1.5">
+              <Button variant="outline" onClick={() => setShowAdd(true)} className="gap-1.5">
                 <Plus className="h-4 w-4" aria-hidden="true" /> Add your first activity
               </Button>
             }
@@ -218,22 +218,18 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
         ) : (
           <ul className="divide-y divide-border">
             {drafts.map((draft) => (
-              <li key={draft.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <li key={draft.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="min-w-0 flex-1">
                   <div className="mb-1 flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-foreground">{draft.organization_name || "Unnamed activity"}</span>
-                    {draft.is_most_meaningful && (
-                      <Badge variant="premium" className="gap-1">
-                        <Star className="h-3 w-3" aria-hidden="true" /> Most Meaningful
-                      </Badge>
-                    )}
+                    <span className="text-h4 font-semibold text-foreground">{draft.organization_name || "Unnamed activity"}</span>
+                    {draft.is_most_meaningful && <Badge variant="premium" className="text-[0.8125rem] leading-[1.45]">Most Meaningful</Badge>}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    {draft.amcas_category && <span className="break-words">{draft.amcas_category}</span>}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
+                    {draft.amcas_category && <span className="break-words text-indigo">{draft.amcas_category}</span>}
                     {draft.position_title && <span>{draft.position_title}</span>}
                     {draft.total_hours ? <span className="tabular-nums">{draft.total_hours} hrs</span> : null}
                     {draft.description_draft ? (
-                      <span className="tabular-nums text-success">{draft.description_draft.length}/700 chars</span>
+                      <span className="tabular-nums">{draft.description_draft.length} of 700 characters</span>
                     ) : (
                       <span>No draft yet</span>
                     )}
@@ -249,14 +245,14 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                       onClick={() => handleCopy(draft.description_draft || "", draft.id)}
                     >
                       {copied === draft.id ? (
-                        <Check className="h-4 w-4 text-success" aria-hidden="true" />
+                        <Check className="h-4 w-4 text-success" strokeWidth={1.75} aria-hidden="true" />
                       ) : (
                         <Copy className="h-4 w-4" aria-hidden="true" />
                       )}
                     </Button>
                   )}
-                  <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEditingDraft(draft)}>
-                    <PencilLine className="h-3.5 w-3.5" aria-hidden="true" /> Edit and generate
+                  <Button variant="outline" size="sm" onClick={() => setEditingDraft(draft)}>
+                    Edit draft
                   </Button>
                 </div>
               </li>
@@ -270,7 +266,7 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Add an AMCAS activity</DialogTitle>
-            <DialogDescription>Use the same organization and role you will enter in AMCAS.</DialogDescription>
+            <DialogDescription>Use the same organization and role you'll enter in AMCAS.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -312,11 +308,11 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                 <Input id="amcas-hours" type="number" min={0} inputMode="decimal" className="mt-1.5" value={form.total_hours} onChange={(e) => setForm({ ...form, total_hours: e.target.value })} />
               </div>
             </div>
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-premium/20 bg-premium/5 p-3">
+            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border p-3">
               <Switch checked={form.is_most_meaningful} onCheckedChange={(v) => setForm({ ...form, is_most_meaningful: v })} />
               <span>
-                <span className="block text-sm font-medium text-foreground">Most Meaningful</span>
-                <span className="block text-xs text-muted-foreground">You can mark up to 3 activities. Each gets an extra 1,325-character essay.</span>
+                <span className="block text-ui font-medium text-foreground">Most Meaningful</span>
+                <span className="block text-meta text-muted-foreground">You can mark up to 3. Each one gets an extra 1,325-character essay.</span>
               </span>
             </label>
             <div className="flex justify-end gap-3 pt-2">
@@ -339,7 +335,7 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
               <DialogHeader>
                 <DialogTitle>{editingDraft.organization_name || "Activity"}</DialogTitle>
                 <DialogDescription className="flex flex-wrap items-center gap-2">
-                  {editingDraft.amcas_category && <span>{editingDraft.amcas_category}</span>}
+                  {editingDraft.amcas_category && <span className="text-indigo">{editingDraft.amcas_category}</span>}
                   {editingDraft.position_title && <span>· {editingDraft.position_title}</span>}
                   {editingDraft.total_hours ? <span className="tabular-nums">· {editingDraft.total_hours} hrs</span> : null}
                 </DialogDescription>
@@ -348,7 +344,7 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                 <div>
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                     <Label htmlFor="amcas-notes">Your notes</Label>
-                    <span className="text-xs text-muted-foreground">Optional. Specifics make better drafts.</span>
+                    <span className="text-meta text-muted-foreground">Optional, but specific notes get you a much better draft.</span>
                   </div>
                   <Textarea
                     id="amcas-notes"
@@ -356,7 +352,7 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                     value={editingDraft.user_notes || ""}
                     onChange={(e) => setEditingDraft({ ...editingDraft, user_notes: e.target.value })}
                     placeholder="e.g. Ran patient intake on Saturday shifts, learned to take vitals, worked with the cardiology team…"
-                    className="text-sm"
+                    className="text-ui"
                   />
                 </div>
 
@@ -377,8 +373,7 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                     />
                   )}
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" className="gap-1.5" onClick={() => handleGenerate("description")} disabled={generating}>
-                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Button variant="outline" size="sm" onClick={() => handleGenerate("description")} disabled={generating}>
                       {editingDraft.description_draft ? "Regenerate" : "Generate draft"}
                     </Button>
                     {editingDraft.description_draft && (
@@ -396,7 +391,7 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                 </div>
 
                 {editingDraft.is_most_meaningful && (
-                  <div className="rounded-xl border border-premium/20 bg-premium/5 p-4">
+                  <div className="border-t border-border pt-5">
                     <div className="mb-1.5 flex items-center justify-between">
                       <Label htmlFor="amcas-meaningful">Most Meaningful essay</Label>
                       <CharCounter text={editingDraft.meaningful_draft || ""} max={1325} />
@@ -413,8 +408,7 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                       />
                     )}
                     <div className="mt-2 flex flex-wrap gap-2">
-                      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => handleGenerate("meaningful")} disabled={generatingMeaningful}>
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Button variant="outline" size="sm" onClick={() => handleGenerate("meaningful")} disabled={generatingMeaningful}>
                         {editingDraft.meaningful_draft ? "Regenerate" : "Generate essay"}
                       </Button>
                       {editingDraft.meaningful_draft && (
@@ -432,8 +426,8 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                   </div>
                 )}
 
-                <p className="text-xs text-muted-foreground">
-                  AI drafts are a starting point. Rewrite them in your own voice and check every detail before you submit.
+                <p className="inset-text text-ui text-muted-foreground">
+                  An AI draft is a starting point. Rewrite it in your own voice and check every detail before you submit.
                 </p>
 
                 <div className="flex items-center justify-between border-t border-border pt-4">
@@ -441,14 +435,13 @@ const AMCASGeneratorContent = ({ onAdd }: { onAdd: (open: () => void) => void })
                     Cancel
                   </Button>
                   <Button
-                    className="gap-1.5"
                     onClick={() => {
                       handleSaveDraft(editingDraft);
                       setEditingDraft(null);
                     }}
                     disabled={generating || generatingMeaningful}
                   >
-                    <Save className="h-3.5 w-3.5" aria-hidden="true" /> Save draft
+                    Save draft
                   </Button>
                 </div>
               </div>
@@ -467,7 +460,7 @@ const AMCASGenerator = () => {
       title={TOOL.name}
       icon={TOOL.icon}
       tier={TOOL.tier}
-      description="Draft your 700-character Work & Activities descriptions and 1,325-character Most Meaningful essays, then edit them in your own voice."
+      description="Write a few notes about an activity and get a first draft of the 700-character description. Most Meaningful activities get a 1,325-character essay draft too."
       seo={{
         title: "AMCAS Work & Activities description writer",
         description:
@@ -484,19 +477,14 @@ const AMCASGenerator = () => {
     >
       <PremiumGate
         featureName={TOOL.name}
-        description="Turn your notes into polished first drafts for every AMCAS activity."
+        description="Turn your notes on each activity into a first draft you can rework."
         highlights={[
           "700-character activity descriptions",
           "1,325-character Most Meaningful essays",
           "Character counters, copy and saved drafts",
         ]}
         showPreview
-        previewContent={
-          <div className="grid gap-4 md:grid-cols-2">
-            <AmcasPreview />
-            <AmcasPreview className="hidden md:block" />
-          </div>
-        }
+        previewContent={<AmcasPreview />}
       >
         <AMCASGeneratorContent onAdd={(fn) => setOpenAdd(() => fn)} />
       </PremiumGate>

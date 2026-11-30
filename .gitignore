@@ -42,3 +42,4 @@ scripts/.import-checkpoint.json
 
 # Supabase CLI local link state
 supabase/.temp/
+.media-src/

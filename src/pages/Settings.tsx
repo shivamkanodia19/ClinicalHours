@@ -16,7 +16,9 @@ import { trackLogout, trackProfileCompleted } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SummaryList } from "@/components/layout/SummaryList";
+import { tagBase } from "@/components/dashboard/types";
+import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { UserProfileBadge } from "@/components/UserProfileBadge";
 import { REQUIRED_FIELDS } from "@/hooks/useProfileComplete";
@@ -30,27 +32,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Upload,
   Loader2,
   ExternalLink,
   CheckCircle2,
   AlertCircle,
-  Mail,
   Cloud,
   CloudOff,
   Check,
   LogOut,
-  Bell,
-  Building2,
-  Globe,
-  Phone,
-  MapPin,
-  User,
-  Settings as SettingsIcon,
-  CreditCard,
   Trash2,
-  Sparkles,
-  ArrowRight,
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { logger } from "@/lib/logger";
@@ -203,7 +193,7 @@ const Settings = () => {
         window.URL.revokeObjectURL(url);
       } catch (error) {
         logger.error("Error viewing resume", error);
-        toast.error("Unable to open resume. Please try again.");
+        toast.error("Unable to open resume. Try again in a moment.");
       }
     },
     [resumeSignedUrl, profile.resume_url, profile.full_name]
@@ -311,10 +301,10 @@ const Settings = () => {
       setProfile({ ...profile, resume_url: filePath });
       const signedUrl = await getSignedResumeUrl(filePath);
       setResumeSignedUrl(signedUrl);
-      toast.success("Resume uploaded successfully!");
+      toast.success("Resume uploaded.");
     } catch (error: unknown) {
       logger.error("Error uploading resume", error);
-      toast.error(sanitizeErrorMessage(error) || "Failed to upload resume. Please try again.");
+      toast.error(sanitizeErrorMessage(error) || "Failed to upload resume. Try again in a moment.");
     } finally {
       setUploading(false);
     }
@@ -388,7 +378,7 @@ const Settings = () => {
       return true;
     } catch (error: unknown) {
       logger.error("Error updating profile", error);
-      toast.error(sanitizeErrorMessage(error) || "Failed to update profile. Please try again.");
+      toast.error(sanitizeErrorMessage(error) || "Failed to update profile. Try again in a moment.");
       return false;
     }
   }, [user?.id, profile, markAsSaved, clearSavedData, maybeTrackProfileCompleted]);
@@ -469,7 +459,9 @@ const Settings = () => {
     return REQUIRED_FIELDS.some((f) => f.key === fieldKey);
   };
 
-  const RequiredBadge = () => <span className="text-destructive ml-1">*</span>;
+  const RequiredBadge = () => (
+    <span className="ml-1 font-normal text-muted-foreground">(required)</span>
+  );
 
   if (authLoading || !isReady || (user && (hospitalLoading || memberLoading))) {
     return <PageSkeleton variant="list" />;
@@ -480,13 +472,13 @@ const Settings = () => {
   if (isHospitalUser && hospitalMember) {
     const statusLabels: Record<string, string> = {
       approved: "Approved",
-      pending: "Pending Approval",
-      rejected: "Rejected",
+      pending: "Waiting for review",
+      rejected: "Not approved",
     };
     const statusColors: Record<string, string> = {
-      approved: "bg-success/10 text-success border-success/30",
-      pending: "bg-warning/10 text-warning border-warning/30",
-      rejected: "bg-destructive/10 text-destructive border-destructive/30",
+      approved: "bg-success-soft text-success",
+      pending: "bg-warning-soft text-warning",
+      rejected: "bg-destructive-soft text-destructive",
     };
     const roleLabels: Record<string, string> = {
       owner: "Owner",
@@ -496,134 +488,82 @@ const Settings = () => {
     return (
       <PageShell>
         <SEO title="Settings" path="/settings" noindex />
-        <div className="mx-auto max-w-3xl space-y-6">
-          <PageHeader title="Settings" description="Manage your hospital account and preferences." />
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Building2 className="h-5 w-5" />
-                Hospital Information
-              </CardTitle>
-              <CardDescription>
+        <div className="max-w-3xl space-y-12">
+          <PageHeader title="Settings" description="Your hospital account details. Email us if anything here is wrong." />
+          <section>
+            <header className="mb-4">
+              <h2 className="font-sans text-h3 font-semibold text-foreground">Hospital details</h2>
+              <p className="mt-1 text-ui text-muted-foreground">
                 {hospitalAccount
-                  ? "Details for your hospital account"
-                  : `You have access to this hospital as ${roleLabels[hospitalMember.role] ?? hospitalMember.role}`}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {hospitalAccount && (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Account Status</span>
-                    <span
-                      className={`text-xs font-medium px-2 py-1 rounded-full border ${statusColors[hospitalAccount.account_status] ?? "bg-muted text-muted-foreground"}`}
-                    >
-                      {statusLabels[hospitalAccount.account_status] ??
-                        hospitalAccount.account_status}
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-muted-foreground">Hospital Name</Label>
-                    <p className="font-medium">
-                      {hospitalAccount.hospital_name || hospitalMember.hospitalName || "—"}
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="text-muted-foreground flex items-center gap-2">
-                      <Mail className="h-4 w-4" />
-                      Contact Email
-                    </Label>
-                    <p>{hospitalAccount.contact_email || "—"}</p>
-                  </div>
-                  {hospitalAccount.contact_phone && (
-                    <div className="space-y-2">
-                      <Label className="text-muted-foreground flex items-center gap-2">
-                        <Phone className="h-4 w-4" />
-                        Contact Phone
-                      </Label>
-                      <p>{hospitalAccount.contact_phone}</p>
-                    </div>
-                  )}
-                  {hospitalAccount.website && (
-                    <div className="space-y-2">
-                      <Label className="text-muted-foreground flex items-center gap-2">
-                        <Globe className="h-4 w-4" />
-                        Website
-                      </Label>
-                      <a
-                        href={
-                          hospitalAccount.website.startsWith("http")
-                            ? hospitalAccount.website
-                            : `https://${hospitalAccount.website}`
-                        }
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:underline flex items-center gap-1"
-                      >
-                        {hospitalAccount.website}
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                    </div>
-                  )}
-                  {hospitalAccount.address && (
-                    <div className="space-y-2">
-                      <Label className="text-muted-foreground flex items-center gap-2">
-                        <MapPin className="h-4 w-4" />
-                        Address
-                      </Label>
-                      <p>{hospitalAccount.address}</p>
-                    </div>
-                  )}
-                  {hospitalAccount.description && (
-                    <div className="space-y-2">
-                      <Label className="text-muted-foreground">Description</Label>
-                      <p className="text-sm">{hospitalAccount.description}</p>
-                    </div>
-                  )}
-                </>
-              )}
-              {!hospitalAccount && (
-                <div className="space-y-2">
-                  <Label className="text-muted-foreground">Hospital Name</Label>
-                  <p className="font-medium">{hospitalMember.hospitalName || "—"}</p>
-                </div>
-              )}
-              <div className="pt-4">
-                <Button variant="outline" asChild>
-                  <Link to="/hospital-dashboard">Go to Hospital Dashboard</Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+                  ? "What we have on file for your hospital account."
+                  : `You have ${(roleLabels[hospitalMember.role] ?? hospitalMember.role).toLowerCase()} access to this hospital.`}
+              </p>
+            </header>
+            <SummaryList
+              items={[
+                ...(hospitalAccount
+                  ? [
+                      {
+                        label: "Account status",
+                        value: (
+                          <span className={cn(tagBase, statusColors[hospitalAccount.account_status] ?? "bg-muted text-foreground")}>
+                            {statusLabels[hospitalAccount.account_status] ?? hospitalAccount.account_status}
+                          </span>
+                        ),
+                      },
+                      { label: "Hospital name", value: hospitalAccount.hospital_name || hospitalMember.hospitalName || "—" },
+                      { label: "Contact email", value: hospitalAccount.contact_email || "—" },
+                      ...(hospitalAccount.contact_phone ? [{ label: "Contact phone", value: hospitalAccount.contact_phone }] : []),
+                      ...(hospitalAccount.website
+                        ? [
+                            {
+                              label: "Website",
+                              value: (
+                                <a
+                                  href={hospitalAccount.website.startsWith("http") ? hospitalAccount.website : `https://${hospitalAccount.website}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="link inline-flex items-center gap-1"
+                                >
+                                  {hospitalAccount.website}
+                                  <ExternalLink className="h-3 w-3" aria-hidden />
+                                </a>
+                              ),
+                            },
+                          ]
+                        : []),
+                      ...(hospitalAccount.address ? [{ label: "Address", value: hospitalAccount.address }] : []),
+                      ...(hospitalAccount.description ? [{ label: "Description", value: hospitalAccount.description }] : []),
+                    ]
+                  : [{ label: "Hospital name", value: hospitalMember.hospitalName || "—" }]),
+              ]}
+            />
+            <div className="mt-6">
+              <Button variant="outline" asChild>
+                <Link to="/hospital-dashboard">Go to the hospital dashboard</Link>
+              </Button>
+            </div>
+          </section>
 
-          <Card className="border-destructive/20">
-            <CardContent className="p-6">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-medium text-destructive">Sign Out</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Sign out of your account on this device
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  onClick={handleSignOut}
-                  className="w-full sm:w-auto"
-                >
-                  <LogOut className="mr-2 h-4 w-4" />
-                  Log Out
-                </Button>
+          <section className="border-t border-border pt-6">
+            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+              <div>
+                <h2 className="font-sans text-h4 font-semibold text-foreground">Sign out</h2>
+                <p className="text-ui text-muted-foreground">Sign out of ClinicalHours on this device.</p>
               </div>
-            </CardContent>
-          </Card>
+              <Button type="button" variant="outline" onClick={handleSignOut} className="w-full sm:w-auto">
+                <LogOut className="mr-2 h-4 w-4" aria-hidden />
+                Sign out
+              </Button>
+            </div>
+          </section>
         </div>
       </PageShell>
     );
   }
 
   const autoSaveIndicator = (
-    <span className="flex items-center gap-1.5 text-xs" aria-live="polite">
+    <span className="flex items-center gap-1.5 text-meta" aria-live="polite">
       {autoSaveStatus === "saving" && (
         <span className="flex items-center gap-1.5 text-muted-foreground">
           <Cloud className="h-3.5 w-3.5" aria-hidden /> Saving…
@@ -653,7 +593,7 @@ const Settings = () => {
   );
 
   const saveBar = (
-    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
+    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-6">
       {autoSaveIndicator}
       <Button type="button" onClick={handleSaveProfileClick} disabled={loading || !user?.id} className="gap-1.5">
         {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
@@ -667,18 +607,18 @@ const Settings = () => {
     return Array.from({ length: 7 }, (_, i) => y + i);
   })();
 
-  const tabTriggers: { value: string; label: string; icon: typeof User }[] = [
-    { value: "profile", label: "Profile", icon: User },
-    { value: "academic", label: "Academic", icon: SettingsIcon },
-    { value: "notifications", label: "Notifications", icon: Bell },
-    { value: "account", label: "Account", icon: CreditCard },
+  const tabTriggers: { value: string; label: string }[] = [
+    { value: "profile", label: "Profile" },
+    { value: "academic", label: "School" },
+    { value: "notifications", label: "Emails" },
+    { value: "account", label: "Plan and account" },
   ];
 
   return (
     <PageShell>
       <SEO title="Settings" path="/settings" noindex />
-      <div className="mx-auto max-w-5xl">
-        <PageHeader eyebrow="Settings" title="Your account" description="Profile, academics, notifications and billing." />
+      <div className="max-w-5xl">
+        <PageHeader title="Settings" description="Your profile, school details, emails and plan." />
 
         <Tabs
           value={tab}
@@ -689,12 +629,15 @@ const Settings = () => {
             navigate({ search: params.toString() }, { replace: true });
           }}
           orientation="vertical"
-          className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-8"
+          className="grid gap-8 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-12"
         >
-          <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto p-1 scrollbar-none md:sticky md:top-[calc(var(--nav-height)+1.5rem)] md:flex-col md:items-stretch md:self-start">
+          <TabsList className="flex h-auto w-full justify-start gap-4 overflow-x-auto scrollbar-none md:sticky md:top-[calc(var(--nav-height)+1.5rem)] md:flex-col md:items-stretch md:gap-0 md:self-start md:border-b-0 md:border-l">
             {tabTriggers.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} className="shrink-0 justify-start gap-2 px-3 py-2">
-                <t.icon className="h-4 w-4" aria-hidden />
+              <TabsTrigger
+                key={t.value}
+                value={t.value}
+                className="shrink-0 justify-start py-2 md:-ml-px md:mb-0 md:border-b-0 md:border-l-2 md:px-4 md:data-[state=active]:border-primary"
+              >
                 {t.label}
               </TabsTrigger>
             ))}
@@ -703,44 +646,39 @@ const Settings = () => {
           <div className="min-w-0">
             {/* ─── Profile ─── */}
             <TabsContent value="profile" className="mt-0 space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Profile</CardTitle>
-                  <CardDescription>How you appear to other students in reviews and Q&amp;A.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div
-                    className={`rounded-xl border p-4 ${isProfileComplete ? "border-primary/30 bg-primary/[0.06]" : "border-warning/30 bg-warning/[0.06]"}`}
-                  >
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Profile</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">How you appear to other students in reviews and Q&amp;A.</p>
+                </header>
+                <div className="space-y-6">
+                  <div className={isProfileComplete ? "inset-text" : "callout-info"}>
                     <div className="mb-2 flex items-center justify-between gap-3">
-                      <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      <p className="flex items-center gap-2 text-ui font-semibold text-foreground">
                         {isProfileComplete ? (
-                          <CheckCircle2 className="h-4 w-4 text-brand-soft" aria-hidden />
+                          <CheckCircle2 className="h-4 w-4 text-success" aria-hidden />
                         ) : (
-                          <AlertCircle className="h-4 w-4 text-warning" aria-hidden />
+                          <AlertCircle className="h-4 w-4 text-info" aria-hidden />
                         )}
-                        {isProfileComplete ? "Profile complete" : "Complete your profile"}
+                        {isProfileComplete ? "Your profile is complete" : "A few details are missing"}
                       </p>
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {completeness.filledCount}/{completeness.total} required
+                      <span className="text-meta tabular-nums text-muted-foreground">
+                        {completeness.filledCount} of {completeness.total} required
                       </span>
                     </div>
-                    <Progress value={completeness.percentage} className="h-1.5" />
-                    <p className="mt-2 text-xs text-muted-foreground">
+                    <Progress value={completeness.percentage} />
+                    <p className="mt-2 text-meta text-muted-foreground">
                       {isProfileComplete
-                        ? "You can leave reviews and take part in Q&A."
-                        : `Needed for reviews and Q&A. Missing: ${completeness.missingFields.map((f) => f.label).join(", ")}.`}
+                        ? "You can leave reviews and answer questions from other students."
+                        : `You need these to leave reviews or answer questions: ${completeness.missingFields.map((f) => f.label).join(", ")}.`}
                     </p>
                   </div>
 
                   <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="space-y-2">
-                      <Label htmlFor="email" className="flex items-center gap-2">
-                        <Mail className="h-4 w-4 text-muted-foreground" aria-hidden />
-                        Email
-                      </Label>
+                      <Label htmlFor="email">Email</Label>
                       <Input id="email" type="email" value={user?.email || ""} disabled className="cursor-not-allowed text-muted-foreground" />
-                      <p className="text-xs text-muted-foreground">Your sign-in email can't be changed here.</p>
+                      <p className="text-meta text-muted-foreground">This is the email you sign in with. Email us if you need to change it.</p>
                     </div>
 
                     <div className="grid gap-4 md:grid-cols-2">
@@ -794,15 +732,15 @@ const Settings = () => {
                   </form>
 
                   {saveBar}
-                </CardContent>
-              </Card>
+                </div>
+              </section>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Author card preview</CardTitle>
-                  <CardDescription>This is how your name appears on reviews and answers.</CardDescription>
-                </CardHeader>
-                <CardContent>
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">How your name shows up</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Other students see this next to your reviews and answers.</p>
+                </header>
+                <div>
                   <UserProfileBadge
                     fullName={profile.full_name || null}
                     university={profile.university || null}
@@ -811,18 +749,18 @@ const Settings = () => {
                     clinicalHours={profile.clinical_hours ? parseInt(profile.clinical_hours) : null}
                     variant="full"
                   />
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             </TabsContent>
 
             {/* ─── Academic ─── */}
             <TabsContent value="academic" className="mt-0 space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Academics</CardTitle>
-                  <CardDescription>School, major and where you are in the application cycle.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">School and application year</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">School, major and where you are in the application cycle.</p>
+                </header>
+                <div className="space-y-4">
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
                       <Label htmlFor="university">
@@ -930,20 +868,20 @@ const Settings = () => {
                           ))}
                         </SelectContent>
                       </Select>
-                      <p className="text-xs text-muted-foreground">Used for the weekly pace on your dashboard. Stored on this device.</p>
+                      <p className="text-meta text-muted-foreground">Your dashboard uses this to work out how many hours a week you need. It's only saved on this device.</p>
                     </div>
                   </div>
 
                   {saveBar}
-                </CardContent>
-              </Card>
+                </div>
+              </section>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Resume</CardTitle>
-                  <CardDescription>PDF, DOC or DOCX, up to 5 MB. Shared only with sites you apply to.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Resume</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">PDF, DOC or DOCX, up to 5 MB. Shared only with sites you apply to.</p>
+                </header>
+                <div className="space-y-3">
                   <div className="flex items-center gap-3">
                     <Input
                       id="resume"
@@ -957,31 +895,31 @@ const Settings = () => {
                     {uploading && <Loader2 className="h-5 w-5 animate-spin text-primary" aria-label="Uploading" />}
                   </div>
                   {profile.resume_url && resumeSignedUrl && (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Upload className="h-4 w-4" aria-hidden /> Resume on file.
-                      <button type="button" onClick={handleResumeView} className="inline-flex items-center gap-1 text-brand-soft hover:underline">
+                    <p className="flex items-center gap-2 text-ui text-muted-foreground">
+                      We have your resume on file.
+                      <button type="button" onClick={handleResumeView} className="link inline-flex items-center gap-1 rounded-sm">
                         Download <ExternalLink className="h-3 w-3" aria-hidden />
                       </button>
                     </p>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             </TabsContent>
 
             {/* ─── Notifications ─── */}
             <TabsContent value="notifications" className="mt-0">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Notifications</CardTitle>
-                  <CardDescription>Choose what we email you about.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-5">
-                  <div className="flex items-center justify-between gap-4 rounded-xl border border-border p-4">
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Notifications</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Pick what we email you about.</p>
+                </header>
+                <div className="space-y-5">
+                  <div className="flex items-center justify-between gap-4 border-y border-border py-4">
                     <div className="space-y-1">
-                      <Label htmlFor="email-opt-in-toggle" className="text-sm font-medium">
-                        Opportunity and product updates
+                      <Label htmlFor="email-opt-in-toggle" className="text-ui font-medium">
+                        New places near you
                       </Label>
-                      <p className="text-xs text-muted-foreground">New clinical opportunities near you and occasional feature news.</p>
+                      <p className="text-meta text-muted-foreground">An email when we add hospitals or clinics near you, plus the odd note about new features.</p>
                     </div>
                     <Switch
                       id="email-opt-in-toggle"
@@ -989,75 +927,73 @@ const Settings = () => {
                       onCheckedChange={(checked) => setProfile({ ...profile, email_opt_in: checked })}
                     />
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Account emails (verification, password resets, application updates) are always sent.
+                  <p className="text-meta text-muted-foreground">
+                    We always send account emails: verification links, password resets and updates on applications you sent.
                   </p>
                   {saveBar}
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             </TabsContent>
 
             {/* ─── Account ─── */}
             <TabsContent value="account" className="mt-0 space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Plan</CardTitle>
-                  <CardDescription>Searching, saving and tracking hours are free forever.</CardDescription>
-                </CardHeader>
-                <CardContent>
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Plan</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Searching, saving places and logging hours are free and stay free.</p>
+                </header>
+                <div>
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       {isPremium ? (
-                        <p className="flex items-center gap-1.5 font-medium text-premium">
-                          <Sparkles className="h-4 w-4" aria-hidden /> Premium
+                        <p className="font-medium text-foreground">
+                          Premium <span className={cn(tagBase, "ml-1 bg-premium-soft text-premium")}>Active</span>
                         </p>
                       ) : (
                         <p className="font-medium text-foreground">Free</p>
                       )}
                       {isPremium && premiumExpiresAt && (
-                        <p className="mt-0.5 text-xs text-muted-foreground">
+                        <p className="mt-0.5 text-meta text-muted-foreground">
                           Access until {new Date(premiumExpiresAt).toLocaleDateString()}
                         </p>
                       )}
                     </div>
                     {isPremium ? (
-                      <Button variant="outline" size="sm" className="border-destructive/30 text-destructive hover:bg-destructive/10" onClick={() => setCancelModalOpen(true)}>
+                      <Button variant="outline" size="sm" onClick={() => setCancelModalOpen(true)}>
                         Cancel subscription
                       </Button>
                     ) : (
-                      <Button size="sm" className="gap-1.5" asChild>
-                        <Link to="/premium">
-                          See Premium <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                        </Link>
+                      <Button size="sm" variant="outline" asChild>
+                        <Link to="/premium">See what Premium adds</Link>
                       </Button>
                     )}
                   </div>
-                </CardContent>
-              </Card>
+                </div>
+              </section>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Session</CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm text-muted-foreground">Sign out of ClinicalHours on this device.</p>
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Sign out</h2>
+                </header>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-ui text-muted-foreground">Sign out of ClinicalHours on this device.</p>
                   <Button type="button" variant="outline" size="sm" onClick={handleSignOut}>
                     <LogOut className="mr-2 h-3.5 w-3.5" aria-hidden /> Sign out
                   </Button>
-                </CardContent>
-              </Card>
+                </div>
+              </section>
 
-              <Card className="border-destructive/25">
-                <CardHeader>
-                  <CardTitle className="text-destructive">Delete account</CardTitle>
-                  <CardDescription>Permanently delete your account, saved opportunities, hours and applications.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button type="button" variant="destructive" size="sm" onClick={() => setDeleteModalOpen(true)}>
+              <section className="border-t border-border pt-8">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Delete your account</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">This deletes your account, saved places, logged hours and applications. It can't be undone.</p>
+                </header>
+                <div>
+                  <Button type="button" variant="outline" size="sm" className="text-destructive" onClick={() => setDeleteModalOpen(true)}>
                     <Trash2 className="mr-2 h-3.5 w-3.5" aria-hidden /> Delete account
                   </Button>
-                </CardContent>
-              </Card>
+                </div>
+              </section>
             </TabsContent>
           </div>
         </Tabs>
@@ -1073,13 +1009,13 @@ const Settings = () => {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">Delete account</DialogTitle>
+            <DialogTitle>Delete your account?</DialogTitle>
             <DialogDescription>
               This is permanent. Your saved opportunities, logged hours, reflections and application history will be deleted.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <Label htmlFor="delete-confirm" className="text-sm font-normal text-muted-foreground">
+            <Label htmlFor="delete-confirm" className="text-ui font-normal text-foreground">
               Type <span className="font-mono font-semibold text-foreground">DELETE</span> to confirm.
             </Label>
             <Input

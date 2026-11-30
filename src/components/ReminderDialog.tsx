@@ -114,7 +114,7 @@ export function ReminderDialog({
       const timezoneInfo = `(${timezoneAbbr})`;
 
       toast({
-        title: "Reminder set!",
+        title: "Reminder set",
         description: `You'll receive an email reminder on ${formattedDate} ${timezoneInfo}`,
       });
 

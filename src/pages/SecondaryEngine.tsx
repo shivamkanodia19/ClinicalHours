@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, Clock, Lightbulb, RotateCcw, Search, Tag } from "lucide-react";
+import { RotateCcw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { PremiumGate } from "@/components/PremiumGate";
 import { ToolLayout, ToolPanel } from "@/components/tools/ToolLayout";
 import { SecondaryPreview } from "@/components/tools/ToolPreviews";
@@ -62,7 +63,7 @@ const SecondaryEngineContent = () => {
   return (
     <div className="grid gap-6 lg:grid-cols-5">
       <div className="space-y-6 lg:col-span-2">
-        <ToolPanel title="Secondary prompt" icon={Search}>
+        <ToolPanel title="Secondary prompt">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -80,19 +81,19 @@ const SecondaryEngineContent = () => {
               placeholder='e.g. "Describe a meaningful clinical experience and what it taught you about patient care."'
             />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-muted-foreground">
+              <p className="text-meta text-muted-foreground">
                 {loading
                   ? "Loading your reflections…"
                   : `Searches ${reflections.length} reflection${reflections.length === 1 ? "" : "s"} from your hours tracker.`}
               </p>
-              <Button type="submit" disabled={loading || !prompt.trim()} className="gap-1.5">
-                <Search className="h-4 w-4" aria-hidden="true" /> Analyze prompt
+              <Button type="submit" disabled={loading || !prompt.trim()}>
+                Analyze prompt
               </Button>
             </div>
           </form>
         </ToolPanel>
 
-        <ToolPanel title="Common archetypes" description="Start from a typical prompt." icon={Tag}>
+        <ToolPanel title="Common prompt types" description="No prompt yet? Start from one of these.">
           <div className="flex flex-wrap gap-2">
             {SECONDARY_ARCHETYPES.map((a) => (
               <button
@@ -103,7 +104,7 @@ const SecondaryEngineContent = () => {
                   analyze(a.prompt);
                 }}
                 disabled={loading}
-                className="rounded-full border border-border-strong bg-surface px-3 py-1.5 text-xs text-foreground transition-colors duration-200 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                className="rounded-md border border-border-strong bg-surface px-3 py-1.5 text-meta text-foreground transition-[background-color] duration-150 hover:bg-accent disabled:opacity-50"
               >
                 {a.name}
               </button>
@@ -115,9 +116,8 @@ const SecondaryEngineContent = () => {
       <div className="space-y-6 lg:col-span-3" aria-live="polite">
         {!result ? (
           <EmptyState
-            icon={Lightbulb}
-            title="Paste a prompt to get started"
-            description="You'll see which archetype it fits, which of your own reflections you could build on, and a suggested structure."
+            title="Paste a prompt to start"
+            description="You'll see what type of prompt it is, which of your own reflections you could build on, and a structure to write from."
             action={
               <Button variant="outline" asChild>
                 <Link to="/hours">Add reflections in the hours tracker</Link>
@@ -128,7 +128,6 @@ const SecondaryEngineContent = () => {
           <>
             <ToolPanel
               title="Prompt type"
-              icon={Tag}
               action={
                 <Button
                   variant="ghost"
@@ -143,38 +142,27 @@ const SecondaryEngineContent = () => {
                 </Button>
               }
             >
-              <p className="mb-3 text-sm italic text-muted-foreground">"{result.prompt}"</p>
+              <p className="inset-text mb-3 text-ui text-muted-foreground">"{result.prompt}"</p>
               {result.archetypes.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {result.archetypes.map((a) => (
-                    <span
-                      key={a.id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-indigo/25 bg-indigo/10 px-3 py-1 text-sm text-indigo"
-                    >
-                      <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                      {a.name}
-                    </span>
-                  ))}
-                </div>
+                <p className="text-ui font-medium text-indigo">{result.archetypes.map((a) => a.name).join(" · ")}</p>
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  This prompt doesn't match a common archetype. Pick the closest one from the list to see a suggested structure.
+                <p className="text-ui text-muted-foreground">
+                  This one doesn't match a common prompt type. Pick the closest one from the list to see a suggested structure.
                 </p>
               )}
             </ToolPanel>
 
             <ToolPanel
               title="Stories from your reflections"
-              description="Ranked by how many prompt themes they mention."
-              icon={BookOpen}
+              description="Ranked by how many of the prompt's themes they mention."
             >
               {reflections.length === 0 ? (
                 <EmptyState
                   variant="plain"
                   size="sm"
-                  icon={Clock}
+                  className="px-0"
                   title="No reflections to search yet"
-                  description="Reflections you add when logging hours show up here as material for your essays."
+                  description="The reflections you write when you log hours show up here as material for your essays."
                   action={
                     <Button asChild>
                       <Link to="/hours">Open the hours tracker</Link>
@@ -182,28 +170,25 @@ const SecondaryEngineContent = () => {
                   }
                 />
               ) : result.matches.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-ui text-muted-foreground">
                   None of your {reflections.length} reflections mention this prompt's themes. Try a different archetype, or
                   write about a related experience next time you log hours.
                 </p>
               ) : (
-                <ul className="space-y-3">
+                <ul className="divide-y divide-border border-y border-border">
                   {result.matches.map(({ reflection: r }, i) => (
-                    <li
-                      key={r.id}
-                      className={i === 0 ? "rounded-xl border border-success/25 bg-success/[0.06] p-4" : "rounded-xl border border-border bg-surface-raised p-4"}
-                    >
-                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground/90">{r.organization || "Activity"}</span>
+                    <li key={r.id} className="py-3">
+                      <div className="mb-1 flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
+                        <span className="font-semibold text-foreground">{r.organization || "Activity"}</span>
                         {formatDate(r.date) && (
                           <>
                             <span aria-hidden="true">·</span>
                             <span>{formatDate(r.date)}</span>
                           </>
                         )}
-                        {i === 0 && <span className="font-medium text-success">Best match</span>}
+                        {i === 0 && <Badge variant="success" className="text-[0.8125rem] leading-[1.45]">Best match</Badge>}
                       </div>
-                      <p className="text-sm text-foreground">{r.excerpt}</p>
+                      <p className="text-ui text-foreground">{r.excerpt}</p>
                     </li>
                   ))}
                 </ul>
@@ -211,14 +196,14 @@ const SecondaryEngineContent = () => {
             </ToolPanel>
 
             {primary && (
-              <ToolPanel title={`Suggested structure: ${primary.name}`} icon={Lightbulb}>
+              <ToolPanel title={`Suggested structure: ${primary.name}`}>
                 <ol className="space-y-3">
                   {ARCHETYPE_OUTLINES[primary.id].map((step, i) => (
                     <li key={step} className="flex gap-3">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-xs font-medium tabular-nums text-brand-soft">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border-strong text-meta font-semibold tabular-nums text-foreground">
                         {i + 1}
                       </span>
-                      <p className="pt-0.5 text-sm text-foreground">{step}</p>
+                      <p className="pt-0.5 text-ui text-foreground">{step}</p>
                     </li>
                   ))}
                 </ol>
@@ -236,7 +221,7 @@ const SecondaryEngine = () => (
     title={TOOL.name}
     icon={TOOL.icon}
     tier={TOOL.tier}
-    description="Identify what a secondary prompt is really asking, find stories in your own reflections and get a structure to write from."
+    description="Paste a secondary prompt to see what it's really asking, which of your own reflections fit, and a structure to write from."
     seo={{
       title: "Medical school secondary essay coach",
       description:
@@ -246,8 +231,8 @@ const SecondaryEngine = () => (
   >
     <PremiumGate
       featureName={TOOL.name}
-      description="Reuse your strongest stories across secondary applications."
-      highlights={["Classifies 12 common prompt archetypes", "Finds matching stories in your reflections", "Suggested essay structure"]}
+      description="Most secondaries ask the same dozen questions. This helps you reuse your best stories across them."
+      highlights={["Sorts prompts into 12 common types", "Finds matching stories in your reflections", "A suggested structure for each type"]}
       showPreview
       previewContent={<SecondaryPreview />}
     >

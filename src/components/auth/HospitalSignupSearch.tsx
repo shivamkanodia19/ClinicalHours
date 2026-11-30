@@ -1,6 +1,5 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Loader2, Search, MapPin, X } from "lucide-react";
 import type { HospitalOption } from "./types";
 
@@ -34,23 +33,23 @@ const HospitalSignupSearch = ({
   disabled,
 }: HospitalSignupSearchProps) => {
   return (
-    <div className="space-y-3 p-3 rounded-[0.625rem] border border-border bg-surface/60">
+    <div className="space-y-3">
       <div className="space-y-2">
         <Label htmlFor="hospital-search">Hospital / Facility Name</Label>
         {selectedOpportunity ? (
-          <div className="flex items-center gap-2 p-2.5 rounded-md border border-border bg-surface-raised">
+          <div className="flex items-center gap-2 rounded-md border border-border bg-surface-sunken p-3">
             <div className="flex-1 min-w-0">
-              <p className="break-words text-sm font-medium">{selectedOpportunity.name}</p>
-              <p className="flex items-start gap-1 break-words text-xs text-muted-foreground">
+              <p className="break-words text-ui font-medium text-foreground">{selectedOpportunity.name}</p>
+              <p className="flex items-start gap-1 break-words text-meta text-muted-foreground">
                 <MapPin className="h-3 w-3 shrink-0" />
                 {selectedOpportunity.location}
               </p>
             </div>
-            <Badge variant="secondary" className="text-xs shrink-0">{selectedOpportunity.type}</Badge>
+            <span className="shrink-0 text-meta text-indigo">{selectedOpportunity.type}</span>
             <button
               type="button"
               onClick={onClear}
-              className="text-muted-foreground hover:text-foreground transition-colors"
+              className="rounded-sm text-muted-foreground transition-[color] duration-150 hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </button>
@@ -71,7 +70,7 @@ const HospitalSignupSearch = ({
                 if (hospitalSearchResults.length > 0) onShowSearchResults(true);
               }}
               disabled={disabled}
-              className="h-10 pl-9"
+              className="pl-9"
               autoComplete="off"
             />
             {hospitalSearchLoading && (
@@ -79,29 +78,29 @@ const HospitalSignupSearch = ({
             )}
             {/* Search results dropdown */}
             {showSearchResults && hospitalSearchResults.length > 0 && (
-              <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-y-auto">
+              <div className="absolute z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-border bg-popover shadow-md">
                 {hospitalSearchResults.map((opp) => (
                   <button
                     key={opp.id}
                     type="button"
-                    className="w-full text-left px-3 py-2 hover:bg-surface-raised transition-colors border-b border-border/30 last:border-0"
+                    className="w-full border-b border-border px-3 py-2 text-left transition-[background-color] duration-150 last:border-0 hover:bg-accent"
                     onClick={() => onSelect(opp)}
                   >
-                    <p className="break-words text-sm font-medium">{opp.name}</p>
+                    <p className="break-words text-ui font-medium text-foreground">{opp.name}</p>
                     <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                      <span className="flex min-w-0 flex-1 items-start gap-1 break-words text-xs text-muted-foreground">
+                      <span className="flex min-w-0 flex-1 items-start gap-1 break-words text-meta text-muted-foreground">
                         <MapPin className="h-3 w-3 shrink-0" />
                         {opp.location}
                       </span>
-                      <Badge variant="outline" className="text-[10px] px-1 py-0 shrink-0">{opp.type}</Badge>
+                      <span className="shrink-0 text-meta text-indigo">{opp.type}</span>
                     </div>
                   </button>
                 ))}
               </div>
             )}
             {showSearchResults && debouncedHospitalSearch.trim() && !hospitalSearchLoading && hospitalSearchResults.length === 0 && (
-              <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg p-3">
-                <p className="text-sm text-muted-foreground text-center">No results found</p>
+              <div className="absolute z-50 mt-1 w-full rounded-md border border-border bg-popover p-3 shadow-md">
+                <p className="text-ui text-muted-foreground">No match. Try the name the way it appears on the hospital's website.</p>
               </div>
             )}
           </div>

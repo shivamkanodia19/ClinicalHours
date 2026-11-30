@@ -3,7 +3,7 @@ export interface ProductClip {
   name: string;
   /** Short tab label. */
   label: string;
-  /** Path shown in the fake address bar. */
+  /** Route the recording shows (kept for reference; not rendered). */
   path: string;
   /** Accessible description of what the clip shows. */
   description: string;

@@ -22,7 +22,7 @@ const COMMITMENT_OPTIONS = [
   { value: '', label: 'Select…' },
   { value: '1sem', label: '1 semester' },
   { value: '2sem', label: '2 semesters (full year)' },
-  { value: 'ongoing', label: 'Ongoing — no set end date' },
+  { value: 'ongoing', label: 'Ongoing, no set end date' },
   { value: 'summer', label: 'Summer only' },
 ] as const;
 
@@ -87,7 +87,7 @@ export default function ReviewStep({
     <div className="pa-section-card">
       <div className="pa-section-head">
         <h2>Review your application</h2>
-        <p>Everything looks good? Submit when you are ready — you cannot edit after submission.</p>
+        <p>Check your answers. You can't edit them after you submit.</p>
       </div>
       <div className="pa-section-body">
         <div className="pa-form-group">

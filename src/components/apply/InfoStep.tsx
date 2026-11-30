@@ -57,7 +57,7 @@ export default function InfoStep({
       <div className="pa-section-card">
         <div className="pa-section-head">
           <h2>Your information</h2>
-          <p>Pre-filled from your profile — edit in settings if anything is incorrect.</p>
+          <p>Pulled from your profile. If something's wrong, fix it in settings.</p>
         </div>
         <div className="pa-section-body">
           <div className="pa-info-grid">

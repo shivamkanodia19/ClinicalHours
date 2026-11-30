@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Mail, RefreshCw, AlertTriangle } from "lucide-react";
+import { Mail, RefreshCw } from "lucide-react";
+import { Callout } from "@/components/layout/Callout";
 import { toast } from "sonner";
 import { SEO } from "@/components/SEO";
 import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
@@ -52,10 +53,10 @@ const CheckEmail = () => {
         throw error;
       }
       
-      toast.success("Verification email sent! Please check your inbox.");
+      toast.success("Sent. Check your inbox in a minute or two.");
     } catch (error) {
       console.error("Failed to resend verification email:", error);
-      toast.error("Failed to send verification email. Please try again.");
+      toast.error("Failed to send verification email. Try again in a moment.");
     } finally {
       setResendLoading(false);
     }
@@ -68,28 +69,24 @@ const CheckEmail = () => {
         <Mail className="h-6 w-6" aria-hidden />
       </AuthStatusIcon>
       <div className="text-center">
-        <h1 className="font-display text-2xl font-bold tracking-tight">Check your email</h1>
-        <p className="mt-2 text-muted-foreground">
+        <h1 className="font-display text-h2 font-medium text-foreground">Check your email</h1>
+        <p className="mt-2 text-ui text-muted-foreground">
           We sent a verification link to{" "}
           {email ? <span className="font-medium text-foreground">{email}</span> : "your inbox"}.
         </p>
       </div>
 
-      <div className="mt-6 flex items-start gap-2.5 rounded-[0.625rem] border border-warning/30 bg-warning/10 p-3 text-left">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-        <p className="text-sm text-foreground/90">
-          <span className="font-semibold">Verify within 24 hours</span> or your account will be deleted. You can keep
-          using the site in the meantime.
-        </p>
-      </div>
+      <Callout variant="warning" className="mt-6 text-left text-ui">
+        Click the link within 24 hours or we delete the account. You can keep using the site until then.
+      </Callout>
 
-      <div className="mt-6 space-y-2.5">
-        <Button onClick={() => navigate(redirectTo || "/dashboard")} className="h-11 w-full">
+      <div className="mt-6 space-y-2">
+        <Button onClick={() => navigate(redirectTo || "/dashboard")} className="w-full">
           {redirectTo ? "Continue to application" : "Continue to dashboard"}
         </Button>
         <Button
           variant="outline"
-          className="h-11 w-full"
+          className="w-full"
           onClick={handleResendVerification}
           disabled={resendLoading || !userId}
         >
@@ -97,8 +94,8 @@ const CheckEmail = () => {
           {resendLoading ? "Sending…" : "Resend verification email"}
         </Button>
       </div>
-      <p className="mt-5 text-center text-xs text-muted-foreground">
-        Can't find it? Check your spam or promotions folder.
+      <p className="mt-4 text-center text-meta text-muted-foreground">
+        Not there after a few minutes? Check spam and promotions.
       </p>
     </AuthShell>
   );

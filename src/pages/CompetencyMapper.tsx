@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, BookOpen, CheckCircle2, Clock, Target, X } from "lucide-react";
+import { X } from "lucide-react";
 import { PremiumGate } from "@/components/PremiumGate";
-import { ToolLayout, ToolPanel, ToolStat } from "@/components/tools/ToolLayout";
+import { ToolLayout, ToolPanel } from "@/components/tools/ToolLayout";
 import { CompetencyPreview } from "@/components/tools/ToolPreviews";
 import { getTool } from "@/components/tools/tools";
 import { competenciesFor, useToolReflections, type ToolReflection } from "@/components/tools/reflections";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { StatSkeleton } from "@/components/layout/Skeletons";
+import { Stat, StatRow } from "@/components/layout/Stat";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { AAMC_COMPETENCIES, ALL_COMPETENCIES } from "@/lib/premium";
@@ -17,7 +19,8 @@ import { cn } from "@/lib/utils";
 const TOOL = getTool("competencies")!;
 const TOTAL = ALL_COMPETENCIES.length;
 
-function CompetencyCell({
+/** One competency as a list row: name, reflection count and a status word. Toggles the detail panel. */
+function CompetencyRow({
   name,
   count,
   selected,
@@ -28,27 +31,32 @@ function CompetencyCell({
   selected: boolean;
   onClick: () => void;
 }) {
-  const tone =
+  const status =
     count >= 3
-      ? "border-success/30 bg-success/10"
+      ? { label: "Strong", variant: "success" as const }
       : count >= 1
-        ? "border-warning/25 bg-warning/10"
-        : "border-destructive/25 bg-destructive/[0.07]";
+        ? { label: "Some", variant: "warning" as const }
+        : { label: "Gap", variant: "destructive" as const };
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={selected}
-      className={cn(
-        "rounded-xl border p-3 text-left transition-colors duration-200 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        tone,
-        selected && "ring-2 ring-ring",
-      )}
-    >
-      <p className="break-words text-xs font-medium text-foreground/90">{name}</p>
-      <p className="mt-1 font-display text-xl font-semibold tabular-nums text-foreground">{count}</p>
-      <p className="text-[11px] text-muted-foreground">reflection{count !== 1 ? "s" : ""}</p>
-    </button>
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={selected}
+        className={cn(
+          "flex w-full items-center gap-4 px-4 py-3 text-left transition-[background-color] duration-150 hover:bg-accent",
+          selected && "bg-primary-soft shadow-[inset_2px_0_0_hsl(var(--primary))] hover:bg-primary-soft",
+        )}
+      >
+        <span className="min-w-0 flex-1 break-words text-ui font-medium text-foreground">{name}</span>
+        <span className="shrink-0 text-ui tabular-nums text-foreground">
+          {count} <span className="text-muted-foreground">reflection{count !== 1 ? "s" : ""}</span>
+        </span>
+        <Badge variant={status.variant} className="w-16 shrink-0 justify-center text-[0.8125rem] leading-[1.45]">
+          {status.label}
+        </Badge>
+      </button>
+    </li>
   );
 }
 
@@ -86,8 +94,8 @@ const CompetencyMapperContent = () => {
   if (loading) {
     return (
       <div className="space-y-6" aria-busy="true">
-        <StatSkeleton count={3} className="grid-cols-1 sm:grid-cols-3 lg:grid-cols-3" />
-        <Skeleton className="h-72 rounded-2xl" />
+        <StatSkeleton count={3} />
+        <Skeleton className="h-72 rounded-lg" />
       </div>
     );
   }
@@ -100,23 +108,22 @@ const CompetencyMapperContent = () => {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <ToolStat icon={BookOpen} label="Reflections analyzed" value={reflections.length} />
-        <ToolStat icon={CheckCircle2} label="Strong competencies (3+)" value={`${strongCount} / ${TOTAL}`} tone="success" />
-        <ToolStat icon={AlertTriangle} label="Gaps (no reflections)" value={gapCount} tone={gapCount > 0 ? "warning" : "default"} />
-      </div>
+      <StatRow>
+        <Stat value={reflections.length} label="Reflections read" />
+        <Stat value={<>{strongCount} <span className="text-ui font-normal text-muted-foreground">of {TOTAL}</span></>} label="Strong (3 or more)" />
+        <Stat value={gapCount} label="Gaps (none yet)" />
+      </StatRow>
 
       {error && (
-        <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="rounded-r-md border-l-4 border-destructive bg-destructive-soft px-4 py-3 text-ui text-destructive">
           We couldn't load your reflections. Refresh the page to try again.
         </p>
       )}
 
       {reflections.length === 0 && !error ? (
         <EmptyState
-          icon={Clock}
           title="No reflections yet"
-          description="Log a session in the hours tracker and add a short reflection. Your coverage across all 17 competencies will appear here."
+          description="Log a session in the hours tracker and write a few lines about it. Your coverage of the 17 competencies shows up here."
           action={
             <Button asChild>
               <Link to="/hours">Open the hours tracker</Link>
@@ -126,32 +133,22 @@ const CompetencyMapperContent = () => {
       ) : (
         <ToolPanel
           title="Coverage by competency"
-          description="Select a competency to see the reflections that show it. Matching uses your reflection text."
-          icon={Target}
+          description="Pick a competency to see the reflections that show it. Matching is based on the words in your reflections."
+          bodyClassName="p-0 sm:p-0"
         >
-          <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded border border-success/40 bg-success/20" aria-hidden="true" /> 3+ reflections
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded border border-warning/40 bg-warning/20" aria-hidden="true" /> 1–2 reflections
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded border border-destructive/40 bg-destructive/15" aria-hidden="true" /> Gap
-            </span>
-          </div>
-
-          <div className="space-y-7">
+          <div className="divide-y divide-border">
             {[
               { title: "Professional", items: AAMC_COMPETENCIES.professional },
               { title: "Science", items: AAMC_COMPETENCIES.science },
               { title: "Thinking and reasoning", items: AAMC_COMPETENCIES.thinking },
             ].map((group) => (
               <div key={group.title}>
-                <h3 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">{group.title}</h3>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                <h3 className="bg-surface-sunken px-4 py-2 font-sans text-meta font-semibold text-muted-foreground">
+                  {group.title}
+                </h3>
+                <ul className="divide-y divide-border border-t border-border">
                   {group.items.map((comp) => (
-                    <CompetencyCell
+                    <CompetencyRow
                       key={comp.id}
                       name={comp.name}
                       count={counts.get(comp.name) || 0}
@@ -159,7 +156,7 @@ const CompetencyMapperContent = () => {
                       onClick={() => setSelected(selected === comp.name ? null : comp.name)}
                     />
                   ))}
-                </div>
+                </ul>
               </div>
             ))}
           </div>
@@ -180,9 +177,9 @@ const CompetencyMapperContent = () => {
             <EmptyState
               variant="plain"
               size="sm"
-              icon={AlertTriangle}
-              title="No reflections show this yet"
-              description={`Think about experiences that demonstrate ${selected.toLowerCase()}, and write about them next time you log hours.`}
+              className="px-0"
+              title="None of your reflections show this yet"
+              description={`Think of a shift where you showed ${selected.toLowerCase()} and write about it next time you log hours.`}
               action={
                 <Button variant="outline" asChild>
                   <Link to="/hours">Log hours</Link>
@@ -190,11 +187,11 @@ const CompetencyMapperContent = () => {
               }
             />
           ) : (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-border border-y border-border">
               {selectedReflections.map((r) => (
-                <li key={r.id} className="rounded-xl border border-border bg-surface-raised p-4">
-                  <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground/90">{r.organization || "Activity"}</span>
+                <li key={r.id} className="py-3">
+                  <div className="mb-1 flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
+                    <span className="font-semibold text-foreground">{r.organization || "Activity"}</span>
                     {formatDate(r.date) && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -202,7 +199,7 @@ const CompetencyMapperContent = () => {
                       </>
                     )}
                   </div>
-                  <p className="text-sm text-foreground">{r.excerpt}</p>
+                  <p className="text-ui text-foreground">{r.excerpt}</p>
                 </li>
               ))}
             </ul>
@@ -218,7 +215,7 @@ const CompetencyMapper = () => (
     title={TOOL.name}
     icon={TOOL.icon}
     tier={TOOL.tier}
-    description="See how your reflections cover the 17 AAMC premed competencies, and where the gaps are."
+    description="See which of the 17 AAMC competencies your reflections already show, and which ones you haven't written about yet."
     seo={{
       title: "AAMC premed competency tracker",
       description:
@@ -229,7 +226,7 @@ const CompetencyMapper = () => (
     <PremiumGate
       featureName={TOOL.name}
       description="See your coverage of the 17 AAMC competencies, built from the reflections you write as you log hours."
-      highlights={["Coverage grid for all 17 competencies", "Gap analysis", "Reflections grouped by competency"]}
+      highlights={["Coverage for all 17 competencies", "The ones you haven't written about", "Your reflections grouped by competency"]}
       showPreview
       previewContent={<CompetencyPreview />}
     >

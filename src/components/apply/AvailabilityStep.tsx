@@ -19,7 +19,7 @@ const COMMITMENT_OPTIONS = [
   { value: '', label: 'Select…' },
   { value: '1sem', label: '1 semester' },
   { value: '2sem', label: '2 semesters (full year)' },
-  { value: 'ongoing', label: 'Ongoing — no set end date' },
+  { value: 'ongoing', label: 'Ongoing, no set end date' },
   { value: 'summer', label: 'Summer only' },
 ] as const;
 
@@ -96,7 +96,7 @@ export default function AvailabilityStep({
         <div className="pa-form-group">
           <label className="pa-form-label">
             How many hours per week can you commit?{' '}
-            <span style={{ color: 'var(--pa-accent)', fontFamily: 'monospace' }}>{hoursPerWeek}h</span>
+            <span style={{ color: 'var(--pa-accent)', fontFamily: 'var(--font-mono)' }}>{hoursPerWeek}h</span>
           </label>
           <div className="pa-slider-wrap">
             <span className="text-xs" style={{ color: 'var(--pa-text-3)' }}>

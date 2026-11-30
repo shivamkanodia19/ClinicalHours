@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTheme } from "next-themes";
 import type { Map as MapboxMap, GeoJSONSource, MapLayerMouseEvent } from "mapbox-gl";
 import { MapPinOff } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -76,6 +77,10 @@ export default function MapCanvas({
   onSelectRef.current = onSelect;
   const paddingRef = useRef(padding);
   paddingRef.current = padding;
+  // Basemap follows the site theme: light-v11 on paper, dark-v11 in dark mode.
+  // Changing theme re-creates the map so layers pick up the new token colors.
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
 
   // ── Init ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -94,7 +99,7 @@ export default function MapCanvas({
 
         const map = new mapboxgl.Map({
           container: containerRef.current,
-          style: "mapbox://styles/mapbox/dark-v11",
+          style: isDark ? "mapbox://styles/mapbox/dark-v11" : "mapbox://styles/mapbox/light-v11",
           center: US_CENTER,
           zoom: 3.2,
           attributionControl: false,
@@ -105,14 +110,15 @@ export default function MapCanvas({
         map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "bottom-right");
         map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-left");
 
-        const primary = tokenColor("primary");
-        const primarySoft = tokenColor("primary-soft", 1, "hsl(10, 62%, 76%)");
-        const indigo = tokenColor("indigo", 1, "hsl(272, 22%, 72%)");
-        const info = tokenColor("info", 1, "hsl(210, 90%, 64%)");
-        const warning = tokenColor("warning", 1, "hsl(38, 92%, 55%)");
-        const ink = tokenColor("background", 1, "hsl(222, 22%, 5%)");
-        const fg = tokenColor("foreground", 1, "hsl(0, 0%, 98%)");
-        const typeColor = ["match", ["get", "type"], "hospital", primary, "clinic", indigo, "hospice", info, "emt", warning, primarySoft];
+        // Marker colors come from theme tokens (index.css), read after the theme class is applied.
+        const primary = tokenColor("primary", 1, "hsl(5, 45%, 38%)");
+        const coral = tokenColor("brand-coral", 1, "hsl(4, 45%, 61%)");
+        const indigo = tokenColor("indigo", 1, "hsl(270, 13%, 40%)");
+        const info = tokenColor("info", 1, "hsl(200, 40%, 28%)");
+        const warning = tokenColor("warning", 1, "hsl(32, 70%, 28%)");
+        const ink = tokenColor("surface", 1, "hsl(0, 0%, 100%)");
+        const fg = tokenColor("foreground", 1, "hsl(222, 24%, 14%)");
+        const typeColor = ["match", ["get", "type"], "hospital", primary, "clinic", indigo, "hospice", info, "emt", warning, coral];
 
         map.on("load", () => {
           if (cancelled) return;
@@ -125,8 +131,8 @@ export default function MapCanvas({
             source: "opps",
             filter: ["has", "point_count"],
             paint: {
-              "circle-color": tokenColor("primary", 0.22),
-              "circle-stroke-color": tokenColor("primary", 0.7),
+              "circle-color": tokenColor("primary-soft", 0.92, "hsl(8, 50%, 94%)"),
+              "circle-stroke-color": tokenColor("primary", 1, "hsl(5, 45%, 38%)"),
               "circle-stroke-width": 1.5,
               "circle-radius": ["step", ["get", "point_count"], 15, 25, 19, 100, 24, 500, 30],
             },
@@ -162,7 +168,7 @@ export default function MapCanvas({
             source: "opps",
             filter: ["in", ["get", "id"], ["literal", []]],
             paint: {
-              "circle-color": primarySoft,
+              "circle-color": primary,
               "circle-radius": 10,
               "circle-stroke-color": fg,
               "circle-stroke-width": 2,
@@ -223,9 +229,9 @@ export default function MapCanvas({
       mapRef.current = null;
       setReady(false);
     };
-    // Init once; `cluster` is fixed for a given mount.
+    // Init once per theme; `cluster` is fixed for a given mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isDark]);
 
   // ── Data ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -300,7 +306,7 @@ export default function MapCanvas({
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-sunken text-center text-ui text-muted-foreground">
           <MapPinOff className="h-5 w-5" aria-hidden="true" />
           {error}
         </div>

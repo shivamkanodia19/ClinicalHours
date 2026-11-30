@@ -67,12 +67,12 @@ const GoogleIcon = () => (
 );
 
 const loginSchema = z.object({
-  email: z.string().email({ message: "Please enter a valid email address." }).max(255),
-  password: z.string().min(1, { message: "Please enter your password." }),
+  email: z.string().email({ message: "Enter a valid email address." }).max(255),
+  password: z.string().min(1, { message: "Enter your password." }),
 });
 
 const signupSchema = z.object({
-  email: z.string().email({ message: "Please enter a valid email address." }).max(255),
+  email: z.string().email({ message: "Enter a valid email address." }).max(255),
   password: z.string()
     .min(8, { message: "Password needs at least 8 characters with both letters and numbers." })
     .max(128)
@@ -396,7 +396,7 @@ const Auth = () => {
       if (error) throw error;
     } catch (error) {
       console.error("Google sign-in error:", error);
-      toast.error("Failed to sign in with Google. Please try again.");
+      toast.error("Failed to sign in with Google. Try again in a moment.");
       setGoogleLoading(false);
     }
   };
@@ -493,7 +493,7 @@ const Auth = () => {
 
             if (hospitalInsertError || !hospital) {
               console.error("Hospital insert failed:", hospitalInsertError);
-              toast.error("Account created but hospital profile failed to save. Please contact support@clinicalhours.org.");
+              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
               return;
             }
 
@@ -512,7 +512,7 @@ const Auth = () => {
 
             if (accountError || !account) {
               console.error("Hospital account insert failed:", accountError);
-              toast.error("Account created but hospital profile failed to save. Please contact support@clinicalhours.org.");
+              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
               return;
             }
 
@@ -527,7 +527,7 @@ const Auth = () => {
 
             if (memberError) {
               console.error("Hospital member insert failed:", memberError);
-              toast.error("Account created but hospital profile failed to save. Please contact support@clinicalhours.org.");
+              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
               return;
             }
 
@@ -538,7 +538,7 @@ const Auth = () => {
               .eq("id", data.user.id);
           } catch (hospitalFlowError) {
             console.error("Hospital signup flow failed:", hospitalFlowError);
-            toast.error("Account created but hospital profile failed to save. Please contact support@clinicalhours.org.");
+            toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
             return;
           }
         }
@@ -553,7 +553,7 @@ const Auth = () => {
 
         if (isHospitalSignup) {
           // Hospital accounts: skip email verification, go straight to pending approval
-          toast.success("Account created! Your hospital account is pending admin approval.");
+          toast.success("Account created. We check hospital accounts by hand, usually within a day or two.");
           await redirectByAccountType(userId);
         } else {
           await supabase
@@ -566,7 +566,7 @@ const Auth = () => {
             validatedData.email,
             validatedData.fullName || "User"
           );
-          toast.success("Account created! You can start exploring. Verify your email within 24 hours.");
+          toast.success("Account created. Click the link we emailed you within 24 hours to keep it.");
           const checkEmailUrl = `/check-email?email=${encodeURIComponent(validatedData.email)}&uid=${encodeURIComponent(userId)}&name=${encodeURIComponent(validatedData.fullName || "User")}${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`;
           navigate(checkEmailUrl);
         }
@@ -595,11 +595,11 @@ const Auth = () => {
         } else if (lowerMsg.includes('password') || lowerMsg.includes('length') || lowerMsg.includes('character')) {
           setFieldErrors({ password: "Password needs at least 8 characters with both letters and numbers." });
         } else if (lowerMsg.includes('rate') || lowerMsg.includes('too many')) {
-          toast.error("Too many attempts. Please wait a moment and try again.");
+          toast.error("Too many attempts. Wait a minute, then try again.");
         } else if (errorMsg) {
           toast.error(errorMsg);
         } else {
-          toast.error("Something went wrong creating your account. Please try again.");
+          toast.error("Something went wrong creating your account. Try again in a moment.");
         }
       }
     } finally {
@@ -647,14 +647,14 @@ const Auth = () => {
         const convertedFromGuest = isGuest;
         logAuthEvent("login_success", { email: validatedData.email });
         trackLogin(userId, "email");
-        toast.success("Welcome back!");
+        toast.success("Signed in.");
         await migrateGuestDataToUser(userId, { convertedFromGuest });
         await redirectByAccountType(userId);
         return;
       }
 
       logAuthEvent("login_success", { email: validatedData.email });
-      toast.success("Welcome back!");
+      toast.success("Signed in.");
       if (data.user) {
         const userId = data.user.id;
         const convertedFromGuest = isGuest;
@@ -673,11 +673,11 @@ const Auth = () => {
         if (errorMsg.includes('invalid login credentials') || errorMsg.includes('invalid_credentials')) {
           setAuthError("Incorrect email or password. Try again or reset your password.");
         } else if (errorMsg.includes('rate') || errorMsg.includes('too many')) {
-          setAuthError("Too many login attempts. Please wait a moment and try again.");
+          setAuthError("Too many login attempts. Wait a minute, then try again.");
         } else if (errorMsg.includes('email not confirmed')) {
-          setAuthError("Please verify your email before signing in. Check your inbox for the verification link.");
+          setAuthError("Verify your email first. The link is in the email we sent when you signed up.");
         } else {
-          setAuthError("Something went wrong signing in. Please try again.");
+          setAuthError("Something went wrong signing in. Try again in a moment.");
         }
       }
     } finally {
@@ -714,8 +714,8 @@ const Auth = () => {
     } catch (error: unknown) {
       // Sanitize error message
       const errorMessage = error instanceof Error && (error.message?.includes("rate limit") || error.message?.includes("too many"))
-        ? "Too many requests. Please wait a moment and try again."
-        : "Failed to send reset email. Please try again.";
+        ? "Too many requests. Wait a minute, then try again."
+        : "Failed to send reset email. Try again in a moment.";
       toast.error(errorMessage);
     } finally {
       setLoading(false);
@@ -746,7 +746,7 @@ const Auth = () => {
     <Button
       type="button"
       variant="outline"
-      className="h-11 w-full gap-2 border-border-strong bg-surface text-[15px] font-medium hover:bg-surface-raised"
+      className="w-full gap-2"
       onClick={handleGoogleSignIn}
       disabled={googleLoading || loading}
     >
@@ -767,7 +767,7 @@ const Auth = () => {
             setResetEmailSent(false);
             trackAuthViewed({ mode });
           }}
-          className="mb-8 inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground"
+          className="mb-6 inline-flex items-center gap-1.5 rounded-md text-ui text-muted-foreground transition-[color] duration-150 hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to sign in
         </button>
@@ -776,20 +776,20 @@ const Auth = () => {
             <AuthStatusIcon>
               <MailCheck className="h-6 w-6" aria-hidden />
             </AuthStatusIcon>
-            <h1 className="text-center font-display text-2xl font-bold tracking-tight">Check your email</h1>
-            <p className="mt-2 text-center text-muted-foreground">
+            <h1 className="text-center font-display text-h2 font-medium text-foreground">Check your email</h1>
+            <p className="mt-2 text-center text-ui text-muted-foreground">
               If an account exists for <span className="font-medium text-foreground">{email}</span>, we've sent a link
               to reset your password.
             </p>
-            <p className="mt-6 rounded-[0.625rem] border border-border bg-surface/60 p-4 text-sm text-muted-foreground">
-              The link expires in an hour. If you don't see the email, check your spam or promotions folder.
+            <p className="inset-text mt-6 text-ui text-foreground">
+              The link works for an hour. If it isn't there in a couple of minutes, check spam and promotions.
             </p>
           </div>
         ) : (
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Reset your password</h1>
-            <p className="mt-2 text-muted-foreground">Enter your email and we'll send you a reset link.</p>
-            <form onSubmit={handleForgotPassword} className="mt-8 space-y-4" noValidate>
+            <h1 className="font-display text-h2 font-medium text-foreground">Reset your password</h1>
+            <p className="mt-2 text-ui text-muted-foreground">Type the email you signed up with and we'll send you a link to set a new one.</p>
+            <form onSubmit={handleForgotPassword} className="mt-6 space-y-4" noValidate>
               <div className="space-y-1.5">
                 <Label htmlFor="reset-email">Email</Label>
                 <Input
@@ -808,12 +808,11 @@ const Auth = () => {
                   disabled={loading}
                   aria-invalid={!!fieldErrors.email}
                   aria-describedby={fieldErrors.email ? "reset-email-error" : undefined}
-                  className="h-11"
                   autoFocus
                 />
                 <FieldError id="reset-email-error" message={fieldErrors.email} />
               </div>
-              <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>
+              <Button type="submit" className="w-full" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
                 {loading ? "Sending…" : "Send reset link"}
               </Button>
@@ -829,9 +828,9 @@ const Auth = () => {
       <AuthShell variant="centered" backTo={null}>
         <SEO title="Signing you in" path="/auth" noindex />
         <div role="status" aria-live="polite" className="py-6 text-center">
-          <Loader2 className="mx-auto mb-4 h-7 w-7 animate-spin text-brand-soft" aria-hidden />
+          <Loader2 className="mx-auto mb-4 h-6 w-6 animate-spin text-muted-foreground" aria-hidden />
           <p className="font-medium text-foreground">Signing you in…</p>
-          <p className="mt-1 text-sm text-muted-foreground">Taking you to your dashboard.</p>
+          <p className="mt-1 text-ui text-muted-foreground">Taking you to your dashboard.</p>
         </div>
       </AuthShell>
     );
@@ -848,23 +847,15 @@ const Auth = () => {
         noindex
       />
 
-      <div className="mb-7">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-          {isSignup ? "Create your free account" : "Welcome back"}
+      <div className="mb-6">
+        <h1 className="font-display text-h2 font-medium text-foreground">
+          {isSignup ? "Create your free account" : "Sign in to ClinicalHours"}
         </h1>
-        <p className="mt-2 text-muted-foreground">
+        <p className="mt-2 text-ui text-muted-foreground">
           {isSignup
-            ? "Save opportunities, log hours and keep every reflection in one place."
-            : "Sign in to pick up where you left off."}
+            ? "Save places you want to call and keep your hours somewhere safer than your notes app."
+            : "Your saved places and hours are where you left them."}
         </p>
-      </div>
-
-      {googleButton}
-
-      <div className="relative my-6 flex items-center gap-3" role="separator">
-        <span className="h-px flex-1 bg-border" />
-        <span className="text-xs text-muted-foreground">or with email</span>
-        <span className="h-px flex-1 bg-border" />
       </div>
 
       <Tabs value={mode} onValueChange={(v) => changeMode(v as AuthMode)} className="w-full">
@@ -952,14 +943,22 @@ const Auth = () => {
         </TabsContent>
       </Tabs>
 
+      <div className="my-6 flex items-center gap-3" role="separator">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-meta text-muted-foreground">or</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+
+      {googleButton}
+
       {!isGuest && (
-        <p className="mt-8 text-center text-sm text-muted-foreground">
+        <p className="mt-6 text-center text-ui text-muted-foreground">
           Just looking?{" "}
           <button
             type="button"
             onClick={handleGuestMode}
             disabled={loading || googleLoading}
-            className="rounded font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            className="link rounded-sm font-medium disabled:opacity-50"
           >
             Browse as a guest
           </button>

@@ -1,24 +1,24 @@
-/* Scoped waitlist form — mirrors main site grayscale design system */
+/* Waitlist page: Paper Ledger tokens (src/index.css). */
 .wl-root {
-  --pa-bg: #0f0f0f;
-  --pa-surface: #1a1a1a;
-  --pa-surface-2: #262626;
-  --pa-surface-3: #2e2e2e;
-  --pa-border: rgba(255, 255, 255, 0.1);
-  --pa-border-hover: rgba(255, 255, 255, 0.18);
-  --pa-text-1: #f2f2f2;
-  --pa-text-2: #999999;
-  --pa-text-3: #666666;
-  --pa-accent: #f2f2f2;
-  --pa-accent-dim: rgba(242, 242, 242, 0.08);
-  --pa-accent-border: rgba(242, 242, 242, 0.25);
-  --pa-danger: #e05a4e;
-  --pa-info: #3b82f6;
-  --pa-info-dim: rgba(59, 130, 246, 0.12);
-  --pa-info-border: rgba(59, 130, 246, 0.35);
-  --pa-font-display: var(--font-heading);
+  --pa-bg: hsl(var(--background));
+  --pa-surface: hsl(var(--surface));
+  --pa-surface-2: hsl(var(--surface-sunken));
+  --pa-surface-3: hsl(var(--muted));
+  --pa-border: hsl(var(--border));
+  --pa-border-hover: hsl(var(--border-strong));
+  --pa-text-1: hsl(var(--foreground));
+  --pa-text-2: hsl(var(--muted-foreground));
+  --pa-text-3: hsl(var(--muted-foreground));
+  --pa-accent: hsl(var(--primary));
+  --pa-accent-dim: hsl(var(--primary-soft));
+  --pa-accent-border: hsl(var(--primary));
+  --pa-danger: hsl(var(--destructive));
+  --pa-info: hsl(var(--info));
+  --pa-info-dim: hsl(var(--info-soft));
+  --pa-info-border: hsl(var(--info));
+  --pa-font-display: var(--font-display);
   --pa-font-body: var(--font-sans);
-  --pa-r: 10px;
+  --pa-r: var(--radius);
 
   background: var(--pa-bg);
   color: var(--pa-text-1);
@@ -36,8 +36,8 @@
 }
 
 .wl-disclaimer {
-  border-radius: 7px;
-  border: 1px solid var(--pa-info-border);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  border-left: 4px solid var(--pa-info-border);
   background: var(--pa-info-dim);
   padding: 16px 20px;
   margin-bottom: 16px;
@@ -52,19 +52,18 @@
 }
 .wl-disclaimer-text h3 {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--pa-info);
+  color: var(--pa-text-1);
 }
 .wl-disclaimer-text p {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--pa-text-2);
 }
 
 .wl-closed-wrap {
-  text-align: center;
-  padding: 80px 24px;
+  padding: 64px 0;
   max-width: 480px;
   margin: 0 auto;
 }
@@ -77,17 +76,19 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 20px;
+  margin: 0 0 20px;
 }
 .wl-closed-title {
   font-family: var(--pa-font-display);
-  font-size: 24px;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.15;
   margin-bottom: 10px;
 }
 .wl-closed-body {
   font-size: 14px;
   color: var(--pa-text-2);
-  max-width: 380px;
-  margin: 0 auto;
-  line-height: 1.7;
+  max-width: 420px;
+  margin: 0;
+  line-height: 1.6;
 }

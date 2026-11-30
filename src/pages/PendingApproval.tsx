@@ -5,7 +5,8 @@ import { useHospitalAccount } from "@/hooks/useHospitalAccount";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Clock, XCircle, LogOut, Building2, Mail } from "lucide-react";
+import { Clock, XCircle, LogOut } from "lucide-react";
+import { SummaryList } from "@/components/layout/SummaryList";
 import { SEO } from "@/components/SEO";
 import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
 
@@ -33,10 +34,10 @@ export default function PendingApproval() {
     return (
       <AuthShell variant="centered" backTo={null}>
         <div role="status" aria-label="Loading account status" className="space-y-4">
-          <Skeleton className="mx-auto h-14 w-14 rounded-2xl" />
+          <Skeleton className="mx-auto h-7 w-7 rounded-full" />
           <Skeleton className="mx-auto h-7 w-56" />
           <Skeleton className="mx-auto h-4 w-64" />
-          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-24 w-full" />
         </div>
       </AuthShell>
     );
@@ -45,7 +46,7 @@ export default function PendingApproval() {
   const isRejected = hospitalAccount?.account_status === "rejected";
 
   return (
-    <AuthShell variant="centered" backTo={null} className="max-w-lg">
+    <AuthShell variant="centered" backTo={null}>
       <SEO title={isRejected ? "Account not approved" : "Pending approval"} path="/pending-approval" noindex />
       {isRejected ? (
         <AuthStatusIcon tone="destructive">
@@ -57,59 +58,52 @@ export default function PendingApproval() {
         </AuthStatusIcon>
       )}
       <div className="text-center">
-        <h1 className="font-display text-2xl font-bold tracking-tight">
-          {isRejected ? "Account not approved" : "Pending approval"}
+        <h1 className="font-display text-h2 font-medium text-foreground">
+          {isRejected ? "We couldn't approve this account" : "We're checking your account"}
         </h1>
-        <p className="mt-2 text-muted-foreground">
+        <p className="mt-2 text-ui text-muted-foreground">
           {isRejected
-            ? "Your hospital account application was not approved."
-            : "Your hospital account is waiting for review by our team."}
+            ? "Your hospital account wasn't approved."
+            : "Someone on our team looks at every new hospital account before it goes live."}
         </p>
       </div>
 
-      <dl className="mt-6 space-y-2.5 rounded-xl border border-border bg-surface-raised/50 p-4 text-sm">
-        <div className="flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden />
-          <dt className="sr-only">Organization</dt>
-          <dd className="font-medium text-foreground">{hospitalAccount?.hospital_name}</dd>
-        </div>
-        <div className="flex items-center gap-2">
-          <Mail className="h-4 w-4 text-muted-foreground" aria-hidden />
-          <dt className="sr-only">Contact email</dt>
-          <dd className="text-muted-foreground">{hospitalAccount?.contact_email}</dd>
-        </div>
-        <div className="flex items-center gap-2">
-          <dt className="text-xs text-muted-foreground">Status</dt>
-          <dd>
-            <Badge variant={isRejected ? "destructive" : "warning"}>{isRejected ? "Rejected" : "Pending review"}</Badge>
-          </dd>
-        </div>
-      </dl>
+      <SummaryList
+        className="mt-6"
+        items={[
+          { label: "Organization", value: hospitalAccount?.hospital_name },
+          { label: "Contact email", value: hospitalAccount?.contact_email },
+          {
+            label: "Status",
+            value: <Badge variant={isRejected ? "destructive" : "warning"}>{isRejected ? "Not approved" : "Waiting for review"}</Badge>,
+          },
+        ]}
+      />
 
       {isRejected && hospitalAccount?.admin_note && (
-        <div className="mt-4 rounded-xl border border-destructive/25 bg-destructive/10 p-4">
-          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-destructive">Note from our team</p>
-          <p className="text-sm text-foreground">{hospitalAccount.admin_note}</p>
+        <div className="mt-4 border-l-4 border-destructive bg-destructive-soft py-3 pl-4 pr-3 text-ui">
+          <p className="mb-1 font-semibold text-foreground">Note from our team</p>
+          <p className="text-foreground">{hospitalAccount.admin_note}</p>
         </div>
       )}
 
-      <p className="mt-5 text-center text-sm text-muted-foreground">
+      <p className="mt-4 text-center text-ui text-muted-foreground">
         {isRejected ? (
           <>
             If you think this is a mistake, email{" "}
-            <a href="mailto:support@clinicalhours.org" className="text-brand-soft hover:underline">
+            <a href="mailto:support@clinicalhours.org" className="link">
               support@clinicalhours.org
             </a>
             .
           </>
         ) : (
-          "We review every new organization to keep listings accurate for students. You'll get an email once your account is reviewed."
+          "It usually takes a day or two. We'll email you as soon as it's done."
         )}
       </p>
 
       <Button
         variant="outline"
-        className="mt-6 h-11 w-full"
+        className="mt-6 w-full"
         onClick={async () => {
           await signOut();
           navigate("/auth");
