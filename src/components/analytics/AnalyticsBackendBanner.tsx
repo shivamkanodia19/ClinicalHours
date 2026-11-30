@@ -1,31 +1,36 @@
-import { AlertTriangle } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { DatabaseZap } from "lucide-react";
 
 interface AnalyticsBackendBannerProps {
   show?: boolean;
 }
 
-export default function AnalyticsBackendBanner({ show }: AnalyticsBackendBannerProps) {
+/**
+ * Shown when the v2 analytics RPCs are missing from the database (the
+ * analytics_v2 migration has not been applied yet).
+ */
+export default function AnalyticsBackendBanner({ show = true }: AnalyticsBackendBannerProps) {
   if (!show) return null;
 
   return (
-    <Card className="border-amber-500/40 bg-amber-500/5">
-      <CardContent className="py-3 flex items-start gap-3">
-        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-        <div className="text-xs space-y-1">
-          <p className="font-medium text-amber-700 dark:text-amber-400">
-            Database migrations pending
-          </p>
-          <p className="text-muted-foreground">
-            Apply migrations via Lovable using{' '}
-            <code className="text-[10px] bg-muted px-1 rounded">docs/LOVABLE_ANALYTICS_BACKEND_PROMPT.md</code>
-            {' '}— run{' '}
-            <code className="text-[10px] bg-muted px-1 rounded">20260618100000_admin_analytics.sql</code>,{' '}
-            <code className="text-[10px] bg-muted px-1 rounded">20260618110000_fix_admin_os_rls.sql</code>, and{' '}
-            <code className="text-[10px] bg-muted px-1 rounded">20260619100000_student_analytics_hub.sql</code>.
-          </p>
-        </div>
-      </CardContent>
-    </Card>
+    <div
+      role="status"
+      className="flex items-start gap-3 rounded-2xl border border-warning/30 bg-warning/[0.07] px-4 py-3.5"
+    >
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-warning/30 bg-warning/10 text-warning">
+        <DatabaseZap className="h-4 w-4" aria-hidden="true" />
+      </div>
+      <div className="min-w-0 space-y-1 text-sm">
+        <p className="font-medium text-foreground">Analytics backend not yet migrated</p>
+        <p className="text-muted-foreground">
+          The student analytics functions don&apos;t exist in the database yet, so reports can&apos;t load. Apply{" "}
+          <code className="rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs text-foreground">
+            supabase/migrations/20261130000001_analytics_v2.sql
+          </code>
+          , deploy the <code className="rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs text-foreground">track</code>{" "}
+          edge function, then reload. Steps are in{" "}
+          <code className="rounded bg-surface-overlay px-1 py-0.5 font-mono text-xs text-foreground">docs/revamp/tracking.md</code>.
+        </p>
+      </div>
+    </div>
   );
 }

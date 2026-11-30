@@ -1,317 +1,824 @@
-import { supabase } from '@/integrations/supabase/client';
+/**
+ * Student analytics v2: typed client for the admin RPCs.
+ *
+ * Every number shown in /analytics comes from one of these server-side
+ * functions (SECURITY DEFINER, admin-only, computed over the clean views
+ * analytics_clean_events / analytics_students). Nothing here aggregates rows
+ * client-side. Definitions: docs/revamp/tracking.md section 3.
+ *
+ * The RPCs are added by supabase/migrations/20261130000001_analytics_v2.sql.
+ * Until that migration is applied (and types regenerated) calls fail with
+ * "function does not exist"; those errors surface as
+ * AnalyticsRpcError.kind === "missing" so the UI can show a banner.
+ */
 
-export interface AdminDashboardKPIs {
-  total_students: number;
-  active_students_week: number;
-  new_students_month: number;
-  pending_applications: number;
-  upcoming_interviews: number;
-  evaluations_completed: number;
-  avg_evaluation_score: number | null;
-  students_needing_attention: number;
-  logins_in_range: number;
-  applications_in_range: number;
-  signups_in_range: number;
+import { supabase } from "@/integrations/supabase/client";
+
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
+
+export type AnalyticsErrorKind = "missing" | "forbidden" | "other";
+
+export class AnalyticsRpcError extends Error {
+  kind: AnalyticsErrorKind;
+  code?: string;
+
+  constructor(message: string, kind: AnalyticsErrorKind, code?: string) {
+    super(message);
+    this.name = "AnalyticsRpcError";
+    this.kind = kind;
+    this.code = code;
+  }
 }
 
-export interface AdminStudentSummary {
-  id: string;
-  full_name: string | null;
-  university: string | null;
-  major: string | null;
-  graduation_year: number | null;
-  phone: string | null;
-  joined_at: string;
-  onboarding_complete: boolean;
-  last_login_at: string | null;
-  last_active_at: string | null;
-  login_count: number;
-  application_count: number;
-  pending_applications: number;
-  accepted_applications: number;
-  upcoming_interviews: number;
-  last_application_at: string | null;
-  clinic_names: string | null;
-  clinic_count: number;
-  volunteer_hours: number;
-  avg_evaluation_score: number | null;
-  evaluation_count: number;
-  attention_level: 'green' | 'yellow' | 'red' | 'gray';
-  needs_attention: boolean;
+interface PgError {
+  message: string;
+  code?: string;
+  details?: string | null;
+  hint?: string | null;
 }
 
-export interface UnifiedActivityRow {
-  id: string;
-  user_id: string | null;
-  created_at: string;
-  event_type: string;
-  actor_type: string;
-  description: string;
-  metadata: Record<string, unknown> | null;
-  clinic_id: string | null;
-  source: string;
+function classify(err: PgError): AnalyticsErrorKind {
+  const msg = `${err.message ?? ""} ${err.details ?? ""} ${err.hint ?? ""}`.toLowerCase();
+  if (
+    err.code === "PGRST202" ||
+    err.code === "42883" ||
+    err.code === "42P01" ||
+    msg.includes("could not find the function") ||
+    msg.includes("schema cache") ||
+    (msg.includes("function") && msg.includes("does not exist"))
+  ) {
+    return "missing";
+  }
+  if (err.code === "42501" || msg.includes("permission denied") || msg.includes("admin")) {
+    return "forbidden";
+  }
+  return "other";
 }
 
-export interface TimeSeriesPoint {
+export function isBackendMissing(error: unknown): boolean {
+  return error instanceof AnalyticsRpcError && error.kind === "missing";
+}
+
+export function analyticsErrorMessage(error: unknown): string {
+  if (error instanceof AnalyticsRpcError) {
+    if (error.kind === "missing") return "The analytics backend has not been migrated yet.";
+    if (error.kind === "forbidden") return "Your account does not have admin access to analytics.";
+    return error.message;
+  }
+  if (error instanceof Error) return error.message;
+  return "Something went wrong loading this report.";
+}
+
+// The v2 RPCs are not in the generated Database types until the migration is
+// applied and types are regenerated, so call them through an untyped handle.
+type UntypedRpc = (
+  fn: string,
+  args?: Record<string, unknown>,
+) => PromiseLike<{ data: unknown; error: PgError | null }>;
+
+async function callRpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
+  const client = supabase as unknown as { rpc: UntypedRpc };
+  const { data, error } = await client.rpc(fn, args);
+  if (error) throw new AnalyticsRpcError(error.message, classify(error), error.code);
+  return data as T;
+}
+
+const iso = (d: Date) => d.toISOString();
+const num = (v: unknown): number => {
+  const n = typeof v === "number" ? v : Number(v ?? 0);
+  return Number.isFinite(n) ? n : 0;
+};
+const numOrNull = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+// ---------------------------------------------------------------------------
+// get_student_overview
+// ---------------------------------------------------------------------------
+
+export interface OverviewMetrics {
+  visitors: number;
+  anon_visitors: number;
+  sessions: number;
+  page_views: number;
+  new_signups: number;
+  visitor_to_signup_rate: number | null;
+  active_students: number;
+  returning_students: number;
+  opportunity_views: number;
+  opportunity_page_views: number;
+  searches: number;
+  outbound_apply_clicks: number;
+  apply_started: number;
+  saves: number;
+  hours_logged: number;
+  hours_entries: number;
+  applications: number;
+}
+
+export type OverviewMetricKey = keyof OverviewMetrics;
+
+export interface StudentOverview extends OverviewMetrics {
+  since: string;
+  until: string;
+  previous_since: string;
+  previous_until: string;
+  previous: OverviewMetrics;
+}
+
+const OVERVIEW_KEYS: OverviewMetricKey[] = [
+  "visitors",
+  "anon_visitors",
+  "sessions",
+  "page_views",
+  "new_signups",
+  "visitor_to_signup_rate",
+  "active_students",
+  "returning_students",
+  "opportunity_views",
+  "opportunity_page_views",
+  "searches",
+  "outbound_apply_clicks",
+  "apply_started",
+  "saves",
+  "hours_logged",
+  "hours_entries",
+  "applications",
+];
+
+function toMetrics(raw: Record<string, unknown> | null | undefined): OverviewMetrics {
+  const out = {} as Record<OverviewMetricKey, number | null>;
+  for (const k of OVERVIEW_KEYS) {
+    out[k] = k === "visitor_to_signup_rate" ? numOrNull(raw?.[k]) : num(raw?.[k]);
+  }
+  return out as unknown as OverviewMetrics;
+}
+
+export async function fetchStudentOverview(since: Date, until: Date): Promise<StudentOverview> {
+  const raw = await callRpc<Record<string, unknown>>("get_student_overview", {
+    p_since: iso(since),
+    p_until: iso(until),
+  });
+  return {
+    ...toMetrics(raw),
+    since: String(raw?.since ?? iso(since)),
+    until: String(raw?.until ?? iso(until)),
+    previous_since: String(raw?.previous_since ?? ""),
+    previous_until: String(raw?.previous_until ?? ""),
+    previous: toMetrics(raw?.previous as Record<string, unknown> | undefined),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// get_student_timeseries
+// ---------------------------------------------------------------------------
+
+export type TimeseriesMetric =
+  | "visitors"
+  | "sessions"
+  | "page_views"
+  | "signups"
+  | "active_students"
+  | "opportunity_views"
+  | "outbound_apply_clicks"
+  | "searches"
+  | "saves"
+  | "hours_logged"
+  | "applications"
+  | "wau"
+  | "mau";
+
+export type Granularity = "hour" | "day" | "week" | "month";
+
+export interface TimeseriesPoint {
   bucket: string;
   value: number;
 }
 
-export type TimeSeriesMetric =
-  | 'new_users'
-  | 'active_users'
-  | 'logins'
-  | 'applications'
-  | 'evaluations'
-  | 'avg_evaluation_score';
-
-export interface ClinicOption {
-  id: string;
-  name: string;
-}
-
-export async function fetchAdminKPIs(
+export async function fetchTimeseries(
+  metric: TimeseriesMetric,
   since: Date,
   until: Date,
-  clinicId?: string | null
-): Promise<AdminDashboardKPIs> {
-  const { data, error } = await supabase.rpc('get_admin_dashboard_kpis', {
-    p_since: since.toISOString(),
-    p_until: until.toISOString(),
-    p_clinic_id: clinicId ?? null,
-  });
-
-  if (error) throw new Error(error.message);
-  return data as AdminDashboardKPIs;
-}
-
-export async function fetchAdminTimeSeries(
-  metric: TimeSeriesMetric,
-  since: Date,
-  until: Date,
-  granularity: 'day' | 'week' | 'month',
-  clinicId?: string | null
-): Promise<TimeSeriesPoint[]> {
-  const { data, error } = await supabase.rpc('get_admin_time_series', {
+  granularity: Granularity,
+): Promise<TimeseriesPoint[]> {
+  const rows = await callRpc<{ bucket: string; value: number | string }[] | null>("get_student_timeseries", {
     p_metric: metric,
-    p_since: since.toISOString(),
-    p_until: until.toISOString(),
+    p_since: iso(since),
+    p_until: iso(until),
     p_granularity: granularity,
-    p_clinic_id: clinicId ?? null,
   });
-
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((row: { bucket: string; value: number }) => ({
-    bucket: row.bucket,
-    value: Number(row.value ?? 0),
-  }));
+  return (rows ?? []).map((r) => ({ bucket: r.bucket, value: num(r.value) }));
 }
 
-export async function fetchAdminStudentSummaries(): Promise<AdminStudentSummary[]> {
-  const { data, error } = await supabase
-    .from('admin_student_summary')
-    .select('*')
-    .order('last_active_at', { ascending: false, nullsFirst: false });
+// ---------------------------------------------------------------------------
+// get_acquisition
+// ---------------------------------------------------------------------------
 
-  if (error) throw new Error(error.message);
-  return (data ?? []) as AdminStudentSummary[];
-}
-
-export async function fetchUnifiedActivity(limit = 40): Promise<UnifiedActivityRow[]> {
-  const { data, error } = await supabase
-    .from('admin_unified_activity')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(limit);
-
-  if (error) throw new Error(error.message);
-  return (data ?? []) as UnifiedActivityRow[];
-}
-
-export async function fetchClinicOptions(): Promise<ClinicOption[]> {
-  const { data, error } = await supabase
-    .from('hospital_pages')
-    .select('id, opportunity:opportunities(name)')
-    .eq('page_status', 'active')
-    .order('created_at', { ascending: false });
-
-  if (error) throw new Error(error.message);
-
-  return (data ?? []).map((row) => {
-    const opp = Array.isArray(row.opportunity) ? row.opportunity[0] : row.opportunity;
-    return {
-      id: row.id as string,
-      name: (opp as { name?: string } | null)?.name ?? 'Unnamed clinic',
-    };
-  });
-}
-
-export async function fetchStudentEmails(
-  userIds: string[]
-): Promise<Record<string, string>> {
-  if (userIds.length === 0) return {};
-
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.access_token) throw new Error('Not authenticated');
-
-  const response = await fetch(
-    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-get-users`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({ userIds, pageSize: userIds.length }),
-    }
-  );
-
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body?.error ?? 'Failed to fetch emails');
-  }
-
-  const result = await response.json();
-  return (result.emails ?? {}) as Record<string, string>;
-}
-
-// --- Student Analytics Hub extensions ---
-
-export interface PromotionFunnel {
-  landing_visitors: number;
-  guest_sessions: number;
+export interface AcquisitionRow {
+  key: string;
+  sessions: number;
+  visitors: number;
   signups: number;
-  onboarding_complete: number;
-  saved_at_least_one: number;
-  applied: number;
-  accepted: number;
+}
+
+export type AcquisitionDimension =
+  | "channel"
+  | "referrer"
+  | "utm_source"
+  | "utm_campaign"
+  | "landing_path"
+  | "device"
+  | "country"
+  | "ai_assistant";
+
+export interface Acquisition {
   since: string;
   until: string;
+  totals: {
+    sessions: number;
+    visitors: number;
+    signups: number;
+    signups_stitched: number;
+    signups_unattributed: number;
+  };
+  dims: Record<AcquisitionDimension, AcquisitionRow[]>;
 }
 
-export interface StudentAnalyticsBundle {
-  profile: Record<string, unknown> | null;
-  summary: Record<string, unknown> | null;
-  saved_opportunities: unknown[];
-  student_applications: unknown[];
-  tracking_events: unknown[];
-  platform_events: unknown[];
-  experience_entries: unknown[];
-  activity_logs: unknown[];
-  reviews: unknown[];
-  clinic_memberships: unknown[];
-  person_notes: unknown[];
-  guest_session: Record<string, unknown> | null;
-}
+const ACQ_DIMS: AcquisitionDimension[] = [
+  "channel",
+  "referrer",
+  "utm_source",
+  "utm_campaign",
+  "landing_path",
+  "device",
+  "country",
+  "ai_assistant",
+];
 
-export async function fetchPromotionFunnel(
-  since: Date,
-  until: Date
-): Promise<PromotionFunnel> {
-  const { data, error } = await supabase.rpc('get_promotion_funnel', {
-    p_since: since.toISOString(),
-    p_until: until.toISOString(),
+export async function fetchAcquisition(since: Date, until: Date): Promise<Acquisition> {
+  const raw = await callRpc<Record<string, unknown>>("get_acquisition", {
+    p_since: iso(since),
+    p_until: iso(until),
   });
-  if (error) throw new Error(error.message);
-  return data as PromotionFunnel;
+  const t = (raw?.totals ?? {}) as Record<string, unknown>;
+  const dims = {} as Record<AcquisitionDimension, AcquisitionRow[]>;
+  for (const d of ACQ_DIMS) {
+    const rows = Array.isArray(raw?.[d]) ? (raw[d] as Record<string, unknown>[]) : [];
+    dims[d] = rows.map((r) => ({
+      key: String(r.key ?? "(unknown)"),
+      sessions: num(r.sessions),
+      visitors: num(r.visitors),
+      signups: num(r.signups),
+    }));
+  }
+  return {
+    since: String(raw?.since ?? iso(since)),
+    until: String(raw?.until ?? iso(until)),
+    totals: {
+      sessions: num(t.sessions),
+      visitors: num(t.visitors),
+      signups: num(t.signups),
+      signups_stitched: num(t.signups_stitched),
+      signups_unattributed: num(t.signups_unattributed),
+    },
+    dims,
+  };
 }
 
-export async function fetchStudentBundle(userId: string): Promise<StudentAnalyticsBundle> {
-  const { data, error } = await supabase.rpc('get_student_analytics_bundle', {
-    p_user_id: userId,
+// ---------------------------------------------------------------------------
+// get_signup_funnel
+// ---------------------------------------------------------------------------
+
+export interface FunnelStep {
+  key: string;
+  label: string;
+  count: number;
+}
+
+export interface SignupFunnel {
+  since: string;
+  until: string;
+  visitor_steps: FunnelStep[];
+  student_steps: FunnelStep[];
+  guest: { entered: number; converted: number };
+}
+
+const toSteps = (v: unknown): FunnelStep[] =>
+  Array.isArray(v)
+    ? (v as Record<string, unknown>[]).map((s) => ({
+        key: String(s.key ?? ""),
+        label: String(s.label ?? s.key ?? ""),
+        count: num(s.count),
+      }))
+    : [];
+
+export async function fetchSignupFunnel(since: Date, until: Date): Promise<SignupFunnel> {
+  const raw = await callRpc<Record<string, unknown>>("get_signup_funnel", {
+    p_since: iso(since),
+    p_until: iso(until),
   });
-  if (error) throw new Error(error.message);
-  return data as StudentAnalyticsBundle;
+  const g = (raw?.guest ?? {}) as Record<string, unknown>;
+  return {
+    since: String(raw?.since ?? iso(since)),
+    until: String(raw?.until ?? iso(until)),
+    visitor_steps: toSteps(raw?.visitor_steps),
+    student_steps: toSteps(raw?.student_steps),
+    guest: { entered: num(g.entered), converted: num(g.converted) },
+  };
 }
 
-export async function runCohortFilter(
-  filter: Record<string, unknown>,
-  limit = 100,
-  offset = 0
-) {
-  const { data, error } = await supabase.rpc('run_cohort_filter', {
-    p_filter: filter,
-    p_limit: limit,
-    p_offset: offset,
+// ---------------------------------------------------------------------------
+// get_content_engagement
+// ---------------------------------------------------------------------------
+
+export interface TopOpportunity {
+  opp_id: string;
+  name: string | null;
+  slug: string | null;
+  type: string | null;
+  city: string | null;
+  state: string | null;
+  views: number;
+  viewers: number;
+  saves: number;
+  apply_clicks: number;
+}
+
+export interface SearchRow {
+  query: string;
+  count: number;
+  visitors: number;
+  avg_results?: number | null;
+}
+
+export interface PageRow {
+  path: string;
+  views: number;
+  visitors: number;
+}
+
+export interface UsageRow {
+  key: string;
+  count: number;
+  visitors: number;
+}
+
+export interface ContentEngagement {
+  since: string;
+  until: string;
+  top_opportunities: TopOpportunity[];
+  top_searches: SearchRow[];
+  zero_result_searches: SearchRow[];
+  top_pages: PageRow[];
+  filter_usage: UsageRow[];
+  tool_usage: UsageRow[];
+}
+
+const arr = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+const strOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? null : String(v));
+
+export async function fetchContentEngagement(since: Date, until: Date): Promise<ContentEngagement> {
+  const raw = await callRpc<Record<string, unknown>>("get_content_engagement", {
+    p_since: iso(since),
+    p_until: iso(until),
   });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as import('./cohortFilters').CohortRow[];
+  return {
+    since: String(raw?.since ?? iso(since)),
+    until: String(raw?.until ?? iso(until)),
+    top_opportunities: arr(raw?.top_opportunities).map((o) => ({
+      opp_id: String(o.opp_id ?? ""),
+      name: strOrNull(o.name),
+      slug: strOrNull(o.slug),
+      type: strOrNull(o.type),
+      city: strOrNull(o.city),
+      state: strOrNull(o.state),
+      views: num(o.views),
+      viewers: num(o.viewers),
+      saves: num(o.saves),
+      apply_clicks: num(o.apply_clicks),
+    })),
+    top_searches: arr(raw?.top_searches).map((s) => ({
+      query: String(s.query ?? ""),
+      count: num(s.count),
+      visitors: num(s.visitors),
+      avg_results: numOrNull(s.avg_results),
+    })),
+    zero_result_searches: arr(raw?.zero_result_searches).map((s) => ({
+      query: String(s.query ?? ""),
+      count: num(s.count),
+      visitors: num(s.visitors),
+    })),
+    top_pages: arr(raw?.top_pages).map((p) => ({
+      path: String(p.path ?? ""),
+      views: num(p.views),
+      visitors: num(p.visitors),
+    })),
+    filter_usage: arr(raw?.filter_usage).map((f) => ({
+      key: String(f.filter ?? "(unknown)"),
+      count: num(f.count),
+      visitors: num(f.visitors),
+    })),
+    tool_usage: arr(raw?.tool_usage).map((t) => ({
+      key: String(t.tool ?? "(unknown)"),
+      count: num(t.count),
+      visitors: num(t.visitors),
+    })),
+  };
 }
 
-export async function fetchCohorts(): Promise<import('./cohortFilters').AnalyticsCohort[]> {
-  const { data, error } = await supabase
-    .from('analytics_cohorts')
-    .select('*')
-    .order('is_template', { ascending: false })
-    .order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => ({
-    ...row,
-    filter_json: row.filter_json as import('./cohortFilters').CohortFilter,
+// ---------------------------------------------------------------------------
+// get_student_list
+// ---------------------------------------------------------------------------
+
+export type StudentSegment = "new" | "active" | "cooling" | "dormant" | "never";
+export type StudentSort =
+  | "last_seen"
+  | "joined"
+  | "name"
+  | "saves"
+  | "hours"
+  | "sessions"
+  | "apply_clicks"
+  | "applications";
+
+export interface StudentListRow {
+  user_id: string;
+  full_name: string | null;
+  email: string | null;
+  university: string | null;
+  graduation_year: number | null;
+  state: string | null;
+  joined_at: string;
+  last_seen_at: string | null;
+  sessions_30d: number;
+  saves: number;
+  apply_clicks: number;
+  hours_logged: number;
+  applications: number;
+  is_premium: boolean;
+  segment: StudentSegment;
+}
+
+export interface StudentListParams {
+  search?: string;
+  segment?: StudentSegment | "all";
+  sort?: StudentSort;
+  limit?: number;
+  offset?: number;
+}
+
+export interface StudentListPage {
+  rows: StudentListRow[];
+  total: number;
+}
+
+export const STUDENT_LIST_MAX_PAGE = 200;
+
+export async function fetchStudentList(params: StudentListParams): Promise<StudentListPage> {
+  const rows = await callRpc<Record<string, unknown>[] | null>("get_student_list", {
+    p_search: params.search?.trim() || null,
+    p_segment: params.segment && params.segment !== "all" ? params.segment : null,
+    p_sort: params.sort ?? "last_seen",
+    p_limit: Math.min(Math.max(params.limit ?? 50, 1), STUDENT_LIST_MAX_PAGE),
+    p_offset: Math.max(params.offset ?? 0, 0),
+  });
+  const list = rows ?? [];
+  return {
+    total: list.length > 0 ? num(list[0].total_count) : 0,
+    rows: list.map((r) => ({
+      user_id: String(r.user_id),
+      full_name: strOrNull(r.full_name),
+      email: strOrNull(r.email),
+      university: strOrNull(r.university),
+      graduation_year: numOrNull(r.graduation_year),
+      state: strOrNull(r.state),
+      joined_at: String(r.joined_at),
+      last_seen_at: strOrNull(r.last_seen_at),
+      sessions_30d: num(r.sessions_30d),
+      saves: num(r.saves),
+      apply_clicks: num(r.apply_clicks),
+      hours_logged: num(r.hours_logged),
+      applications: num(r.applications),
+      is_premium: Boolean(r.is_premium),
+      segment: (String(r.segment ?? "never") as StudentSegment),
+    })),
+  };
+}
+
+/**
+ * Pages through every matching student (200 per request) for CSV export.
+ * Stops at `hardCap` rows as a safety net.
+ */
+export async function fetchAllStudents(
+  params: Omit<StudentListParams, "limit" | "offset">,
+  onProgress?: (loaded: number, total: number) => void,
+  hardCap = 50_000,
+): Promise<StudentListRow[]> {
+  const all: StudentListRow[] = [];
+  let offset = 0;
+  let total = Infinity;
+  while (offset < total && all.length < hardCap) {
+    const page = await fetchStudentList({ ...params, limit: STUDENT_LIST_MAX_PAGE, offset });
+    total = page.total;
+    all.push(...page.rows);
+    onProgress?.(all.length, total);
+    if (page.rows.length < STUDENT_LIST_MAX_PAGE) break;
+    offset += STUDENT_LIST_MAX_PAGE;
+  }
+  return all;
+}
+
+// ---------------------------------------------------------------------------
+// get_student_detail
+// ---------------------------------------------------------------------------
+
+export interface FirstTouch {
+  first_seen_at: string | null;
+  source_channel: string | null;
+  first_referrer_host: string | null;
+  utm_source: string | null;
+  utm_medium: string | null;
+  utm_campaign: string | null;
+  landing_path: string | null;
+  device_type: string | null;
+  country: string | null;
+  ai_assistant: string | null;
+  stitched: boolean | null;
+}
+
+export interface TimelineItem {
+  occurred_at: string | null;
+  kind: "event" | "save" | "hours" | "application";
+  event_type: string;
+  path: string | null;
+  detail: Record<string, unknown>;
+  pre_signup: boolean;
+}
+
+export interface StudentDetail {
+  profile: {
+    id: string;
+    full_name: string | null;
+    email: string | null;
+    university: string | null;
+    graduation_year: number | null;
+    pre_med_track: string | null;
+    major: string | null;
+    city: string | null;
+    state: string | null;
+    clinical_hours: number | null;
+    is_premium: boolean;
+    premium_source: string | null;
+    created_at: string;
+    last_sign_in_at: string | null;
+    email_confirmed_at: string | null;
+    is_internal: boolean;
+  };
+  first_touch: FirstTouch | null;
+  stats: {
+    first_seen_at: string | null;
+    last_seen_at: string | null;
+    sessions: number;
+    sessions_30d: number;
+    page_views: number;
+    pre_signup_page_views: number;
+    opportunity_views: number;
+    outbound_apply_clicks: number;
+    saves: number;
+    hours_logged: number;
+    applications: number;
+  };
+  timeline: TimelineItem[];
+  saves: {
+    opportunity_id: string;
+    name: string | null;
+    location: string | null;
+    slug: string | null;
+    status: string | null;
+    applied: boolean | null;
+    created_at: string;
+  }[];
+  experience: {
+    id: string;
+    hours: number;
+    entry_date: string | null;
+    activity_type: string | null;
+    organization: string | null;
+    created_at: string;
+  }[];
+  applications: {
+    id: string;
+    position_id: string | null;
+    status: string | null;
+    submitted_at: string | null;
+    reviewed_at: string | null;
+  }[];
+}
+
+export async function fetchStudentDetail(userId: string): Promise<StudentDetail | null> {
+  const raw = await callRpc<Record<string, unknown> | null>("get_student_detail", { p_user_id: userId });
+  if (!raw) return null;
+  const p = (raw.profile ?? {}) as Record<string, unknown>;
+  const s = (raw.stats ?? {}) as Record<string, unknown>;
+  const ft = raw.first_touch as Record<string, unknown> | null | undefined;
+  return {
+    profile: {
+      id: String(p.id ?? userId),
+      full_name: strOrNull(p.full_name),
+      email: strOrNull(p.email),
+      university: strOrNull(p.university),
+      graduation_year: numOrNull(p.graduation_year),
+      pre_med_track: strOrNull(p.pre_med_track),
+      major: strOrNull(p.major),
+      city: strOrNull(p.city),
+      state: strOrNull(p.state),
+      clinical_hours: numOrNull(p.clinical_hours),
+      is_premium: Boolean(p.is_premium),
+      premium_source: strOrNull(p.premium_source),
+      created_at: String(p.created_at ?? ""),
+      last_sign_in_at: strOrNull(p.last_sign_in_at),
+      email_confirmed_at: strOrNull(p.email_confirmed_at),
+      is_internal: Boolean(p.is_internal),
+    },
+    first_touch: ft
+      ? {
+          first_seen_at: strOrNull(ft.first_seen_at),
+          source_channel: strOrNull(ft.source_channel),
+          first_referrer_host: strOrNull(ft.first_referrer_host),
+          utm_source: strOrNull(ft.utm_source),
+          utm_medium: strOrNull(ft.utm_medium),
+          utm_campaign: strOrNull(ft.utm_campaign),
+          landing_path: strOrNull(ft.landing_path),
+          device_type: strOrNull(ft.device_type),
+          country: strOrNull(ft.country),
+          ai_assistant: strOrNull(ft.ai_assistant),
+          stitched: ft.stitched === null || ft.stitched === undefined ? null : Boolean(ft.stitched),
+        }
+      : null,
+    stats: {
+      first_seen_at: strOrNull(s.first_seen_at),
+      last_seen_at: strOrNull(s.last_seen_at),
+      sessions: num(s.sessions),
+      sessions_30d: num(s.sessions_30d),
+      page_views: num(s.page_views),
+      pre_signup_page_views: num(s.pre_signup_page_views),
+      opportunity_views: num(s.opportunity_views),
+      outbound_apply_clicks: num(s.outbound_apply_clicks),
+      saves: num(s.saves),
+      hours_logged: num(s.hours_logged),
+      applications: num(s.applications),
+    },
+    timeline: arr(raw.timeline).map((t) => ({
+      occurred_at: strOrNull(t.occurred_at),
+      kind: (String(t.kind ?? "event") as TimelineItem["kind"]),
+      event_type: String(t.event_type ?? ""),
+      path: strOrNull(t.path),
+      detail: (t.detail && typeof t.detail === "object" ? t.detail : {}) as Record<string, unknown>,
+      pre_signup: Boolean(t.pre_signup),
+    })),
+    saves: arr(raw.saves).map((x) => ({
+      opportunity_id: String(x.opportunity_id ?? ""),
+      name: strOrNull(x.name),
+      location: strOrNull(x.location),
+      slug: strOrNull(x.slug),
+      status: strOrNull(x.status),
+      applied: x.applied === null || x.applied === undefined ? null : Boolean(x.applied),
+      created_at: String(x.created_at ?? ""),
+    })),
+    experience: arr(raw.experience).map((x) => ({
+      id: String(x.id ?? ""),
+      hours: num(x.hours),
+      entry_date: strOrNull(x.entry_date),
+      activity_type: strOrNull(x.activity_type),
+      organization: strOrNull(x.organization),
+      created_at: String(x.created_at ?? ""),
+    })),
+    applications: arr(raw.applications).map((x) => ({
+      id: String(x.id ?? ""),
+      position_id: strOrNull(x.position_id),
+      status: strOrNull(x.status),
+      submitted_at: strOrNull(x.submitted_at),
+      reviewed_at: strOrNull(x.reviewed_at),
+    })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// get_retention_cohorts
+// ---------------------------------------------------------------------------
+
+export interface RetentionCell {
+  cohort_week: string;
+  cohort_size: number;
+  week_offset: number;
+  active_users: number;
+  retention: number | null;
+}
+
+export async function fetchRetentionCohorts(weeks: number): Promise<RetentionCell[]> {
+  const rows = await callRpc<Record<string, unknown>[] | null>("get_retention_cohorts", { p_weeks: weeks });
+  return (rows ?? []).map((r) => ({
+    cohort_week: String(r.cohort_week),
+    cohort_size: num(r.cohort_size),
+    week_offset: num(r.week_offset),
+    active_users: num(r.active_users),
+    retention: numOrNull(r.retention),
   }));
 }
 
-export async function saveCohort(
-  name: string,
-  description: string,
-  filter: Record<string, unknown>
-): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  const { error } = await supabase.from('analytics_cohorts').insert({
-    name,
-    description,
-    filter_json: filter,
-    is_template: false,
-    created_by: user?.id ?? null,
-  });
-  if (error) throw new Error(error.message);
+// ---------------------------------------------------------------------------
+// get_data_health
+// ---------------------------------------------------------------------------
+
+export interface DayRange {
+  start: string;
+  end: string;
+  days?: number;
+  note?: string;
 }
 
-export async function deleteCohort(id: string): Promise<void> {
-  const { error } = await supabase.from('analytics_cohorts').delete().eq('id', id).eq('is_template', false);
-  if (error) throw new Error(error.message);
+export interface DataHealth {
+  generated_at: string | null;
+  first_event_at: string | null;
+  last_event_at: string | null;
+  last_clean_event_at: string | null;
+  last_v2_event_at: string | null;
+  totals: {
+    events: number;
+    clean: number;
+    bot: number;
+    internal: number;
+    dup: number;
+    v2_events: number;
+    unsessionized: number;
+  };
+  last_7d: {
+    total: number;
+    clean: number;
+    bot: number;
+    internal: number;
+    dup: number;
+    pct_filtered: number | null;
+    pct_bot: number | null;
+    pct_internal: number | null;
+    pct_dup: number | null;
+  };
+  event_types_7d: Record<string, number>;
+  zero_days_90d: number;
+  zero_day_ranges: DayRange[];
+  known_gaps: DayRange[];
+  students: number;
+  internal_accounts: number;
 }
 
-export async function fetchUniversityBreakdown(): Promise<{ university: string; count: number }[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('university')
-    .not('university', 'is', null);
-  if (error) throw new Error(error.message);
-  const counts = new Map<string, number>();
-  (data ?? []).forEach((row) => {
-    const u = row.university as string;
-    if (u) counts.set(u, (counts.get(u) ?? 0) + 1);
-  });
-  return [...counts.entries()]
-    .map(([university, count]) => ({ university, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 25);
-}
+const toRanges = (v: unknown): DayRange[] =>
+  arr(v).map((r) => ({
+    start: String(r.start ?? ""),
+    end: String(r.end ?? r.start ?? ""),
+    days: r.days === undefined ? undefined : num(r.days),
+    note: r.note === undefined ? undefined : String(r.note),
+  }));
 
-export async function fetchStateBreakdown(): Promise<{ state: string; count: number }[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('state')
-    .not('state', 'is', null);
-  if (error) throw new Error(error.message);
-  const counts = new Map<string, number>();
-  (data ?? []).forEach((row) => {
-    const s = row.state as string;
-    if (s) counts.set(s, (counts.get(s) ?? 0) + 1);
-  });
-  return [...counts.entries()]
-    .map(([state, count]) => ({ state, count }))
-    .sort((a, b) => b.count - a.count);
-}
-
-export async function fetchPremiumStats(): Promise<{ premium: number; free: number }> {
-  const { data, error } = await supabase.from('profiles').select('is_premium');
-  if (error) throw new Error(error.message);
-  let premium = 0;
-  (data ?? []).forEach((row) => {
-    if (row.is_premium) premium += 1;
-  });
-  const total = data?.length ?? 0;
-  return { premium, free: total - premium };
+export async function fetchDataHealth(): Promise<DataHealth> {
+  const raw = await callRpc<Record<string, unknown>>("get_data_health");
+  const t = (raw?.totals ?? {}) as Record<string, unknown>;
+  const w = (raw?.last_7d ?? {}) as Record<string, unknown>;
+  const et = (raw?.event_types_7d ?? {}) as Record<string, unknown>;
+  return {
+    generated_at: strOrNull(raw?.generated_at),
+    first_event_at: strOrNull(raw?.first_event_at),
+    last_event_at: strOrNull(raw?.last_event_at),
+    last_clean_event_at: strOrNull(raw?.last_clean_event_at),
+    last_v2_event_at: strOrNull(raw?.last_v2_event_at),
+    totals: {
+      events: num(t.events),
+      clean: num(t.clean),
+      bot: num(t.bot),
+      internal: num(t.internal),
+      dup: num(t.dup),
+      v2_events: num(t.v2_events),
+      unsessionized: num(t.unsessionized),
+    },
+    last_7d: {
+      total: num(w.total),
+      clean: num(w.clean),
+      bot: num(w.bot),
+      internal: num(w.internal),
+      dup: num(w.dup),
+      pct_filtered: numOrNull(w.pct_filtered),
+      pct_bot: numOrNull(w.pct_bot),
+      pct_internal: numOrNull(w.pct_internal),
+      pct_dup: numOrNull(w.pct_dup),
+    },
+    event_types_7d: Object.fromEntries(Object.entries(et).map(([k, v]) => [k, num(v)])),
+    zero_days_90d: num(raw?.zero_days_90d),
+    zero_day_ranges: toRanges(raw?.zero_day_ranges),
+    known_gaps: toRanges(raw?.known_gaps),
+    students: num(raw?.students),
+    internal_accounts: num(raw?.internal_accounts),
+  };
 }

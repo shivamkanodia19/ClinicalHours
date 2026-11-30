@@ -34,11 +34,11 @@ const HospitalSignupSearch = ({
   disabled,
 }: HospitalSignupSearchProps) => {
   return (
-    <div className="space-y-3 p-3 bg-muted/20 rounded-lg border border-border/30">
+    <div className="space-y-3 p-3 rounded-[0.625rem] border border-border bg-surface/60">
       <div className="space-y-2">
         <Label htmlFor="hospital-search">Hospital / Facility Name</Label>
         {selectedOpportunity ? (
-          <div className="flex items-center gap-2 p-2.5 bg-background rounded-md border border-border">
+          <div className="flex items-center gap-2 p-2.5 rounded-md border border-border bg-surface-raised">
             <div className="flex-1 min-w-0">
               <p className="break-words text-sm font-medium">{selectedOpportunity.name}</p>
               <p className="flex items-start gap-1 break-words text-xs text-muted-foreground">
@@ -84,7 +84,7 @@ const HospitalSignupSearch = ({
                   <button
                     key={opp.id}
                     type="button"
-                    className="w-full text-left px-3 py-2 hover:bg-muted transition-colors border-b border-border/30 last:border-0"
+                    className="w-full text-left px-3 py-2 hover:bg-surface-raised transition-colors border-b border-border/30 last:border-0"
                     onClick={() => onSelect(opp)}
                   >
                     <p className="break-words text-sm font-medium">{opp.name}</p>

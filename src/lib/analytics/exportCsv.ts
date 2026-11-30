@@ -1,4 +1,4 @@
-export function exportToCsv<T extends Record<string, unknown>>(
+export function exportToCsv<T extends object>(
   rows: T[],
   columns: { key: keyof T; label: string }[],
   filename: string

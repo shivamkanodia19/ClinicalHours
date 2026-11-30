@@ -33,8 +33,8 @@ export function VerificationGate({
       <DialogContent className="max-w-md">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-2">
-            <div className="h-12 w-12 rounded-full bg-amber-500/10 flex items-center justify-center">
-              <Mail className="h-6 w-6 text-amber-600" />
+            <div className="h-12 w-12 rounded-2xl border border-warning/30 bg-warning/10 flex items-center justify-center">
+              <Mail className="h-6 w-6 text-warning" />
             </div>
             <DialogTitle>Verify Your Email</DialogTitle>
           </div>
@@ -44,9 +44,9 @@ export function VerificationGate({
         </DialogHeader>
 
         <div className="py-4">
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-            <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
-            <p className="text-sm text-amber-800 dark:text-amber-200">
+          <div className="flex items-start gap-2 p-3 rounded-[0.625rem] bg-warning/10 border border-warning/30">
+            <AlertTriangle className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-foreground/90">
               <strong>Verify within 24 hours</strong> or your account will be deleted. Check your inbox for the verification link.
             </p>
           </div>

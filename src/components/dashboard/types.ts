@@ -2,6 +2,17 @@ import type { ApplicationStatus, PositionType } from "@/types/positions";
 
 export type OpportunityStatus = "Saved" | "Researching" | "Applied" | "Waiting" | "Interview" | "Accepted" | "Rejected" | "Archived";
 
+export const ALL_STATUSES: OpportunityStatus[] = [
+  "Saved",
+  "Researching",
+  "Applied",
+  "Waiting",
+  "Interview",
+  "Accepted",
+  "Rejected",
+  "Archived",
+];
+
 export interface Opportunity {
   id: string;           // saved_opportunities.id — used for DB remove/update
   opportunityId: string; // opportunities.id — used for experience_entries lookup
@@ -25,6 +36,8 @@ export interface Reflection {
   orgName: string;
   date: string;
   text: string;
+  /** Local (guest/localStorage) reflections cannot be deleted from the dashboard. */
+  local?: boolean;
 }
 
 export interface DashboardApplication {
@@ -36,10 +49,21 @@ export interface DashboardApplication {
   hospital_name: string;
 }
 
+/** One logged session (DB experience_entries or local activity log), normalised. */
+export interface HourEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  hours: number;
+}
+
+export function parseDay(dateStr: string): Date {
+  return new Date(dateStr.includes("T") ? dateStr : `${dateStr}T00:00:00`);
+}
+
 export function daysUntil(dateStr: string): number {
   const now = new Date();
   now.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr);
+  const target = parseDay(dateStr);
   return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
@@ -52,21 +76,40 @@ export function deadlineLabel(deadline: string | null): string | null {
   return `Due in ${days} days`;
 }
 
+export function roundHours(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+/** Status pill classes (token based). */
 export const statusColors: Record<OpportunityStatus, string> = {
-  Saved: "bg-zinc-700/60 text-zinc-300",
-  Researching: "bg-blue-900/50 text-blue-300",
-  Applied: "bg-violet-900/50 text-violet-300",
-  Waiting: "bg-amber-900/50 text-amber-300",
-  Interview: "bg-yellow-900/50 text-yellow-300",
-  Accepted: "bg-emerald-900/50 text-emerald-300",
-  Rejected: "bg-red-900/50 text-red-300",
-  Archived: "bg-zinc-900/40 text-zinc-500",
+  Saved: "border-border-strong bg-surface-raised text-muted-foreground",
+  Researching: "border-info/30 bg-info/10 text-info",
+  Applied: "border-indigo/30 bg-indigo/10 text-indigo",
+  Waiting: "border-warning/30 bg-warning/10 text-warning",
+  Interview: "border-warning/30 bg-warning/10 text-warning",
+  Accepted: "border-success/30 bg-success/10 text-success",
+  Rejected: "border-destructive/30 bg-destructive/10 text-destructive",
+  Archived: "border-border bg-surface text-muted-foreground",
 };
 
-export const typeColors: Record<string, string> = {
-  hospital: "border-red-500/40 text-red-300",
-  clinic: "border-blue-500/40 text-blue-300",
-  hospice: "border-purple-500/40 text-purple-300",
-  emt: "border-orange-500/40 text-orange-300",
-  volunteer: "border-teal-500/40 text-teal-300",
+export const typeLabel = (type: string) =>
+  type === "emt" ? "EMT" : type ? type.charAt(0).toUpperCase() + type.slice(1) : "Other";
+
+/** Kanban lanes for the mini tracker. */
+export const KANBAN_LANES: { key: string; label: string; statuses: OpportunityStatus[]; moveTo: OpportunityStatus }[] = [
+  { key: "interested", label: "Interested", statuses: ["Saved", "Researching"], moveTo: "Saved" },
+  { key: "applied", label: "Applied", statuses: ["Applied", "Waiting", "Interview"], moveTo: "Applied" },
+  { key: "active", label: "Active", statuses: ["Accepted"], moveTo: "Accepted" },
+  { key: "closed", label: "Closed", statuses: ["Rejected", "Archived"], moveTo: "Archived" },
+];
+
+/** Application status pill classes (token based). */
+export const applicationStatusClass: Record<ApplicationStatus, string> = {
+  new: "border-info/30 bg-info/10 text-info",
+  under_review: "border-warning/30 bg-warning/10 text-warning",
+  interview: "border-indigo/30 bg-indigo/10 text-indigo",
+  accepted: "border-success/30 bg-success/10 text-success",
+  rejected: "border-destructive/30 bg-destructive/10 text-destructive",
+  waitlisted: "border-border-strong bg-surface-raised text-muted-foreground",
 };
+

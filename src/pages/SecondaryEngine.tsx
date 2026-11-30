@@ -1,212 +1,259 @@
 import { useState } from "react";
-import Navigation from "@/components/Navigation";
-import Footer from "@/components/Footer";
+import { Link } from "react-router-dom";
+import { BookOpen, Clock, Lightbulb, RotateCcw, Search, Tag } from "lucide-react";
 import { PremiumGate } from "@/components/PremiumGate";
+import { ToolLayout, ToolPanel } from "@/components/tools/ToolLayout";
+import { SecondaryPreview } from "@/components/tools/ToolPreviews";
+import { getTool } from "@/components/tools/tools";
+import {
+  ARCHETYPE_OUTLINES,
+  classifyPrompt,
+  matchReflections,
+  useToolReflections,
+  type ToolReflection,
+} from "@/components/tools/reflections";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  PenTool,
-  Sparkles,
-  Loader2,
-  Tag,
-  BookOpen,
-  FileText,
-  Lightbulb,
-} from "lucide-react";
 import { SECONDARY_ARCHETYPES } from "@/lib/premium";
+import { trackToolUsed } from "@/lib/tracking";
 
-interface StoryFragment {
-  id: string;
-  text: string;
-  source: string;
-  date: string;
-  relevance: "high" | "medium";
+const TOOL = getTool("secondaries")!;
+
+type Archetype = (typeof SECONDARY_ARCHETYPES)[number];
+
+interface AnalysisResult {
+  prompt: string;
+  archetypes: Archetype[];
+  matches: Array<{ reflection: ToolReflection; score: number }>;
 }
 
-interface ClassificationResult {
-  archetypes: typeof SECONDARY_ARCHETYPES[number][];
-  fragments: StoryFragment[];
-  outline: string[];
+function formatDate(d: string | null) {
+  if (!d) return null;
+  const date = new Date(d.length === 10 ? `${d}T00:00:00` : d);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
-
-const MOCK_FRAGMENTS: StoryFragment[] = [
-  { id: "1", text: "I observed a physician spending extra time explaining a diagnosis to an elderly patient who was visibly anxious. The patience and empathy in that interaction showed me what it means to treat the whole person.", source: "Shadowing at Houston Methodist", date: "Jan 15, 2026", relevance: "high" },
-  { id: "2", text: "Working with a diverse team of nurses, PAs, and physicians during a busy ER shift taught me the importance of clear communication and mutual respect across different roles.", source: "Volunteering at Ben Taub", date: "Feb 3, 2026", relevance: "high" },
-  { id: "3", text: "The moment a patient thanked me for simply listening to their story reminded me that healing begins with connection, not just treatment.", source: "Volunteering at MD Anderson", date: "Mar 12, 2026", relevance: "medium" },
-];
 
 const SecondaryEngineContent = () => {
+  const { reflections, loading } = useToolReflections();
   const [prompt, setPrompt] = useState("");
-  const [analyzing, setAnalyzing] = useState(false);
-  const [result, setResult] = useState<ClassificationResult | null>(null);
+  const [result, setResult] = useState<AnalysisResult | null>(null);
 
-  function handleAnalyze() {
-    if (!prompt.trim()) return;
-    setAnalyzing(true);
-
-    setTimeout(() => {
-      const matchedArchetypes = SECONDARY_ARCHETYPES.filter((a) =>
-        ["service", "clinical", "diversity"].includes(a.id)
-      ).slice(0, 2);
-
-      setResult({
-        archetypes: matchedArchetypes,
-        fragments: MOCK_FRAGMENTS,
-        outline: [
-          "Open with a specific clinical encounter that demonstrated your commitment to service",
-          "Connect the experience to the prompt's focus on meaningful impact",
-          "Describe what you learned about yourself and your approach to patient care",
-          "Close with how this shapes your vision for your medical career",
-        ],
-      });
-      setAnalyzing(false);
-    }, 2000);
+  function analyze(text = prompt) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const archetypes = classifyPrompt(trimmed);
+    const matches = matchReflections(
+      trimmed,
+      archetypes.map((a) => a.id),
+      reflections,
+    );
+    setResult({ prompt: trimmed, archetypes, matches });
+    trackToolUsed("secondaries", "analyze", {
+      archetypes: archetypes.map((a) => a.id),
+      matches: matches.length,
+    });
   }
 
-  return (
-    <div>
-      {/* Prompt Input */}
-      <div className="rounded-lg border border-border bg-card p-6 mb-8">
-        <Label className="mb-2 block text-foreground">Paste a secondary essay prompt</Label>
-        <Textarea
-          rows={3}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder='e.g., "Describe a meaningful clinical experience and what it taught you about patient care."'
-          className="mb-4"
-        />
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">
-            We'll classify the prompt and surface relevant story fragments from your reflections.
-          </p>
-          <Button
-            onClick={handleAnalyze}
-            disabled={analyzing || !prompt.trim()}
-            className="gap-1.5"
-          >
-            {analyzing ? (
-              <><Loader2 className="h-4 w-4 animate-spin" /> Analyzing...</>
-            ) : (
-              <><Sparkles className="h-4 w-4" /> Analyze Prompt</>
-            )}
-          </Button>
-        </div>
-      </div>
+  const primary = result?.archetypes[0];
 
-      {/* Archetype Buttons (browse mode) */}
-      {!result && (
-        <div>
-          <h3 className="text-sm font-medium text-muted-foreground mb-3">Or browse by archetype</h3>
-          <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+  return (
+    <div className="grid gap-6 lg:grid-cols-5">
+      <div className="space-y-6 lg:col-span-2">
+        <ToolPanel title="Secondary prompt" icon={Search}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              analyze();
+            }}
+          >
+            <Label htmlFor="secondary-prompt" className="sr-only">
+              Paste a secondary essay prompt
+            </Label>
+            <Textarea
+              id="secondary-prompt"
+              rows={5}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder='e.g. "Describe a meaningful clinical experience and what it taught you about patient care."'
+            />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground">
+                {loading
+                  ? "Loading your reflections…"
+                  : `Searches ${reflections.length} reflection${reflections.length === 1 ? "" : "s"} from your hours tracker.`}
+              </p>
+              <Button type="submit" disabled={loading || !prompt.trim()} className="gap-1.5">
+                <Search className="h-4 w-4" aria-hidden="true" /> Analyze prompt
+              </Button>
+            </div>
+          </form>
+        </ToolPanel>
+
+        <ToolPanel title="Common archetypes" description="Start from a typical prompt." icon={Tag}>
+          <div className="flex flex-wrap gap-2">
             {SECONDARY_ARCHETYPES.map((a) => (
               <button
                 key={a.id}
-                onClick={() => setPrompt(a.prompt)}
-                className="rounded-lg border border-border bg-card p-3 text-left hover:border-border/80 transition-colors"
+                type="button"
+                onClick={() => {
+                  setPrompt(a.prompt);
+                  analyze(a.prompt);
+                }}
+                disabled={loading}
+                className="rounded-full border border-border-strong bg-surface px-3 py-1.5 text-xs text-foreground transition-colors duration-200 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
-                <p className="text-xs font-medium text-foreground">{a.name}</p>
-                <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{a.prompt}</p>
+                {a.name}
               </button>
             ))}
           </div>
-        </div>
-      )}
+        </ToolPanel>
+      </div>
 
-      {/* Results */}
-      {result && (
-        <div className="space-y-8">
-          {/* Classification */}
-          <section>
-            <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-1.5">
-              <Tag className="h-4 w-4" /> Prompt Classification
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {result.archetypes.map((a) => (
-                <span
-                  key={a.id}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/10 border border-violet-500/20 px-3 py-1.5 text-sm text-violet-300"
+      <div className="space-y-6 lg:col-span-3" aria-live="polite">
+        {!result ? (
+          <EmptyState
+            icon={Lightbulb}
+            title="Paste a prompt to get started"
+            description="You'll see which archetype it fits, which of your own reflections you could build on, and a suggested structure."
+            action={
+              <Button variant="outline" asChild>
+                <Link to="/hours">Add reflections in the hours tracker</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <ToolPanel
+              title="Prompt type"
+              icon={Tag}
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => {
+                    setResult(null);
+                    setPrompt("");
+                  }}
                 >
-                  <PenTool className="h-3.5 w-3.5" />
-                  {a.name}
-                </span>
-              ))}
-            </div>
-          </section>
-
-          {/* Story Fragments */}
-          <section>
-            <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-1.5">
-              <BookOpen className="h-4 w-4" /> Story Fragments from Your Reflections
-            </h3>
-            <div className="space-y-3">
-              {result.fragments.map((f) => (
-                <div
-                  key={f.id}
-                  className={`rounded-lg border p-4 ${
-                    f.relevance === "high"
-                      ? "border-emerald-500/20 bg-emerald-500/5"
-                      : "border-border bg-card"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-                    <span className="font-medium text-foreground/80">{f.source}</span>
-                    <span>&middot;</span>
-                    <span>{f.date}</span>
-                    {f.relevance === "high" && (
-                      <span className="text-emerald-400 font-medium">High relevance</span>
-                    )}
-                  </div>
-                  <p className="text-sm text-foreground italic">"{f.text}"</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Outline */}
-          <section>
-            <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-1.5">
-              <Lightbulb className="h-4 w-4" /> Suggested Outline
-            </h3>
-            <div className="rounded-lg border border-border bg-card p-5">
-              <ol className="space-y-3">
-                {result.outline.map((item, i) => (
-                  <li key={i} className="flex gap-3">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">
-                      {i + 1}
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> New prompt
+                </Button>
+              }
+            >
+              <p className="mb-3 text-sm italic text-muted-foreground">"{result.prompt}"</p>
+              {result.archetypes.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {result.archetypes.map((a) => (
+                    <span
+                      key={a.id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-indigo/25 bg-indigo/10 px-3 py-1 text-sm text-indigo"
+                    >
+                      <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                      {a.name}
                     </span>
-                    <p className="text-sm text-foreground pt-0.5">{item}</p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </section>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  This prompt doesn't match a common archetype. Pick the closest one from the list to see a suggested structure.
+                </p>
+              )}
+            </ToolPanel>
 
-          <div className="flex gap-3">
-            <Button variant="outline" onClick={() => { setResult(null); setPrompt(""); }}>
-              New Prompt
-            </Button>
-          </div>
-        </div>
-      )}
+            <ToolPanel
+              title="Stories from your reflections"
+              description="Ranked by how many prompt themes they mention."
+              icon={BookOpen}
+            >
+              {reflections.length === 0 ? (
+                <EmptyState
+                  variant="plain"
+                  size="sm"
+                  icon={Clock}
+                  title="No reflections to search yet"
+                  description="Reflections you add when logging hours show up here as material for your essays."
+                  action={
+                    <Button asChild>
+                      <Link to="/hours">Open the hours tracker</Link>
+                    </Button>
+                  }
+                />
+              ) : result.matches.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  None of your {reflections.length} reflections mention this prompt's themes. Try a different archetype, or
+                  write about a related experience next time you log hours.
+                </p>
+              ) : (
+                <ul className="space-y-3">
+                  {result.matches.map(({ reflection: r }, i) => (
+                    <li
+                      key={r.id}
+                      className={i === 0 ? "rounded-xl border border-success/25 bg-success/[0.06] p-4" : "rounded-xl border border-border bg-surface-raised p-4"}
+                    >
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground/90">{r.organization || "Activity"}</span>
+                        {formatDate(r.date) && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{formatDate(r.date)}</span>
+                          </>
+                        )}
+                        {i === 0 && <span className="font-medium text-success">Best match</span>}
+                      </div>
+                      <p className="text-sm text-foreground">{r.excerpt}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </ToolPanel>
+
+            {primary && (
+              <ToolPanel title={`Suggested structure: ${primary.name}`} icon={Lightbulb}>
+                <ol className="space-y-3">
+                  {ARCHETYPE_OUTLINES[primary.id].map((step, i) => (
+                    <li key={step} className="flex gap-3">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/10 text-xs font-medium tabular-nums text-brand-soft">
+                        {i + 1}
+                      </span>
+                      <p className="pt-0.5 text-sm text-foreground">{step}</p>
+                    </li>
+                  ))}
+                </ol>
+              </ToolPanel>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 };
 
 const SecondaryEngine = () => (
-  <div className="min-h-screen flex flex-col bg-background">
-    <Navigation />
-    <main className="flex-1 container mx-auto px-4 pt-24 pb-24 md:pb-16">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-foreground font-heading">Secondary Essay Coach</h1>
-        <p className="text-muted-foreground mt-1">Classify prompts into archetypes and surface relevant stories from your reflections.</p>
-      </div>
-      <PremiumGate featureName="Secondary Essay Coach" description="Reuse your best stories across secondary applications with ClinicalHours Premium.">
-        <SecondaryEngineContent />
-      </PremiumGate>
-    </main>
-    <Footer />
-  </div>
+  <ToolLayout
+    title={TOOL.name}
+    icon={TOOL.icon}
+    tier={TOOL.tier}
+    description="Identify what a secondary prompt is really asking, find stories in your own reflections and get a structure to write from."
+    seo={{
+      title: "Medical school secondary essay coach",
+      description:
+        "Classify medical school secondary prompts into common archetypes, find matching stories in your clinical reflections and get a suggested essay structure.",
+      path: "/secondaries",
+    }}
+  >
+    <PremiumGate
+      featureName={TOOL.name}
+      description="Reuse your strongest stories across secondary applications."
+      highlights={["Classifies 12 common prompt archetypes", "Finds matching stories in your reflections", "Suggested essay structure"]}
+      showPreview
+      previewContent={<SecondaryPreview />}
+    >
+      <SecondaryEngineContent />
+    </PremiumGate>
+  </ToolLayout>
 );
 
 export default SecondaryEngine;

@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useCallback, Fragment } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Helmet } from 'react-helmet-async';
+import { SEO } from '@/components/SEO';
 import { Check } from 'lucide-react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { isPositionDeadlinePassed } from '@/lib/positionAvailability';
 import { useAuth } from '@/hooks/useAuth';
+import { trackApplyStarted, trackApplySubmitted } from '@/lib/tracking';
 import { usePositionDetail } from '@/hooks/usePositionDetail';
 import { useProfileComplete } from '@/hooks/useProfileComplete';
 import type { ApplicationAvailability, ClinicSchedulingQuestion } from '@/types/positions';
@@ -49,7 +50,7 @@ function parseRequirements(requirements: string | null): string[] {
   if (!requirements) return [];
   return requirements
     .split(/\r?\n|;/g)
-    .map((item) => item.trim().replace(/^[\-•*]\s*/, ''))
+    .map((item) => item.trim().replace(/^[-•*]\s*/, ''))
     .filter(Boolean);
 }
 
@@ -98,6 +99,11 @@ export default function PositionApplyPage() {
   );
   const currentStep = steps[stepIndex];
   const requirementItems = useMemo(() => parseRequirements(position?.requirements ?? null), [position?.requirements]);
+
+  // apply_started: once per position per mount.
+  useEffect(() => {
+    if (positionId) trackApplyStarted(positionId, { source: 'position_apply' });
+  }, [positionId]);
 
   // Check if user already applied (new system or legacy)
   useEffect(() => {
@@ -208,7 +214,7 @@ export default function PositionApplyPage() {
 
   useEffect(() => {
     const prev = document.body.style.backgroundColor;
-    document.body.style.backgroundColor = '#0f0f0f';
+    document.body.style.backgroundColor = 'hsl(var(--background))';
     return () => {
       document.body.style.backgroundColor = prev;
     };
@@ -409,6 +415,7 @@ export default function PositionApplyPage() {
         }).catch(() => {}); // non-blocking
       }
 
+      if (positionId) trackApplySubmitted(positionId, { source: 'position_apply' });
       setSubmitted(true);
     } catch (err) {
       let message = 'Failed to submit application';
@@ -436,7 +443,7 @@ export default function PositionApplyPage() {
   };
 
   const layout = (inner: React.ReactNode) => (
-    <div className="pa-root min-h-screen">
+    <div className="pa-root min-h-dvh">
       {inner}
     </div>
   );
@@ -452,13 +459,9 @@ export default function PositionApplyPage() {
 
   return (
     <>
-      <Helmet>
-        <title>
-          Apply: {position.title} · {hospitalName || 'ClinicalHours'}
-        </title>
-      </Helmet>
+      <SEO title={`Apply: ${position.title}${hospitalName ? ` · ${hospitalName}` : ''}`} noindex />
 
-      <div className="pa-root min-h-screen">
+      <div className="pa-root min-h-dvh">
         <ApplyTopNav />
 
         <div className="pa-progress-track">
@@ -475,7 +478,7 @@ export default function PositionApplyPage() {
                 >
                   <span className="pa-step-dot">
                     {i < stepIndex ? (
-                      <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} />
+                      <Check className="h-2.5 w-2.5 text-primary-foreground" strokeWidth={3} />
                     ) : (
                       i + 1
                     )}

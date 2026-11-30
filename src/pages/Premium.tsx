@@ -1,374 +1,338 @@
-import { useState } from "react";
-import { Helmet } from "react-helmet-async";
+import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import Navigation from "@/components/Navigation";
-import Footer from "@/components/Footer";
+import { ArrowRight, Check, Lock, Minus, ShieldCheck, Sparkles } from "lucide-react";
+import { SEO } from "@/components/SEO";
+import { PageShell } from "@/components/layout/PageShell";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Section, SectionHeading } from "@/components/layout/Section";
+import { Reveal, RevealGroup, RevealItem } from "@/components/layout/Reveal";
+import { PREMIUM_PRICE_LABEL } from "@/components/PremiumGate";
+import { TOOLS } from "@/components/tools/tools";
+import { AmcasPreview, CompetencyPreview, SecondaryPreview } from "@/components/tools/ToolPreviews";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { useOpportunityCount } from "@/hooks/useOpportunityCount";
-import { Button } from "@/components/ui/button";
-import {
-  Check,
-  Sparkles,
-  Clock,
-  FileText,
-  PenTool,
-  DollarSign,
-  Search,
-  MapPin,
-  Star,
-  ArrowRight,
-  Zap,
-} from "lucide-react";
+import { trackPremiumViewed } from "@/lib/tracking";
+import { cn } from "@/lib/utils";
 
-const PLANS = [
-  {
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    description: "Everything you need to start exploring clinical opportunities.",
-    cta: "Current Plan",
-    ctaDisabled: true,
-    features: [
-      { text: "Browse thousands of opportunities", included: true },
-      { text: "Interactive map view", included: true },
-      { text: "Hospital / clinic website links", included: true },
-      { text: "Search within 25-mile radius", included: true },
-      { text: "Up to 10 search results", included: true },
-      { text: "Application cost calculator", included: true },
-      { text: "ClinicalHours Journal (basic logging)", included: true },
-      { text: "Basic profile", included: true },
-      { text: "Reflections & analytics (Hours Journal)", included: false },
-      { text: "AMCAS Activity Writer", included: false },
-      { text: "AAMC Competency Tracker", included: false },
-      { text: "Secondary Essay Coach", included: false },
-    ],
-  },
-  {
-    name: "Premium",
-    price: "$9.99",
-    period: "/ month",
-    description: "The complete pre-med toolkit. AI-powered tools to maximize your application.",
-    cta: "Upgrade to Premium",
-    ctaDisabled: false,
-    popular: true,
-    features: [
-      { text: "Everything in Free", included: true },
-      { text: "Reflections & analytics (Hours Journal)", included: true },
-      { text: "AMCAS Activity Writer + Most Meaningful Drafter", included: true },
-      { text: "AAMC Competency Tracker (17 competencies)", included: true },
-      { text: "Secondary Essay Coach", included: true },
-    ],
-  },
-  {
-    name: "Premium Annual",
-    price: "$79.99",
-    period: "/ year",
-    description: "The complete toolkit for your full application cycle.",
-    cta: "Upgrade to Annual",
-    ctaDisabled: false,
-    bestValue: true,
-    features: [
-      { text: "Everything in Premium, plus:", included: true, bold: true },
-      { text: "Save $39.89/yr vs. monthly", included: true },
-      { text: "Full application cycle coverage", included: true },
-      { text: "Early access to new features", included: true },
-      { text: "Reflections & analytics (Hours Journal)", included: true },
-      { text: "AMCAS Activity Writer + Most Meaningful Drafter", included: true },
-      { text: "AAMC Competency Tracker (17 competencies)", included: true },
-      { text: "Secondary Essay Coach", included: true },
-    ],
-  },
-];
+/**
+ * Feature rows mirror what the code actually gates:
+ * - PremiumGate: /amcas, /competencies, /secondaries
+ * - HourTracker: structured reflections need Premium (logging, breakdown and export are free)
+ * - FindApplicationButton / directLinkQuota: 1 application-link lookup per day free, unlimited on Premium
+ */
+function useFeatureRows(countLabel: string) {
+  return [
+    { label: `Search ${countLabel} clinical opportunities and the map`, free: true, premium: true },
+    { label: "Save opportunities and track your outreach", free: true, premium: true },
+    { label: "Clinical hours tracker with AMCAS and CSV export", free: true, premium: true },
+    { label: "Application cost calculator", free: true, premium: true },
+    { label: "Structured reflections on each logged session", free: false, premium: true },
+    { label: "AMCAS Activity Writer (AI drafts)", free: false, premium: true },
+    { label: "AAMC Competency Tracker", free: false, premium: true },
+    { label: "Secondary Essay Coach", free: false, premium: true },
+    { label: "Application-link finder", free: "1 lookup a day", premium: "Unlimited" },
+  ] as Array<{ label: string; free: boolean | string; premium: boolean | string }>;
+}
 
-const FEATURE_HIGHLIGHTS = [
-  {
-    icon: Clock,
-    title: "ClinicalHours Journal",
-    description: "Log clinical hours, write structured reflections, and track progress across all activities.",
-    color: "text-blue-400",
-    bg: "bg-blue-500/10",
-  },
-  {
-    icon: FileText,
-    title: "AMCAS Activity Writer",
-    description: "AI converts your logged hours and reflections into polished 700-character activity descriptions.",
-    color: "text-emerald-400",
-    bg: "bg-emerald-500/10",
-  },
-  {
-    icon: Star,
-    title: "AAMC Competency Tracker",
-    description: "Auto-tags reflections against all 17 AAMC premed competencies with gap analysis.",
-    color: "text-amber-400",
-    bg: "bg-amber-500/10",
-  },
-  {
-    icon: PenTool,
-    title: "Secondary Essay Coach",
-    description: "Classify prompts into archetypes and surface relevant story fragments from your reflections.",
-    color: "text-orange-400",
-    bg: "bg-orange-500/10",
-  },
-];
+function Cell({ value, premium }: { value: boolean | string; premium?: boolean }) {
+  if (typeof value === "string") {
+    return (
+      <span className={cn("text-xs sm:text-sm", premium ? "text-foreground" : "text-muted-foreground")}>{value}</span>
+    );
+  }
+  return value ? (
+    <Check className={cn("mx-auto h-4 w-4", premium ? "text-premium" : "text-success")} aria-label="Included" />
+  ) : (
+    <Minus className="mx-auto h-4 w-4 text-muted-foreground/50" aria-label="Not included" />
+  );
+}
+
+const PREMIUM_TOOLS = TOOLS.filter((t) => t.tier === "premium");
+const PREVIEWS: Record<string, ReactNode> = {
+  amcas: <AmcasPreview className="h-full" />,
+  competencies: <CompetencyPreview className="h-full" />,
+  secondaries: <SecondaryPreview className="h-full" />,
+};
+
+function PrimaryCta({
+  isPremium,
+  signedIn,
+  size = "lg",
+}: {
+  isPremium: boolean;
+  signedIn: boolean;
+  size?: "lg" | "default";
+}) {
+  if (isPremium) {
+    return (
+      <Button size={size} variant="outline" asChild>
+        <Link to="/premium/purchase">Manage membership</Link>
+      </Button>
+    );
+  }
+  return (
+    <Button size={size} className="gap-2" asChild>
+      <Link to={signedIn ? "/premium/purchase" : "/auth?redirect=%2Fpremium%2Fpurchase"}>
+        <Sparkles className="h-4 w-4" aria-hidden="true" />
+        {signedIn ? `Upgrade · ${PREMIUM_PRICE_LABEL}` : "Create a free account"}
+      </Link>
+    </Button>
+  );
+}
 
 const Premium = () => {
   const { user } = useAuth();
   const { isPremium } = usePremiumStatus();
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const opportunityCount = useOpportunityCount();
-  const countLabel = opportunityCount > 0 ? opportunityCount.toLocaleString() + "+" : "6,000+";
+  const countLabel = opportunityCount > 0 ? opportunityCount.toLocaleString("en-US") : "thousands of";
+  const rows = useFeatureRows(countLabel);
+
+  useEffect(() => {
+    trackPremiumViewed({ source: "premium_page" });
+  }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <Helmet>
-        <title>Premium — ClinicalHours</title>
-        <meta name="description" content="Unlock AI-powered tools for pre-med students: PathFinder opportunity matching, AMCAS Activity Writer, AAMC Competency Tracker, and more. Starting at $9.99/month." />
-      </Helmet>
-      <Navigation />
+    <PageShell background="aurora">
+      <div className="mx-auto w-full max-w-6xl">
+        <SEO
+          title="ClinicalHours Premium"
+          description={`ClinicalHours is free for finding opportunities and tracking hours. Premium (${PREMIUM_PRICE_LABEL}) adds the AMCAS Activity Writer, AAMC Competency Tracker, Secondary Essay Coach and structured reflections.`}
+          path="/premium"
+        />
 
-      <main className="flex-1 pt-20">
-        {/* Active Premium Banner */}
         {isPremium && (
-          <div className="container mx-auto px-6 pt-4">
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-5 py-3 flex items-center">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-emerald-400" />
-                <span className="text-sm font-medium text-emerald-300">Premium is active — all features are unlocked.</span>
-              </div>
-            </div>
+          <div className="mb-8 flex items-center gap-2 rounded-xl border border-success/25 bg-success/10 px-4 py-3 text-sm text-foreground">
+            <ShieldCheck className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+            Premium is active. Every tool is unlocked.
           </div>
         )}
 
-        {/* Hero */}
-        <section className="relative overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-b from-amber-500/5 via-transparent to-transparent" />
-          <div className="container mx-auto px-6 pt-16 pb-12 relative">
-            <div className="text-center max-w-3xl mx-auto">
-              <div className="inline-flex items-center gap-2 rounded-full bg-amber-500/10 px-4 py-1.5 text-sm text-amber-400 mb-6">
-                <Sparkles className="h-4 w-4" />
-                ClinicalHours Premium
-              </div>
-              <h1 className="text-4xl sm:text-5xl font-bold text-foreground font-heading mb-4">
-                Your complete pre-med
-                <br />
-                application toolkit
-              </h1>
-              <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-                AI-powered tools to find opportunities, track hours, write AMCAS descriptions,
-                map competencies, manage LORs, and plan your entire application timeline.
-              </p>
-            </div>
-          </div>
-        </section>
+        <Reveal immediate>
+          <PageHeader
+            size="hero"
+            align="center"
+            eyebrow="ClinicalHours Premium"
+            title={
+              <>
+                Free to find hours.
+                <br className="hidden sm:block" /> <span className="text-gradient-brand">Premium</span> to write about
+                them.
+              </>
+            }
+            description="Searching opportunities, saving them and logging hours stay free. Premium adds writing tools that turn those hours into your application."
+          />
+        </Reveal>
 
-        {/* Billing Toggle */}
-        <section className="container mx-auto px-6 pb-4">
-          <div className="flex items-center justify-center gap-3">
-            <button
-              onClick={() => setBillingCycle("monthly")}
-              className={`text-sm font-medium px-4 py-2 rounded-lg transition-colors ${
-                billingCycle === "monthly"
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Monthly
-            </button>
-            <button
-              onClick={() => setBillingCycle("annual")}
-              className={`text-sm font-medium px-4 py-2 rounded-lg transition-colors ${
-                billingCycle === "annual"
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Annual
-              <span className="ml-1.5 text-xs text-emerald-400">Save 33%</span>
-            </button>
-          </div>
-        </section>
-
-        {/* Pricing Cards */}
-        <section className="container mx-auto px-6 pb-20">
-          <div className="grid gap-6 md:grid-cols-2 max-w-4xl mx-auto">
-            {PLANS.map((plan) => {
-              const isCurrentPlan = (isPremium && plan.name !== "Free") || (!isPremium && plan.name === "Free");
-              const showPlan =
-                plan.name === "Free" ||
-                (plan.name === "Premium" && billingCycle === "monthly") ||
-                (plan.name === "Premium Annual" && billingCycle === "annual");
-
-              if (!showPlan && plan.name !== "Free") return null;
-
-              return (
-                <div
-                  key={plan.name}
-                  className={`relative rounded-lg border p-6 flex flex-col ${
-                    plan.popular
-                      ? "border-amber-500/40 bg-amber-500/5"
-                      : "border-border bg-card"
-                  }`}
-                >
-                  {plan.popular && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1 text-xs font-semibold text-black">
-                        <Zap className="h-3 w-3" /> Most Popular
-                      </span>
-                    </div>
-                  )}
-                  {plan.bestValue && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1 text-xs font-semibold text-white">
-                        <Star className="h-3 w-3" /> Best Value
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="min-h-[140px] mb-6">
-                    <h3 className="text-lg font-semibold text-foreground">{plan.name}</h3>
-                    <div className="mt-2 flex items-baseline gap-1">
-                      <span className="text-4xl font-bold text-foreground">{plan.price}</span>
-                      <span className="text-sm text-muted-foreground">{plan.period}</span>
-                    </div>
-                    {plan.bestValue && (
-                      <p className="mt-1 text-xs font-medium text-emerald-400">Save $39.89/yr vs. monthly</p>
-                    )}
-                    <p className="mt-2 text-sm text-muted-foreground">{plan.description}</p>
-                  </div>
-
-                  <ul className="space-y-3 flex-1">
-                    {plan.features.map((feature) => (
-                      <li key={feature.text} className="flex items-start gap-2.5">
-                        {feature.included ? (
-                          <Check className="h-4 w-4 mt-0.5 text-emerald-400 shrink-0" />
-                        ) : (
-                          <div className="h-4 w-4 mt-0.5 rounded-full border border-border shrink-0" />
-                        )}
-                        <span
-                          className={`text-sm ${
-                            feature.included ? "text-foreground" : "text-muted-foreground"
-                          } ${feature.bold ? "font-semibold" : ""}`}
-                        >
-                          {feature.text}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-
-                  <div className="mt-auto pt-6">
-                    {isCurrentPlan ? (
-                      <Button className="w-full" variant="outline" disabled>
-                        Current Plan
-                      </Button>
-                    ) : !user ? (
-                      <Button className="w-full" variant={plan.popular ? "default" : "outline"} asChild>
-                        <Link to="/auth">Sign Up First</Link>
-                      </Button>
-                    ) : (
-                      <Button
-                        className="w-full"
-                        variant={plan.popular ? "default" : "outline"}
-                        asChild
-                      >
-                        <Link to="/premium/purchase">{plan.cta}</Link>
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Feature Highlights */}
-        <section className="border-t border-border bg-card/50">
-          <div className="container mx-auto px-6 py-20">
-            <div className="text-center mb-12">
-              <h2 className="text-3xl font-bold text-foreground font-heading mb-3">
-                Everything you need for a competitive application
-              </h2>
-              <p className="text-muted-foreground max-w-2xl mx-auto">
-                From finding opportunities to submitting your AMCAS, ClinicalHours Premium
-                covers every step of the pre-med journey.
-              </p>
-            </div>
-
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 max-w-6xl mx-auto">
-              {FEATURE_HIGHLIGHTS.map((feature) => (
-                <div
-                  key={feature.title}
-                  className="rounded-lg border border-border bg-card p-5 hover:border-border/80 transition-colors"
-                >
-                  <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${feature.bg} mb-4`}>
-                    <feature.icon className={`h-5 w-5 ${feature.color}`} />
-                  </div>
-                  <h3 className="text-sm font-semibold text-foreground mb-1.5">{feature.title}</h3>
-                  <p className="text-xs text-muted-foreground leading-relaxed">{feature.description}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Free Tools Section */}
-        <section className="border-t border-border">
-          <div className="container mx-auto px-6 py-16">
-            <div className="text-center mb-10">
-              <h2 className="text-2xl font-bold text-foreground font-heading mb-2">
-                Always Free
-              </h2>
-              <p className="text-muted-foreground">
-                These core tools will always be free for all students.
-              </p>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 max-w-4xl mx-auto">
-              {[
-                { icon: MapPin, text: `Interactive map of ${countLabel} locations` },
-                { icon: Search, text: "Search hospitals & clinics" },
-                { icon: DollarSign, text: "Application cost calculator" },
-                { icon: Star, text: "Reviews & community Q&A" },
-              ].map((item) => (
-                <div key={item.text} className="flex items-center gap-3 rounded-lg border border-border bg-card p-4">
-                  <item.icon className="h-5 w-5 text-primary shrink-0" />
-                  <span className="text-sm text-foreground">{item.text}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* CTA */}
-        <section className="border-t border-border bg-gradient-to-b from-amber-500/5 to-transparent">
-          <div className="container mx-auto px-6 py-16 text-center">
-            <h2 className="text-2xl font-bold text-foreground font-heading mb-3">
-              Ready to level up your application?
-            </h2>
-            <p className="text-muted-foreground mb-6 max-w-lg mx-auto">
-              Join thousands of pre-med students using ClinicalHours Premium to
-              build stronger applications.
+        {/* Plans */}
+        <RevealGroup className="mx-auto grid max-w-4xl gap-5 md:grid-cols-2" gap={0.08}>
+          <RevealItem className="flex flex-col rounded-2xl border border-border bg-card p-6 shadow-elev-sm sm:p-7">
+            <h2 className="font-display text-lg font-semibold text-foreground">Free</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Everything you need to find and track clinical experience.
             </p>
-            {isPremium ? (
-              <p className="text-sm text-emerald-400 font-medium">You're already a Premium member. Enjoy all features!</p>
-            ) : user ? (
-              <Button size="lg" className="gap-2" asChild>
-                <Link to="/premium/purchase">
-                  Get Started <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-            ) : (
-              <Button size="lg" className="gap-2" asChild>
-                <Link to="/auth">
-                  Get Started <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Button>
-            )}
-          </div>
-        </section>
-      </main>
+            <p className="mt-5 flex items-baseline gap-1.5">
+              <span className="font-display text-4xl font-bold tabular-nums text-foreground">$0</span>
+              <span className="text-sm text-muted-foreground">forever</span>
+            </p>
+            <ul className="mt-6 flex-1 space-y-2.5">
+              {rows
+                .filter((r) => r.free)
+                .map((r) => (
+                  <li key={r.label} className="flex items-start gap-2.5 text-sm text-foreground">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                    <span>
+                      {r.label}
+                      {typeof r.free === "string" && <span className="text-muted-foreground"> ({r.free})</span>}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+            <div className="mt-7">
+              {user && isPremium ? (
+                <Button variant="outline" className="w-full" asChild>
+                  <Link to="/dashboard">Go to dashboard</Link>
+                </Button>
+              ) : user ? (
+                <Button variant="outline" className="w-full" disabled>
+                  Your current plan
+                </Button>
+              ) : (
+                <Button variant="outline" className="w-full" asChild>
+                  <Link to="/auth">Sign up free</Link>
+                </Button>
+              )}
+            </div>
+          </RevealItem>
 
-      <Footer />
-    </div>
+          <RevealItem className="relative flex flex-col rounded-2xl border border-premium/30 bg-card p-6 shadow-elev-md sm:p-7">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-2xl bg-gradient-to-b from-premium/[0.07] to-transparent"
+            />
+            <div className="relative flex items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-semibold text-foreground">Premium</h2>
+              <Badge variant="premium" className="gap-1">
+                <Sparkles className="h-3 w-3" aria-hidden="true" /> Writing tools
+              </Badge>
+            </div>
+            <p className="relative mt-1 text-sm text-muted-foreground">
+              Everything in Free, plus the tools that help you write your application.
+            </p>
+            <p className="relative mt-5 flex items-baseline gap-1.5">
+              <span className="font-display text-4xl font-bold tabular-nums text-foreground">{PREMIUM_PRICE_LABEL.split("/")[0]}</span>
+              <span className="text-sm text-muted-foreground">per month</span>
+            </p>
+            <ul className="relative mt-6 flex-1 space-y-2.5">
+              <li className="flex items-start gap-2.5 text-sm font-medium text-foreground">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-premium" aria-hidden="true" />
+                Everything in Free
+              </li>
+              {rows
+                .filter((r) => r.free !== true)
+                .map((r) => (
+                  <li key={r.label} className="flex items-start gap-2.5 text-sm text-foreground">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-premium" aria-hidden="true" />
+                    <span>
+                      {r.label}
+                      {typeof r.premium === "string" && (
+                        <span className="text-muted-foreground"> ({r.premium.toLowerCase()})</span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+            <div className="relative mt-7 space-y-2">
+              {isPremium ? (
+                <Button variant="outline" className="w-full" asChild>
+                  <Link to="/premium/purchase">Manage membership</Link>
+                </Button>
+              ) : (
+                <Button className="w-full gap-2" asChild>
+                  <Link to={user ? "/premium/purchase" : "/auth?redirect=%2Fpremium%2Fpurchase"}>
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    {user ? "Upgrade to Premium" : "Sign up to upgrade"}
+                  </Link>
+                </Button>
+              )}
+              <p className="text-center text-xs text-muted-foreground">
+                Billed monthly through Stripe. Cancel anytime.
+              </p>
+            </div>
+          </RevealItem>
+        </RevealGroup>
+
+        {/* Gated tool previews */}
+        <Section spacing="md" aria-labelledby="premium-tools">
+          <SectionHeading
+            id="premium-tools"
+            align="center"
+            eyebrow="What you unlock"
+            title="Three writing tools built on your own hours"
+            description="Each one uses the activities and reflections you log in ClinicalHours."
+          />
+          <RevealGroup className="grid gap-5 md:grid-cols-3" gap={0.06}>
+            {PREMIUM_TOOLS.map((tool) => (
+              <RevealItem key={tool.id} className="flex flex-col">
+                <Link
+                  to={tool.href}
+                  className="group flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-elev-sm transition-colors duration-200 hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="relative h-56 overflow-hidden border-b border-border bg-surface p-4">
+                    <div className={cn("h-full", !isPremium && "blur-[2px] saturate-50 opacity-60")}>
+                      {PREVIEWS[tool.id]}
+                    </div>
+                    {!isPremium && (
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-premium/30 bg-surface/90 px-3 py-1.5 text-xs font-medium text-premium shadow-elev-sm backdrop-blur-sm">
+                          <Lock className="h-3 w-3" aria-hidden="true" /> Premium
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-1 flex-col p-5">
+                    <div className="mb-2 flex items-center gap-2">
+                      <tool.icon className="h-4 w-4 text-premium" aria-hidden="true" />
+                      <h3 className="font-display text-base font-semibold text-foreground">{tool.name}</h3>
+                    </div>
+                    <p className="flex-1 text-sm text-muted-foreground">{tool.description}</p>
+                    <span className="mt-4 inline-flex items-center gap-1 text-sm text-brand-soft">
+                      {isPremium ? "Open tool" : "Preview tool"}
+                      <ArrowRight
+                        className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
+                </Link>
+              </RevealItem>
+            ))}
+          </RevealGroup>
+        </Section>
+
+        {/* Comparison table */}
+        <Section spacing="sm" divider aria-labelledby="compare">
+          <SectionHeading id="compare" align="center" title="Compare plans" />
+          <Reveal className="mx-auto max-w-3xl overflow-hidden rounded-2xl border border-border bg-card shadow-elev-sm">
+            <table className="w-full text-sm">
+              <caption className="sr-only">Free and Premium features</caption>
+              <thead>
+                <tr className="border-b border-border bg-surface-raised/60">
+                  <th scope="col" className="px-4 py-3 text-left font-medium text-muted-foreground sm:px-5">
+                    Feature
+                  </th>
+                  <th scope="col" className="w-24 px-2 py-3 text-center font-medium text-foreground sm:w-32">
+                    Free
+                  </th>
+                  <th scope="col" className="w-24 px-2 py-3 text-center font-medium text-premium sm:w-32">
+                    Premium
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {rows.map((r) => (
+                  <tr key={r.label}>
+                    <th scope="row" className="px-4 py-3 text-left font-normal text-foreground sm:px-5">
+                      {r.label}
+                    </th>
+                    <td className="px-2 py-3 text-center">
+                      <Cell value={r.free} />
+                    </td>
+                    <td className="px-2 py-3 text-center">
+                      <Cell value={r.premium} premium />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Reveal>
+        </Section>
+
+        <Section spacing="md" divider aria-labelledby="premium-cta">
+          <Reveal className="mx-auto max-w-2xl text-center">
+            <h2
+              id="premium-cta"
+              className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+            >
+              {isPremium ? "You're all set" : "Start free. Upgrade when you start writing."}
+            </h2>
+            <p className="mt-3 text-muted-foreground">
+              {isPremium
+                ? "Every Premium tool is unlocked on your account."
+                : "Use ClinicalHours free while you build hours, and upgrade when application season starts."}
+            </p>
+            <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <PrimaryCta isPremium={isPremium} signedIn={!!user} />
+              <Button size="lg" variant="ghost" asChild>
+                <Link to="/tools">See all tools</Link>
+              </Button>
+            </div>
+          </Reveal>
+        </Section>
+      </div>
+    </PageShell>
   );
 };
 

@@ -1,0 +1,357 @@
+{
+ "foundation": {
+  "summary": "The foundation phase is finished. `npx tsc --noEmit -p tsconfig.app.json` is clean, and `npm run build` passes with VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY set. Without those two vars a production build stops on purpose with a clear error. eslint is clean on every file I created or touched.\n\nI kept the earlier partial work on tokens, fonts and dependencies and built on it. I did not revert or redo any of it.\n\n- **Design tokens (src/index.css, tailwind.config.ts):**\n  - Dark-only palette: ink background hsl(222 22% 5%), three surface levels, two hairline border strengths.\n  - Colours: teal primary (168 76% 42%) with a lighter teal for text on dark, indigo accent, and success / warning / destructive / premium (amber) / info.\n  - Radius is 0.75rem, and there are named shadow levels with a soft inner highlight.\n  - Utility classes: `.surface`, `.glass` (nav and overlays only), `.text-gradient-brand`, `.eyebrow`, `.bg-grid`, fade masks, `.skeleton-shimmer`, and an opt-in `.touch-target`.\n  - The global 44px mobile minimum size rule and the 14px html font size are gone.\n  - The old bouncy animation classes are still used by other files, so I kept them as a short 12px fade that is never left invisible. Reduced motion is respected.\n- **Fonts:** Inter Variable for UI and Plus Jakarta Sans Variable for headings, both latin-only. Only two font files ship in the build. DM Sans, Geist Mono and Lora are removed.\n- **Dependencies:** marked and web-vitals are installed and lovable-tagger is removed. react-helmet-async was already installed, and HelmetProvider is already mounted.\n- **vite.config.ts:**\n  - The public Mapbox token is now always used when the env var is missing, so the map keeps its tiles.\n  - I removed the two map chunk entries. The 1.8MB Mapbox chunk is no longer preloaded on the landing page; it now loads only with the map.\n- **index.html:** added `theme-color`, `color-scheme` dark, and a dark inline background on `<html>` to avoid a white flash. Existing SEO tags are left in place.\n- **UI primitives:** restyled 16 shadcn components without changing their APIs: button, card, badge (new `soft`/`success`/`warning`/`premium`/`indigo` variants), input, textarea, select, skeleton (now shimmer), dialog, alert-dialog, sheet, drawer, dropdown, popover, tooltip, tabs and toast.\n- **New shared code:**\n  - `src/lib/motion.ts` (presets) and `src/components/layout/Reveal.tsx` (Reveal / RevealGroup / RevealItem). Content renders fully visible under reduced motion or when IntersectionObserver is missing.\n  - `src/lib/site.ts` (SITE_URL, SITE_NAME, absoluteUrl) and `src/components/SEO.tsx`.\n  - `src/components/layout/`: PageShell, PageHeader, Section, SectionHeading, EmptyState, AuroraBackground (pure CSS) and skeletons (PageSkeleton, NavSkeleton, CardSkeleton, CardGridSkeleton, ListSkeleton, TableSkeleton, StatSkeleton, PageHeaderSkeleton).\n- **Routing (src/App.tsx):**\n  - `/opportunities` and `/opportunities/:slug` are public. StudentOnlyRoute now takes `allowPublic`, which only redirects hospital members and shows no loading state.\n  - Protected routes show a skeleton page instead of a spinner, and the redirect back from sign-in now keeps the query string.\n  - `/admin` redirects to `/analytics`. The existing AdminDashboard moved to `/admin/ops`, still behind AdminOnlyRoute.\n  - Seven new lazy routes point at placeholder pages (listed in files created). The placeholders are marked noindex.\n  - The full-screen loading spinner is replaced by the skeleton page.\n  - Fixed the stale reload-flag bug in lazyRetry: the flag is now cleared after any successful chunk load, and storage access is wrapped in try/catch.\n- **src/layouts/StudentAnalyticsLayout.tsx** (not mine): one-line fix so its \"Admin OS\" back button goes to `/admin/ops` instead of looping back to `/analytics`.\n- **ThemeToggle.tsx** already renders nothing. I kept it because Navigation still imports it.\n- **Docs:** every token and primitive is documented, with usage snippets, in `docs/revamp/design-system.md`.",
+  "files_changed": [
+   "/Users/shivam/ClinicalHours/src/index.css",
+   "/Users/shivam/ClinicalHours/src/App.css",
+   "/Users/shivam/ClinicalHours/tailwind.config.ts",
+   "/Users/shivam/ClinicalHours/src/main.tsx",
+   "/Users/shivam/ClinicalHours/index.html",
+   "/Users/shivam/ClinicalHours/vite.config.ts",
+   "/Users/shivam/ClinicalHours/package.json",
+   "/Users/shivam/ClinicalHours/package-lock.json",
+   "/Users/shivam/ClinicalHours/src/App.tsx",
+   "/Users/shivam/ClinicalHours/src/components/StudentOnlyRoute.tsx",
+   "/Users/shivam/ClinicalHours/src/components/LoadingSpinner.tsx",
+   "/Users/shivam/ClinicalHours/src/layouts/StudentAnalyticsLayout.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/button.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/card.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/badge.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/input.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/textarea.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/select.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/skeleton.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/dialog.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/alert-dialog.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/sheet.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/drawer.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/dropdown-menu.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/popover.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/tooltip.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/tabs.tsx",
+   "/Users/shivam/ClinicalHours/src/components/ui/toast.tsx"
+  ],
+  "files_created": [
+   "/Users/shivam/ClinicalHours/src/lib/motion.ts",
+   "/Users/shivam/ClinicalHours/src/lib/site.ts",
+   "/Users/shivam/ClinicalHours/src/components/SEO.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/PageShell.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/PageHeader.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/Section.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/EmptyState.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/AuroraBackground.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/Skeletons.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/Reveal.tsx",
+   "/Users/shivam/ClinicalHours/src/components/layout/index.ts",
+   "/Users/shivam/ClinicalHours/src/pages/Tools.tsx",
+   "/Users/shivam/ClinicalHours/src/pages/ClinicalHoursTrackerLanding.tsx",
+   "/Users/shivam/ClinicalHours/src/pages/GuidesIndex.tsx",
+   "/Users/shivam/ClinicalHours/src/pages/Guide.tsx",
+   "/Users/shivam/ClinicalHours/src/pages/StateHub.tsx",
+   "/Users/shivam/ClinicalHours/src/pages/CityHub.tsx",
+   "/Users/shivam/ClinicalHours/src/pages/DataPage.tsx",
+   "/Users/shivam/ClinicalHours/docs/revamp/design-system.md"
+  ],
+  "files_deleted": [],
+  "unfinished": [
+   "The seven placeholder pages (/tools, /clinical-hours-tracker, /guides, /guides/:slug, /clinical-volunteering[/:state[/:city]], /data) are minimal 'coming soon' shells marked noindex. Their owning agents must fill them and remove noindex.",
+   "ThemeToggle.tsx is kept (it renders nothing) because Navigation.tsx still imports it. Delete it once the nav agent removes the import.",
+   "AdminOnlyRoute.tsx and HospitalOnlyRoute.tsx still show full-screen spinners. I did not own them and the hospital paths are out of scope. They could switch to PageSkeleton.",
+   "ImmersiveMap.tsx still imports mapbox-gl statically. Its chunk is lazy and no longer preloaded, but it is still 1.8MB and could be dynamic-only.",
+   "I did not do the browser visual check of the new tokens (no dev-server run in this phase). Verification so far is tsc, build and eslint."
+  ],
+  "needs_from_others": [
+   "Nav agent (src/components/Navigation.tsx): make the fixed top bar exactly h-nav (var(--nav-height) = 4rem); it is h-20 today, and PageShell/PageSkeleton offset content by --nav-height. Use the .glass class and tokens, and drop the ThemeToggle import so ThemeToggle.tsx can be deleted. Point the 'Admin' links at /admin (now goes to /analytics); ops is at /admin/ops.",
+   "Discovery agent (Opportunities.tsx, OpportunityDetail.tsx): these routes are now public through StudentOnlyRoute allowPublic. Gate save, apply, review and other auth-only actions in-page, and make sure nothing assumes `user` is non-null.",
+   "SEO agent (index.html): static description, og:* and twitter:* tags in index.html will be duplicated by per-page <SEO>/Helmet tags. Trim them to safe defaults or rely on Helmet. Also replace the googleapis Lovable favicon and logo URLs, and add public/og-image.png (referenced by DEFAULT_OG_IMAGE in src/lib/site.ts).",
+   "Admin agent (AdminDashboard.tsx, StudentAnalyticsLayout.tsx): /admin now redirects to /analytics and AdminDashboard lives at /admin/ops. Slim it to the ops-only tabs. I already changed the analytics back-link to /admin/ops.",
+   "Pages still using bg-black/text-white/hex colours, rounded-* mismatches, or `inView ? 'animate-\u2026' : 'opacity-0'` patterns should migrate to the tokens and Reveal (see docs/revamp/design-system.md).",
+   "Build/perf owner (ImmersiveMap.tsx): remove the static `import mapboxgl from 'mapbox-gl'` and use only the existing dynamic import."
+  ],
+  "notes_for_owner": "- Production builds now fail on purpose if VITE_SUPABASE_URL or VITE_SUPABASE_PUBLISHABLE_KEY is missing. Vercel already has both set, and `npm run dev` still uses fallbacks for the live project txtzthvqbmcfciujrbpk.\n- The Mapbox public (pk.*) token now always falls back, so the map never loses tiles.\n- No git state was changed and no database writes or deploys were made.\n- Design-system docs: /Users/shivam/ClinicalHours/docs/revamp/design-system.md."
+ },
+ "trackingCore": {
+  "summary": "Tracking core v2 is written but nothing is applied or deployed yet. Both migrations ran cleanly in a throwaway local Postgres 17 built to mirror the live table and column definitions, seeded with sample data, and every RPC returned correct results there. Read-only queries on live checked column names and timed the heaviest backfill step at about 3.5s over all 96k rows. TypeScript passes on the client files. The edge functions also type-check, but only against stubbed imports because Deno is not installed.\n\n**Migration A** (supabase/migrations/20261130000001_analytics_v2.sql) is additive and safe while the old client and old track function are still live:\n- Adds the new tracking_events columns, including event_id with a nullable unique index, plus indexes for clean-event queries.\n- Adds pure SQL helpers: UA parsing (bot, device, browser, OS), referrer cleaning, UTM parsing, AI-assistant detection and channel classification.\n- Adds two tables, analytics_excluded_users and analytics_internal_devices (admin-only access).\n- Adds is_internal_user(uuid). It is true for admin or moderator roles, any hospital_members row, clinic_members with onboarding_source = 'existing_staff', internal or test email patterns, and manual exclusions.\n- Adds a BEFORE INSERT trigger, tracking_events_derive(), that classifies every new row, including rows from the old client. It sets anon_id, the bot, internal and duplicate flags, device info, marks a browser internal once an internal user has used it, splits old-client rows into 30-minute sessions with their first touch, and sets the channel. Flags can only turn on, never be cleared by a client.\n- Adds analytics_backfill_events(p_since). It only runs UPDATEs (no deletes), is safe to re-run, and runs once inside the migration.\n- Adds two views, analytics_clean_events and analytics_students. analytics_students has safe columns only (no phone, Stripe ids or notes). Both are readable only by service_role and the admin RPCs.\n- Adds the nine admin RPCs, all checked against the live schema: get_student_overview (with previous period), get_student_timeseries (13 metrics including WAU and MAU), get_acquisition (signups attributed by browser stitching, AI assistants broken out), get_signup_funnel, get_content_engagement, get_student_list (server-side paging and segments), get_student_detail, get_retention_cohorts, get_data_health (zero-day gaps plus the known Oct 30 to Nov 23 outage).\n- Rewrites admin_unified_activity to use the event names the client actually sends and to read clean events only.\n\n**Security holes found and closed in Migration A:**\n- The existing assert_admin() let any caller with no logged-in user through, which includes the public anon key. Anon could call get_admin_dashboard_kpis and the other old admin RPCs. assert_admin() now uses the new analytics_is_admin_ctx() check, which allows only admins, the service role, and direct database sessions.\n- Anon also had SELECT on the admin_unified_activity and admin_student_summary views. Both are now gated to admins, and anon access is revoked.\n\n**Migration B** (20261130000002_analytics_lockdown.sql) drops the anon insert policies on tracking_events and guest_sessions and revokes direct writes. A large header says to apply it only after the new client is live.\n\n**track edge function:** Accepts the old single-event body and the new batch of up to 25. user_id comes from the bearer token, with a cache. A body user_id is accepted only from old-client requests with no Authorization header, controlled by TRACK_ACCEPT_BODY_USER_ID. It also:\n- marks a request with no Origin or Referer as a bot\n- sets device, browser, OS and country (country from edge headers; the IP is never stored)\n- marks non-production hosts and internal paths as internal\n- sets the source channel\n- replaces oversize metadata instead of cutting the JSON (which used to cause 500s)\n- rate-limits in the database via reserve_edge_rate_limit (120 events per minute per session)\n- skips duplicate event_ids\n- allows this team's Vercel origins for CORS in this function only\n\n**student-analytics:** Token is accepted only in a header (a ?token= request gets a 400), compared in constant time, and parameters are never logged. Only allowlisted reports (the new RPCs) and datasets with fixed column lists are reachable.\n\n**metric-snapshot-recompute:** Fixed the account_status bug and the 1000-row cap, removed the filter on the non-existent opportunities.is_active column, uses analytics_students, and now surfaces insert errors.\n\n**Client** (src/lib/tracking.ts, rewritten):\n- anon_id persists across login and reuses the old device id so history stays linked; session_key rotates after 30 minutes idle.\n- First touch per session, ignoring the site's own host, Google sign-in and Stripe.\n- Every event gets an event_id; events are queued and sent every 2s and on tab hide or page close.\n- Sends the bearer token when signed in; identify() on auth change.\n- Typed helpers for the full event list. All existing exports and signatures still work; user-id arguments are ignored.\n- Error tracking on 25% of page loads (at most 5 per page) and web vitals on 50%, using a dynamic import.\n- Sends nothing from /hospital*, /admin*, /analytics* or /pending-approval.\n\n**PageViewTracker:** Waits for auth via useAuth().isReady and sends one page_view per pathname change. Global guards (at most one per path per 2s, 30 per minute) stop redirect loops from flooding the table.\n\n**docs/revamp/tracking.md:** Architecture, event table with the file that should fire each event, exact metric definitions, RPC return shapes, apply and deploy order, and known limits.",
+  "files_changed": [
+   "/Users/shivam/ClinicalHours/src/lib/tracking.ts",
+   "/Users/shivam/ClinicalHours/src/components/PageViewTracker.tsx",
+   "/Users/shivam/ClinicalHours/supabase/functions/track/index.ts",
+   "/Users/shivam/ClinicalHours/supabase/functions/student-analytics/index.ts",
+   "/Users/shivam/ClinicalHours/supabase/functions/metric-snapshot-recompute/index.ts"
+  ],
+  "files_created": [
+   "/Users/shivam/ClinicalHours/supabase/migrations/20261130000001_analytics_v2.sql",
+   "/Users/shivam/ClinicalHours/supabase/migrations/20261130000002_analytics_lockdown.sql",
+   "/Users/shivam/ClinicalHours/docs/revamp/tracking.md"
+  ],
+  "unfinished": [
+   "Not applied or deployed, as instructed: both migrations and the three edge functions.",
+   "Supabase types (src/integrations/supabase/types.ts) not regenerated, so the new RPCs are untyped for the admin UI until Migration A is applied and types are regenerated.",
+   "Edge functions have not been run under Deno; they only type-check against stubbed imports.",
+   "admin_student_summary was only wrapped in an admin check, not rewritten over the clean views; the new admin UI should use get_student_list and get_student_detail instead."
+  ],
+  "needs_from_others": [
+   "src/hooks/useAuth.tsx (enterGuestMode): drop the direct supabase.from('guest_sessions').insert and its console logging, and call trackGuestModeEntered() from @/lib/tracking. This must ship before Migration B, which blocks that insert.",
+   "src/pages/Auth.tsx: call trackAuthViewed({mode}) on mount and on mode change, and trackSignupStarted(method) on email sign-up submit and on the Google button in sign-up mode. Replace trackEvent('page_view',{action:'guest_mode_entered'}) with trackGuestModeEntered(); a shim covers it meanwhile. Optionally call trackLogout() before signOut.",
+   "src/pages/GoogleAuthCallback.tsx: call trackSignupCompleted('google') when the user is new (e.g. created_at within 2 minutes), else trackLogin(id,'google'). Google sign-ups currently log only 'login'.",
+   "src/pages/VerifyEmail.tsx: call trackEmailVerified() on success.",
+   "src/pages/Settings.tsx: call trackProfileCompleted({fields_filled}) the first time university, graduation year and state are all saved.",
+   "src/pages/OpportunityDetail.tsx: call trackOpportunityViewed(id,{source:'detail'}) on mount and trackOutboundApplyClick(id, url, {source:'detail'}) on the website/apply link; also save/unsave helpers if saving there.",
+   "src/components/OpportunityDialog.tsx: call trackOpportunityViewed(id,{source:'dialog'}) on open and trackOutboundApplyClick on 'Visit website'.",
+   "src/pages/Opportunities.tsx: add trackFilterChanged(filter, value) for the type, radius and location filters, and trackOpportunityUnsaved on unsave; pass {source:'list'} to the existing calls.",
+   "Map view: call trackOpportunityViewed(id,{source:'map'}) when a marker popup opens, and trackFilterChanged for map filters.",
+   "Dashboard tracker: call trackTrackerStatusChanged(id, status) when a saved-opportunity status changes, and trackOpportunityUnsaved on remove.",
+   "src/pages/PositionApplyPage.tsx and src/pages/HospitalApplyPage.tsx: call trackApplyStarted(positionId) on mount and trackApplySubmitted(positionId) on success.",
+   "src/pages/HourTracker.tsx: call trackHoursLogged({hours, activity_type, opportunity_id, action:'created'|'edited'|'deleted'}) after each experience-entry change.",
+   "src/pages/Premium.tsx: call trackPremiumViewed(). src/pages/PremiumPurchase.tsx: call trackCheckoutStarted(plan) before create-checkout-session.",
+   "Tool pages (AMCASGenerator, CompetencyMapper, CostSimulator, SecondaryEngine, quiz): call trackToolUsed(tool, action) when a result is produced.",
+   "src/components/ErrorBoundary.tsx componentDidCatch: call trackClientError(error,{source:'error_boundary'}).",
+   "Admin UI owner: build the new /admin analytics on the nine RPCs documented in docs/revamp/tracking.md, and stop reading admin_student_summary, raw tracking_events and the old get_admin_* KPIs."
+  ],
+  "notes_for_owner": "Deploy order, also in docs/revamp/tracking.md:\n1. Apply Migration A (supabase/migrations/20261130000001_analytics_v2.sql). It is additive and runs a one-time backfill of about 10\u201315s; old-client inserts wait on the table lock for that long. It also closes a live hole: assert_admin() let anon callers through and anon could read admin_unified_activity and admin_student_summary.\n2. Deploy the edge functions track, student-analytics and metric-snapshot-recompute. track still accepts the old payload.\n3. Regenerate Supabase types.\n4. Deploy the web client with the call sites.\n5. Check that new rows have event_id set and that get_data_health().last_v2_event_at is recent.\n6. Only after step 5, and after useAuth stops inserting into guest_sessions, apply Migration B (20261130000002_analytics_lockdown.sql).\n7. A few weeks later, set TRACK_ACCEPT_BODY_USER_ID=false on the track function.\n\nOther actions for you:\n- If anything external uses student-analytics with ?token=, it must move the token to the x-api-token header. Old analytics= report names still work as aliases.\n- Add team or tester accounts that don't match the internal email patterns to public.analytics_excluded_users.\n- Untracked supabase/.temp/linked-project.json and supabase/.temp/project-ref appeared in the working tree; this agent did not create them, and they should probably be gitignored."
+ },
+ "builds": [
+  {
+   "owner": "landing",
+   "report": {
+    "summary": "The landing page and media work is finished. TypeScript and eslint are clean on all my files. The one tsc error left in the tree right now is in src/pages/Settings.tsx (line 626), which another agent is still editing. I checked the pages in a browser on a local dev server at 1280px and at 375px. A clip plays on mobile from the 720p file and pauses when scrolled off screen. There is no horizontal scroll and no console errors on /, /contact and the 404 page. I did not check the signed-in redirect in a browser.\n\nNote on testing: another agent seemed to be driving the shared browser pane (my tab kept jumping to /tools, /premium and /costs), so I did my checks in a separate tab.\n\n**Media**\n- `src/components/media/SmartVideo.tsx` shows the poster image straight away inside a fixed-ratio box, so there is no black frame and no layout shift.\n  - The video is only added when it is within about one screen of view. AV1 is tried first, then H.264.\n  - Phones, Save-Data and 2G/3G connections get the 720p file.\n  - It plays only while at least a quarter visible and the tab is open, fades in over the poster once playing, and shows only the poster under reduced motion.\n- `src/components/media/ProductVideo.tsx` is a browser-frame carousel with Search/Map tabs. Only one video plays at a time, and the next clip and its poster start loading once the current clip is half played.\n- Supporting files: `mediaSources.ts` (source choice, prefetch), `clips.ts` and `index.ts`.\n- `src/components/RotatingCa",
+    "files_created": [
+     "/Users/shivam/ClinicalHours/src/components/media/SmartVideo.tsx",
+     "/Users/shivam/ClinicalHours/src/components/media/ProductVideo.tsx",
+     "/Users/shivam/ClinicalHours/src/components/media/mediaSources.ts",
+     "/Users/shivam/ClinicalHours/src/components/media/clips.ts",
+     "/Users/shivam/ClinicalHours/src/components/media/index.ts",
+     "/Users/shivam/ClinicalHours/src/components/marketing/useSiteStats.ts",
+     "/Users/shivam/ClinicalHours/src/components/marketing/topStates.ts",
+     "/Users/shivam/ClinicalHours/src/components/marketing/storedSession.ts"
+    ],
+    "unfinished": [
+     "The students stat is hidden because the anon role cannot count profiles (live total is 1,071). It needs a public RPC; see needs_from_others. Once that is deployed, set STUDENT_COUNT_RPC = true in src/components/marketing/useSiteStats.ts.",
+     "These files are now unused by any code: public/media/hero-1..5 and hero-main (.av1.mp4, .mp4, .720.mp4, .poster.jpg), and dashboard-3 and dashboard-4. I left them in place. Delete them if no other agent adopts them. dashboard-4 shows a real user's email on the profile screen and should not be used publicly.",
+     "src/components/RotatingCarousel.tsx is a deprecated wrapper. Delete it after HeroBanner.tsx switches to ProductVideo.",
+     "The browser-frame, browser-chrome and browser-video CSS classes in src/index.css (used by the old RotatingCarousel) and the marquee keyframes are probably dead now. I do not own index.css.",
+     "I did not check the signed-in redirect in a browser (it needs a real session). The logic: if useAuth has a user, Navigate to /dashboard; while auth loads and a stored sb-*-auth-token exists, show a blank ink screen."
+    ],
+    "needs_from_others": [
+     "Discovery agent (src/pages/Opportunities.tsx): read ?q= from the URL on load. It is the search term and may be a city, 'City, ST' or a ZIP. Home hero, CTA, popular chips, the 404 search and the WebSite SearchAction JSON-LD all link to /opportunities?q=\u2026. Today Opportunities.tsx does not read searchParams at all.",
+     "Student-app agent (src/components/HeroBanner.tsx): replace `import RotatingCarousel from \"@/components/RotatingCarousel\"` with `import { ProductVideo } from \"@/components/media/ProductVideo\"` and render <ProductVideo />. Then RotatingCarousel.tsx can be deleted.",
+     "Student-app agent (src/pages/Auth.tsx): switch `import authBackground from \"@/assets/auth-background.png\"` (2.4MB) to the string \"/media/auth-bg.jpg\" (1200x1790, 111KB, already in public/media). Then src/assets/auth-background.png can be deleted. Also honor ?mode=signup: open in sign-up mode. Home and the nav 'Get started' link to /auth?mode=signup.",
+     "DB owner (migration, not applied by me): add a public student count, e.g. `create or replace function public.get_public_site_stats() returns json language sql stable security definer set search_path = public as $$ select json_build_object('students', (select count(*) from profiles)) $$; grant execute on function public.get_public_site_stats() to anon, authenticated;`. Then flip STUDENT_COUNT_RPC to true in src/components/marketing/useSiteStats.ts.",
+     "Foundation/CSS owner (src/index.css): remove the now-unused .browser-frame/.browser-chrome/.browser-dot/.browser-url/.browser-viewport/.browser-video styles and the marquee animation if nothing else uses them.",
+     "SEO/programmatic agent (StateHub): Home and Footer link to /clinical-volunteering/<slug>, where the slug is the lowercase hyphenated full state name (texas, new-york, \u2026). The list is in src/components/marketing/topStates.ts and can be reused. Remove noindex on the state pages once they have content.",
+     "Dashboard owner (src/pages/Dashboard.tsx): it still uses /hero/clinicalhours-hero-bg.webp as a fixed page background. I kept public/hero/ for that reason. Remove both together if the dashboard drops the photo, as the audit suggests."
+    ]
+   }
+  },
+  {
+   "owner": "student-app",
+   "report": {
+    "summary": "The student app shell, dashboard and auth work is finished. The previous run had already built Navigation, the \u2318K CommandPalette, the bento Dashboard, HeroBanner, HourTracker, MyApplications and tabbed Settings. That earlier work type-checks clean and already has its tracking calls and SEO tags, so I kept it as it was.\n\nThis run did the auth pages, which had not been touched yet:\n- **Auth.tsx:** rebuilt on the AuthShell split layout (form on the left, brand panel with /media/auth-bg.jpg on the right; the panel is hidden below lg). It has a clear Google button and a sign-in / sign-up switch tied to `?mode=signup`. Fields are checked when you leave them and on submit, with errors shown under each field and focus moved to the first bad one. Sign-up errors such as an existing email or a weak password now show inline instead of as toasts. Every password field has a show/hide button. All existing auth logic and edge-function calls are unchanged: the redirect checks, hospital signup, guest migration, send-verification-email, send-password-reset and remember-me.\n- **Tracking in Auth.tsx:** `trackAuthViewed` fires on mount, on mode change and when the reset view opens. `trackSignupStarted` fires on email/hospital submit and on the Google button in sign-up mode. `trackSignupCompleted` fires on email/hospital success. For Google, a sessionStorage flag is set before the OAuth redirect; on return the page calls `trackSignupCompleted('google')` if the user's created_at is under 2 minutes o",
+    "files_created": [
+     "/Users/shivam/ClinicalHours/src/components/auth/PasswordInput.tsx"
+    ],
+    "unfinished": [
+     "Real sign-in and sign-up flows (email, Google OAuth, password reset) were not tested end to end; only rendering, mode switching and inline validation were checked in the browser.",
+     "src/assets/auth-background.png is no longer used by anything and can be deleted.",
+     "src/components/onboarding/* and src/components/tutorial/* (OnboardingModal, DashboardTutorial, AddMomentDialog, ExperienceBuilder, ExperienceCard, NavLink) were deleted earlier as dead files. Onboarding is now the single dismissible NextStepCard on the dashboard."
+    ],
+    "needs_from_others": [
+     "useAuth owner (src/hooks/useAuth.tsx, enterGuestMode): remove the direct supabase.from('guest_sessions').insert (around line 159) and its console logging. Auth.tsx already calls trackGuestModeEntered({from:'auth'}). This has to ship before tracking Migration B, which blocks that insert.",
+     "Foundation owner: delete src/components/ThemeToggle.tsx. Navigation.tsx no longer imports it and nothing else references it.",
+     "Admin agent: src/pages/AdminDashboard.tsx imports missing @/components/admin/* modules (AdminFunnelTab, AdminUsersTab, etc.), which currently breaks the full tsc run."
+    ]
+   }
+  },
+  {
+   "owner": "discovery",
+   "report": {
+    "summary": "Discovery is finished. The earlier interrupted run had already done most of it, so I checked that work against the task list, kept it, and filled the gaps. `npx tsc --noEmit -p tsconfig.app.json` is clean across the tree. eslint shows 0 errors on my files; there are 3 warnings, two of them in QASection hook dependencies. I could not do a production build because `src/pages/AdminDashboard.tsx` imports `src/components/admin/AdminAutomationTab`, which no longer exists. That file belongs to another agent. I also did not check the pages in a browser.\n\n**Already in place from the earlier run (checked and kept):**\n- **/opportunities is public.** Save, review, Q&A and internal apply open an inline sign-in dialog instead of redirecting. It offers Google, email sign-up and sign-in, and returns the visitor to the same page. Logged-in users who are not verified see the existing verify-email gate. This lives in `src/components/opportunities/SignInPrompt.tsx` (`useAccountGate`) and is used by Opportunities, OpportunityDetail, ImmersiveMap, ReviewForm and QASection.\n- **Search page:**\n  - Search and filters live in the URL (`?q`, `type`, `state`, `near`, `radius`, `view`). The search box is debounced, and the home hero and command palette land on `?q=` correctly.\n  - There is a \"Use my location\" button and a radius picker.\n  - Desktop shows the list and map side by side, with a show/hide map toggle. Mobile has a floating List/Map toggle and a bottom card for the selected site.\n  - Results l",
+    "files_created": [
+     "/Users/shivam/ClinicalHours/src/components/opportunities/MapCanvas.tsx (earlier run)",
+     "/Users/shivam/ClinicalHours/src/components/opportunities/SignInPrompt.tsx (earlier run)",
+     "/Users/shivam/ClinicalHours/src/components/opportunities/opportunityUtils.ts (earlier run)",
+     "/Users/shivam/ClinicalHours/src/components/opportunities/useOpportunitySearch.ts (earlier run)",
+     "/Users/shivam/ClinicalHours/src/components/opportunities/useSavedOpportunities.ts (earlier run)"
+    ],
+    "unfinished": [
+     "Not checked in a browser (needs a dev server with the Supabase env vars). Verified so far by tsc, eslint and one live REST query.",
+     "Searching by ZIP code is not supported; the database stores only city/state strings. A ZIP could be geocoded with Mapbox into ?near= later.",
+     "The 'Sign in required' screens on the internal /apply pages still link to /auth?redirect=\u2026. These are application forms that require an account, not public browsing pages, so I left them."
+    ],
+    "needs_from_others": [
+     "Admin agent: src/pages/AdminDashboard.tsx imports src/components/admin/AdminAutomationTab, which no longer exists, so `vite build` fails (tsc passes).",
+     "Auth owner (src/pages/Auth.tsx): SignInPrompt sends people to /auth?mode=signup|signin&redirect=<path> and, for Google, saves sessionStorage 'postAuthRedirect'. Auth.tsx already reads both, but please keep honouring `?mode=` and the redirect after OAuth so visitors come back to the opportunity they were on.",
+     "Nav owner (Navigation.tsx): Opportunities, OpportunityDetail and ImmersiveMap assume the mobile student tab bar is 56px tall plus the bottom safe area, and is shown only when there is a user or guest. Please keep that height or tell me if it changes.",
+     "src/components/GuestGate.tsx (not mine) now looks unused by discovery pages; its owner can delete it if nothing else uses it."
+    ]
+   }
+  },
+  {
+   "owner": "tools",
+   "report": {
+    "summary": "The tools and premium pages are done. Most of the work was already in the tree from the interrupted run, so I checked it, kept it, and fixed copy that no longer matched the rewritten Hour Tracker. `npx tsc --noEmit -p tsconfig.app.json` and eslint pass with no errors on every file I own. In the running dev server, /clinical-hours-tracker and /premium render with no new console errors (screenshots taken). I did not run `npm run build`.\n\n**Already in place from the earlier attempt (checked and kept):**\n- `src/components/tools/ToolLayout.tsx`: one shared frame for tool pages, with breadcrumb, icon header, Free/Premium badge, description, actions, and breadcrumb JSON-LD. It also exports `TierBadge`, `ToolPanel` and `ToolStat`.\n- `src/components/tools/tools.ts` (the list of every tool and its free/premium tier), `ToolPreviews.tsx` (sample-data previews of the tool screens, used behind the blur) and `reflections.ts`.\n- The /tools hub lists every tool in a free group and a premium group, with ItemList JSON-LD and the real opportunity count from the database.\n- AMCASGenerator, CompetencyMapper, SecondaryEngine and CostSimulator all use ToolLayout with descriptive SEO and call `trackToolUsed` when they produce a result.\n- PremiumGate uses a skeleton while loading, a blurred preview behind a lock card, and fires `trackPremiumViewed` once per gate.\n- Premium has a Free vs Premium plan card, a feature list matching what the code actually gates, blurred previews of the three gated tools, ",
+    "files_created": [],
+    "unfinished": [
+     "There is no screen recording of /hours itself. The landing page uses a sample-data preview for the tracker and the real search recording (dashboard-1). A short /hours clip in /public/media (with its .poster.jpg) would be better and can go straight into `ProductVideo`.",
+     "I did not run `npm run build` this run. Verification is tsc, eslint, and dev-server screenshots of /clinical-hours-tracker and /premium."
+    ],
+    "needs_from_others": [
+     "Hour Tracker owner (src/pages/HourTracker.tsx): the 'Add reflection' menu item for signed-in users only shows when an entry has no notes (`log.source === 'supabase' && !log.notes`). That looks unintended. If it changes, or reflections stop being Premium, the copy in tools.ts, Premium.tsx and ClinicalHoursTrackerLanding.tsx needs to change too.",
+     "SEO/sitemap owner: add /tools and /clinical-hours-tracker to public/sitemap.xml if they are not there yet. Both pages are now indexable and no longer noindex.",
+     "Stripe/backend owner: `PREMIUM_PRICE_LABEL` ('$9.99/month' in PremiumGate.tsx) is the single price shown everywhere and must stay in sync with the price used by the create-checkout-session edge function."
+    ]
+   }
+  },
+  {
+   "owner": "admin",
+   "report": {
+    "summary": "The admin area is now about students only. The analytics hub at /analytics is rebuilt entirely on the nine v2 RPCs, and /admin/ops is cut down to two tabs. `tsc` reports zero errors across the whole tree. eslint on my files has 0 errors and 1 harmless fast-refresh warning in `range.tsx`. A production `vite build` passes.\n\nI could not check the pages in a browser: they need an admin sign-in, and the v2 RPCs are not in the live database yet (checked read-only), so every page would only show the banner. Chart colours were checked with the dataviz palette validator.\n\n**Analytics hub (/analytics)**\n- **Every page:** a data health strip from `get_data_health`. It shows the last clean event, the share of the last 7 days filtered out (bot / internal / duplicate split in a tooltip), zero-data days in the last 90, and the student count. When the selected range covers empty days, a note appears; it calls out the Oct 30 \u2013 Nov 23 outage. When the RPCs are missing, the strip is replaced by the 'Analytics backend not yet migrated' banner.\n- **Date range:** shared across pages; 7D / 30D / 90D or custom UTC dates, plus a refresh button.\n- **Missing backend:** each report shows a 'waiting for migration' state instead of crashing, and does not retry.\n- **Overview:** 12 KPI cards (visitors, sessions, signups, visitor\u2192signup rate, active and returning students, opportunity views, outbound apply clicks, searches, saves, hours logged, applications). Each shows the change vs the previous period and ",
+    "files_created": [
+     "/Users/shivam/ClinicalHours/src/lib/analytics/definitions.ts",
+     "/Users/shivam/ClinicalHours/src/lib/analytics/format.ts",
+     "/Users/shivam/ClinicalHours/src/lib/analytics/hooks.ts",
+     "/Users/shivam/ClinicalHours/src/lib/analytics/range.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/chartTheme.ts",
+     "/Users/shivam/ClinicalHours/src/components/analytics/InfoTip.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/ReportCard.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/KpiCard.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/RangePicker.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/AnalyticsHeader.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/TrendChart.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/BarList.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/FunnelBars.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/RetentionHeatmap.tsx",
+     "/Users/shivam/ClinicalHours/src/components/analytics/DataHealthStrip.tsx",
+     "/Users/shivam/ClinicalHours/src/pages/analytics/AcquisitionPage.tsx",
+     "/Users/shivam/ClinicalHours/src/pages/analytics/ContentPage.tsx",
+     "/Users/shivam/ClinicalHours/src/pages/analytics/RetentionPage.tsx"
+    ],
+    "unfinished": [
+     "No browser check of /analytics or /admin/ops: they need an admin sign-in, and the v2 RPCs are not in the live database yet (checked read-only), so the pages would only show the 'not yet migrated' state. Verification so far is tsc, eslint and vite build.",
+     "Supabase types are not regenerated. The RPCs are called through an untyped handle in src/lib/analytics/api.ts and each result is converted to typed values by hand. After the migration is applied and types are regenerated, the cast can be dropped.",
+     "Saved cohorts (the analytics_cohorts table and the cohort builder) are removed from the UI; the Students page segment filter and CSV export replace them.",
+     "The ops tab 'Opportunity data' still shows the existing AdminToolsTab Premium list, which reads raw tracking_events for /premium visitors (limit 100). I left it as is because it is a lookup list, not a metric."
+    ],
+    "needs_from_others": [
+     "Lead / App.tsx owner (optional): add clearly named routes /analytics/acquisition -> pages/analytics/AcquisitionPage, /analytics/content -> ContentPage, /analytics/retention -> RetentionPage, and optionally /analytics/funnel. Then update the NAV array in StudentAnalyticsLayout.tsx. Today the legacy routes reports / events / cohorts re-export these pages, so everything already works without this change.",
+     "Hooks owner: src/hooks/useAnalyticsRealtime.ts and src/hooks/useAnalyticsBackendStatus.ts are now unused (the second also calls the old get_admin_dashboard_kpis) and can be deleted.",
+     "Supabase owner: apply supabase/migrations/20261130000001_analytics_v2.sql, deploy the track edge function, then regenerate src/integrations/supabase/types.ts. Until then every analytics page shows the 'Analytics backend not yet migrated' banner.",
+     "Nav agent (src/components/Navigation.tsx): point admin links at /analytics (or /admin, which redirects there); the ops tools are at /admin/ops."
+    ]
+   }
+  },
+  {
+   "owner": "seo",
+   "report": {
+    "summary": "I finished the SEO/AEO pass, building on the earlier partial work. Pages, guides, src/lib/seo and scripts/lib were already done; I kept them and finished the rest.\n\n**Verification.** A full `npm run build` (with the Supabase env vars passed in) succeeds: vite build, then prerender in about 4s. `npx tsc --noEmit -p tsconfig.app.json` and eslint are clean on all my files. I also typechecked scripts/prerender-seo.ts on its own (tsc, strict).\n\n**Prerender output on live data:**\n- 9,516 opportunity pages, about 6.8 KB each (template plus under 3 KB of content).\n- 52 state/territory hubs and 287 city hubs (cities with 5+ listings).\n- 14 guide pages, plus /guides, /tools, /clinical-hours-tracker, /data, /opportunities and the home page.\n- Sitemaps: an index plus sitemap-pages, sitemap-locations and sitemap-opportunities-1.\n- llms-full.txt and the seo-data JSON snapshot that the client hubs read.\n- Total dist size is about 116 MB (61 MB of that is /media), under the 150 MB budget. Nothing was skipped. If output ever goes over budget, the script skips opportunity pages and logs how many.\n- With no env vars, or with `--offline`, it writes only the 23 pages that need no data and exits 0. A dry run with `--limit` and `--out` also works.\n\n**What I did:**\n1. **robots.txt** rewritten: allows everyone and blocks the private app paths (admin, analytics, dashboard, settings, profile, auth, verify, reset-password, hospital*, clinic-onboard, my-applications, apply, the opportunity apply/admin su",
+    "files_created": [
+     "/Users/shivam/ClinicalHours/scripts/prerender-seo.ts",
+     "/Users/shivam/ClinicalHours/scripts/data/ (14 CSVs moved from public/data)"
+    ],
+    "unfinished": [
+     "I did not deploy, so I could not confirm on Vercel that cleanUrls serves dist/opportunities/<slug>.html at /opportunities/<slug>, or that the catch-all rewrite to /app-shell.html works together with cleanUrls. Check on the first preview deploy: an opportunity URL should return the static HTML in view-source, and /dashboard should load the app.",
+     "Prerendered pages show the plain static fallback (styled by a small inline .pr stylesheet) until the JS bundle mounts. That is a brief visible swap on first load, the trade-off for crawlable HTML.",
+     "I relied on the earlier run for the guide citations and numbers and only spot-checked one guide (how-many-clinical-hours). Its sources are real advising pages, but I did not re-verify all 14 guides in this run.",
+     "There are 0 reviews in the database, so no AggregateRating is emitted yet. The code does emit it once reviews exist."
+    ],
+    "needs_from_others": [
+     "Owner (Vercel/domains): fix the redirect loop between clinicalhours.org and www, and 301 clinicalhours.lovable.app to https://clinicalhours.org (it still serves the old build with self-canonicals). Then submit https://clinicalhours.org/sitemap.xml in Google Search Console and Bing Webmaster Tools.",
+     "Owner: scripts/data/*.csv contain scraped contact data and are still tracked in git. Consider gitignoring them or moving them out of the repo. They no longer ship in the build.",
+     "Discovery agent (Opportunities.tsx): the hub CTAs link to /opportunities?state=TX&q=<city>. Please make sure the search page reads the state and q query params on load.",
+     "Discovery agent (OpportunityDetail.tsx): the prerendered head matches its SEO (same title format and Hospital/MedicalClinic plus BreadcrumbList), but its loading state sets the title to 'Opportunity'. Optional: skip <SEO> while loading so the prerendered title stays until the data arrives.",
+     "Foundation/whoever owns .gitignore: dist/ output now includes about 10k prerendered files. Confirm dist is ignored."
+    ]
+   }
+  }
+ ],
+ "integrate": {
+  "summary": "The integration pass is done. Typecheck, tests and the production build all pass. Every route on your list returns 200 from the dev server. Lint still exits non-zero: it reports 66 errors, but all of them are in files the revamp never touched (hospital, clinic, edge functions, old scripts). There are 0 errors in any changed file.\n\n**Checks**\n- **Typecheck:** `npx tsc --noEmit -p tsconfig.app.json` passes with 0 errors.\n- **Lint:** I fixed the 3 errors that were in changed files: `src/components/ui/textarea.tsx`, `supabase/functions/track/index.ts` and `supabase/functions/student-analytics/index.ts`. The other 66 errors and 50 warnings are in files nobody changed.\n- **Tests:** `npm run test:run` passes, 2 files and 13 tests, in about 1 second.\n  - The only test in the repo checked an admin component that the revamp deleted, so the test command failed with \"no test files\". I added two tests for the new code: `src/components/opportunities/__tests__/opportunityUtils.test.ts` and `src/lib/analytics/__tests__/format.test.ts`.\n  - After the build, the test run hung, because the test runner scans every folder by default and that includes the build output. I limited the tests to `src/**` in `vite.config.ts`.\n- **Build:** `npm run build` passes with the live Supabase URL and publishable key set.\n  - The prerender step fetched 9,516 opportunities and wrote 9,516 opportunity pages, 52 state pages and 287 city pages: 9,934 files in total and 9,877 HTML pages in `dist`. It also wrote four sitemap files.\n  - `dist` is 71.9 MB of files (100 MB on disk). JS/CSS is 5.5 MB and `/media` is 8.1 MB.\n  - The largest JS chunks: mapbox-gl 1,774 kB (487 kB gzipped, only loaded on map pages), analytics OverviewPage 405 kB (111 kB gzipped, admin only), main bundle 347 kB (99 kB gzipped), react-vendor 157 kB, use-reduced-motion 125 kB, ui-vendor 107 kB, Auth 86 kB.\n- **Dev server routes:** these all returned 200: `/`, `/opportunities`, `/opportunities/-cherokee-indian-hospital` (a real slug from the database), `/guides`, `/guides/how-to-get-clinical-hours`, `/clinical-volunteering`, `/clinical-volunteering/texas`, `/clinical-hours-tracker`, `/tools`, `/data` and `/analytics`.\n  - The dev server returns its app shell for any path, so I also loaded the source module behind each page through the dev server. All of them compiled with no errors in the dev log.\n  - I confirmed the prerendered HTML exists in `dist` for the guide, state, opportunity, tools, data and tracker pages.\n  - The dev server is stopped.\n\n**Cross-agent requests I resolved**\n- **Guest mode (`src/hooks/useAuth.tsx`):** removed the direct `guest_sessions` insert and its console logging. The only caller, Auth, already calls `trackGuestModeEntered`. This had to ship before tracking Migration B.\n- **Error tracking (`src/components/ErrorBoundary.tsx`):** errors caught there are now sent with `trackClientError(error, {source: 'error_boundary'})`.\n- **Analytics routes (`src/App.tsx`):** `/analytics/acquisition`, `/analytics/content` and `/analytics/retention` now point straight at the real pages. The old `/reports`, `/events` and `/cohorts` paths redirect to them. I updated the nav in `StudentAnalyticsLayout.tsx` and a link in `OverviewPage.tsx`, and deleted the three pass-through page files.\n- **Opportunity detail page:** it no longer sets the title to \"Opportunity\" while loading, so the prerendered title and meta tags stay until the data arrives.\n- **Unused animation:** removed the marquee animation from `tailwind.config.ts`. The old browser-frame CSS was already gone.\n- **Already done, nothing needed:**\n  - Most tracking calls were already in place: auth, opportunity views, outbound apply clicks, filters, tracker, apply pages, hours, premium, checkout and tools.\n  - HeroBanner already uses ProductVideo.\n  - Navigation is already the 4rem nav height, uses the `.glass` class and links to `/analytics` and `/admin/ops`.\n  - The opportunities search already reads `?q` and `?state` from the URL.\n  - `index.html` already has trimmed head tags with the new favicons.\n  - The map loads mapbox-gl only on demand.\n  - `dist` is in `.gitignore`.\n  - There are no lovable.app links left; the two remaining matches are a hostname filter in `tracking.ts` and an error-message cleaner, both on purpose.\n- **Google sign-up:** `GoogleAuthCallback.tsx` turned out to handle Gmail connection for hospitals, not student sign-in, so I left it alone. Auth.tsx already records Google sign-ups.\n\n**Dead code deleted (each checked with an import scan and grep)**\n- **Source files:** RotatingCarousel, ThemeToggle, GuestGate, Breadcrumbs, LoadingSpinner, `analytics/ExportButton`, `layout/CinematicLayout`, `App.css`, `hooks/useInView`, `hooks/useAnalyticsRealtime`, `hooks/useAnalyticsBackendStatus`, `lib/api/adminAnalytics`, `lib/geolocation`, `lib/opportunityPrefetch` and `services/savedOpportunities`. Also the analytics shim pages ReportsPage, EventsPage and CohortsPage.\n- **Images and video:**\n  - `src/assets/auth-background.png` (2.4 MB).\n  - `public/media/hero-*` and `hero-main.*` (24 files), `dashboard-3.*`, `dashboard-4.*` and `logo-192.png`. dashboard-4 showed a real user's email.\n  - `public/hero/`, the old dashboard background.\n  - `public/media` went from 56 MB to 7.6 MB.\n\n**Style sweep (hex colours, font-mono, Times, invisible reveals)**\n- The only hex colours left on student-facing pages are the official Google logo colours on the two Google buttons.\n- font-mono is only used for code-like text: the \"DELETE\" confirmation in Settings, error details, and the admin tables.\n- There is no Times New Roman or `font-serif` anywhere.\n- The remaining `opacity-0` uses are state toggles (the nav glass on scroll, the video fade-in, a selected-item check), not reveals that can leave content invisible.\n\n**Files changed:** `src/hooks/useAuth.tsx`, `src/components/ErrorBoundary.tsx`, `src/App.tsx`, `src/layouts/StudentAnalyticsLayout.tsx`, `src/pages/analytics/OverviewPage.tsx`, `src/pages/OpportunityDetail.tsx`, `tailwind.config.ts`, `vite.config.ts`, `src/components/ui/textarea.tsx`, `supabase/functions/track/index.ts` and `supabase/functions/student-analytics/index.ts`. Plus the two new test files and the deletions above.\n\n**Not done or not checked**\n- I did not look at any page in a browser; the checks were the build, the dev-server requests and module compiles.\n- The opportunity count in the default description in `index.html` ('9,500+') is hard-coded.\n- Nothing is committed, and I did not apply the migrations or deploy.",
+  "tsc_pass": true,
+  "lint_pass": false,
+  "tests_pass": true,
+  "build_pass": true,
+  "build_stats": "npm run build passes. The prerender step writes 9,934 files: 9,516 opportunity pages, 52 state hubs, 287 city hubs, the guides and tools pages, and 4 sitemap files. That is 9,877 HTML files in dist. dist is 71.9 MB of files (100 MB on disk), of which assets are 5.5 MB and media 8.1 MB. Largest chunks: mapbox-gl 1,774 kB (487 kB gzipped, loaded only on map pages), analytics OverviewPage 405 kB (111 kB gzipped, admin only), main bundle 347 kB (99 kB gzipped), react-vendor 157 kB, use-reduced-motion 125 kB, ui-vendor 107 kB, Auth 86 kB.",
+  "fixed": [
+   "Removed the direct guest_sessions insert and its console logging from useAuth; Auth.tsx already calls trackGuestModeEntered",
+   "ErrorBoundary now sends caught errors with trackClientError",
+   "Added /analytics/acquisition, /content and /retention routes; the old reports/events/cohorts paths redirect to them, and the three pass-through page files are deleted",
+   "The opportunity detail page no longer replaces the prerendered title with a placeholder while loading",
+   "Fixed the 3 lint errors in changed files (textarea, track and student-analytics edge functions)",
+   "Replaced the deleted admin test with tests for opportunityUtils and the analytics formatters; limited vitest to src/** so it stops scanning dist",
+   "Deleted 18 unused source files, auth-background.png (2.4 MB) and unused public media (public/media went from 56 MB to 7.6 MB, including dashboard-4, which showed a real email)",
+   "Removed the unused marquee animation from tailwind.config.ts"
+  ],
+  "remaining_issues": [
+   "Lint exits non-zero: 66 errors and 50 warnings, all in files the revamp did not touch (hospital, clinic-dashboard, edge functions, old scripts, useAllApplications and similar). There are 0 errors in changed files.",
+   "No pages were checked in a browser. The dev server returns 200 for any path, so the route checks plus module compiles only show that the pages build, not that they render correctly.",
+   "Not applied or deployed: the analytics migrations and edge functions, and regenerating the Supabase types. Every analytics page shows the 'not yet migrated' banner until then.",
+   "The student count on the home page needs a public RPC (get_public_site_stats) before it can be shown; then set STUDENT_COUNT_RPC to true in useSiteStats.ts.",
+   "Domain and Vercel work needed: the clinicalhours.org vs www redirect loop, a 301 from the old lovable.app site, and checking that cleanUrls serves the prerendered pages on a preview deploy.",
+   "scripts/data/*.csv contain scraped contact data and are still tracked in git.",
+   "mapbox-gl is a 1.8 MB chunk; it is loaded on demand but is still large. AdminOnlyRoute and HospitalOnlyRoute still show full-screen spinners (hospital area is out of scope).",
+   "Unused files left in out-of-scope areas (some hospital, clinic and enterprise components, and shadcn ui primitives) were not deleted."
+  ]
+ },
+ "review": {
+  "findings": [
+   {
+    "severity": "major",
+    "file": "src/lib/tracking.ts",
+    "line": 375,
+    "issue": "Privacy problem that existed before the revamp and is still there. Every event's page_url is pathname + location.search. On the live DB (txtzthvqbmcfciujrbpk), 654 tracking_events rows have a page_url that carries email, uid, name, code or token query params: /verify-email 348 rows, /check-email 281 (Auth.tsx:570 builds ?email=&uid=&name=), /reset-password 23, /auth/google/callback 2 (OAuth code). The v2 client and track/index.ts:363 still store the full query string. student-analytics/index.ts:103 returns page_url in the 'events' dataset to anyone holding ANALYTICS_API_TOKEN, and get_student_detail/get_content_engagement also read it.",
+    "fix": "In tracking.ts enqueue(), send pathname only, plus an allowlist of query keys (q, state, type, utm_*). Apply the same filter in the track function before insert, so the old client is covered too: keep the path from pathOf() and rebuild the query from allowed keys only. In a follow-up migration, scrub existing rows with UPDATE tracking_events SET page_url = split_part(page_url,'?',1) WHERE page_url ~* '[?&](email|uid|name|code|token|access_token)='. Also strip referrer_url to its origin."
+   },
+   {
+    "severity": "major",
+    "file": "scripts/prerender-seo.ts",
+    "line": 171,
+    "issue": "UI glitch on every prerendered landing page (about 9,877 files, including /). The static <main class=\"pr\"> fallback sits inside #root with its own plain styling (6rem top padding, white h1). It shows until React mounts, and src/main.tsx then calls createRoot().render(), which throws that content away. The real page then appears: above-the-fold Reveal immediate blocks start at opacity 0 (src/components/layout/Reveal.tsx initial=\"hidden\"), and lazy routes show the PageSkeleton Suspense fallback first. JS users see plain text, then blank or skeleton, then a fade-in. That is a visible flash and layout shift on the main SEO entry pages, and it delays LCP.",
+    "fix": "Inline a tiny head script in the template (document.documentElement.classList.add('js')) and add `.js .pr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}` to STATIC_CSS. Crawlers and no-JS users still get the content, and JS users never see the flash. Also, on the Home hero, skip the opacity-0 initial state on the h1/LCP text (e.g. no Reveal on the h1, or initial={false})."
+   },
+   {
+    "severity": "minor",
+    "file": "supabase/migrations/20261130000002_analytics_lockdown.sql",
+    "line": 36,
+    "issue": "Wrong policy name. The live guest_sessions INSERT policy is named \"Allow anonymous insert\" (verified via pg_policies), not \"Allow anonymous insert on guest_sessions\". The DROP POLICY IF EXISTS does nothing, so the permissive policy stays. The REVOKE INSERT on line 40 still blocks writes, but the rollback comment and the intended state are wrong.",
+    "fix": "Change it to DROP POLICY IF EXISTS \"Allow anonymous insert\" ON public.guest_sessions; (you can keep the current line as well) and update the rollback comment."
+   },
+   {
+    "severity": "minor",
+    "file": "supabase/functions/track/index.ts",
+    "line": 380,
+    "issue": "For legacy single-event requests with no Authorization header, a user_id in the request body is trusted (the default while TRACK_ACCEPT_BODY_USER_ID != 'false'). The origin check falls back to validateOrigin, which allows requests with no Origin or Referer (those are only flagged is_bot). Anyone can therefore write events attributed to any student (only user_id is spoofed; the row is still stored and shows up on that student's timeline). The old function behaved the same, so this is not a regression.",
+    "fix": "Set TRACK_ACCEPT_BODY_USER_ID=false as soon as the v2 client is live, ideally as part of applying Migration B, and add that step to docs/revamp/tracking.md. Consider ignoring body user_id when Origin is missing."
+   },
+   {
+    "severity": "minor",
+    "file": "supabase/migrations/20261130000001_analytics_v2.sql",
+    "line": 819,
+    "issue": "Performance. The wau/mau branch of get_student_timeseries runs `e.user_id IN (SELECT s.id FROM analytics_students s)` inside a correlated subquery for every bucket. analytics_students calls is_internal_user() (5 EXISTS checks, including auth.users) for every profile, and the function allows up to 1000 buckets (e.g. hourly over 41 days). That can hit timeouts on the admin dashboard.",
+    "fix": "Materialize the student id set once, as the non-wau branch does: WITH st AS MATERIALIZED (SELECT id FROM analytics_students), then reference st in the per-bucket subquery. Or cap wau/mau to day/week granularity."
+   },
+   {
+    "severity": "minor",
+    "file": "src/pages/Home.tsx",
+    "line": 308,
+    "issue": "Layout shift in StatsRow. The 'students' stat is always null (STUDENT_COUNT_RPC is off), but while !stats.ready it renders as a Skeleton. Once ready it is filtered out, so the grid goes from 6 to 5 items and the col-span-2 rule moves to the last cell: a visible reflow on first visit. The hero sentence at Home.tsx:234/256 also reflows when countText goes from '' to '9,500+ '.",
+    "fix": "Leave the students item out of the array entirely while STUDENT_COUNT_RPC is false (decide statically, not after the fetch). In the hero, render a fixed fallback ('9,500+') until the live count arrives, or reserve its width."
+   },
+   {
+    "severity": "minor",
+    "file": "src/components/hospital/HospitalSidebar.tsx",
+    "line": 120,
+    "issue": "Behavior change in the hospital area. The super-admin 'Site admin' link points to /admin, which App.tsx:194 now redirects to /analytics. Hospital-approval ops moved to /admin/ops, so the link no longer opens the approvals dashboard.",
+    "fix": "Hospital area is out of scope here, so this needs the hospital owner: change the link to /admin/ops (or have it open the analytics page on purpose)."
+   },
+   {
+    "severity": "minor",
+    "file": "src/components/StudentOnlyRoute.tsx",
+    "line": 36,
+    "issue": "With allowPublic, children render before useHospitalMember resolves. A signed-in hospital member who opens /opportunities sees the student page briefly, then gets redirected to /hospital-dashboard: a content flash plus a page_view logged on the wrong page.",
+    "fix": "For allowPublic, when user is set and memberLoading is true, render the skeleton; anonymous visitors still render immediately."
+   }
+  ],
+  "migration_safe_to_apply": true,
+  "track_fn_safe_to_deploy": true
+ }
+}

@@ -2,7 +2,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Eye } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { FieldError, PasswordInput } from "./PasswordInput";
+import type { AuthField, FieldErrors } from "./types";
 
 interface SignInFormProps {
   email: string;
@@ -18,6 +21,8 @@ interface SignInFormProps {
   onSubmit: (e: React.FormEvent) => void;
   onForgotPassword: () => void;
   authError?: string;
+  fieldErrors?: FieldErrors;
+  onFieldBlur?: (field: AuthField) => void;
 }
 
 const SignInForm = ({
@@ -34,76 +39,82 @@ const SignInForm = ({
   onSubmit,
   onForgotPassword,
   authError,
+  fieldErrors = {},
+  onFieldBlur,
 }: SignInFormProps) => {
+  const disabled = loading || googleLoading;
+
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div className="space-y-2">
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      {authError && (
+        <div
+          role="alert"
+          className="rounded-[0.625rem] border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
+        >
+          {authError}
+        </div>
+      )}
+      <div className="space-y-1.5">
         <Label htmlFor="signin-email">Email</Label>
         <Input
           id="signin-email"
           type="email"
-          placeholder="you@example.com"
+          inputMode="email"
+          autoComplete="email"
+          placeholder="you@university.edu"
           value={email}
           onChange={(e) => onEmailChange(e.target.value)}
+          onBlur={() => onFieldBlur?.("email")}
           required
-          disabled={loading || googleLoading}
-          className="h-11"
+          disabled={disabled}
+          aria-invalid={!!fieldErrors.email}
+          aria-describedby={fieldErrors.email ? "signin-email-error" : undefined}
+          className={cn("h-11", fieldErrors.email && "border-destructive/60")}
         />
+        <FieldError id="signin-email-error" message={fieldErrors.email} />
       </div>
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label htmlFor="signin-password">Password</Label>
           <button
             type="button"
             onClick={onForgotPassword}
-            className="text-sm text-primary hover:underline"
+            className="rounded text-[13px] font-medium text-brand-soft hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Forgot Password?
+            Forgot password?
           </button>
         </div>
-        <div className="relative">
-          <Input
-            id="signin-password"
-            type={showPassword ? "text" : "password"}
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => onPasswordChange(e.target.value)}
-            required
-            disabled={loading || googleLoading}
-            className="h-11 pr-10"
-          />
-          <button
-            type="button"
-            onClick={onToggleShowPassword}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            aria-label={showPassword ? "Hide password" : "Show password"}
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-        </div>
+        <PasswordInput
+          id="signin-password"
+          autoComplete="current-password"
+          placeholder="Your password"
+          value={password}
+          onChange={(e) => onPasswordChange(e.target.value)}
+          visible={showPassword}
+          onToggleVisible={onToggleShowPassword}
+          required
+          disabled={disabled}
+          aria-invalid={!!fieldErrors.password}
+          aria-describedby={fieldErrors.password ? "signin-password-error" : undefined}
+          className={cn(fieldErrors.password && "border-destructive/60")}
+        />
+        <FieldError id="signin-password-error" message={fieldErrors.password} />
       </div>
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center gap-2">
         <Checkbox
           id="remember-me"
           checked={rememberMe}
           onCheckedChange={(checked) => onRememberMeChange(checked === true)}
-          disabled={loading || googleLoading}
+          disabled={disabled}
         />
-        <Label
-          htmlFor="remember-me"
-          className="text-sm font-normal text-muted-foreground cursor-pointer"
-        >
+        <Label htmlFor="remember-me" className="cursor-pointer text-sm font-normal text-muted-foreground">
           Keep me signed in
         </Label>
       </div>
-      <Button type="submit" className="w-full h-11 text-base" disabled={loading || googleLoading}>
-        {loading ? "Signing in..." : "Sign In"}
+      <Button type="submit" className="h-11 w-full text-[15px]" disabled={disabled}>
+        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+        {loading ? "Signing in…" : "Sign in"}
       </Button>
-      {authError && (
-        <p className="mt-2 text-sm text-destructive font-medium" role="alert">
-          {authError}
-        </p>
-      )}
     </form>
   );
 };

@@ -3,8 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Eye, Building2 } from "lucide-react";
-import type { HospitalOption } from "./types";
+import { Building2, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { AuthField, FieldErrors, HospitalOption } from "./types";
+import { FieldError, PasswordInput } from "./PasswordInput";
 import HospitalSignupSearch from "./HospitalSignupSearch";
 import PasswordRequirements from "./PasswordRequirements";
 
@@ -43,6 +45,10 @@ interface SignUpFormProps {
   loading: boolean;
   googleLoading: boolean;
   onSubmit: (e: React.FormEvent) => void;
+
+  // Inline validation
+  fieldErrors?: FieldErrors;
+  onFieldBlur?: (field: AuthField) => void;
 }
 
 const SignUpForm = ({
@@ -75,16 +81,21 @@ const SignUpForm = ({
   loading,
   googleLoading,
   onSubmit,
+  fieldErrors = {},
+  onFieldBlur,
 }: SignUpFormProps) => {
+  const disabled = loading || googleLoading;
+  const describe = (field: AuthField) => (fieldErrors[field] ? `signup-${field}-error` : undefined);
+
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
       {/* Hospital toggle */}
-      <div className="flex items-center space-x-3 p-3 bg-muted/30 rounded-lg border border-border/50">
+      <div className="flex items-center gap-3 rounded-[0.625rem] border border-border bg-surface/60 p-3">
         <Checkbox
           id="hospital-toggle"
           checked={isHospitalSignup}
           onCheckedChange={(checked) => onIsHospitalSignupChange(checked === true)}
-          disabled={loading || googleLoading}
+          disabled={disabled}
         />
         <Label
           htmlFor="hospital-toggle"
@@ -108,7 +119,7 @@ const SignUpForm = ({
           debouncedHospitalSearch={debouncedHospitalSearch}
           onSelect={onHospitalSelect}
           onClear={onHospitalClear}
-          disabled={loading || googleLoading}
+          disabled={disabled}
         />
       )}
 
@@ -119,32 +130,41 @@ const SignUpForm = ({
         <Input
           id="signup-name"
           type="text"
-          placeholder={isHospitalSignup ? "Dr. Jane Smith" : "John Doe"}
+          placeholder={isHospitalSignup ? "Dr. Jane Smith" : "Alex Rivera"}
           value={fullName}
           onChange={(e) => onFullNameChange(e.target.value)}
+          onBlur={() => onFieldBlur?.("fullName")}
+          autoComplete="name"
           required
-          disabled={loading || googleLoading}
-          className="h-11"
+          disabled={disabled}
+          aria-invalid={!!fieldErrors.fullName}
+          aria-describedby={describe("fullName")}
+          className={cn("h-11", fieldErrors.fullName && "border-destructive/60")}
         />
+        <FieldError id="signup-fullName-error" message={fieldErrors.fullName} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="signup-email">Email</Label>
         <Input
           id="signup-email"
           type="email"
-          placeholder="you@example.com"
+          inputMode="email"
+          autoComplete="email"
+          placeholder="you@university.edu"
           value={email}
           onChange={(e) => {
             onEmailChange(e.target.value);
             if (emailPreFilled) onEmailPreFilledChange(false);
           }}
+          onBlur={() => onFieldBlur?.("email")}
           required
-          disabled={loading || googleLoading}
-          className="h-11"
+          disabled={disabled}
+          aria-invalid={!!fieldErrors.email}
+          aria-describedby={describe("email")}
+          className={cn("h-11", fieldErrors.email && "border-destructive/60")}
         />
-        {emailPreFilled && (
-          <p className="text-xs text-green-600">Email pre-filled from your hospital page</p>
-        )}
+        <FieldError id="signup-email-error" message={fieldErrors.email} />
+        {emailPreFilled && <p className="text-xs text-success">Email pre-filled from your hospital page</p>}
       </div>
       <div className="space-y-2">
         <Label htmlFor="signup-phone">
@@ -156,32 +176,33 @@ const SignUpForm = ({
           placeholder="(555) 123-4567"
           value={phone}
           onChange={(e) => onPhoneChange(e.target.value)}
-          disabled={loading || googleLoading}
-          className="h-11"
+          onBlur={() => onFieldBlur?.("phone")}
+          autoComplete="tel"
+          disabled={disabled}
+          aria-invalid={!!fieldErrors.phone}
+          aria-describedby={describe("phone")}
+          className={cn("h-11", fieldErrors.phone && "border-destructive/60")}
         />
+        <FieldError id="signup-phone-error" message={fieldErrors.phone} />
       </div>
       <div className="space-y-2">
         <Label htmlFor="signup-password">Password</Label>
-        <div className="relative">
-          <Input
-            id="signup-password"
-            type={showPassword ? "text" : "password"}
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => onPasswordChange(e.target.value)}
-            required
-            disabled={loading || googleLoading}
-            className="h-11 pr-10"
-          />
-          <button
-            type="button"
-            onClick={onToggleShowPassword}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-            aria-label={showPassword ? "Hide password" : "Show password"}
-          >
-            <Eye className="h-4 w-4" />
-          </button>
-        </div>
+        <PasswordInput
+          id="signup-password"
+          autoComplete="new-password"
+          placeholder="At least 8 characters"
+          value={password}
+          onChange={(e) => onPasswordChange(e.target.value)}
+          onBlur={() => onFieldBlur?.("password")}
+          visible={showPassword}
+          onToggleVisible={onToggleShowPassword}
+          required
+          disabled={disabled}
+          aria-invalid={!!fieldErrors.password}
+          aria-describedby={describe("password")}
+          className={cn(fieldErrors.password && "border-destructive/60")}
+        />
+        <FieldError id="signup-password-error" message={fieldErrors.password} />
         <PasswordRequirements password={password} />
       </div>
       <div className="flex items-start space-x-3 pt-1">
@@ -189,7 +210,7 @@ const SignUpForm = ({
           id="email-opt-in"
           checked={emailOptIn}
           onCheckedChange={(checked) => onEmailOptInChange(checked === true)}
-          disabled={loading || googleLoading}
+          disabled={disabled}
           className="mt-0.5"
         />
         <Label
@@ -201,10 +222,11 @@ const SignUpForm = ({
       </div>
       <Button
         type="submit"
-        className="w-full h-11 text-base"
-        disabled={loading || googleLoading || (isHospitalSignup && !selectedOpportunity)}
+        className="h-11 w-full text-[15px]"
+        disabled={disabled || (isHospitalSignup && !selectedOpportunity)}
       >
-        {loading ? "Creating account..." : isHospitalSignup ? "Register Hospital" : "Sign Up"}
+        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+        {loading ? "Creating account…" : isHospitalSignup ? "Register hospital" : "Create free account"}
       </Button>
 
       {isHospitalSignup && (
@@ -215,11 +237,11 @@ const SignUpForm = ({
 
       <p className="text-xs text-muted-foreground text-center mt-3">
         By signing up, you agree to our{" "}
-        <Link to="/terms" className="text-primary hover:underline">
+        <Link to="/terms" className="text-brand-soft hover:underline">
           Terms
         </Link>{" "}
         and{" "}
-        <Link to="/privacy" className="text-primary hover:underline">
+        <Link to="/privacy" className="text-brand-soft hover:underline">
           Privacy Policy
         </Link>
         .

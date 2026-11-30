@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertCircle, RefreshCw, Home } from "lucide-react";
 import { logger } from "@/lib/logger";
+import { trackClientError } from "@/lib/tracking";
 
 interface Props {
   children: ReactNode;
@@ -25,12 +26,8 @@ class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    // Log error to monitoring service in production
-    const isProduction = import.meta.env.MODE === 'production' || import.meta.env.PROD;
-    if (isProduction) {
-      // Send to error tracking service (e.g., Sentry)
-      // window.Sentry?.captureException(error, { contexts: { react: errorInfo } });
-    } else {
+    trackClientError(error, { source: "error_boundary" });
+    if (!import.meta.env.PROD) {
       logger.error("ErrorBoundary caught an error", { error, errorInfo });
     }
   }

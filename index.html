@@ -1,37 +1,39 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark" style="color-scheme: dark; background-color: hsl(222 22% 5%)">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>ClinicalHours - Find Clinical Opportunities Near You</title>
-    <meta name="description" content="Find and compare clinical volunteer opportunities at hospitals, clinics, hospices, and EMT programs. Reviews from real pre-med students.">
-    <meta name="author" content="ClinicalHours" />
 
-    <!-- Fonts are self-hosted via @fontsource-variable packages (imported in main.tsx) -->
-    
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://clinicalhours.org/og-image.png" />
+    <!-- Design: dark-only. theme-color matches --background (hsl 222 22% 5%) to avoid a white flash. -->
+    <meta name="theme-color" content="#0a0c10" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Fonts (Inter Variable + Plus Jakarta Sans Variable, latin only) are self-hosted via @font-face in src/index.css -->
+    <!-- Security headers are set via vercel.json (meta tags are ignored by browsers). -->
 
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@ClinicalHours" />
-    <meta name="twitter:image" content="https://clinicalhours.org/og-image.png" />
-    
-    <!-- Security Headers are now set via vercel.json HTTP headers (meta tags ignored by browsers) -->
-    
-  <link rel="icon" type="image/x-icon" href="https://storage.googleapis.com/gpt-engineer-file-uploads/HU45Mz21wIYXnhaW6iVGssUf6c02/uploads/1766690166705-Photoroom_20251225_123234-removebg-preview.png">
-  
-  <meta property="og:title" content="ClinicalHours - Find Clinical Opportunities Near You">
-  <meta name="twitter:title" content="ClinicalHours - Find Clinical Opportunities Near You">
-  <meta property="og:description" content="Find and compare clinical volunteer opportunities at hospitals, clinics, hospices, and EMT programs. Reviews from real pre-med students.">
-  <meta name="twitter:description" content="Find and compare clinical volunteer opportunities at hospitals, clinics, hospices, and EMT programs. Reviews from real pre-med students.">
-  <meta property="og:url" content="https://clinicalhours.lovable.app/">
-  <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"WebSite","name":"ClinicalHours","url":"https://clinicalhours.lovable.app/","potentialAction":{"@type":"SearchAction","target":"https://clinicalhours.lovable.app/opportunities?q={search_term_string}","query-input":"required name=search_term_string"}}
-  </script>
-  <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"Organization","name":"ClinicalHours","url":"https://clinicalhours.lovable.app/","logo":"https://storage.googleapis.com/gpt-engineer-file-uploads/HU45Mz21wIYXnhaW6iVGssUf6c02/uploads/1766690166705-Photoroom_20251225_123234-removebg-preview.png","email":"support@clinicalhours.org","sameAs":["https://linkedin.com/company/clinicalhours"]}
-  </script>
-</head>
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/png" href="/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!--
+      Default head tags. Everything between seo:start / seo:end is replaced per route by
+      scripts/prerender-seo.ts, and data-rh="true" lets react-helmet-async (src/components/SEO.tsx)
+      replace these tags on the client instead of duplicating them. No canonical here on purpose:
+      this file is also the SPA shell for routes that set their own canonical via <SEO>.
+    -->
+    <!--seo:start-->
+    <title>ClinicalHours: Find Clinical Volunteering, Shadowing & Clinical Hours</title>
+    <meta name="description" content="ClinicalHours is a free directory of 9,500+ hospitals, clinics, hospices and EMT programs where pre-med, pre-PA and pre-nursing students find clinical hours, plus a free hours tracker." data-rh="true" />
+    <meta property="og:site_name" content="ClinicalHours" data-rh="true" />
+    <meta property="og:type" content="website" data-rh="true" />
+    <meta property="og:title" content="ClinicalHours: Find Clinical Volunteering, Shadowing & Clinical Hours" data-rh="true" />
+    <meta property="og:description" content="A free directory of 9,500+ hospitals, clinics, hospices and EMT programs where pre-health students find clinical hours." data-rh="true" />
+    <meta property="og:image" content="https://clinicalhours.org/og-image.png" data-rh="true" />
+    <meta name="twitter:card" content="summary_large_image" data-rh="true" />
+    <meta name="twitter:image" content="https://clinicalhours.org/og-image.png" data-rh="true" />
+    <script type="application/ld+json" data-rh="true">{"@context":"https://schema.org","@type":"Organization","@id":"https://clinicalhours.org/#organization","name":"ClinicalHours","url":"https://clinicalhours.org/","logo":{"@type":"ImageObject","url":"https://clinicalhours.org/logo.png","width":256,"height":256},"email":"support@clinicalhours.org","description":"ClinicalHours is a free platform for pre-med, pre-PA and pre-nursing students to find clinical volunteering, shadowing and clinical-hour opportunities at hospitals, clinics, hospices and EMT programs, then track hours and write AMCAS descriptions.","sameAs":["https://www.linkedin.com/company/clinicalhours","https://www.instagram.com/clinicalhours"]}</script>
+    <script type="application/ld+json" data-rh="true">{"@context":"https://schema.org","@type":"WebSite","@id":"https://clinicalhours.org/#website","name":"ClinicalHours","url":"https://clinicalhours.org/","publisher":{"@id":"https://clinicalhours.org/#organization"},"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://clinicalhours.org/opportunities?q={search_term_string}"},"query-input":"required name=search_term_string"}}</script>
+    <!--seo:end-->
+  </head>
 
   <body>
     <div id="root" class="min-w-0 min-h-dvh"></div>

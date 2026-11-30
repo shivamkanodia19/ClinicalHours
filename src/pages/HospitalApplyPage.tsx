@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { trackApplyStarted, trackApplySubmitted } from "@/lib/tracking";
 import { useAuth } from "@/hooks/useAuth";
 import { useProfileComplete } from "@/hooks/useProfileComplete";
 import Navigation from "@/components/Navigation";
@@ -9,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, CheckCircle2, AlertCircle, MapPin, Building2, ArrowLeft } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageSkeleton } from "@/components/layout/Skeletons";
+import { SEO } from "@/components/SEO";
 
 interface Opportunity {
   id: string;
@@ -64,6 +67,13 @@ export default function HospitalApplyPage() {
       setEmail(user.email);
     }
   }, [user?.email, email]);
+
+  // apply_started once the application form is available (legacy hospital apply has no position id).
+  useEffect(() => {
+    if (opportunity?.id && accountId) {
+      trackApplyStarted(opportunity.id, { source: "hospital_apply", opportunity_id: opportunity.id });
+    }
+  }, [opportunity?.id, accountId]);
 
   // Check if user already applied to this opportunity
   useEffect(() => {
@@ -193,6 +203,7 @@ export default function HospitalApplyPage() {
         throw new Error(rpcError.message);
       }
 
+      trackApplySubmitted(opportunity.id, { source: "hospital_apply", opportunity_id: opportunity.id });
       setSubmitted(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Submission failed. Please try again.");
@@ -203,15 +214,16 @@ export default function HospitalApplyPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
+      <>
+        <SEO title="Apply" noindex />
+        <PageSkeleton variant="detail" />
+      </>
     );
   }
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-dvh bg-background">
         <Navigation />
         <div className="container mx-auto px-4 py-12 text-center max-w-md">
           <AlertCircle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
@@ -226,10 +238,10 @@ export default function HospitalApplyPage() {
 
   if (alreadyApplied) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-dvh bg-background">
         <Navigation />
         <div className="container mx-auto px-4 py-12 text-center max-w-md">
-          <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto mb-4" />
+          <CheckCircle2 className="h-12 w-12 text-success mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2">Already applied</h2>
           <p className="text-muted-foreground mb-6">
             You've already submitted an application to {opportunity?.name ?? 'this opportunity'}.
@@ -245,7 +257,7 @@ export default function HospitalApplyPage() {
 
   if (notFound) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-dvh bg-background">
         <Navigation />
         <div className="container mx-auto px-4 py-12 text-center">
           <AlertCircle className="h-16 w-16 text-destructive mx-auto mb-4" />
@@ -265,11 +277,11 @@ export default function HospitalApplyPage() {
 
   if (submitted && opportunity) {
     return (
-      <div className="min-h-screen bg-background">
+      <div className="min-h-dvh bg-background">
         <Navigation />
         <div className="container mx-auto px-4 py-12 flex flex-col items-center text-center">
           <div className="bg-card border border-border rounded-2xl p-10 max-w-md w-full shadow-lg">
-            <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto mb-4" />
+            <CheckCircle2 className="h-16 w-16 text-success mx-auto mb-4" />
             <h2 className="text-2xl font-bold mb-2">Application Submitted!</h2>
             <p className="text-muted-foreground mb-6">
               Your application to <span className="font-semibold">{opportunity.name}</span> has been received.
@@ -285,7 +297,8 @@ export default function HospitalApplyPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
+      <SEO title={opportunity ? `Apply to ${opportunity.name}` : "Apply"} noindex />
       <Navigation />
       <div className="container mx-auto px-4 py-8 max-w-2xl">
         <Button
@@ -315,11 +328,11 @@ export default function HospitalApplyPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
               {!profileLoading && !isProfileComplete && (
-                <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3">
-                  <p className="text-sm font-medium text-amber-300">
+                <div className="rounded-lg border border-warning/30 bg-warning/10 px-4 py-3">
+                  <p className="text-sm font-medium text-warning">
                     Complete your profile before applying
                   </p>
-                  <p className="text-xs text-amber-200/90 mt-1">
+                  <p className="text-xs text-warning/90 mt-1">
                     Required fields: {missingFields.join(", ")}
                   </p>
                   <Button

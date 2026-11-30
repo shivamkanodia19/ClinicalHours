@@ -1,12 +1,26 @@
-import { useState, useEffect, useRef } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { Menu, X, Home, MapPin, Mail, LogIn, ChevronDown, User, Settings as SettingsIcon, FileText, ShieldCheck, BookOpen, BarChart3 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import type { LucideIcon } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  Clock,
+  Compass,
+  FileText,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  Map as MapIcon,
+  Menu,
+  Search,
+  Settings as SettingsIcon,
+  ShieldCheck,
+  Sparkles,
+  Wrench,
+  Building2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useAuth } from "@/hooks/useAuth";
-import { useHospitalMember } from "@/hooks/useHospitalMember";
-import { useAdminCheck } from "@/hooks/useAdminCheck";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { usePremiumStatus } from "@/hooks/usePremiumStatus";
+import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,492 +29,428 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { useAuth } from "@/hooks/useAuth";
+import { useHospitalMember } from "@/hooks/useHospitalMember";
+import { useAdminCheck } from "@/hooks/useAdminCheck";
+import { usePremiumStatus } from "@/hooks/usePremiumStatus";
+import { trackLogout } from "@/lib/tracking";
+import { cn } from "@/lib/utils";
+import { CommandPalette } from "@/components/CommandPalette";
 import logo from "@/assets/logo.png";
 
-// Icons for dropdown menu
-const dropdownIcons: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
-  "/": Home,
-  "/map": MapPin,
-  "/contact": Mail,
-  "/auth": LogIn,
-};
+interface NavItem {
+  name: string;
+  path: string;
+  icon: LucideIcon;
+}
 
-const freeToolsLinks = [
-  { name: "ClinicalHours Journal", path: "/hours" },
-  { name: "Application Cost Calculator", path: "/costs" },
+const STUDENT_LINKS: NavItem[] = [
+  { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+  { name: "Explore", path: "/opportunities", icon: Compass },
+  { name: "Map", path: "/map", icon: MapIcon },
+  { name: "Hour tracker", path: "/hours", icon: Clock },
+  { name: "Applications", path: "/my-applications", icon: FileText },
+  { name: "Tools", path: "/tools", icon: Wrench },
 ];
 
-const premiumToolsLinks = [
-  { name: "AMCAS Activity Writer", path: "/amcas" },
-  { name: "AAMC Competency Tracker", path: "/competencies" },
-  { name: "Secondary Essay Coach", path: "/secondaries" },
+const PUBLIC_LINKS: NavItem[] = [
+  { name: "Explore", path: "/opportunities", icon: Compass },
+  { name: "Map", path: "/map", icon: MapIcon },
+  { name: "Hour tracker", path: "/hours", icon: Clock },
+  { name: "Tools", path: "/tools", icon: Wrench },
+  { name: "Guides", path: "/guides", icon: BookOpen },
 ];
+
+const HOSPITAL_LINKS: NavItem[] = [{ name: "Admin", path: "/hospital-dashboard", icon: Building2 }];
+
+const BOTTOM_TABS: NavItem[] = [
+  { name: "Home", path: "/dashboard", icon: LayoutDashboard },
+  { name: "Explore", path: "/opportunities", icon: Compass },
+  { name: "Hours", path: "/hours", icon: Clock },
+  { name: "Applications", path: "/my-applications", icon: FileText },
+];
+
+/** Pages whose hero sits under the nav: start transparent, fade to glass on scroll. */
+const TRANSPARENT_AT_TOP = new Set(["/"]);
+
+function isActivePath(pathname: string, path: string) {
+  if (path === "/") return pathname === "/";
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+function initialsOf(name: string | undefined, email: string | undefined) {
+  const source = (name || email || "?").trim();
+  const parts = source.split(/[\s@._-]+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
+}
 
 const Navigation = () => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const dropdownTimeoutRef = useRef<number | null>(null);
-  const scrollRafRef = useRef<number | null>(null);
   const location = useLocation();
-  const { user, isGuest } = useAuth();
+  const navigate = useNavigate();
+  const { user, isGuest, signOut } = useAuth();
   const { member: hospitalMember } = useHospitalMember();
   const { isAdmin } = useAdminCheck();
   const { isPremium } = usePremiumStatus();
 
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
-  // Check if we're on pages that should have transparent nav
-  const isHomePage = location.pathname === "/";
-  const isDashboardPage = location.pathname === "/dashboard";
-  const hasTransparentNav = isHomePage || isDashboardPage;
+  const pathname = location.pathname;
+  const transparentAtTop = TRANSPARENT_AT_TOP.has(pathname);
+  const signedIn = !!user && !isGuest;
+  const isHospitalContext = !!hospitalMember;
+  const inStudentApp = (signedIn || isGuest) && !isHospitalContext;
 
-  // Show hover dropdown only on homepage when not logged in (guests count as not logged in for nav)
-  const showHoverDropdown = isHomePage && !user && !isGuest;
+  const links = isHospitalContext && signedIn ? HOSPITAL_LINKS : inStudentApp ? STUDENT_LINKS : PUBLIC_LINKS;
+  const isAuthOrHome = pathname === "/" || pathname.startsWith("/auth");
+  const showBottomTabs = inStudentApp && !isAuthOrHome;
 
-  // Handle scroll effect
+  // Scroll state (rAF throttled, passive). Only matters on transparent pages.
   useEffect(() => {
-    const handleScroll = () => {
-      if (scrollRafRef.current !== null) return;
-      scrollRafRef.current = window.requestAnimationFrame(() => {
-        setIsScrolled(window.scrollY > 50);
-        scrollRafRef.current = null;
+    if (!transparentAtTop) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        setScrolled(window.scrollY > 24);
+        raf = 0;
       });
     };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", handleScroll);
-      if (scrollRafRef.current !== null) {
-        window.cancelAnimationFrame(scrollRafRef.current);
+      window.removeEventListener("scroll", onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [transparentAtTop]);
+
+  // ⌘K / Ctrl+K opens the palette.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
       }
     };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Close mobile menu on route change
   useEffect(() => {
-    setIsOpen(false);
-    setIsDropdownOpen(false);
-  }, [location.pathname]);
+    setMenuOpen(false);
+  }, [pathname]);
 
-  // Handle dropdown hover with delay for smooth UX
-  const handleDropdownEnter = () => {
-    if (dropdownTimeoutRef.current) {
-      clearTimeout(dropdownTimeoutRef.current);
-    }
-    setIsDropdownOpen(true);
-  };
+  const handleSignOut = useCallback(async () => {
+    trackLogout();
+    await signOut();
+    navigate("/");
+  }, [signOut, navigate]);
 
-  const handleDropdownLeave = () => {
-    dropdownTimeoutRef.current = window.setTimeout(() => {
-      setIsDropdownOpen(false);
-    }, 150);
-  };
-
-  // Show different links based on auth state
-  const publicLinks = [
-    { name: "Home", path: "/" },
-    { name: "Map", path: "/map" },
-    { name: "Contact", path: "/contact" },
-  ];
-
-  const authenticatedLinks = [
-    { name: "Track", path: "/dashboard" },
-    { name: "Opportunities", path: "/opportunities" },
-    { name: "Applications", path: "/my-applications" },
-    ...(hospitalMember
-      ? [{ name: "Hospital Admin", path: "/hospital/admin" }]
-      : []),
-  ];
-
-  // Hospital members see only one tab: Admin portal. No opportunities, map, or my-applications.
-  const isHospitalContext = !!hospitalMember;
-  const hospitalLinks = [{ name: "Admin", path: "/hospital-dashboard" }];
-
-  // Hospital context: no student features. Otherwise authenticated or public.
-  const links =
-    user || isGuest
-      ? isHospitalContext
-        ? hospitalLinks
-        : authenticatedLinks
-      : publicLinks;
-
-  // Hide Tools dropdown in hospital context
-  const showToolsDropdown = (user || isGuest) && !isHospitalContext;
-
-  const isActive = (path: string) => location.pathname === path;
-
-  // Bottom tab bar is for student context only, not on public auth/home pages or hospital context
-  const isAuthOrHome = location.pathname === "/" || location.pathname.startsWith("/auth");
-  const isStudentContext = (user || isGuest) && !isHospitalContext;
-  const showBottomTabs = isStudentContext && !isAuthOrHome;
-
-  const bottomTabs = [
-    { name: "Track", path: "/dashboard", icon: Home },
-    { name: "Explore", path: "/opportunities", icon: MapPin },
-    { name: "Journal", path: "/hours", icon: BookOpen },
-    { name: "Applications", path: "/my-applications", icon: FileText },
-  ];
-
-  // Determine nav styles based on scroll and page
-  const navBackground = hasTransparentNav
-    ? (isScrolled ? "bg-black" : "bg-transparent")
-    : "bg-background";
-
-  const textColor = hasTransparentNav
-    ? "text-white"
-    : "text-foreground";
-
-  const logoColor = hasTransparentNav
-    ? "text-white"
-    : "text-foreground";
-
-  const borderStyle = hasTransparentNav && !isScrolled
-    ? "border-transparent"
-    : (hasTransparentNav ? "border-white/10" : "border-border");
+  const solid = !transparentAtTop || scrolled || menuOpen;
+  const displayName =
+    (user?.user_metadata?.full_name as string | undefined) || (user?.user_metadata?.name as string | undefined);
+  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
   return (
     <>
-      <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${navBackground} ${borderStyle} border-b backdrop-blur-sm bg-opacity-95`}>
-        <div className="container mx-auto px-4 sm:px-6">
-          <div className="flex h-20 min-w-0 items-center justify-between gap-2">
-            {/* Logo */}
-            <Link
-              to="/"
-              className={`flex min-w-0 max-w-[65vw] items-center gap-2 text-lg tracking-tight font-heading sm:max-w-none sm:text-xl ${logoColor}`}
-            >
-              <img src={logo} alt="ClinicalHours" className="h-8 w-8 shrink-0 object-contain" />
-              <span className="min-w-0 truncate sm:overflow-visible sm:text-clip sm:whitespace-normal">
-                <span className="font-normal">Clinical</span>
-                <span className="font-bold">Hours</span>
-              </span>
-            </Link>
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-surface-overlay focus:px-3 focus:py-2 focus:text-sm"
+      >
+        Skip to content
+      </a>
+      <header className="fixed inset-x-0 top-0 z-50 h-nav">
+        {/* Background layer fades in; height never changes, so no layout jump. */}
+        <div
+          aria-hidden="true"
+          className={cn(
+            "glass absolute inset-0 border-b transition-opacity duration-300 ease-out motion-reduce:transition-none",
+            solid ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <nav aria-label="Primary" className="container relative flex h-full items-center gap-3">
+          <Link
+            to={inStudentApp ? "/dashboard" : "/"}
+            className="flex shrink-0 items-center gap-2 rounded-lg font-display text-[1.05rem] tracking-tight text-foreground"
+            aria-label="ClinicalHours home"
+          >
+            <img src={logo} alt="" width={28} height={28} className="h-7 w-7 object-contain" decoding="async" />
+            <span>
+              <span className="font-medium">Clinical</span>
+              <span className="font-bold">Hours</span>
+            </span>
+          </Link>
 
-            {/* Desktop Navigation - Standard links for logged in users or non-homepage */}
-            {!showHoverDropdown && (
-              <div className="hidden md:flex items-center gap-6">
-                {links.map((link) => (
+          {/* Desktop links */}
+          <ul className="ml-4 hidden items-center gap-0.5 lg:flex">
+            {links.map((l) => {
+              const active = isActivePath(pathname, l.path);
+              return (
+                <li key={l.path}>
                   <Link
-                    key={link.path}
-                    to={link.path}
-                    className={`text-xs font-semibold uppercase tracking-widest transition-opacity hover:opacity-70 font-heading ${
-                      isActive(link.path) ? "opacity-100" : "opacity-80"
-                    } ${textColor}`}
+                    to={l.path}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      active
+                        ? "bg-surface-overlay/70 text-foreground"
+                        : "text-muted-foreground hover:bg-surface-raised/60 hover:text-foreground",
+                    )}
                   >
-                    {link.name}
+                    {l.name}
                   </Link>
-                ))}
-                {/* Tools dropdown for authenticated users (hidden in hospital context) */}
-                {showToolsDropdown && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className={`flex items-center gap-1 text-xs font-semibold uppercase tracking-widest transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor} outline-none`}>
-                      Tools <ChevronDown className="h-3 w-3" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-64">
-                      {/* Free tools */}
-                      <div className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                        Free Tools
-                      </div>
-                      {freeToolsLinks.map((link) => (
-                        <DropdownMenuItem key={link.path} asChild>
-                          <Link to={link.path} className="cursor-pointer">
-                            {link.name}
-                          </Link>
-                        </DropdownMenuItem>
-                      ))}
+                </li>
+              );
+            })}
+          </ul>
 
-                      {/* Premium tools — only visible to premium users */}
-                      {isPremium && premiumToolsLinks.length > 0 && (
-                        <>
-                          <DropdownMenuSeparator />
-                          <div className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-widest text-amber-400">
-                            Premium
-                          </div>
-                          {premiumToolsLinks.map((link) => (
-                            <DropdownMenuItem key={link.path} asChild>
-                              <Link
-                                to={link.path}
-                                className="cursor-pointer flex items-center justify-between gap-2"
-                              >
-                                <span>{link.name}</span>
-                              </Link>
-                            </DropdownMenuItem>
-                          ))}
-                        </>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-                {isAdmin && (
-                  <>
-                    <Link
-                      to="/analytics"
-                      className={`flex items-center gap-1 text-xs font-semibold uppercase tracking-widest transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                      title="Student Analytics"
-                    >
-                      <BarChart3 className="h-3.5 w-3.5" />
-                      Analytics
-                    </Link>
-                    <Link
-                      to="/admin"
-                      className={`flex items-center gap-1 text-xs font-semibold uppercase tracking-widest transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                      title="Admin Panel"
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Admin
-                    </Link>
-                  </>
-                )}
-                {user && !isGuest ? (
-                  <Link
-                    to="/settings"
-                    className={`text-xs font-semibold uppercase tracking-widest transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                  >
-                    Settings
-                  </Link>
-                ) : (
-                  <Link
-                    to="/auth"
-                    className={`text-xs font-semibold uppercase tracking-widest transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                  >
-                    {isGuest ? "Sign Up" : "Login / Sign Up"}
-                  </Link>
-                )}
-                <ThemeToggle />
-              </div>
-            )}
-
-            {/* Desktop Navigation - Hover dropdown for homepage when not logged in */}
-            {showHoverDropdown && (
-              <div
-                className="hidden md:flex items-center"
-                onMouseEnter={handleDropdownEnter}
-                onMouseLeave={handleDropdownLeave}
-              >
+          <div className="ml-auto flex items-center gap-1.5">
+            {/* Search */}
+            {!isHospitalContext && (
+              <>
                 <button
-                  className={`p-3 transition-all duration-300 ${textColor} hover:opacity-70`}
-                  aria-label="Menu"
-                  aria-expanded={isDropdownOpen}
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  className="hidden h-9 w-56 items-center gap-2 rounded-[0.625rem] border border-border bg-surface/70 px-3 text-sm text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground md:flex xl:w-64"
+                  aria-label="Search pages and opportunities"
                 >
-                  {/* Two bar hamburger icon */}
-                  <div className="flex flex-col gap-1.5">
-                    <div className={`w-6 h-0.5 bg-current transition-all duration-300 ${isDropdownOpen ? 'rotate-45 translate-y-2' : ''}`}></div>
-                    <div className={`w-6 h-0.5 bg-current transition-all duration-300 ${isDropdownOpen ? '-rotate-45' : ''}`}></div>
-                  </div>
+                  <Search className="h-4 w-4" aria-hidden />
+                  <span className="flex-1 text-left">Search…</span>
+                  <kbd className="rounded border border-border-strong bg-surface-raised px-1.5 py-0.5 font-sans text-[11px]">
+                    {isMac ? "⌘" : "Ctrl"} K
+                  </kbd>
                 </button>
-              </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-9 w-9 md:hidden"
+                  onClick={() => setPaletteOpen(true)}
+                  aria-label="Search"
+                >
+                  <Search className="h-[18px] w-[18px]" />
+                </Button>
+              </>
             )}
 
-            {/* Mobile Menu Button and Theme Toggle */}
-            <div className="md:hidden flex items-center gap-2">
-              <ThemeToggle />
-              <button
-                onClick={() => setIsOpen(!isOpen)}
-                className={`p-2 transition-colors ${textColor}`}
-                aria-label={isOpen ? "Close menu" : "Open menu"}
-                aria-expanded={isOpen}
-              >
-                {isOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-              </button>
-            </div>
-          </div>
-
-          {/* Mobile Navigation */}
-          {isOpen && (
-            <div className={`md:hidden py-6 space-y-4 border-t ${hasTransparentNav ? "border-white/10" : "border-border"}`}>
-              {links.map((link) => (
-                <Link
-                  key={link.path}
-                  to={link.path}
-                  onClick={() => setIsOpen(false)}
-                  className={`block text-xs font-semibold uppercase tracking-widest py-2 transition-opacity hover:opacity-70 font-heading ${
-                    isActive(link.path) ? "opacity-100" : "opacity-80"
-                  } ${textColor}`}
-                >
-                  {link.name}
-                </Link>
-              ))}
-              {/* Mobile tools section (hidden in hospital context) */}
-              {showToolsDropdown && (
-                <div className={`pt-2 border-t ${hasTransparentNav ? "border-white/10" : "border-border"}`}>
-                  <p className={`text-[10px] font-semibold uppercase tracking-widest mb-2 ${textColor} opacity-50`}>Tools</p>
-                  <p className={`text-[10px] font-semibold uppercase tracking-widest mb-1 ${textColor} opacity-60`}>Free Tools</p>
-                  {freeToolsLinks.map((link) => (
-                    <Link
-                      key={link.path}
-                      to={link.path}
-                      onClick={() => setIsOpen(false)}
-                      className={`block text-xs font-semibold uppercase tracking-widest py-2 transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                    >
-                      {link.name}
+            {/* Account */}
+            {signedIn ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-border-strong bg-surface-raised text-xs font-semibold text-foreground transition-colors hover:border-primary/50"
+                    aria-label="Account menu"
+                  >
+                    {initialsOf(displayName, user?.email)}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuLabel className="font-normal">
+                    <p className="truncate text-sm font-medium text-foreground">{displayName || "Your account"}</p>
+                    <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  {inStudentApp && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/dashboard">
+                        <LayoutDashboard className="mr-2 h-4 w-4" /> Dashboard
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem asChild>
+                    <Link to="/settings">
+                      <SettingsIcon className="mr-2 h-4 w-4" /> Settings
                     </Link>
-                  ))}
-                  {/* Premium tools — only visible to premium users */}
-                  {isPremium && premiumToolsLinks.length > 0 && (
+                  </DropdownMenuItem>
+                  {inStudentApp && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/premium">
+                        <Sparkles className="mr-2 h-4 w-4 text-premium" />
+                        {isPremium ? "Premium" : "Upgrade to Premium"}
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  {isAdmin && (
                     <>
-                      <p className={`mt-3 text-[10px] font-semibold uppercase tracking-widest mb-1 text-amber-400`}>Premium</p>
-                      {premiumToolsLinks.map((link) => (
-                        <Link
-                          key={link.path}
-                          to={link.path}
-                          onClick={() => setIsOpen(false)}
-                          className={`flex items-center justify-between text-xs font-semibold uppercase tracking-widest py-2 transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                        >
-                          <span>{link.name}</span>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Admin</DropdownMenuLabel>
+                      <DropdownMenuItem asChild>
+                        <Link to="/analytics">
+                          <BarChart3 className="mr-2 h-4 w-4" /> Analytics
                         </Link>
-                      ))}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link to="/admin/ops">
+                          <ShieldCheck className="mr-2 h-4 w-4" /> Ops console
+                        </Link>
+                      </DropdownMenuItem>
                     </>
                   )}
-                </div>
-              )}
-              {isAdmin && (
-                <div className={`pt-2 border-t ${hasTransparentNav ? "border-white/10" : "border-border"}`}>
-                  <p className={`text-[10px] font-semibold uppercase tracking-widest mb-1 ${textColor} opacity-50`}>Platform Admin</p>
-                  <Link
-                    to="/analytics"
-                    onClick={() => setIsOpen(false)}
-                    className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-widest py-2 transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                  >
-                    <BarChart3 className="h-3.5 w-3.5" />
-                    Student Analytics
-                  </Link>
-                  <Link
-                    to="/admin"
-                    onClick={() => setIsOpen(false)}
-                    className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-widest py-2 transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Admin OS
-                  </Link>
-                </div>
-              )}
-              {user && !isGuest ? (
-                <Link
-                  to="/settings"
-                  onClick={() => setIsOpen(false)}
-                  className={`block text-xs font-semibold uppercase tracking-widest py-2 transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                >
-                  Settings
-                </Link>
-              ) : (
-                <Link
-                  to="/auth"
-                  onClick={() => setIsOpen(false)}
-                  className={`block text-xs font-semibold uppercase tracking-widest py-2 transition-opacity hover:opacity-70 opacity-80 font-heading ${textColor}`}
-                >
-                  {isGuest ? "Sign Up" : "Login / Sign Up"}
-                </Link>
-              )}
-              <div className="pt-2 border-t border-border">
-                <div className="flex items-center justify-between">
-                  <span className={`text-xs font-semibold uppercase tracking-widest font-heading ${textColor} opacity-80`}>Theme</span>
-                  <ThemeToggle />
-                </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => void handleSignOut()}>
+                    <LogOut className="mr-2 h-4 w-4" /> Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <div className="hidden items-center gap-1.5 sm:flex">
+                {isGuest ? (
+                  <Badge variant="outline" className="mr-1 hidden md:inline-flex">
+                    Guest
+                  </Badge>
+                ) : (
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to="/auth">Sign in</Link>
+                  </Button>
+                )}
+                <Button asChild size="sm">
+                  <Link to="/auth?mode=signup">{isGuest ? "Create account" : "Get started"}</Link>
+                </Button>
               </div>
-            </div>
-          )}
-        </div>
-      </nav>
+            )}
 
-      {/* Desktop Dropdown Panel - Covers right third of screen */}
-      {showHoverDropdown && (
-        <div
-          className={`fixed top-0 right-0 h-screen w-1/3 bg-black z-40 transition-all duration-500 ease-out ${
-            isDropdownOpen
-              ? 'translate-x-0 opacity-100'
-              : 'translate-x-full opacity-0'
-          }`}
-          onMouseEnter={handleDropdownEnter}
-          onMouseLeave={handleDropdownLeave}
-          style={{ pointerEvents: isDropdownOpen ? 'auto' : 'none' }}
-        >
-          {/* Content container */}
-          <div className={`flex flex-col justify-center h-full px-8 transition-all duration-500 delay-100 ${
-            isDropdownOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-8'
-          }`}>
-            <nav className="flex flex-col">
-              {publicLinks.map((link, index) => {
-                const IconComponent = dropdownIcons[link.path];
+            {/* Mobile / tablet menu */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 lg:hidden"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+          </div>
+        </nav>
+      </header>
+
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="right" className="flex w-[min(86vw,340px)] flex-col gap-0 p-0">
+          <div className="border-b border-border px-5 py-4">
+            <SheetTitle className="text-base">Menu</SheetTitle>
+            <SheetDescription className="sr-only">Site navigation</SheetDescription>
+          </div>
+          <nav aria-label="Mobile" className="flex-1 overflow-y-auto px-3 py-3">
+            <ul className="space-y-0.5">
+              {links.map((l) => {
+                const active = isActivePath(pathname, l.path);
                 return (
-                  <Link
-                    key={link.path}
-                    to={link.path}
-                    className={`group flex items-center gap-4 py-6 px-4 -mx-4 text-2xl font-light text-white uppercase tracking-widest transition-all duration-300 hover:bg-white/5 ${
-                      isActive(link.path) ? "opacity-100" : "opacity-80"
-                    } ${index > 0 ? "border-t border-white/10" : ""}`}
-                    style={{
-                      transitionDelay: isDropdownOpen ? `${150 + index * 50}ms` : '0ms',
-                    }}
-                  >
-                    {IconComponent && (
-                      <IconComponent className="h-5 w-5 text-white/50 group-hover:text-white/80 transition-colors duration-300" strokeWidth={1.5} />
-                    )}
-                    <span className="font-heading group-hover:translate-x-1 transition-transform duration-300">{link.name}</span>
-                  </Link>
+                  <li key={l.path}>
+                    <Link
+                      to={l.path}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium transition-colors",
+                        active
+                          ? "bg-surface-overlay text-foreground"
+                          : "text-muted-foreground hover:bg-surface-raised hover:text-foreground",
+                      )}
+                    >
+                      <l.icon className="h-[18px] w-[18px]" aria-hidden />
+                      {l.name}
+                    </Link>
+                  </li>
                 );
               })}
-              {/* Login / Sign Up link */}
-              {(() => {
-                const IconComponent = dropdownIcons["/auth"];
-                return (
+              {inStudentApp && (
+                <li>
                   <Link
-                    to="/auth"
-                    className="group flex items-center gap-4 py-6 px-4 -mx-4 text-2xl font-light text-white uppercase tracking-widest transition-all duration-300 hover:bg-white/5 opacity-80 border-t border-white/10"
-                    style={{
-                      transitionDelay: isDropdownOpen ? `${150 + publicLinks.length * 50}ms` : '0ms',
-                    }}
+                    to="/guides"
+                    className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] font-medium text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground"
                   >
-                    {IconComponent && (
-                      <IconComponent className="h-5 w-5 text-white/50 group-hover:text-white/80 transition-colors duration-300" strokeWidth={1.5} />
-                    )}
-                    <span className="font-heading group-hover:translate-x-1 transition-transform duration-300">Login / Sign Up</span>
+                    <BookOpen className="h-[18px] w-[18px]" aria-hidden />
+                    Guides
                   </Link>
-                );
-              })()}
-            </nav>
-          </div>
+                </li>
+              )}
+            </ul>
 
-          {/* Subtle left border gradient */}
-          <div className="absolute left-0 top-0 bottom-0 w-px bg-gradient-to-b from-transparent via-white/20 to-transparent"></div>
-        </div>
-      )}
+            {isAdmin && (
+              <>
+                <p className="mb-1 mt-5 px-3 text-xs font-medium text-muted-foreground">Admin</p>
+                <ul className="space-y-0.5">
+                  <li>
+                    <Link
+                      to="/analytics"
+                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] text-muted-foreground hover:bg-surface-raised hover:text-foreground"
+                    >
+                      <BarChart3 className="h-[18px] w-[18px]" aria-hidden /> Analytics
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      to="/admin/ops"
+                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] text-muted-foreground hover:bg-surface-raised hover:text-foreground"
+                    >
+                      <ShieldCheck className="h-[18px] w-[18px]" aria-hidden /> Ops console
+                    </Link>
+                  </li>
+                </ul>
+              </>
+            )}
+          </nav>
+          <div className="space-y-2 border-t border-border p-4">
+            {signedIn ? (
+              <>
+                <Button asChild variant="outline" className="w-full justify-start">
+                  <Link to="/settings">
+                    <SettingsIcon className="mr-2 h-4 w-4" /> Settings
+                  </Link>
+                </Button>
+                <Button variant="ghost" className="w-full justify-start" onClick={() => void handleSignOut()}>
+                  <LogOut className="mr-2 h-4 w-4" /> Sign out
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild className="w-full">
+                  <Link to="/auth?mode=signup">{isGuest ? "Create free account" : "Get started free"}</Link>
+                </Button>
+                {!isGuest && (
+                  <Button asChild variant="outline" className="w-full">
+                    <Link to="/auth">
+                      <LogIn className="mr-2 h-4 w-4" /> Sign in
+                    </Link>
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {showBottomTabs && (
         <nav
-          className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-background/95 border-t border-border/80 backdrop-blur-sm"
+          aria-label="App"
+          className="glass fixed inset-x-0 bottom-0 z-40 border-t md:hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          <div className="flex items-center justify-around px-1 py-1">
-            {bottomTabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = isActive(tab.path);
+          <ul className="grid grid-cols-4">
+            {BOTTOM_TABS.map((t) => {
+              const active = isActivePath(pathname, t.path);
               return (
-                <Link
-                  key={tab.path}
-                  to={tab.path}
-                  className="flex flex-col items-center justify-center flex-1 py-1 min-h-[48px]"
-                >
-                  <div
-                    className={`flex h-8 w-8 items-center justify-center rounded-full text-xs transition-colors ${
-                      active
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground"
-                    }`}
+                <li key={t.path}>
+                  <Link
+                    to={t.path}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-[56px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
+                      active ? "text-brand-soft" : "text-muted-foreground hover:text-foreground",
+                    )}
                   >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <span
-                    className={`mt-0.5 text-[9px] font-medium leading-none ${
-                      active ? "text-primary" : "text-muted-foreground"
-                    }`}
-                  >
-                    {tab.name}
-                  </span>
-                </Link>
+                    <t.icon className="h-5 w-5" aria-hidden strokeWidth={active ? 2.25 : 1.75} />
+                    {t.name}
+                  </Link>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </nav>
       )}
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} inApp={inStudentApp} />
     </>
   );
 };

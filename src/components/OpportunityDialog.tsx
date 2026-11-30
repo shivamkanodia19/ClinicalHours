@@ -22,6 +22,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { trackHoursLogged, trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -163,6 +164,12 @@ export default function OpportunityDialog({
     };
   }, [open, opp, user, toast]);
 
+  // opportunity_viewed (source: dialog) once per open.
+  const viewedOppId = open ? opp?.opportunityId : undefined;
+  useEffect(() => {
+    if (viewedOppId) trackOpportunityViewed(viewedOppId, { source: "dialog" });
+  }, [viewedOppId]);
+
   if (!opp) return null;
 
   // ─── Handlers ──────────────────────────────────────────────────────────
@@ -202,6 +209,7 @@ export default function OpportunityDialog({
     setHours((prev) => [entry, ...prev]);
     setNewHoursAmount("");
     setNewHoursNote("");
+    trackHoursLogged({ hours: entry.hours, opportunity_id: opp.opportunityId, action: "created" });
     onDataChanged?.();
   };
 
@@ -215,7 +223,9 @@ export default function OpportunityDialog({
       });
       return;
     }
+    const removed = hours.find((h) => h.id === id);
     setHours((prev) => prev.filter((h) => h.id !== id));
+    trackHoursLogged({ hours: removed?.hours ?? null, opportunity_id: opp?.opportunityId ?? null, action: "deleted" });
     onDataChanged?.();
   };
 
@@ -322,7 +332,7 @@ export default function OpportunityDialog({
                 <p className="text-sm text-muted-foreground">
                   {completedCount} of {checklist.length} completed
                 </p>
-                <div className="h-2 w-32 rounded-full bg-zinc-800 overflow-hidden">
+                <div className="h-2 w-32 rounded-full bg-muted overflow-hidden">
                   <div
                     className="h-full rounded-full bg-primary transition-all"
                     style={{
@@ -411,10 +421,11 @@ export default function OpportunityDialog({
             </div>
             {opp.website && (
               <a
-                href={opp.website}
+                href={/^https?:\/\//i.test(opp.website) ? opp.website : `https://${opp.website}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-sm text-primary hover:underline"
+                onClick={() => trackOutboundApplyClick(opp.opportunityId, /^https?:\/\//i.test(opp.website) ? opp.website : `https://${opp.website}`, { source: "dialog", label: "website" })}
+                className="text-sm text-brand-soft hover:underline"
               >
                 Visit website &rarr;
               </a>

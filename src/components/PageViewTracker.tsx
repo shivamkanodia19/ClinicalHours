@@ -1,27 +1,38 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import { trackPageView } from "@/lib/tracking";
+import { useAuth } from "@/hooks/useAuth";
+import { identify, initTracking, trackPageView } from "@/lib/tracking";
 
+/**
+ * Records exactly one page_view per pathname change, after auth has resolved
+ * (so the first view is attributed to the right user and never sent twice).
+ * Query-string-only changes (filters, pagination) are not page views; use
+ * trackFilterChanged / trackOpportunitySearch for those.
+ *
+ * trackPageView itself enforces global guards (<=1 per path per 2s, <=30/min)
+ * so a redirect loop cannot flood the table.
+ */
 export default function PageViewTracker() {
-  const location = useLocation();
-  const [userId, setUserId] = useState<string | undefined>();
+  const { pathname } = useLocation();
+  const { user, isReady } = useAuth();
+  const userId = user?.id ?? null;
+  const lastTrackedPath = useRef<string | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setUserId(data.session?.user.id);
-    });
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_, session) => {
-      setUserId(session?.user.id);
-    });
-    return () => subscription.unsubscribe();
+    initTracking();
   }, []);
 
   useEffect(() => {
-    trackPageView(userId);
-  }, [location.pathname, location.search, userId]);
+    if (!isReady) return;
+    identify(userId);
+  }, [isReady, userId]);
+
+  useEffect(() => {
+    if (!isReady) return;
+    if (lastTrackedPath.current === pathname) return;
+    lastTrackedPath.current = pathname;
+    trackPageView();
+  }, [isReady, pathname]);
 
   return null;
 }

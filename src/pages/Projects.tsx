@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import Navigation from "@/components/Navigation";
-import Footer from "@/components/Footer";
+import { SEO } from "@/components/SEO";
+import { PageShell } from "@/components/layout/PageShell";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState } from "@/components/layout/EmptyState";
+import { ListSkeleton, PageSkeleton } from "@/components/layout/Skeletons";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Trash2, Edit } from "lucide-react";
+import { Plus, Trash2, Edit, FolderOpen } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -166,27 +169,23 @@ const Projects = () => {
   };
 
   if (authLoading || !user) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    );
+    return <PageSkeleton variant="list" />;
   }
 
-  return (
-    <div className="min-h-screen bg-background">
-      <Navigation />
+  const openNew = () => {
+    setEditingProject(null);
+    setFormData({ title: "", description: "", impact: "", year: new Date().getFullYear(), tags: "" });
+    setIsDialogOpen(true);
+  };
 
-      <div className="container mx-auto px-4 pt-28 pb-24 md:pb-12">
-        <div className="max-w-4xl mx-auto">
-          <div className="flex items-center justify-between mb-12">
-            <div>
-              <h1 className="text-4xl font-bold mb-2 scroll-mt-28">My Projects</h1>
-              <p className="text-muted-foreground">Manage your personal projects and experiences</p>
-            </div>
+  return (
+    <PageShell>
+      <SEO title="My projects" noindex />
+      <div className="mx-auto max-w-4xl">
+          <PageHeader
+            title="My projects"
+            description="Keep track of research, leadership and community projects for your applications."
+            actions={
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
               <DialogTrigger asChild>
                 <Button onClick={() => {
@@ -259,44 +258,44 @@ const Projects = () => {
                 </form>
               </DialogContent>
             </Dialog>
-          </div>
+            }
+          />
 
           {loading ? (
-            <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-              <p className="text-muted-foreground">Loading projects...</p>
-            </div>
+            <ListSkeleton rows={3} />
           ) : projects.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <p className="text-lg font-medium mb-2">No projects yet</p>
-                <p className="text-muted-foreground mb-4">Add your first project to get started</p>
-                <Button onClick={() => setIsDialogOpen(true)}>
+            <EmptyState
+              icon={FolderOpen}
+              title="No projects yet"
+              description="Add research, leadership or service projects so they are ready when you write your application."
+              action={
+                <Button onClick={openNew}>
                   <Plus className="mr-2 h-4 w-4" />
-                  Add Project
+                  Add project
                 </Button>
-              </CardContent>
-            </Card>
+              }
+            />
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-4">
               {projects.map((project) => (
-                <Card key={project.id} className="hover:border-primary transition-colors">
+                <Card key={project.id} className="transition-colors hover:border-border-strong">
                   <CardHeader>
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
-                        <CardTitle className="text-2xl mb-2">{project.title}</CardTitle>
+                        <CardTitle className="mb-1 text-xl">{project.title}</CardTitle>
                         {project.year && (
-                          <CardDescription className="text-base">{project.year}</CardDescription>
+                          <CardDescription className="tabular-nums">{project.year}</CardDescription>
                         )}
                       </div>
                       <div className="flex gap-2">
-                        <Button variant="ghost" size="sm" onClick={() => handleEdit(project)}>
+                        <Button variant="ghost" size="sm" onClick={() => handleEdit(project)} aria-label={`Edit ${project.title}`}>
                           <Edit className="h-4 w-4" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => handleDeleteClick(project.id)}
+                          aria-label={`Delete ${project.title}`}
                           className="text-destructive hover:text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -328,7 +327,6 @@ const Projects = () => {
               ))}
             </div>
           )}
-        </div>
       </div>
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
@@ -347,9 +345,7 @@ const Projects = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <Footer />
-    </div>
+    </PageShell>
   );
 };
 

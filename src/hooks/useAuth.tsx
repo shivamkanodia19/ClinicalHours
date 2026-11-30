@@ -146,29 +146,13 @@ function useProvideAuth(): AuthContextValue {
     setGuestModePreference(true);
     setIsGuest(true);
 
-    // Log guest session to Supabase for analytics
-    // Only log if we don't already have a session ID (new guest session)
+    // Keep a local guest session id. Analytics for guest entry go through
+    // trackGuestModeEntered() (called by the caller), not a direct table insert.
     let sessionId = getGuestSessionId();
     if (!sessionId) {
       sessionId = generateUUID();
       setGuestSessionId(sessionId);
       markGuestTutorialPending(sessionId);
-
-      // Fire and forget - don't block on this
-      supabase
-        .from('guest_sessions')
-        .insert({
-          session_id: sessionId,
-          user_agent: navigator.userAgent,
-        })
-        .then(({ error }) => {
-          if (error) {
-            console.error('Failed to log guest session:', error);
-            console.error('Error details:', JSON.stringify(error, null, 2));
-          } else {
-            console.log('Guest session logged successfully:', sessionId);
-          }
-        });
     }
   }, []);
 

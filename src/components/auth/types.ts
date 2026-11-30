@@ -5,3 +5,6 @@ export interface HospitalOption {
   type: string;
   website?: string;
 }
+
+export type AuthField = "email" | "password" | "fullName" | "phone";
+export type FieldErrors = Partial<Record<AuthField, string>>;

@@ -1,7 +1,7 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type PreviewServer, type ViteDevServer } from "vite";
+import type { IncomingMessage, ServerResponse } from "http";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 
 // Apply CSP headers to all routes for comprehensive XSS protection
 // This includes all application routes to prevent script injection attacks
@@ -118,8 +118,8 @@ const generatePermissionsPolicy = (): string => {
 // Plugin to add security headers including CSP
 const securityHeadersPlugin = (isDev: boolean, supabaseUrl: string) => ({
   name: "security-headers",
-  configureServer(server: any) {
-    server.middlewares.use((req: any, res: any, next: any) => {
+  configureServer(server: ViteDevServer) {
+    server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
       const pathname = req.url?.split("?")[0] || "/";
       
       // Always set basic security headers
@@ -142,9 +142,9 @@ const securityHeadersPlugin = (isDev: boolean, supabaseUrl: string) => ({
       next();
     });
   },
-  configurePreviewServer(server: any) {
+  configurePreviewServer(server: PreviewServer) {
     // Also apply headers in preview mode (production build testing)
-    server.middlewares.use((req: any, res: any, next: any) => {
+    server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
       const pathname = req.url?.split("?")[0] || "/";
       
       // Always set basic security headers
@@ -175,26 +175,43 @@ export default defineConfig(({ mode }) => {
   // We read from BOTH loadEnv + process.env and then define them explicitly so `import.meta.env.*` is never undefined.
   const env = loadEnv(mode, process.cwd(), "VITE_");
 
-  // Supabase credentials - read from environment, with Lovable Cloud fallbacks for build compatibility
-  // These fallbacks match the connected Lovable Cloud project and are safe to include
-  const VITE_SUPABASE_URL =
-    env.VITE_SUPABASE_URL ?? 
-    (process.env.VITE_SUPABASE_URL as string | undefined) ??
-    "https://wjgfdlkxbnfjzyrjbhpv.supabase.co";
-
-  const VITE_SUPABASE_PUBLISHABLE_KEY =
-    env.VITE_SUPABASE_PUBLISHABLE_KEY ?? 
-    (process.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ??
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN5c2J0Y2lrcmJycmdhZmZmb2R5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjMwNTc5MzUsImV4cCI6MjA3ODYzMzkzNX0.5jN1B2RIscA42w7FYfwxaQHFW6ROldslPzUFYtQCgLc";
-
-  // Mapbox public token (safe to include as fallback since it's a publishable key)
-  const DEFAULT_VITE_MAPBOX_PUBLIC_TOKEN =
+  // Dev-only fallbacks point at the LIVE project (txtzthvqbmcfciujrbpk) so `npm run dev`
+  // works without a local .env. These are public (anon / publishable) values.
+  // Production builds must provide real env vars: a build without them fails loudly
+  // instead of silently shipping a bundle wired to the wrong backend.
+  const isProd = mode === "production";
+  const DEV_SUPABASE_URL = "https://txtzthvqbmcfciujrbpk.supabase.co";
+  const DEV_SUPABASE_ANON_KEY =
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR4dHp0aHZxYm1jZmNpdWpyYnBrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4OTQ0NzAsImV4cCI6MjExMTQ3MDQ3MH0.qMyWZQEDrieuyzsG_NcN2SLIp6PEI_Rk3CLDw7A4Zu8";
+  const DEV_MAPBOX_PUBLIC_TOKEN =
     "pk.eyJ1IjoicmFnaGF2dDIwMDciLCJhIjoiY21rYTl4dGhoMGNqNjNlcHpoNG9mMDEzdSJ9.P6bq2u6zmsWVA2rWL6hYOw";
 
-  const VITE_MAPBOX_PUBLIC_TOKEN =
-    env.VITE_MAPBOX_PUBLIC_TOKEN ??
-    (process.env.VITE_MAPBOX_PUBLIC_TOKEN as string | undefined) ??
-    DEFAULT_VITE_MAPBOX_PUBLIC_TOKEN;
+  const fromEnv = (key: string): string | undefined =>
+    env[key] || (process.env[key] as string | undefined) || undefined;
+
+  const envSupabaseUrl = fromEnv("VITE_SUPABASE_URL");
+  const envSupabaseKey = fromEnv("VITE_SUPABASE_PUBLISHABLE_KEY");
+  const envMapboxToken = fromEnv("VITE_MAPBOX_PUBLIC_TOKEN");
+
+  if (isProd && (!envSupabaseUrl || !envSupabaseKey)) {
+    const missing = [
+      !envSupabaseUrl && "VITE_SUPABASE_URL",
+      !envSupabaseKey && "VITE_SUPABASE_PUBLISHABLE_KEY",
+    ].filter(Boolean);
+    throw new Error(
+      `[vite] Production build is missing ${missing.join(", ")}. ` +
+        `Set them in the environment (Vercel project env or a local .env) — ` +
+        `expected the live project https://txtzthvqbmcfciujrbpk.supabase.co.`,
+    );
+  }
+  if (isProd && !envMapboxToken) {
+    console.warn("[vite] VITE_MAPBOX_PUBLIC_TOKEN is not set; using the built-in public (pk.*) Mapbox token.");
+  }
+
+  const VITE_SUPABASE_URL = envSupabaseUrl ?? DEV_SUPABASE_URL;
+  const VITE_SUPABASE_PUBLISHABLE_KEY = envSupabaseKey ?? DEV_SUPABASE_ANON_KEY;
+  // Publishable pk.* token: safe to ship, and keeps map tiles working if the env var is missing.
+  const VITE_MAPBOX_PUBLIC_TOKEN = envMapboxToken ?? DEV_MAPBOX_PUBLIC_TOKEN;
 
   return {
   server: {
@@ -205,7 +222,6 @@ export default defineConfig(({ mode }) => {
   },
     plugins: [
       react(),
-      mode === "development" && componentTagger(),
       securityHeadersPlugin(mode === "development", VITE_SUPABASE_URL),
     ].filter(Boolean),
     resolve: {
@@ -235,9 +251,8 @@ export default defineConfig(({ mode }) => {
               "@radix-ui/react-select",
             ],
             "query-vendor": ["@tanstack/react-query"],
-            "map-vendor": ["mapbox-gl"],
-            // Large components
-            map: ["./src/pages/MapView"],
+            // mapbox-gl is intentionally NOT listed: it must stay in the lazily-loaded
+            // MapView chunk so it is never modulepreloaded on the landing page.
           },
         },
       },
@@ -256,6 +271,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: './src/test-setup.ts',
+      include: ['src/**/*.{test,spec}.{ts,tsx}'],
     },
   };
 });

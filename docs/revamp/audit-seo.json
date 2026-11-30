@@ -1,0 +1,183 @@
+{
+ "current_state": "Audited read-only. Files: /Users/shivam/ClinicalHours/index.html, public/robots.txt, public/sitemap.xml, public/llms.txt, public/_headers, vercel.json, vite.config.ts, src/App.tsx, src/main.tsx, src/pages/*.tsx. I also ran read-only SELECTs on Supabase project txtzthvqbmcfciujrbpk.\n\n- index.html: static <title> \"ClinicalHours - Find Clinical Opportunities Near You\" plus description, OG and Twitter tags. og:url, the WebSite+SearchAction JSON-LD and the Organization JSON-LD all point to https://clinicalhours.lovable.app/. og:image is https://clinicalhours.org/og-image.png, but no og-image.* file exists in public/, so it returns 404. The favicon is hot-linked from storage.googleapis.com/gpt-engineer-file-uploads (a Lovable upload).\n- Per-route meta: react-helmet-async is used (HelmetProvider in src/App.tsx). Pages with Helmet titles: Home, Enterprise, Contact (has FAQPage JSON-LD), Privacy, Terms, Auth, Opportunities, OpportunityDetail, Dashboard, Premium, MyApplications, AdminDashboard, ClinicOnboard, PositionApplyPage, HospitalDashboard. OpportunityDetail.tsx (around line 353) has title, description, and MedicalOrganization JSON-LD with AggregateRating. Canonicals and og:url in Home.tsx:69, Enterprise.tsx:138, Contact.tsx:140, Privacy.tsx:11 and OpportunityDetail.tsx:358 are all hard-coded to https://clinicalhours.lovable.app. No page sets noindex. The /hours, /amcas, /competencies, /secondaries, /costs and /map tools have no meta of their own.\n- Rendering: pure client-side SPA. src/main.tsx calls createRoot(...).render(<App/>). index.html has an empty <div id=root>. There is no prerender or SSG plugin in vite.config.ts or package.json. vercel.json rewrites /(.*) to /index.html, so every URL serves the same shell.\n- Gating: /opportunities and /opportunities/:slug are wrapped in StudentOnlyRoute (src/components/StudentOnlyRoute.tsx). It redirects any visitor who is not signed in and not in guest mode (guest mode is a localStorage flag) to /auth?redirect=... Crawlers are never guests, so Googlebot, Bingbot and GPTBot only see a spinner, then the /auth page. The ~9.5k opportunity pages are effectively invisible to crawlers, even though RLS already allows public SELECT on opportunities and reviews (\"Anyone can view opportunities\").\n- Live data: 9,516 opportunities, all with slugs: 7,529 hospital, 1,969 clinic, 12 emt, 4 hospice, 2 volunteer. The location field is inconsistent (\"Bryan, Texas\", \"Fort Worth, TX\", or a bare city). 3,101 rows have no state in location and a null address, but they do have lat/lng. Top states: TX 702, CA 489, FL 292, IL 239, PA 237, WI 237, NY 220.\n- robots.txt: allows everyone. The Sitemap line points to https://clinicalhours.lovable.app/sitemap.xml. No AI-bot directives and no Disallow for private app routes.\n- sitemap.xml: 6 URLs, all on clinicalhours.lovable.app: /, /enterprise, /contact, /auth, /privacy, /terms. No opportunities, tools or content pages. /auth is listed.\n- llms.txt: a short summary and 5 links. It still describes features the user wants removed (the hospital Enterprise pitch is listed first). No guides, data or state coverage.\n- public/_headers: Netlify/Cloudflare syntax, which Vercel ignores. It also contradicts vercel.json (X-Frame-Options DENY vs SAMEORIGIN). Security headers actually come from vercel.json.\n- public/data/*.csv (4.7 MB, e.g. opportunities-deduped.csv with 9,604 rows of names, phones, emails and coordinates) ships in the build, is publicly downloadable, and is live at clinicalhours.lovable.app/data/opportunities-deduped.csv.\n- Domains: clinicalhours.org 308-redirects to www.clinicalhours.org, which has the redirect loop the task says to ignore. https://clinicalhours.lovable.app/ still serves the old build with HTTP 200 and self-canonicals, so it is a duplicate site that the canonicals on clinicalhours.org actively endorse. A WebSearch for \"clinicalhours.org\" returned no results from the domain.\n- Traffic (tracking_events, read-only): over 90 days, referrers were bing 911, google 432, yahoo 259 and duckduckgo 139 events. utm_source=chatgpt.com: 33 sessions; copilot.com: 9 sessions; ig: 115 sessions. Top landing paths from search/AI sessions: /auth 2,645, / 1,646, /opportunities 1,171, /dashboard 978. Search visitors mostly hit the login wall. Only one opportunity page (/opportunities/bcs-free-health-clinic, 91 sessions) gets meaningful entry traffic.\n- supabase/functions/_shared/auth.ts lists the lovable.app origins in its CORS allowlist. That is fine to keep during migration and is not an SEO issue.",
+ "problems": [
+  "The canonical domain is wrong everywhere. index.html og:url and JSON-LD, the Helmet canonicals in Home/Enterprise/Contact/Privacy/OpportunityDetail, robots.txt and sitemap.xml all point to clinicalhours.lovable.app. That host still serves the old build with HTTP 200, so Google and Bing are told the lovable.app copy is the real site. This is probably why a search for 'clinicalhours.org' returns nothing.",
+  "The apex-to-www redirect loop on clinicalhours.org (out of scope here) means crawlers following the canonical domain may get nothing. Fix it in Vercel domains before any SEO work pays off.",
+  "Opportunity pages are login-walled for crawlers. StudentOnlyRoute redirects non-guest visitors to /auth, so the 9,516 opportunity pages, the site's main content asset, are uncrawlable. /auth is the #1 landing page from search (2,645 sessions).",
+  "It is a client-rendered SPA with no prerendering. Every URL returns the same empty <div id=root> shell with the generic index.html title. Bing, which feeds ChatGPT search and Copilot and is already the biggest search referrer, plus GPTBot, OAI-SearchBot, PerplexityBot and ClaudeBot do not reliably execute JavaScript, so they see no content and no per-route meta.",
+  "The sitemap has only 6 URLs, all on the wrong host. It includes /auth and leaves out opportunities, tools and content. There is no lastmod and no sitemap index.",
+  "There is no informational content. Broad queries ('how to get clinical hours', 'how many clinical hours for med school', 'scribe vs EMT vs CNA', 'PA school PCE hours') are answered by university advising pages, Shemmassian, MedSchoolCoach, Blueprint, SDN and medicalaid.org. ClinicalHours has no page that could be cited for them.",
+  "There are no location landing pages, even though the data supports them (TX 702, CA 489, FL 292...). University pages like 'clinical volunteering Houston' or 'UH pre-health clinical experience list' rank for local queries with hand-made lists, and ClinicalHours has a far bigger national dataset that crawlers cannot see.",
+  "The location data is inconsistent: 3,101 of 9,516 rows have only a bare city name and no state. State and city pages cannot be generated until state_code is normalized, for example from lat/lng.",
+  "og-image.png is referenced but missing, so link previews in ChatGPT, iMessage, Slack and social shares are blank.",
+  "The favicon and Organization logo are hot-linked from storage.googleapis.com/gpt-engineer-file-uploads, a Lovable upload bucket that could disappear.",
+  "Private routes have no noindex: /auth, /dashboard, /settings, /check-email, /verify*, /reset-password, /admin, /analytics, /hospital*, /apply/*, /premium/purchase. robots.txt has no Disallow for app paths, which wastes crawl budget and lets thin app shells get indexed.",
+  "Raw scrape CSVs in public/data (4.7 MB, including contact info) are publicly downloadable from both hosts. That is a data leak, and anyone can clone the dataset with it.",
+  "public/_headers is dead config on Vercel and conflicts with vercel.json (X-Frame-Options DENY vs SAMEORIGIN).",
+  "llms.txt is thin and enterprise-first. It does not state the dataset size or coverage, does not link guides or tools, and does not describe what ClinicalHours uniquely knows. AI engines have no quotable facts about the site.",
+  "OpportunityDetail JSON-LD uses MedicalOrganization with address as a plain string. It has no PostalAddress or geo, no Hospital/MedicalClinic subtype, no BreadcrumbList, and its url falls back to lovable.app.",
+  "The free tools (/hours hour tracker, /amcas generator, /costs) have no SEO landing copy, even though 'clinical hours tracker' is a live query. Current competitors are iPhone-only apps (Aspire, NextStep, ShadowLog, Clinitime, PrePA Path) and university Excel templates (St. Thomas, UConn, UCSF). A free web tracker with AMCAS/CASPA export is a winnable position.",
+  "There is no AI-referral attribution in analytics. utm_source=chatgpt.com (33 sessions) and copilot.com (9 sessions) are buried in page_url, and there is no 'AI search' channel, so AEO progress can't be measured.",
+  "Off-site authority is weak: few referring domains and no presence on pre-health advising resource lists (Northwestern HPA, UH, UConn, UCLA all link to opportunity databases). SE Ranking's ChatGPT citation study ranks referring-domain diversity as the top citation factor and found llms.txt has negligible effect."
+ ],
+ "query_research": [
+  {
+   "query": "how to get clinical hours pre-med",
+   "intent": "Informational, early pre-med figuring out options",
+   "who_ranks_now": "WashU, UConn, JHU, Northeastern, UMass pre-health pages; Shemmassian; MedSchoolCoach; Blueprint; premedcatalyst; aucmed.edu",
+   "how_to_win": "Write the guide /guides/how-to-get-clinical-hours. Open with a 50-word direct answer, then a ranked list of routes (hospital volunteer, free clinic, hospice, scribe, EMT, CNA, MA, phlebotomy) with time-to-start, cost and patient-contact level. Embed a 'Find opportunities near you' search linking to state hubs. Add FAQPage and Article JSON-LD, plus a visible dateModified and reviewer."
+  },
+  {
+   "query": "how many clinical hours do you need for medical school",
+   "intent": "Informational, benchmark number",
+   "who_ranks_now": "Blueprint Prep, Immerse Education, PARSE, Shemmassian (ranges of 100-300, 150+, 200+)",
+   "how_to_win": "Write /guides/how-many-clinical-hours-for-medical-school. Lead with one quotable answer sentence ('No official minimum; most advisors cite 150-300 hours...'), add a table of benchmarks by goal (MD, DO, top-20, PA) with each source cited, and add ClinicalHours' own anonymized median logged hours once there is enough data. Original numbers are the most citable asset."
+  },
+  {
+   "query": "what counts as clinical experience for medical school",
+   "intent": "Informational, classification",
+   "who_ranks_now": "AAMC 'Five ways to gain experience without shadowing', Georgia Tech, GWU, Fordham, scienceinsights.org, medicalaid.org",
+   "how_to_win": "Write /guides/what-counts-as-clinical-experience with a counts / sometimes counts / does not count matrix (scribe, research, hospice, front desk, EMT, CNA, translation), linking to AAMC. AI answers favor matrix and table formats."
+  },
+  {
+   "query": "shadowing vs clinical experience vs volunteering",
+   "intent": "Informational, comparison",
+   "who_ranks_now": "LMU careers, Penn career services, Medical School HQ, Rutgers HPO, medicalaid.org",
+   "how_to_win": "Write /guides/shadowing-vs-clinical-experience-vs-volunteering with a 3-column comparison table and suggested hour targets for each. Link each column to the matching filtered opportunity list."
+  },
+  {
+   "query": "scribe vs EMT vs CNA pre-med",
+   "intent": "Commercial/decision, which job to pick",
+   "who_ranks_now": "SDN forum threads, Duke careerhub, UW-Madison prehealth/jobs, UF medi-futures, Shemmassian 'best premed jobs'",
+   "how_to_win": "Write /guides/scribe-vs-emt-vs-cna-vs-medical-assistant. One table: training length, typical cost, typical pay, patient-contact level, schedule flexibility, CASPA PCE eligibility. Add a 'which is right for me' decision list. Forums rank for this, so a structured, neutral table can win the AI summary."
+  },
+  {
+   "query": "paid clinical experience jobs for pre-med no certification",
+   "intent": "Commercial, job seeking",
+   "who_ranks_now": "Puget Sound, Northwestern, Colorado, Loyola pre-health pages; MedSchoolCoach premed-jobs; SDN",
+   "how_to_win": "Write /guides/paid-clinical-jobs-for-pre-meds covering roles that need no certification (scribe, patient care tech with on-the-job training, sitter, transporter, unit clerk) vs roles that need one. Add the type filter 'paid' to listings when the data supports it."
+  },
+  {
+   "query": "how to find shadowing opportunities pre-med",
+   "intent": "Informational/how-to",
+   "who_ranks_now": "JHU, UMich, USF, AAMC 'Shadowing a Doctor', AMA, Princeton Review, Claremont",
+   "how_to_win": "Write /guides/how-to-find-physician-shadowing with a cold-email template, a timeline, and a note that hospital volunteer offices often don't allow shadowing (Houston Methodist states this). Link to clinic listings, which are more shadowing-friendly."
+  },
+  {
+   "query": "clinical volunteering near me",
+   "intent": "Local/transactional",
+   "who_ranks_now": "VolunteerMatch, Idealist, individual hospital volunteer pages, university lists",
+   "how_to_win": "Prerender state and city hubs (/clinical-volunteering/texas/houston) listing real sites with type, hours required and a link to each detail page. Add ItemList and BreadcrumbList JSON-LD and an intro answering 'Which hospitals in Houston accept pre-med volunteers?'. Ungate /opportunities so crawlers can follow the links."
+  },
+  {
+   "query": "hospital volunteer programs [city] pre-med (e.g. Houston, Dallas, Los Angeles, Chicago)",
+   "intent": "Local",
+   "who_ranks_now": "Hospital sites (Houston Methodist, Texas Children's), university pre-health lists (UH, UCI, USC, Brown)",
+   "how_to_win": "City pages for metros with 5+ sites, with a 'top hospitals for pre-med volunteers' list sorted by review count, then rating. Show the count ('142 clinical sites in Houston') as a citable fact. Noindex city pages with fewer than 5 sites to avoid thin content."
+  },
+  {
+   "query": "is there a website to find clinical volunteering opportunities",
+   "intent": "Navigational/discovery (already working for ChatGPT)",
+   "who_ranks_now": "Northwestern HPA Opportunity Database, VolunteerMatch, Healthcare Volunteer Database, Idealist; ClinicalHours via ChatGPT for narrow phrasing",
+   "how_to_win": "Strengthen the entity. Fix canonicals to clinicalhours.org, complete the Organization JSON-LD (logo, sameAs Instagram and LinkedIn), and put one clear sentence in the homepage hero and llms.txt: 'ClinicalHours is a free national directory of 9,500+ hospitals, clinics, hospices and EMT programs where pre-med, pre-PA and pre-nursing students can find clinical hours.' Ask advising offices to add the site to their resource lists."
+  },
+  {
+   "query": "clinical hours tracker app",
+   "intent": "Transactional/tool",
+   "who_ranks_now": "App Store listings (Aspire, NextStep, ShadowLog, Clinitime, MedTrack, PrePA Path), St. Thomas and UConn Excel trackers, UCSF SJV MedBridge tracker",
+   "how_to_win": "Public landing page /clinical-hours-tracker (pairs with the existing /hours tool): free, web-based on any device, exports AMCAS Work & Activities and CASPA hours, de-identified by design. Add SoftwareApplication JSON-LD (offers price 0). The competitors are almost all iPhone-only."
+  },
+  {
+   "query": "how to log clinical hours for AMCAS work and activities",
+   "intent": "Informational/how-to",
+   "who_ranks_now": "AAMC AMCAS guide PDF, UConn W&A guide, residencyadvisor.com, SDN AMCAS threads, medicalaid.org",
+   "how_to_win": "Write /guides/amcas-work-and-activities-hours covering completed vs anticipated hours, 15 entries, 700 characters, and how to estimate honestly. CTA into the tracker's AMCAS export and the /amcas generator."
+  },
+  {
+   "query": "how many patient care hours for PA school",
+   "intent": "Informational (pre-PA)",
+   "who_ranks_now": "George Fox data guide (median minimum 500, range 80-2,500), Duke PA blog, Pacific U, Berkeley, BYU, South Alabama",
+   "how_to_win": "Write /guides/pa-school-patient-care-experience-hours: PCE vs HCE definitions, a table of typical minimums with cited sources, and which ClinicalHours site types usually count as PCE. This widens the audience to pre-PA."
+  },
+  {
+   "query": "PCE vs HCE PA school examples",
+   "intent": "Informational (pre-PA)",
+   "who_ranks_now": "PA program pages, CASPA help, The PA Platform-style blogs",
+   "how_to_win": "Add a section to the PA guide with an examples table (CNA, EMT, MA = PCE; scribe and transporter = often HCE). Answer-first formatting."
+  },
+  {
+   "query": "does scribing count as clinical experience",
+   "intent": "Informational, yes/no",
+   "who_ranks_now": "AAMC (lists scribe as an alternative), SDN threads, Duke careerhub",
+   "how_to_win": "Give an FAQ block in the scribe guide and in what-counts-as-clinical a one-sentence yes/no answer citing AAMC. Mark up with FAQPage."
+  },
+  {
+   "query": "is hospice volunteering clinical experience",
+   "intent": "Informational, yes/no",
+   "who_ranks_now": "AAMC fact sheet, Middlebury, scienceinsights.org, Idealist listing, Miami custom career blog",
+   "how_to_win": "Write /guides/hospice-volunteering-for-pre-meds with a short answer, what you actually do, and how to apply. Link to hospice listings, and grow the hospice inventory (only 4 today)."
+  },
+  {
+   "query": "free clinic volunteering pre-med / student-run free clinics near me",
+   "intent": "Local/informational",
+   "who_ranks_now": "UTSW, UCSD, UNR, UChicago Pritzker, UMich SRFC pages; AAMC news article; no national directory found",
+   "how_to_win": "The search found no national directory, so build one. Tag clinics as free or student-run (1,969 clinics in the DB), publish /clinical-volunteering/free-clinics plus per-state lists, and note that free clinics often allow pre-meds to do intake and translation."
+  },
+  {
+   "query": "hospital volunteering for high school students age 16",
+   "intent": "Local/informational (high schoolers and parents)",
+   "who_ranks_now": "UCLA Health, WakeMed, Henry Ford, Inova, Englewood, Lurie, nursejournal.org",
+   "how_to_win": "Write /guides/hospital-volunteering-for-high-school-students covering age minimums, application windows and summer programs. Add a 'min age' field to listings when known. This is a new top-of-funnel audience."
+  },
+  {
+   "query": "clinical experience for nursing school / pre-nursing volunteer hours",
+   "intent": "Informational (pre-nursing)",
+   "who_ranks_now": "nursejournal.org, nursing school admissions pages",
+   "how_to_win": "Write /guides/clinical-experience-for-pre-nursing-students (CNA as the standard path, volunteer roles), and reword hero copy to 'pre-med, pre-PA and pre-nursing'."
+  },
+  {
+   "query": "clinical gap year jobs pre-med",
+   "intent": "Commercial/decision",
+   "who_ranks_now": "Shemmassian, SDN, Loyola gap-year page, MedSchoolCoach",
+   "how_to_win": "Write /guides/clinical-gap-year listing full-time roles and timelines, linking to the paid-jobs guide and city hubs."
+  },
+  {
+   "query": "best clinical volunteering for pre-med reddit",
+   "intent": "Opinion/social proof",
+   "who_ranks_now": "Reddit r/premed, SDN threads (AI engines heavily cite Reddit)",
+   "how_to_win": "Off-site: helpful, transparent participation in r/premed and SDN that links to specific city pages and guides when relevant. On-site: surface real student reviews on opportunity pages (already public via RLS) so they are crawlable and quotable."
+  },
+  {
+   "query": "how many shadowing hours for medical school",
+   "intent": "Informational, benchmark",
+   "who_ranks_now": "Blueprint, Shemmassian, university pages (JHU: no magic number; commonly 50-75 hours cited)",
+   "how_to_win": "Cover it as an H2 in the hours guide and the shadowing guide, with its own FAQ entry and a cited range."
+  },
+  {
+   "query": "[hospital name] volunteer program pre-med (e.g. 'Baylor All Saints volunteer')",
+   "intent": "Navigational/long-tail",
+   "who_ranks_now": "The hospital's own volunteer page; sometimes university lists",
+   "how_to_win": "Prerendered, ungated /opportunities/:slug pages titled '<Hospital> Volunteer & Clinical Opportunities for Pre-Meds - <City, ST>'. Include requirements, hours, reviews, nearby alternatives, Hospital or MedicalClinic JSON-LD with PostalAddress and geo, and a link out to the official site. 9,500 long-tail pages is the largest scalable lever."
+  }
+ ],
+ "recommended_plan": "Lightweight plan for this Vite SPA on Vercel, in priority order. Every item fits the current stack: no framework migration, no SSR server.\n\nPHASE 0 (hygiene, hours not days)\n1. Fix the www/apex loop in Vercel domains and pick one canonical host; the edits below assume https://clinicalhours.org. Then 301 or unpublish clinicalhours.lovable.app in Lovable. If that is impossible, leave it, since the canonical fixes below will consolidate signals.\n2. New src/lib/site.ts: export const SITE_URL = 'https://clinicalhours.org'. Replace every clinicalhours.lovable.app reference in index.html, src/pages/Home.tsx, Enterprise.tsx, Contact.tsx, Privacy.tsx and OpportunityDetail.tsx with SITE_URL. Leave the CORS allowlist in supabase/functions/_shared/auth.ts alone.\n3. New src/components/SEO.tsx, a Helmet wrapper with props title, description, path, image, jsonLd[] and noindex. It emits title, description, canonical (SITE_URL+path), og:*, twitter:* and robots. Use it in every page. Add noindex to Auth, Dashboard, Settings, CheckEmail, VerifyEmail, ResetPassword, MyApplications, AdminDashboard, analytics/*, the hospital layouts, PositionApplyPage, PremiumPurchase and NotFound. Give the public tools (HourTracker, AMCASGenerator, CompetencyMapper, SecondaryEngine, CostSimulator, MapView) real titles and descriptions.\n4. Add public/og-image.png (1200x630) and a self-hosted public/logo.png and favicon. Update index.html and the Organization JSON-LD (add sameAs Instagram, plus a description naming pre-med, pre-PA and pre-nursing).\n5. Move public/data/*.csv to scripts/data/ so they stop being deployed, and update the scripts/*.ts paths. Delete public/_headers.\n6. Rewrite public/robots.txt: User-agent: * Allow: /. Disallow /admin, /analytics, /dashboard, /settings, /profile, /my-applications, /hospital-dashboard, /hospital/, /auth/google/callback, /apply/, /premium/purchase, /check-email, /verify, /reset-password. Add explicit Allow groups for OAI-SearchBot, ChatGPT-User, GPTBot, PerplexityBot, Perplexity-User, ClaudeBot, Claude-SearchBot, Applebot-Extended, Google-Extended and Bingbot. End with Sitemap: https://clinicalhours.org/sitemap.xml.\n7. vercel.json: keep the SPA rewrite (Vercel serves real files from the filesystem before rewrites, so prerendered HTML wins automatically). Add \"trailingSlash\": false, an X-Robots-Tag: noindex header for /admin/(.*), /analytics/(.*) and /hospital-dashboard/(.*), and Cache-Control for /sitemap*.xml.\n\nPHASE 1 (make the data crawlable; biggest lever)\n8. Ungate browsing. In src/App.tsx, drop StudentOnlyRoute for anonymous visitors on /opportunities and /opportunities/:slug, or change StudentOnlyRoute so it only redirects hospital members. Gate only actions (save, apply, review, log hours) behind GuestGate or ProfileGate. RLS already allows public SELECT, so no DB change is needed.\n9. State normalization, needed for hubs. Write a one-off script, scripts/backfill-state.ts, that assigns state_code from lat/lng with a bundled us-states GeoJSON and @turf/boolean-point-in-polygon (devDependency), plus city_slug. Apply it as a later migration that adds opportunities.state_code and city columns. Read-only for now; 3,101 rows lack a state today.\n10. Build-time static prerender, without Puppeteer: new scripts/prerender-seo.ts, run with \"build\": \"vite build && tsx scripts/prerender-seo.ts\". It reads dist/index.html as a template and fetches opportunities and review aggregates with the anon key, paged. For each route it writes dist/<route>/index.html. Each file gets the route-specific <title>, meta description, canonical, OG tags and JSON-LD injected into <head>, and semantic static HTML injected inside <div id=\"root\">: H1, summary paragraph, facts list, internal links. createRoot replaces that HTML on load, so users see the normal app with no hydration errors, while Bing, GPTBot, PerplexityBot and ClaudeBot get full content without running JS. Routes:\n   - /opportunities/<slug> (~9.5k pages). Title: '<Name> Volunteer & Clinical Opportunities - <City, ST> | ClinicalHours'. Content: type, location, hours required, requirements, review count, average rating and a few review excerpts, 'nearby opportunities' (up to 6 links, same city). JSON-LD: Hospital or MedicalClinic (by type) with PostalAddress, GeoCoordinates, sameAs the website, AggregateRating only where real reviews exist, and BreadcrumbList.\n   - /clinical-volunteering (national hub, all states with counts) plus /clinical-volunteering/<state> (50 pages) plus /clinical-volunteering/<state>/<city> (only cities with 5 or more sites; smaller cities stay out of the sitemap). Content: count sentence ('ClinicalHours lists 702 hospitals, clinics and EMT programs in Texas where pre-meds can get clinical hours'), type breakdown, a list of up to 50 sites with links, top cities, and a 3-question FAQ. JSON-LD: CollectionPage, ItemList, BreadcrumbList, FAQPage.\n   - /clinical-volunteering/free-clinics and /hospice and /emt type hubs.\n   - /guides/<slug> and /clinical-hours-tracker (see Phase 2).\n   Add matching client routes in App.tsx (src/pages/StateHub.tsx, CityHub.tsx, Guide.tsx, GuidesIndex.tsx) so the pages also work as SPA routes. They can reuse Opportunities components with a preset location filter.\n11. Sitemaps, generated by the same script: dist/sitemap.xml becomes a sitemap index pointing to sitemap-pages.xml (home, tools, guides, contact, privacy, terms; no /auth), sitemap-locations.xml and sitemap-opportunities-1.xml, -2.xml, and so on, each under 50k entries, with lastmod from updated_at. Delete the static public/sitemap.xml. Optionally ping IndexNow (Bing, Yandex) with changed URLs from a GitHub Action after deploy, using a public/<key>.txt file.\n\nPHASE 2 (AEO content hub; answer-first, citable)\n12. src/content/guides/*.md with frontmatter (title, description, slug, updated, reviewer, faqs[]). Render with marked in both Guide.tsx and the prerender script; add marked as a dependency. Each guide follows a fixed template:\n   - A 40-60 word direct answer at the top.\n   - H2s phrased as real questions.\n   - At least one comparison table.\n   - Short, cited facts linking to AAMC, PAEA/CASPA and school pages.\n   - A 'Find opportunities near you' block linking to state hubs.\n   - Visible 'Updated <date>'.\n   - JSON-LD: Article (author Organization, dateModified), FAQPage and BreadcrumbList.\n   First 14 guides:\n   - how-to-get-clinical-hours\n   - how-many-clinical-hours-for-medical-school\n   - what-counts-as-clinical-experience\n   - shadowing-vs-clinical-experience-vs-volunteering\n   - scribe-vs-emt-vs-cna-vs-medical-assistant\n   - paid-clinical-jobs-for-pre-meds\n   - how-to-find-physician-shadowing\n   - pa-school-patient-care-experience-hours (PCE vs HCE)\n   - amcas-work-and-activities-hours\n   - hospital-volunteering-for-high-school-students\n   - clinical-experience-for-pre-nursing-students\n   - free-clinic-volunteering\n   - hospice-volunteering-for-pre-meds\n   - clinical-gap-year\n13. /clinical-hours-tracker landing page for the existing /hours tool: free, web, any device, AMCAS and CASPA export, de-identified. JSON-LD: SoftwareApplication with offers price 0.\n14. Publish original data, the most citable AEO asset. Add a /data or 'ClinicalHours by the numbers' page: opportunities by state and type, and (once samples are large enough) anonymized median hours students log by category. Mark it up as Dataset JSON-LD and refresh it at build time. Quote these numbers in the guides.\n15. Home and footer: change the hero subline to 'free national directory of 9,500+ hospitals, clinics, hospices and EMT programs for pre-med, pre-PA and pre-nursing students'. Add crawlable footer links to /guides, /clinical-volunteering, top 10 states and /clinical-hours-tracker. Replace the Enterprise link with Guides, consistent with the student-only focus.\n16. Expand public/llms.txt (and generate public/llms-full.txt at build). Include a one-paragraph entity definition, dataset facts (9,516 sites: 7,529 hospitals, 1,969 clinics, EMT, hospice; top states with counts), links to the guides, state hubs and tools, and a note on how to cite. Remove or de-emphasize Enterprise. Cost is low; evidence of impact is mixed (SE Ranking study), so do not over-invest.\n\nPHASE 3 (off-site and measurement)\n17. Verify the domain in Bing Webmaster Tools (ChatGPT search and Copilot draw on Bing; Bing is already the top search referrer) and in Google Search Console, and submit the sitemap index.\n18. Outreach for referring domains, the top ChatGPT citation factor. Ask pre-health advising offices that already keep resource lists (Northwestern HPA, UH, UConn, UCLA, WashU, USF) to add ClinicalHours. Participate transparently in r/premed and SDN with links to the relevant city page or guide. Use Instagram (115 sessions) to promote guides.\n19. Analytics: in the tracking pipeline (src/components/PageViewTracker.tsx and the admin overview), add a derived channel. Values: 'AI search' when utm_source is chatgpt.com, copilot.com or perplexity, or the referrer is chatgpt.com, perplexity.ai, copilot.microsoft.com, gemini.google.com or claude.ai; 'Organic search' for Google, Bing, Yahoo, DDG, Ecosia and Brave; 'Social'; 'Direct'. Also record the first landing path per session. The admin can then report AI-search sessions over time and the top landing pages per channel. Baseline: chatgpt 33 sessions, copilot 9.\n\nExact file list.\n- Modify: index.html, public/robots.txt, public/llms.txt, vercel.json, package.json (build script; deps marked, @turf/boolean-point-in-polygon), src/App.tsx, src/components/StudentOnlyRoute.tsx, src/components/Footer.tsx, src/pages/Home.tsx, Enterprise.tsx, Contact.tsx, Privacy.tsx, Terms.tsx, Opportunities.tsx, OpportunityDetail.tsx, HourTracker.tsx, AMCASGenerator.tsx, CostSimulator.tsx, MapView.tsx, Auth.tsx and the other private pages (noindex), src/components/PageViewTracker.tsx and the analytics overview page (AI channel).\n- Add: src/lib/site.ts, src/components/SEO.tsx, src/lib/seo/jsonld.ts (Organization, WebSite, Hospital/Clinic, ItemList, FAQPage, Article, Breadcrumb builders shared by the app and the prerender script), src/pages/Guide.tsx, src/pages/GuidesIndex.tsx, src/pages/StateHub.tsx, src/pages/CityHub.tsx, src/pages/ClinicalHoursTrackerLanding.tsx, src/content/guides/*.md (14 files), scripts/prerender-seo.ts, scripts/backfill-state.ts, scripts/data/us-states.geojson, public/og-image.png, public/logo.png, public/llms-full.txt (generated).\n- Remove or move: public/sitemap.xml (replaced by the generated index), public/_headers, public/data/*.csv (to scripts/data/).\n- DB, as a later write step outside this read-only audit: add opportunities.state_code and city_slug, backfilled by the script.",
+ "competitors": [
+  "University pre-health advising pages (Northwestern HPA Opportunity Database, JHU, UConn, WashU, UH, UCLA, USF, Georgia Tech, Duke careerhub)",
+  "AAMC Aspiring Docs fact sheets (students-residents.aamc.org)",
+  "Shemmassian Consulting (shemmassianconsulting.com)",
+  "MedSchoolCoach",
+  "Blueprint Prep blog",
+  "Student Doctor Network forums and studentdoctor.net",
+  "Reddit r/premed",
+  "International Medical Aid blog (medicalaid.org)",
+  "Medical School HQ (medicalschoolhq.net)",
+  "Immerse Education",
+  "premedcatalyst.com",
+  "residencyadvisor.com",
+  "VolunteerMatch / Idealist / Healthcare Volunteer Database",
+  "Individual hospital volunteer pages (Houston Methodist, UCLA Health, Henry Ford, WakeMed)",
+  "George Fox PA requirements data guide and PA program pages (pre-PA queries)",
+  "Hours-tracker apps: Aspire, NextStep PreMed Tracker, ShadowLog, Clinitime, MedTrack, PrePA Path; university Excel trackers (St. Thomas, UConn, UCSF SJV MedBridge)",
+  "nursejournal.org (pre-nursing/high school volunteering)"
+ ]
+}

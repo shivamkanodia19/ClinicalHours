@@ -3,11 +3,13 @@ import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import { invokeFunctionWithCSRF } from "@/lib/api/interceptor";
 import { getCSRFToken } from "@/lib/csrf";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { ArrowLeft, Lock, CheckCircle, XCircle, Loader2 } from "lucide-react";
-import logo from "@/assets/logo.png";
+import { Lock, CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { SEO } from "@/components/SEO";
+import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
+import { FieldError, PasswordInput } from "@/components/auth/PasswordInput";
+import PasswordRequirements from "@/components/auth/PasswordRequirements";
 import { logger } from "@/lib/logger";
 import { validatePasswordStrength } from "@/lib/inputValidation";
 
@@ -21,6 +23,7 @@ const ResetPassword = () => {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
+  const [formError, setFormError] = useState("");
 
   // Warm CSRF cookie before submit (reset-password edge function requires X-CSRF-Token).
   useEffect(() => {
@@ -30,14 +33,14 @@ const ResetPassword = () => {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (password !== confirmPassword) {
-      toast.error("Passwords do not match");
+    const passwordValidation = validatePasswordStrength(password);
+    if (!passwordValidation.valid) {
+      setFormError(passwordValidation.error || "Password needs at least 8 characters with both letters and numbers.");
       return;
     }
 
-    const passwordValidation = validatePasswordStrength(password);
-    if (!passwordValidation.valid) {
-      toast.error(passwordValidation.error || "Password needs at least 8 characters with both letters and numbers.");
+    if (password !== confirmPassword) {
+      setFormError("Passwords don't match.");
       return;
     }
 
@@ -75,150 +78,128 @@ const ResetPassword = () => {
     }
   };
 
+  const seo = <SEO title="Set a new password" path="/reset-password" noindex />;
+
   // No token provided
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-        <div className="w-full max-w-md text-center space-y-6">
-          <div className="mx-auto w-20 h-20 rounded-full bg-destructive/10 flex items-center justify-center">
-            <XCircle className="w-10 h-10 text-destructive" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-foreground mb-2">Invalid Reset Link</h1>
-            <p className="text-muted-foreground">
-              This password reset link is invalid or has expired.
-            </p>
-          </div>
-          <Link to="/auth">
-            <Button variant="outline" className="gap-2">
-              <ArrowLeft className="w-4 h-4" />
-              Back to Sign In
-            </Button>
-          </Link>
+      <AuthShell variant="centered" backTo={{ to: "/auth", label: "Sign in" }}>
+        {seo}
+        <AuthStatusIcon tone="destructive">
+          <XCircle className="h-6 w-6" aria-hidden />
+        </AuthStatusIcon>
+        <div className="text-center">
+          <h1 className="font-display text-2xl font-bold tracking-tight">Invalid reset link</h1>
+          <p className="mt-2 text-muted-foreground">This password reset link is invalid or has expired.</p>
         </div>
-      </div>
+        <Button asChild className="mt-7 h-11 w-full">
+          <Link to="/auth">Back to sign in</Link>
+        </Button>
+      </AuthShell>
     );
   }
 
-  // Success state
   if (status === "success") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-        <div className="w-full max-w-md text-center space-y-6">
-          <div className="mx-auto w-20 h-20 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-            <CheckCircle className="w-10 h-10 text-green-600 dark:text-green-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-foreground mb-2">Password Reset!</h1>
-            <p className="text-muted-foreground">
-              Your password has been successfully reset. You can now sign in with your new password.
-            </p>
-          </div>
-          <Button onClick={() => navigate("/auth")} className="gap-2">
-            Sign In Now
-          </Button>
+      <AuthShell variant="centered" backTo={null}>
+        {seo}
+        <AuthStatusIcon tone="success">
+          <CheckCircle className="h-6 w-6" aria-hidden />
+        </AuthStatusIcon>
+        <div className="text-center">
+          <h1 className="font-display text-2xl font-bold tracking-tight">Password updated</h1>
+          <p className="mt-2 text-muted-foreground">You can now sign in with your new password.</p>
         </div>
-      </div>
+        <Button onClick={() => navigate("/auth")} className="mt-7 h-11 w-full">
+          Sign in
+        </Button>
+      </AuthShell>
     );
   }
 
-  // Error state
   if (status === "error") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-        <div className="w-full max-w-md text-center space-y-6">
-          <div className="mx-auto w-20 h-20 rounded-full bg-destructive/10 flex items-center justify-center">
-            <XCircle className="w-10 h-10 text-destructive" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-foreground mb-2">Reset Failed</h1>
-            <p className="text-muted-foreground">{errorMessage}</p>
-          </div>
-          <div className="space-y-3">
-            <Button
-              variant="outline"
-              onClick={() => {
-                setStatus("idle");
-                setErrorMessage("");
-              }}
-              className="w-full"
-            >
-              Try Again
-            </Button>
-            <Link to="/auth" className="block">
-              <Button variant="ghost" className="w-full gap-2">
-                <ArrowLeft className="w-4 h-4" />
-                Back to Sign In
-              </Button>
-            </Link>
-          </div>
+      <AuthShell variant="centered" backTo={{ to: "/auth", label: "Sign in" }}>
+        {seo}
+        <AuthStatusIcon tone="destructive">
+          <XCircle className="h-6 w-6" aria-hidden />
+        </AuthStatusIcon>
+        <div className="text-center">
+          <h1 className="font-display text-2xl font-bold tracking-tight">Couldn't reset password</h1>
+          <p className="mt-2 text-muted-foreground">{errorMessage}</p>
         </div>
-      </div>
+        <div className="mt-7 space-y-2.5">
+          <Button
+            onClick={() => {
+              setStatus("idle");
+              setErrorMessage("");
+            }}
+            className="h-11 w-full"
+          >
+            Try again
+          </Button>
+          <Button asChild variant="ghost" className="h-11 w-full">
+            <Link to="/auth">Back to sign in</Link>
+          </Button>
+        </div>
+      </AuthShell>
     );
   }
 
-  // Reset form
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-      <div className="w-full max-w-md space-y-8">
-        <div className="text-center">
-          <img src={logo} alt="ClinicalHours" className="h-16 w-auto mx-auto mb-4" />
-          <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-            <Lock className="w-8 h-8 text-primary" />
-          </div>
-          <h1 className="text-2xl font-bold text-foreground mb-2">Create New Password</h1>
-          <p className="text-muted-foreground">
-            Enter your new password below
-          </p>
-        </div>
-
-        <form onSubmit={handleResetPassword} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="password">New Password</Label>
-            <Input
-              id="password"
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              disabled={loading}
-              className="h-11"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="confirm-password">Confirm New Password</Label>
-            <Input
-              id="confirm-password"
-              type="password"
-              placeholder="••••••••"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              disabled={loading}
-              className="h-11"
-            />
-          </div>
-          <Button type="submit" className="w-full h-11" disabled={loading}>
-            {loading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Resetting...
-              </>
-            ) : (
-              "Reset Password"
-            )}
-          </Button>
-        </form>
-
-        <div className="text-center">
-          <Link to="/auth" className="text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="w-4 h-4 inline mr-1" />
-            Back to Sign In
-          </Link>
-        </div>
+    <AuthShell variant="centered" backTo={{ to: "/auth", label: "Sign in" }}>
+      {seo}
+      <AuthStatusIcon>
+        <Lock className="h-6 w-6" aria-hidden />
+      </AuthStatusIcon>
+      <div className="text-center">
+        <h1 className="font-display text-2xl font-bold tracking-tight">Set a new password</h1>
+        <p className="mt-2 text-muted-foreground">Use at least 8 characters with a letter and a number.</p>
       </div>
-    </div>
+
+      <form onSubmit={handleResetPassword} className="mt-7 space-y-4" noValidate>
+        <div className="space-y-1.5">
+          <Label htmlFor="password">New password</Label>
+          <PasswordInput
+            id="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setFormError("");
+            }}
+            required
+            disabled={loading}
+            autoFocus
+          />
+          <PasswordRequirements password={password} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirm-password">Confirm new password</Label>
+          <PasswordInput
+            id="confirm-password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              setFormError("");
+            }}
+            onBlur={() => {
+              if (confirmPassword && password !== confirmPassword) setFormError("Passwords don't match.");
+            }}
+            required
+            disabled={loading}
+            aria-invalid={!!formError}
+            aria-describedby={formError ? "reset-form-error" : undefined}
+          />
+          <FieldError id="reset-form-error" message={formError} />
+        </div>
+        <Button type="submit" className="h-11 w-full" disabled={loading}>
+          {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+          {loading ? "Saving…" : "Update password"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 };
 

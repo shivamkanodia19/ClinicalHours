@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Helmet } from "react-helmet-async";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,22 +7,46 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { logAuthEvent } from "@/lib/auditLogger";
-import { trackLogin, trackSignup, trackEvent } from "@/lib/tracking";
+import {
+  trackAuthViewed,
+  trackGuestModeEntered,
+  trackLogin,
+  trackSignupCompleted,
+  trackSignupStarted,
+} from "@/lib/tracking";
 import { setRememberMePreference, getRememberMePreference, useAuth } from "@/hooks/useAuth";
 import { migrateGuestDataToUser } from "@/lib/guestMigration";
 import { z } from "zod";
-import { ArrowLeft, Mail, Loader2, Eye } from "lucide-react";
-import { Separator } from "@/components/ui/separator";
+import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
 import { useDebounce } from "@/hooks/useDebounce";
-import logo from "@/assets/logo.png";
-import authBackground from "@/assets/auth-background.png";
+import { SEO } from "@/components/SEO";
+import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
+import { FieldError } from "@/components/auth/PasswordInput";
 import SignInForm from "@/components/auth/SignInForm";
 import SignUpForm from "@/components/auth/SignUpForm";
-import type { HospitalOption } from "@/components/auth/types";
+import type { AuthField, FieldErrors, HospitalOption } from "@/components/auth/types";
+
+type AuthMode = "signin" | "signup";
+
+/** Set before the Google OAuth redirect so the return trip can tell sign-up from sign-in. */
+const OAUTH_PENDING_KEY = "ch_oauth_pending";
+/** A Google user created this recently is treated as a new sign-up. */
+const NEW_USER_WINDOW_MS = 2 * 60 * 1000;
+
+const emailField = z.string().trim().email({ message: "Enter a valid email address." }).max(255);
+const fieldSchemas: Record<AuthField, z.ZodTypeAny> = {
+  email: emailField,
+  password: z.string().min(1, { message: "Enter your password." }),
+  fullName: z.string().trim().min(1, { message: "Enter your name." }).max(100),
+  phone: z
+    .string()
+    .max(20, { message: "Phone number is too long." })
+    .refine((v) => v === "" || /^[+()\d\s.-]{7,20}$/.test(v), { message: "Enter a valid phone number." }),
+};
 
 // Google icon SVG component
 const GoogleIcon = () => (
-  <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24">
+  <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
     <path
       d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
       fill="#4285F4"
@@ -63,6 +86,8 @@ const signupSchema = z.object({
 const Auth = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const mode: AuthMode = searchParams.get("mode") === "signup" ? "signup" : "signin";
   const { enterGuestMode, isGuest } = useAuth();
   // Only allow same-origin relative paths as redirect targets to prevent open redirect.
   const rawRedirect = new URLSearchParams(location.search).get('redirect');
@@ -80,6 +105,7 @@ const Auth = () => {
   const [emailOptIn, setEmailOptIn] = useState(false);
   const [authRedirecting, setAuthRedirecting] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const isSubmittingRef = useRef(false);
   const authInitRef = useRef(false);
 
@@ -118,8 +144,69 @@ const Auth = () => {
     return () => window.clearTimeout(timeoutId);
   }, []);
 
+  // auth_viewed on mount and whenever the sign-in / sign-up tab changes.
+  useEffect(() => {
+    trackAuthViewed({ mode, from: redirectTo || undefined });
+  }, [mode, redirectTo]);
+
+  const changeMode = useCallback(
+    (next: AuthMode) => {
+      setAuthError("");
+      setFieldErrors({});
+      const params = new URLSearchParams(searchParams);
+      if (next === "signup") params.set("mode", "signup");
+      else params.delete("mode");
+      setSearchParams(params, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const clearFieldError = useCallback((field: AuthField) => {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  }, []);
+
+  /** Blur validation: only flags fields that have content (or were already flagged). */
+  const validateField = useCallback(
+    (field: AuthField) => {
+      const values: Record<AuthField, string> = { email, password, fullName, phone };
+      const value = values[field];
+      if (!value && field !== "phone") return;
+      if (field === "password" && mode === "signin") return;
+      const schema = field === "password" ? signupSchema.shape.password : fieldSchemas[field];
+      const result = schema.safeParse(value);
+      setFieldErrors((prev) => ({ ...prev, [field]: result.success ? undefined : result.error.errors[0]?.message }));
+    },
+    [email, password, fullName, phone, mode],
+  );
+
+  const applyZodErrors = (error: z.ZodError, prefix: string) => {
+    const next: FieldErrors = {};
+    for (const issue of error.errors) {
+      const key = issue.path[0] as AuthField | undefined;
+      if (key && !next[key]) next[key] = issue.message;
+    }
+    setFieldErrors(next);
+    const first = (["fullName", "email", "phone", "password"] as AuthField[]).find((k) => next[k]);
+    if (first) document.getElementById(`${prefix}-${first === "fullName" ? "name" : first}`)?.focus();
+  };
+
+  const trackOAuthReturn = (user: { id: string; created_at?: string }) => {
+    let pending: string | null = null;
+    try {
+      pending = sessionStorage.getItem(OAUTH_PENDING_KEY);
+      sessionStorage.removeItem(OAUTH_PENDING_KEY);
+    } catch {
+      /* storage unavailable */
+    }
+    if (!pending) return;
+    const created = user.created_at ? Date.parse(user.created_at) : NaN;
+    const isNew = Number.isFinite(created) && Date.now() - created < NEW_USER_WINDOW_MS;
+    if (isNew) trackSignupCompleted("google");
+    else trackLogin(user.id, "google");
+  };
+
   const handleGuestMode = () => {
-    trackEvent("page_view", { action: "guest_mode_entered" });
+    trackGuestModeEntered({ from: "auth" });
     enterGuestMode();
     navigate(redirectTo || "/opportunities");
   };
@@ -206,7 +293,7 @@ const Auth = () => {
           window.history.replaceState(null, '', window.location.pathname);
           const userId = data.session.user.id;
           const convertedFromGuest = isGuest;
-          trackLogin(userId, "google");
+          trackOAuthReturn(data.session.user);
           void migrateGuestDataToUser(userId, { convertedFromGuest });
           await redirectByAccountType(userId);
           return;
@@ -220,6 +307,7 @@ const Auth = () => {
         redirectStartRef.current = performance.now();
         const userId = session.user.id;
         const convertedFromGuest = isGuest;
+        trackOAuthReturn(session.user);
         void migrateGuestDataToUser(userId, { convertedFromGuest });
         await redirectByAccountType(userId);
       }
@@ -290,6 +378,13 @@ const Auth = () => {
       // This ensures the useAuth hook picks it up when user returns
       setRememberMePreference(rememberMe);
 
+      if (mode === "signup") trackSignupStarted("google");
+      try {
+        sessionStorage.setItem(OAUTH_PENDING_KEY, mode);
+      } catch {
+        /* storage unavailable */
+      }
+
       if (redirectTo) sessionStorage.setItem('postAuthRedirect', redirectTo);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -336,11 +431,19 @@ const Auth = () => {
       return;
     }
 
+    const parsed = signupSchema.safeParse({ email: email.trim(), password, fullName, phone });
+    if (!parsed.success) {
+      applyZodErrors(parsed.error, "signup");
+      return;
+    }
+    setFieldErrors({});
+    trackSignupStarted(isHospitalSignup ? "hospital" : "email");
+
     isSubmittingRef.current = true;
     setLoading(true);
 
     try {
-      const validatedData = signupSchema.parse({ email, password, fullName, phone });
+      const validatedData = parsed.data;
 
       const { data, error } = await supabase.auth.signUp({
         email: validatedData.email,
@@ -358,7 +461,7 @@ const Auth = () => {
       // Supabase returns a user with empty identities when the email already exists
       // (instead of an error, for security). Detect this and give a helpful message.
       if (data.user && data.user.identities && data.user.identities.length === 0) {
-        toast.error("An account with this email already exists. Try signing in or resetting your password.");
+        setFieldErrors({ email: "An account with this email already exists. Sign in or reset your password." });
         return;
       }
 
@@ -445,7 +548,7 @@ const Auth = () => {
         const userId = data.user.id;
         const convertedFromGuest = isGuest;
         logAuthEvent("signup", { email: validatedData.email });
-        trackSignup(userId, isHospitalSignup ? "hospital" : "email");
+        trackSignupCompleted(isHospitalSignup ? "hospital" : "email");
         await migrateGuestDataToUser(userId, { convertedFromGuest });
 
         if (isHospitalSignup) {
@@ -488,9 +591,9 @@ const Auth = () => {
         const lowerMsg = errorMsg.toLowerCase();
 
         if (lowerMsg.includes('already') || lowerMsg.includes('registered') || lowerMsg.includes('exists')) {
-          toast.error("An account with this email already exists. Try signing in or resetting your password.");
+          setFieldErrors({ email: "An account with this email already exists. Sign in or reset your password." });
         } else if (lowerMsg.includes('password') || lowerMsg.includes('length') || lowerMsg.includes('character')) {
-          toast.error("Password needs at least 8 characters with both letters and numbers.");
+          setFieldErrors({ password: "Password needs at least 8 characters with both letters and numbers." });
         } else if (lowerMsg.includes('rate') || lowerMsg.includes('too many')) {
           toast.error("Too many attempts. Please wait a moment and try again.");
         } else if (errorMsg) {
@@ -514,11 +617,18 @@ const Auth = () => {
     }
 
     setAuthError("");
+    const parsed = loginSchema.safeParse({ email: email.trim(), password });
+    if (!parsed.success) {
+      applyZodErrors(parsed.error, "signin");
+      return;
+    }
+    setFieldErrors({});
+
     isSubmittingRef.current = true;
     setLoading(true);
 
     try {
-      const validatedData = loginSchema.parse({ email, password });
+      const validatedData = parsed.data;
 
       setRememberMePreference(rememberMe);
 
@@ -578,8 +688,9 @@ const Auth = () => {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) {
-      toast.error("Please enter your email address");
+    const emailCheck = emailField.safeParse(email);
+    if (!emailCheck.success) {
+      setFieldErrors({ email: emailCheck.error.errors[0]?.message });
       return;
     }
 
@@ -592,7 +703,7 @@ const Auth = () => {
     setLoading(true);
     try {
       const { data, error } = await supabase.functions.invoke("send-password-reset", {
-        body: { email, origin: window.location.origin },
+        body: { email: emailCheck.data, origin: window.location.origin },
       });
 
       if (error) throw error;
@@ -631,231 +742,230 @@ const Auth = () => {
     setEmailPreFilled(false);
   };
 
-  // Show forgot password screen
+  const googleButton = (
+    <Button
+      type="button"
+      variant="outline"
+      className="h-11 w-full gap-2 border-border-strong bg-surface text-[15px] font-medium hover:bg-surface-raised"
+      onClick={handleGoogleSignIn}
+      disabled={googleLoading || loading}
+    >
+      {googleLoading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <GoogleIcon />}
+      Continue with Google
+    </Button>
+  );
+
+  // Forgot-password view
   if (showForgotPassword) {
     return (
-      <div
-        className="min-h-screen flex items-center justify-center p-4 relative"
-        style={{
-          backgroundImage: `url(${authBackground})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundRepeat: 'no-repeat',
-        }}
-      >
-        {/* Dark overlay */}
-        <div className="absolute inset-0 bg-black/60" />
-
-        <div className="relative z-10 w-full max-w-md text-center space-y-6 bg-card/95 backdrop-blur-sm rounded-2xl p-8 shadow-2xl border border-border/50">
-          <div className="mx-auto w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center">
-            <Mail className="w-10 h-10 text-primary" />
+      <AuthShell backTo={null}>
+        <SEO title="Reset your password" path="/auth" noindex />
+        <button
+          type="button"
+          onClick={() => {
+            setShowForgotPassword(false);
+            setResetEmailSent(false);
+            trackAuthViewed({ mode });
+          }}
+          className="mb-8 inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to sign in
+        </button>
+        {resetEmailSent ? (
+          <div>
+            <AuthStatusIcon>
+              <MailCheck className="h-6 w-6" aria-hidden />
+            </AuthStatusIcon>
+            <h1 className="text-center font-display text-2xl font-bold tracking-tight">Check your email</h1>
+            <p className="mt-2 text-center text-muted-foreground">
+              If an account exists for <span className="font-medium text-foreground">{email}</span>, we've sent a link
+              to reset your password.
+            </p>
+            <p className="mt-6 rounded-[0.625rem] border border-border bg-surface/60 p-4 text-sm text-muted-foreground">
+              The link expires in an hour. If you don't see the email, check your spam or promotions folder.
+            </p>
           </div>
-          {resetEmailSent ? (
-            <>
-              <div>
-                <h1 className="text-2xl font-bold text-foreground mb-2">Check Your Email</h1>
-                <p className="text-muted-foreground">
-                  We've sent a password reset link to <strong className="text-foreground">{email}</strong>
-                </p>
+        ) : (
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">Reset your password</h1>
+            <p className="mt-2 text-muted-foreground">Enter your email and we'll send you a reset link.</p>
+            <form onSubmit={handleForgotPassword} className="mt-8 space-y-4" noValidate>
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-email">Email</Label>
+                <Input
+                  id="reset-email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  placeholder="you@university.edu"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    clearFieldError("email");
+                  }}
+                  onBlur={() => validateField("email")}
+                  required
+                  disabled={loading}
+                  aria-invalid={!!fieldErrors.email}
+                  aria-describedby={fieldErrors.email ? "reset-email-error" : undefined}
+                  className="h-11"
+                  autoFocus
+                />
+                <FieldError id="reset-email-error" message={fieldErrors.email} />
               </div>
-              <div className="bg-muted/50 rounded-lg p-4 text-left">
-                <p className="text-sm text-muted-foreground">
-                  Click the link in the email to reset your password. If you don't see it, check your spam folder.
-                </p>
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <h1 className="text-2xl font-bold text-foreground mb-2">Forgot Password?</h1>
-                <p className="text-muted-foreground">
-                  Enter your email and we'll send you a link to reset your password.
-                </p>
-              </div>
-              <form onSubmit={handleForgotPassword} className="space-y-4 text-left">
-                <div className="space-y-2">
-                  <Label htmlFor="reset-email">Email</Label>
-                  <Input
-                    id="reset-email"
-                    type="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    disabled={loading}
-                    className="h-11"
-                  />
-                </div>
-                <Button type="submit" className="w-full h-11" disabled={loading}>
-                  {loading ? "Sending..." : "Send Reset Link"}
-                </Button>
-              </form>
-            </>
-          )}
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setShowForgotPassword(false);
-              setResetEmailSent(false);
-              setEmail("");
-            }}
-          >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Sign In
-          </Button>
-        </div>
-      </div>
+              <Button type="submit" className="h-11 w-full text-[15px]" disabled={loading}>
+                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                {loading ? "Sending…" : "Send reset link"}
+              </Button>
+            </form>
+          </div>
+        )}
+      </AuthShell>
     );
   }
 
   if (authRedirecting) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <Loader2 className="h-10 w-10 animate-spin text-primary mx-auto mb-3" />
-          <p className="text-muted-foreground">Signing you in...</p>
+      <AuthShell variant="centered" backTo={null}>
+        <SEO title="Signing you in" path="/auth" noindex />
+        <div role="status" aria-live="polite" className="py-6 text-center">
+          <Loader2 className="mx-auto mb-4 h-7 w-7 animate-spin text-brand-soft" aria-hidden />
+          <p className="font-medium text-foreground">Signing you in…</p>
+          <p className="mt-1 text-sm text-muted-foreground">Taking you to your dashboard.</p>
         </div>
-      </div>
+      </AuthShell>
     );
   }
 
+  const isSignup = mode === "signup";
+
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-4 relative"
-      style={{
-        backgroundImage: `url(${authBackground})`,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center',
-        backgroundRepeat: 'no-repeat',
-      }}
-    >
-      <Helmet>
-        <title>Sign In — ClinicalHours</title>
-        <meta name="description" content="Sign in or create a free account to save clinical opportunities, track your hours, and build your pre-med application." />
-      </Helmet>
+    <AuthShell>
+      <SEO
+        title={isSignup ? "Create your free account" : "Sign in"}
+        description="Sign in or create a free account to save clinical opportunities, track your hours, and build your pre-med application."
+        path="/auth"
+        noindex
+      />
 
-      {/* Dark overlay */}
-      <div className="absolute inset-0 bg-black/50" />
+      <div className="mb-7">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          {isSignup ? "Create your free account" : "Welcome back"}
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          {isSignup
+            ? "Save opportunities, log hours and keep every reflection in one place."
+            : "Sign in to pick up where you left off."}
+        </p>
+      </div>
 
-      {/* Back to Home Link */}
-      <Link
-        to="/"
-        className="absolute top-6 left-6 z-20 flex items-center gap-2 text-white/80 hover:text-white transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span className="text-sm">Back to Home</span>
-      </Link>
+      {googleButton}
 
-      {/* Centered Card */}
-      <div className="relative z-10 w-full max-w-md bg-card/95 backdrop-blur-sm rounded-2xl p-8 shadow-2xl border border-border/50">
-        {/* Logo and Branding */}
-        <div className="text-center mb-6">
-          <div className="flex items-center justify-center gap-3 mb-2">
-            <img src={logo} alt="ClinicalHours" className="h-12 w-auto" />
-            <h1 className="text-2xl font-heading">
-              <span className="font-normal">Clinical</span><span className="font-bold">Hours</span>
-            </h1>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Your journey to clinical experience starts here
-          </p>
-        </div>
+      <div className="relative my-6 flex items-center gap-3" role="separator">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs text-muted-foreground">or with email</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
 
-        {/* Quick Actions - Google & Guest at top */}
-        <div className="space-y-3 mb-6">
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full h-12 text-base bg-background hover:bg-muted border-border"
-            onClick={handleGoogleSignIn}
-            disabled={googleLoading || loading}
-          >
-            {googleLoading ? (
-              <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-            ) : (
-              <GoogleIcon />
-            )}
-            Continue with Google
-          </Button>
+      <Tabs value={mode} onValueChange={(v) => changeMode(v as AuthMode)} className="w-full">
+        <TabsList className="mb-6 grid w-full grid-cols-2">
+          <TabsTrigger value="signin">Sign in</TabsTrigger>
+          <TabsTrigger value="signup">Sign up</TabsTrigger>
+        </TabsList>
 
+        <TabsContent value="signin" className="mt-0">
+          <SignInForm
+            email={email}
+            onEmailChange={(v) => {
+              setEmail(v);
+              clearFieldError("email");
+            }}
+            password={password}
+            onPasswordChange={(v) => {
+              setPassword(v);
+              clearFieldError("password");
+            }}
+            showPassword={showPassword}
+            onToggleShowPassword={() => setShowPassword((prev) => !prev)}
+            rememberMe={rememberMe}
+            onRememberMeChange={setRememberMe}
+            loading={loading}
+            googleLoading={googleLoading}
+            onSubmit={handleSignIn}
+            onForgotPassword={() => {
+              setFieldErrors({});
+              setShowForgotPassword(true);
+              trackAuthViewed({ mode: "reset" });
+            }}
+            authError={authError}
+            fieldErrors={fieldErrors}
+            onFieldBlur={validateField}
+          />
+        </TabsContent>
+
+        <TabsContent value="signup" className="mt-0">
+          <SignUpForm
+            email={email}
+            onEmailChange={(v) => {
+              setEmail(v);
+              clearFieldError("email");
+            }}
+            password={password}
+            onPasswordChange={(v) => {
+              setPassword(v);
+              clearFieldError("password");
+            }}
+            fullName={fullName}
+            onFullNameChange={(v) => {
+              setFullName(v);
+              clearFieldError("fullName");
+            }}
+            phone={phone}
+            onPhoneChange={(v) => {
+              setPhone(v);
+              clearFieldError("phone");
+            }}
+            showPassword={showPassword}
+            onToggleShowPassword={() => setShowPassword((prev) => !prev)}
+            emailOptIn={emailOptIn}
+            onEmailOptInChange={setEmailOptIn}
+            emailPreFilled={emailPreFilled}
+            onEmailPreFilledChange={setEmailPreFilled}
+            isHospitalSignup={isHospitalSignup}
+            onIsHospitalSignupChange={setIsHospitalSignup}
+            selectedOpportunity={selectedOpportunity}
+            hospitalSearchQuery={hospitalSearchQuery}
+            onHospitalSearchQueryChange={setHospitalSearchQuery}
+            hospitalSearchResults={hospitalSearchResults}
+            hospitalSearchLoading={hospitalSearchLoading}
+            showSearchResults={showSearchResults}
+            onShowSearchResults={setShowSearchResults}
+            debouncedHospitalSearch={debouncedHospitalSearch}
+            onHospitalSelect={handleHospitalSelect}
+            onHospitalClear={handleHospitalClear}
+            loading={loading}
+            googleLoading={googleLoading}
+            onSubmit={handleSignUp}
+            fieldErrors={fieldErrors}
+            onFieldBlur={validateField}
+          />
+        </TabsContent>
+      </Tabs>
+
+      {!isGuest && (
+        <p className="mt-8 text-center text-sm text-muted-foreground">
+          Just looking?{" "}
           <button
             type="button"
             onClick={handleGuestMode}
             disabled={loading || googleLoading}
-            className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center justify-center gap-1.5 py-2 disabled:opacity-50"
+            className="rounded font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
-            Browse as guest →
+            Browse as a guest
           </button>
-        </div>
-
-        <div className="relative my-6">
-          <Separator className="bg-border/50" />
-          <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-3 text-xs text-muted-foreground">
-            or sign in with email
-          </span>
-        </div>
-
-        {/* Auth Tabs */}
-        <Tabs defaultValue="signin" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 mb-6">
-            <TabsTrigger value="signin">Sign In</TabsTrigger>
-            <TabsTrigger value="signup">Sign Up</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="signin">
-            <SignInForm
-              email={email}
-              onEmailChange={setEmail}
-              password={password}
-              onPasswordChange={setPassword}
-              showPassword={showPassword}
-              onToggleShowPassword={() => setShowPassword((prev) => !prev)}
-              rememberMe={rememberMe}
-              onRememberMeChange={setRememberMe}
-              loading={loading}
-              googleLoading={googleLoading}
-              onSubmit={handleSignIn}
-              onForgotPassword={() => setShowForgotPassword(true)}
-              authError={authError}
-            />
-          </TabsContent>
-
-          <TabsContent value="signup">
-            <SignUpForm
-              email={email}
-              onEmailChange={setEmail}
-              password={password}
-              onPasswordChange={setPassword}
-              fullName={fullName}
-              onFullNameChange={setFullName}
-              phone={phone}
-              onPhoneChange={setPhone}
-              showPassword={showPassword}
-              onToggleShowPassword={() => setShowPassword((prev) => !prev)}
-              emailOptIn={emailOptIn}
-              onEmailOptInChange={setEmailOptIn}
-              emailPreFilled={emailPreFilled}
-              onEmailPreFilledChange={setEmailPreFilled}
-              isHospitalSignup={isHospitalSignup}
-              onIsHospitalSignupChange={setIsHospitalSignup}
-              selectedOpportunity={selectedOpportunity}
-              hospitalSearchQuery={hospitalSearchQuery}
-              onHospitalSearchQueryChange={setHospitalSearchQuery}
-              hospitalSearchResults={hospitalSearchResults}
-              hospitalSearchLoading={hospitalSearchLoading}
-              showSearchResults={showSearchResults}
-              onShowSearchResults={setShowSearchResults}
-              debouncedHospitalSearch={debouncedHospitalSearch}
-              onHospitalSelect={handleHospitalSelect}
-              onHospitalClear={handleHospitalClear}
-              loading={loading}
-              googleLoading={googleLoading}
-              onSubmit={handleSignUp}
-            />
-          </TabsContent>
-        </Tabs>
-      </div>
-    </div>
+        </p>
+      )}
+    </AuthShell>
   );
 };
 

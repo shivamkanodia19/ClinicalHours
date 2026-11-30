@@ -1,20 +1,22 @@
 /* Scoped dark apply flow — matches main site grayscale design system */
 .pa-root {
-  --pa-bg: #0f0f0f;
-  --pa-surface: #1a1a1a;
-  --pa-surface-2: #262626;
-  --pa-surface-3: #2e2e2e;
-  --pa-border: rgba(255, 255, 255, 0.1);
-  --pa-border-hover: rgba(255, 255, 255, 0.18);
-  --pa-text-1: #f2f2f2;
-  --pa-text-2: #999999;
-  --pa-text-3: #666666;
-  /* Neutral accent matching main site primary (near-white) */
-  --pa-accent: #f2f2f2;
-  --pa-accent-dim: rgba(242, 242, 242, 0.08);
-  --pa-accent-border: rgba(242, 242, 242, 0.25);
-  --pa-danger: #e05a4e;
-  --pa-font-display: var(--font-heading);
+  /* Mapped onto the site design tokens (src/index.css) */
+  --pa-bg: hsl(var(--background));
+  --pa-surface: hsl(var(--surface));
+  --pa-surface-2: hsl(var(--surface-raised));
+  --pa-surface-3: hsl(var(--surface-overlay));
+  --pa-border: hsl(var(--border));
+  --pa-border-hover: hsl(var(--border-strong));
+  --pa-text-1: hsl(var(--foreground));
+  --pa-text-2: hsl(var(--muted-foreground));
+  --pa-text-3: hsl(var(--muted-foreground) / 0.75);
+  --pa-accent: hsl(var(--primary));
+  --pa-accent-fg: hsl(var(--primary-foreground));
+  --pa-accent-dim: hsl(var(--primary) / 0.1);
+  --pa-accent-border: hsl(var(--primary) / 0.35);
+  --pa-danger: hsl(var(--destructive));
+  --pa-warning: hsl(var(--warning));
+  --pa-font-display: var(--font-display, var(--font-heading));
   --pa-font-body: var(--font-sans);
   --pa-r: 10px;
 
@@ -24,7 +26,7 @@
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .pa-root *,
@@ -37,7 +39,7 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(15, 15, 15, 0.85);
+  background: hsl(var(--background) / 0.85);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--pa-border);
   padding: 0 32px;
@@ -153,7 +155,7 @@
 .pa-step.done .pa-step-dot {
   border-color: var(--pa-accent);
   background: var(--pa-accent);
-  color: #fff;
+  color: var(--pa-accent-fg);
   font-size: 11px;
 }
 
@@ -390,7 +392,7 @@
   transition: color 0.2s;
 }
 .pa-char-count--warn {
-  color: #f59e0b;
+  color: hsl(var(--warning));
   font-weight: 500;
 }
 
@@ -446,7 +448,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--pa-accent-fg);
   opacity: 0;
 }
 .pa-option-item.pa-selected .pa-option-dot-inner {
@@ -539,7 +541,7 @@
   left: 0;
   right: 0;
   z-index: 40;
-  background: rgba(15, 15, 15, 0.9);
+  background: hsl(var(--background) / 0.9);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--pa-border);
   padding: 14px 32px;
@@ -599,12 +601,12 @@
 .pa-btn-primary {
   background: var(--pa-accent);
   border-color: var(--pa-accent);
-  color: #0f0f0f;
+  color: var(--pa-accent-fg);
   font-weight: 600;
 }
 .pa-btn-primary:hover:not(:disabled) {
-  background: #e0e0e0;
-  border-color: #e0e0e0;
+  background: hsl(var(--primary) / 0.9);
+  border-color: hsl(var(--primary) / 0.9);
 }
 
 .pa-field-divider {
@@ -717,8 +719,8 @@
 
 .pa-warn-banner {
   border-radius: 7px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid hsl(var(--warning) / 0.35);
+  background: hsl(var(--warning) / 0.1);
   padding: 14px 16px;
   margin-bottom: 10px;
 }
@@ -735,8 +737,8 @@
 
 .pa-error-banner {
   border-radius: 7px;
-  border: 1px solid rgba(224, 90, 78, 0.4);
-  background: rgba(224, 90, 78, 0.1);
+  border: 1px solid hsl(var(--destructive) / 0.4);
+  background: hsl(var(--destructive) / 0.1);
   padding: 12px 14px;
   margin-bottom: 10px;
   font-size: 13px;

@@ -1,0 +1,638 @@
+{
+  "ui": {
+    "design_system": "Tokens: /Users/shivam/ClinicalHours/src/index.css defines shadcn HSL tokens in :root (light) and .dark. It is fully achromatic (every color is 0 0% X%) with no brand hue at all. The only accent colors are hard-coded per component: amber-400/500 for premium, success 160 50% 42%, and hex gradients in FeatureShowcase (#1c1917, #042f2e, #1e1b4b). There are 44 hard-coded hex values across pages and components. `--radius: 0rem` at index.css:52, so Tailwind `rounded-lg` (119 uses) renders as 0, and `rounded-md` (35 uses) becomes calc(0rem - 2px), which is invalid and also renders as 0. Meanwhile `rounded-xl/2xl/full` (177 uses) stay rounded, so the UI mixes square and rounded corners on the same screen.\n\nTheme: App.tsx forces dark (`ThemeProvider forcedTheme=\"dark\"`), so the light tokens and ThemeToggle.tsx are dead weight. Many pages ignore the tokens anyway and hard-code `bg-black`/`text-white` (121 occurrences in pages/*.tsx and components/*.tsx).\n\nFonts: main.tsx self-hosts 4 variable families with every subset: Inter, DM Sans, Plus Jakarta Sans and Geist Mono. That ships 16 woff2 files (cyrillic, greek, vietnamese and so on). The stacks conflict: index.css sets body to `--font-sans` (\"Inter Variable\"), but tailwind.config.ts `fontFamily.sans` begins with `system-ui`, so any `font-sans` class falls back to San Francisco or Segoe. Tailwind `font-display` points to Playfair Display, which is never loaded. FeatureShowcase.tsx:112, HowItWorksTimeline.tsx:119 and tutorial/TutorialStep.tsx:69 inline `fontFamily: \"Times New Roman\"`. The home hero H1 uses `font-mono` (Geist Mono) in uppercase. So the home page alone shows 4 typefaces: mono, Times, Jakarta and Inter.\n\nAnimation: package.json has `motion` 12.40 but student pages barely use it. Animation is roughly 300 lines of hand-rolled CSS keyframes in index.css (fade-in-up with scale 0.9, pop-in with overshoot cubic-bezier(0.34,1.56,0.64,1), bounce-in, slide-in with 80px offsets). These read as dated and bouncy. Many classes set `opacity:0` up front, which risks invisible content if the JS in-view trigger fails. tailwindcss-animate is also present.\n\nBackgrounds: Home uses src/assets/carousel-bg.png (2.5 MB PNG) for the mid section. Auth uses src/assets/auth-background.png (2.4 MB PNG). Dashboard uses a fixed full-page /public/hero/clinicalhours-hero-bg.webp (126 KB) under a 35% black wash. StarfieldBackground.tsx is a 2D-canvas rAF starfield, used only in ImmersiveMap.tsx:496 (80 stars). HomeGlobe.tsx is no longer used. The nav logo is src/assets/logo.png at 565 KB, shown at 32px. The favicon and the JSON-LD logo point to a Lovable storage.googleapis.com upload.\n\nLayout: fixed 80px nav (Navigation.tsx, 508 lines) with transparent mode on / and /dashboard, a hover hamburger dropdown on the home page only, a mobile bottom tab bar for students, and a \"Tools\" dropdown. container is 2rem padding, max 1400. Mobile CSS (index.css, max-width 640px) sets html font-size to 14px and forces min 44x44 on every button and anchor, which inflates small icon buttons and chips. shadcn/ui has the full set of Radix primitives; 16 ui/*.tsx files are unused.",
+    "pages": [
+      {
+        "route": "/",
+        "purpose": "Marketing landing page for anonymous visitors. Logged-in users are redirected to /dashboard.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/Home.tsx",
+          "/Users/shivam/ClinicalHours/src/components/HeroVideoCarousel.tsx",
+          "/Users/shivam/ClinicalHours/src/components/HeroBrowserCarousel.tsx",
+          "/Users/shivam/ClinicalHours/src/components/FeatureShowcase.tsx",
+          "/Users/shivam/ClinicalHours/src/components/HowItWorksTimeline.tsx",
+          "/Users/shivam/ClinicalHours/src/assets/carousel-bg.png"
+        ],
+        "problems": [
+          "The hero is 5 stock AI clips under a 60% black overlay (HeroVideoCarousel.tsx:252), so they are barely visible. There is no poster, so visitors see a pure black screen until the first clip decodes.",
+          "The hero H1 is uppercase monospace with a tiny 12-14px subtitle at text-white/70. It feels like a template, and the value proposition ('9,500+ free clinical opportunities, reviews, hour tracking') is not stated clearly.",
+          "`h-screen` hero (Home.tsx:84) on mobile Safari: the URL bar causes jump and cropping. Use svh/dvh.",
+          "The 'top hospitals' marquee lists Mayo, Hopkins, Cleveland Clinic and others as plain text at white/40. It implies partnerships, and unless those opportunities exist in the DB it reads as filler or is misleading.",
+          "The section-two background is a 2.5 MB PNG (carousel-bg.png) with loading=lazy. It pops in late behind the browser-frame carousel.",
+          "HeroBrowserCarousel lists /screenshots/dashboard-preview.mp4 twice (indices 0 and 1), so the same clip plays two cycles in a row. Its posters do not match the clips.",
+          "FeatureShowcase and HowItWorksTimeline render in Times New Roman (inline style), and FeatureShowcase is min-h-screen with hard-coded indigo, teal and stone gradients. The palette clashes with the monochrome site.",
+          "Stats are hard-coded ('3,700+ Cities'; '9,500' fallback). Live DB: 9,516 opportunities and 5,150 distinct location strings, so 'Cities' is unverified and could be stated more accurately.",
+          "The 'Our Story' section sits after the final CTA, so the page ends on a long text block in an odd order. There is no social proof (testimonials, review count, schools represented) and no FAQ.",
+          "Logged-in users see the marketing page flash before the useEffect redirect (Home.tsx:42-46).",
+          "The primary CTA 'Find Clinical Hours Near You' sends visitors to /auth (a signup wall) instead of letting them search.",
+          "Canonical and og:url are hard-coded to clinicalhours.lovable.app (Home.tsx:68,71)."
+        ],
+        "revamp_ideas": [
+          "Replace the dark video wall with a bright or hybrid hero: a strong headline ('Find clinical hours near you. Free.'), an inline ZIP/city search that goes straight to /opportunities?near=\u2026, and a live count from the DB.",
+          "Use one short, high-quality product loop (real UI) in a device frame with a poster, rather than 5 stock clips. Or use a subtle animated gradient or mesh background (CSS or WebGL with a static fallback).",
+          "Add a 'Browse by state/city' grid of links. This doubles as SEO internal linking.",
+          "Add social proof: number of student reviews, hours logged on the platform, and a testimonial row. Add an FAQ accordion with FAQPage JSON-LD for AEO.",
+          "Use a bento grid of features (Explore map, Journal, Applications tracker, AMCAS writer) with real screenshots and motion reveal-on-scroll. Drop Times New Roman.",
+          "Server-render or prerender the landing page, and redirect logged-in users before paint (check the session synchronously from storage)."
+        ]
+      },
+      {
+        "route": "/dashboard",
+        "purpose": "Student home: hours, saved opportunities, reflections, checklist, recommended items. Guests can access it.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/Dashboard.tsx",
+          "/Users/shivam/ClinicalHours/src/components/HeroBanner.tsx",
+          "/Users/shivam/ClinicalHours/src/components/RotatingCarousel.tsx",
+          "/Users/shivam/ClinicalHours/src/components/dashboard/*"
+        ],
+        "problems": [
+          "Dashboard.tsx is 899 lines with 16 useState/useEffect calls in one component, so it re-renders the whole page often.",
+          "There is a fixed full-viewport photo background (Dashboard.tsx:510-518) under the cards. It hurts legibility, and the photo was designed for marketing.",
+          "For guests, HeroBanner renders RotatingCarousel with 4 <video> elements and no preload attribute (default preload, often 'auto'), pointing at 3600x2062 60fps files. This is heavy decode on an app page.",
+          "The guest banner, premium upsell, onboarding card, activation checklist, ThisWeekRail, HoursGoal, RecommendedStrip, ApplyYearCountdown and PaceInsight all stack vertically. The page is long and noisy with no clear hierarchy.",
+          "Loading state is a centered spinner (Dashboard.tsx:672) rather than skeletons, which causes layout shift when the data arrives.",
+          "Copy hard-codes '9,500+' in three places (HeroBanner.tsx:16, Dashboard.tsx onboarding).",
+          "Mixed radii: rounded-xl cards next to rounded-lg (0px) inner tiles."
+        ],
+        "revamp_ideas": [
+          "Use a 12-column bento layout: a hours progress ring with goal and pace at the top left, 'Next up / this week' at the top right, saved opportunities as a kanban (Interested, Applied, Active, Done), and a reflections feed.",
+          "Use a clean surface background (token-based, subtle radial gradient or grain) instead of the photo.",
+          "Use skeleton loaders that match the card shapes, and React Query for data with cached refetch.",
+          "Collapse onboarding and the checklist into one dismissible 'Get started' card with progress.",
+          "Split into smaller components and hooks (useDashboardData)."
+        ]
+      },
+      {
+        "route": "/opportunities",
+        "purpose": "Search and filter of about 9.5k opportunities, a list with a detail side panel, and a map toggle.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/Opportunities.tsx",
+          "/Users/shivam/ClinicalHours/src/components/HospitalCard.tsx",
+          "/Users/shivam/ClinicalHours/src/components/HospitalDetail.tsx",
+          "/Users/shivam/ClinicalHours/src/components/TrustChips.tsx"
+        ],
+        "problems": [
+          "The route is wrapped in StudentOnlyRoute, which redirects anonymous visitors to /auth (StudentOnlyRoute.tsx:30-32). The core value is behind a wall, crawlers can never index it, and it adds friction for the top of the funnel.",
+          "Full-page spinner states (Opportunities.tsx:238-243, 441-447) and no skeleton cards.",
+          "The map mode overlay uses magic offsets (fixed top-20, the List button at top-24 right-16 z-[60]) and a hard-coded bg-[#070c1a]. It is fragile with the nav height and on mobile.",
+          "Sticky filters at top-20 and a detail panel at top-[11.5rem] with max-h calc(100vh-12.5rem) are magic numbers that break if the filter bar wraps.",
+          "The geolocation prompt fires automatically on load (Opportunities.tsx:154), which is intrusive.",
+          "Mobile detail is a fixed inset-0 overlay with no route change, so the back button leaves the page and the view is not shareable."
+        ],
+        "revamp_ideas": [
+          "Make the list public (read-only), and gate only saving, applying and reviewing with an inline auth sheet.",
+          "Add URL-synced filters (?q=&type=&near=&radius=) and a command-palette style search (cmdk is already installed).",
+          "Use a split view, list plus a sticky Mapbox map, with hover sync. Use virtualized results and skeleton cards.",
+          "Card redesign: logo, type chip, distance, rating stars, 'accepting volunteers' badge, and a save heart with optimistic UI.",
+          "Ask for location through an explicit 'Use my location' button or a ZIP input."
+        ]
+      },
+      {
+        "route": "/opportunities/:slug",
+        "purpose": "Opportunity detail: info, reviews, Q&A, apply link.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/OpportunityDetail.tsx",
+          "/Users/shivam/ClinicalHours/src/components/QASection.tsx",
+          "/Users/shivam/ClinicalHours/src/components/ReviewsList.tsx",
+          "/Users/shivam/ClinicalHours/src/components/ReviewForm.tsx"
+        ],
+        "problems": [
+          "Also behind StudentOnlyRoute, so the 9.5k pages with existing JSON-LD (OpportunityDetail.tsx:363) cannot be crawled. This is the largest SEO and AEO loss.",
+          "Canonical points to clinicalhours.lovable.app (OpportunityDetail.tsx:358).",
+          "The chunk is 117.5 KB (33 KB gzip). QASection.tsx is 1,012 lines and loads eagerly even below the fold.",
+          "Pure client rendering, so crawlers and AI tools see an empty #root."
+        ],
+        "revamp_ideas": [
+          "Make the page public and prerender or SSG it (vite-plugin-ssr, react-snap or a Vercel prerender function) with correct canonical, Place/MedicalOrganization/VolunteerAction JSON-LD, AggregateRating and FAQ from the Q&A.",
+          "Hero header with logo, a static map snapshot, key facts (min age, hours commitment, requirements) as a scannable spec list, and a sticky Save/Apply bar.",
+          "Lazy-load Q&A and reviews when they scroll into view."
+        ]
+      },
+      {
+        "route": "/map",
+        "purpose": "Full-screen Mapbox map of opportunities.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/MapView.tsx",
+          "/Users/shivam/ClinicalHours/src/components/ImmersiveMap.tsx",
+          "/Users/shivam/ClinicalHours/src/components/StarfieldBackground.tsx",
+          "/Users/shivam/ClinicalHours/src/lib/GlobeTransitionManager.ts"
+        ],
+        "problems": [
+          "ImmersiveMap.tsx statically imports mapbox-gl (line 3) and also dynamically imports it (line 239), so the dynamic import does nothing (Vite warns about this).",
+          "The vite manualChunks entry `map: ['./src/pages/MapView']` bundles mapbox-gl plus shared app modules into a 2.13 MB chunk (577 KB gzip). dist/index.html modulepreloads it on every page, including the home page.",
+          "The globe-morph transition code (GlobeTransitionManager, the __globeTransition checks in MapView.tsx) is effectively dead now that HomeGlobe is unused.",
+          "StarfieldBackground: with prefers-reduced-motion, draw(0) still schedules requestAnimationFrame recursively (StarfieldBackground.tsx:46-57), so the animation never actually stops.",
+          "ImmersiveMap.tsx is 1,002 lines."
+        ],
+        "revamp_ideas": [
+          "Remove mapbox from manualChunks and the static import, and load it only on /map or in map view.",
+          "Use a lighter custom Mapbox style matching the brand, clustered pins, a bottom-sheet preview on mobile, and 'search this area'.",
+          "Delete the globe transition code and the starfield."
+        ]
+      },
+      {
+        "route": "/hours",
+        "purpose": "The 'ClinicalHours Journal': log hours and reflections. Reflections are premium.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/HourTracker.tsx",
+          "/Users/shivam/ClinicalHours/src/components/LogHoursDialog.tsx",
+          "/Users/shivam/ClinicalHours/src/components/AddMomentDialog.tsx"
+        ],
+        "problems": [
+          "Not route-guarded (no StudentOnlyRoute), unlike /dashboard.",
+          "A plain page header plus a 762-line component, with no visual summary beyond stat cards.",
+          "Reflections and meaningful-moment stats are hidden for non-premium users with no teaser.",
+          "Overlaps heavily with the dashboard hours widgets, so there are two places to log hours."
+        ],
+        "revamp_ideas": [
+          "Add a GitHub-style contribution heatmap of hours, a weekly bar chart, totals by category (clinical, shadowing, volunteering) mapped to AMCAS types, and CSV/PDF export.",
+          "Add a one-tap 'Log session' floating button and a timer mode.",
+          "Show premium reflections as blurred previews with an upgrade CTA."
+        ]
+      },
+      {
+        "route": "/my-applications",
+        "purpose": "Student view of applications submitted to partner positions.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/MyApplications.tsx"
+        ],
+        "problems": [
+          "547 lines, a basic list, and a full-screen spinner while loading (MyApplications.tsx:355).",
+          "The status representation is not visual, with no timeline."
+        ],
+        "revamp_ideas": [
+          "Use a status timeline per application (Submitted, Reviewed, Interview, Accepted) and a kanban or table toggle.",
+          "Add empty states that link to opportunities that accept in-app applications."
+        ]
+      },
+      {
+        "route": "/auth",
+        "purpose": "Sign in, sign up, forgot password, check email.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/Auth.tsx",
+          "/Users/shivam/ClinicalHours/src/assets/auth-background.png",
+          "/Users/shivam/ClinicalHours/src/assets/logo.png"
+        ],
+        "problems": [
+          "The background is a 2.4 MB PNG (Auth.tsx:640,726), which loads slowly and shows a blank or flat background first.",
+          "862 lines with every auth mode in one file. The chunk is 81 KB (20.6 KB gzip).",
+          "The logo is a 565 KB PNG."
+        ],
+        "revamp_ideas": [
+          "Use a split layout: the form on the left, and on the right a brand panel with a product screenshot, a testimonial and live stats. Use a compressed AVIF/WebP background or a CSS gradient.",
+          "Put Google OAuth first, then email. Show an inline value list ('Save opportunities, log hours, export AMCAS list').",
+          "Break the file into components per mode."
+        ]
+      },
+      {
+        "route": "/settings (and /profile)",
+        "purpose": "Profile and account settings.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/Settings.tsx"
+        ],
+        "problems": [
+          "1,168 lines in one file. The chunk is 53.6 KB.",
+          "Not guarded. It shows a bare centered loader (Settings.tsx:438) with no nav."
+        ],
+        "revamp_ideas": [
+          "Use a tabbed settings layout (Profile, Academic, Notifications, Account, Billing) with a left rail on desktop and segmented tabs on mobile, plus autosave indicators."
+        ]
+      },
+      {
+        "route": "/premium, /premium/purchase, /amcas, /competencies, /secondaries, /costs",
+        "purpose": "Premium upsell and AI and planning tools.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/Premium.tsx",
+          "/Users/shivam/ClinicalHours/src/pages/PremiumPurchase.tsx",
+          "/Users/shivam/ClinicalHours/src/pages/AMCASGenerator.tsx",
+          "/Users/shivam/ClinicalHours/src/pages/CompetencyMapper.tsx",
+          "/Users/shivam/ClinicalHours/src/pages/SecondaryEngine.tsx",
+          "/Users/shivam/ClinicalHours/src/pages/CostSimulator.tsx",
+          "/Users/shivam/ClinicalHours/src/components/PremiumGate.tsx"
+        ],
+        "problems": [
+          "Every tool page is the same plain template: an h1 at text-2xl, a muted subtitle, then the content. They look unfinished.",
+          "Premium tools appear in the Tools dropdown only for premium users (Navigation.tsx:73), so free users never discover them except through the dashboard banner.",
+          "/costs is free but buried in the dropdown. It is good SEO bait (AAMC application cost calculator) with no metadata.",
+          "None of these pages have a Helmet title or description except Premium."
+        ],
+        "revamp_ideas": [
+          "Create a 'Tools' hub page with cards (free and premium badges), each with a preview.",
+          "Turn the cost calculator into a public SEO landing page with FAQ schema.",
+          "Use a consistent ToolLayout: breadcrumb, icon header, a left input panel and right output panel, with copy/export actions."
+        ]
+      },
+      {
+        "route": "/contact, /projects, /terms, /privacy",
+        "purpose": "Static and secondary pages.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/Contact.tsx",
+          "/Users/shivam/ClinicalHours/src/pages/Projects.tsx"
+        ],
+        "problems": [
+          "Contact is 441 lines with a canonical pointing to lovable.app (Contact.tsx:140).",
+          "Projects ('My Projects') has an unclear purpose for students and is not linked in the nav."
+        ],
+        "revamp_ideas": [
+          "Contact: a short form, a FAQ accordion, and email. Decide whether Projects belongs in the student scope or should be removed."
+        ]
+      },
+      {
+        "route": "*",
+        "purpose": "404 page.",
+        "files": [
+          "/Users/shivam/ClinicalHours/src/pages/NotFound.tsx"
+        ],
+        "problems": [
+          "A bare bg-muted page with no nav or footer, a raw <a href> (causing a full reload), and the copy 'Oops!'. The site returns HTTP 200 for every route (SPA rewrite), so 404s are soft 404s for SEO."
+        ],
+        "revamp_ideas": [
+          "A branded 404 with nav, search, popular links, and a <meta name='robots' content='noindex'>."
+        ]
+      }
+    ],
+    "glitch_risks": [
+      "CRITICAL perf: vite.config.ts manualChunks `map: ['./src/pages/MapView']` plus the static `import mapboxgl from 'mapbox-gl'` in src/components/ImmersiveMap.tsx:3 produce dist/assets/map-*.js at 2,128 KB (577 KB gzip). dist/index.html modulepreloads it (with map-*.css), so every visitor downloads mapbox on the landing page. The chunk also absorbed shared modules: AMCASGenerator, Auth, CheckEmail and others all import from './map-*.js'. The `map-vendor` chunk is an empty 27 bytes. Fix: delete both manualChunks entries for map and use only the dynamic import.",
+      "Hero videos are imported through Vite (src/components/HeroVideoCarousel.tsx:2-6), giving 16.9 MB of hashed MP4s with no poster. Slot A uses preload='auto' (line 216). The first frame is black for 1-3 s on average connections.",
+      "src/assets/hero-video-2.mp4 is HEVC (h265) at 464x312 with 2 video streams plus audio. It will not decode in Firefox or many Chrome/Windows/Android builds, so the hero shows black or frozen frames for that cycle. Where it does play, it is upscaled 4x to full screen and blurry.",
+      "hero-video-5.mp4 and hero-video.mp4 are not faststart (moov atom at the end), so the browser must download the whole file before playback begins. hero-video-1/2/3/4 carry unused audio tracks.",
+      "HeroVideoCarousel.tsx:166-198 injects a global `<style>` targeting every `video` element, including `video[controls]{display:none}`. Any future video with controls anywhere on the page is hidden while the home page is mounted.",
+      "HeroVideoCarousel effect churn: the timeupdate effect depends on isFading and on refs that change every swap. It also calls `.load()` and resets currentTime on the hidden slot each swap (lines 151-163). With a 0.5 s crossfade on clips of 4-6 s, a slow network gives stalls and black flashes between clips.",
+      "HeroBrowserCarousel.tsx:59-71 fallback interval: `lastExternalIndex.current === activeIndex` is always true inside the closure, so it auto-advances every 8 s regardless of hero sync. The two carousels drift and fight (double jumps). Index 0 and 1 are the same file (lines 10-16).",
+      "HeroBrowserCarousel renders 5 <video> elements at once (4 with preload=metadata) from 3600x2062 60fps sources (dashboard-preview2/3/4.mp4). That is heavy GPU decode, and on mobile all 5 are stacked with opacity 0 but still decoding when played.",
+      "RotatingCarousel.tsx (guest dashboard) renders 4 <video> elements with no preload attribute, pointing at the same 3600x2062 60fps files. Posters are mismatched (map.png labelled 'Dashboard').",
+      "PageViewTracker.tsx:9-24: the first page view fires with userId undefined before getSession resolves. The re-fire with the real userId is usually swallowed by the 1 s same-URL debounce in src/lib/tracking.ts:206-220, so logged-in users' landing page views are recorded as anonymous. If auth takes more than 1 s, the view is double counted instead. A second onAuthStateChange subscription also duplicates the one in AuthProvider.",
+      "Home.tsx:42-46 redirects authenticated users in useEffect after first paint, so the full video hero flashes before the dashboard loads (and hero videos start downloading for nothing).",
+      "src/index.css:52 `--radius: 0rem` makes `rounded-lg` 0 and `rounded-md` invalid (calc(0rem - 2px)) across all shadcn components, while bespoke code uses rounded-xl/full. Corners are inconsistent everywhere (Buttons, Inputs, Cards, Dialogs are square; custom cards are rounded).",
+      "index.css mobile block (max-width 640px) forces `button, [role=button], a { min-height:44px; min-width:44px }`. This inflates icon buttons, badges rendered as buttons, dropdown items and inline chips, and causes overflow in tight rows (dashboard toolbar, filter chips). html font-size:14px also shrinks every rem-based size on phones.",
+      "index.css:150 and 513: `html, body { overflow-x: clip }` plus mobile `body { overflow-x: hidden }`. `hidden` on body breaks `position: sticky` descendants in some iOS versions (Opportunities sticky filter bar at top-20).",
+      "Many CSS animation classes start at opacity:0 (index.css animate-stagger-*, animate-fade-in-up-delay-*). If the useInView trigger never fires (e.g., the element is taller than the threshold, or a print or screenshot is taken), the content stays invisible. Home stats and CTA use `statsInView ? 'animate-fade-in-up' : 'opacity-0'`.",
+      "StarfieldBackground.tsx:46-57: under prefers-reduced-motion it calls draw(0), which schedules requestAnimationFrame itself, so the loop runs forever anyway. resizeCanvas also accumulates ctx.scale on the initial call path.",
+      "Hero `h-screen` (Home.tsx:84) and FeatureShowcase `min-h-screen`: 100vh on iOS Safari causes jump and crop when the toolbar collapses. Use svh/dvh.",
+      "StudentOnlyRoute.tsx:21-27 shows a full-screen spinner while both auth and the hospital-member lookup resolve, so every navigation to /dashboard, /opportunities and so on shows a spinner flash. That is followed by a second spinner in the page itself (Dashboard.tsx:672, Opportunities.tsx:441).",
+      "App.tsx PageLoader (lines 102-109) is another full-screen spinner for every lazy chunk. Three different spinner styles appear in sequence, and nothing resembles the final layout.",
+      "lazyRetry (App.tsx:18-33) removes the 'chunk_reload' key only on a second failure, so after one successful reload the key stays set for the session. Any later deploy-induced chunk error in that session throws straight to the ErrorBoundary instead of reloading.",
+      "Large assets: carousel-bg.png 2.5 MB, auth-background.png 2.4 MB, logo.png 565 KB (rendered at 32px), dashboard-bg.jpeg 1.1 MB (unused), and public/screenshots/map.png 1.36 MB used as a poster. There is no AVIF/WebP and no responsive srcset.",
+      "public/data/*.csv (4.7 MB of raw hospital import files, e.g. hospitals_lovable_ready_shivam.csv) are copied to dist/ and publicly downloadable at /data/*.csv. The internal data dump is exposed and inflates the deploy (dist is 47 MB).",
+      "index.html references https://clinicalhours.org/og-image.png, but public/og-image.png does not exist, so social shares have no image. og:url, JSON-LD url and SearchAction target all point to clinicalhours.lovable.app (index.html:27-31).",
+      "21 references to clinicalhours.lovable.app in canonicals, sitemap.xml and robots.txt (Home.tsx:68, OpportunityDetail.tsx:358, Contact.tsx:140, Privacy, Enterprise, public/sitemap.xml, public/robots.txt). Google treats lovable.app as canonical, so authority leaks off the real domain.",
+      "vite.config.ts fallbacks: VITE_SUPABASE_URL defaults to wjgfdlkxbnfjzyrjbhpv.supabase.co while the fallback anon key's JWT ref is sysbtcikrbrrgafffody, and the live project is txtzthvqbmcfciujrbpk. A build without env vars (like this local `npm run build`) silently ships a mismatched, wrong backend. lovable-tagger is still a dev plugin.",
+      "vercel.json has no Cache-Control rules. Hashed /assets/* should be `public, max-age=31536000, immutable`. /screenshots/*.mp4 and /hero/* are unhashed and revalidated on every visit, which hurts video start time on repeat visits.",
+      "Fonts: 4 variable families x all subsets (16 woff2 files, ~400 KB if all fetched), plus Playfair referenced but not loaded, plus inline Times New Roman, which causes font swapping and layout shift.",
+      "NotFound.tsx uses `<a href=\"/\">` (full reload) with no nav. SPA rewrite returns 200 for unknown URLs (soft 404).",
+      "Build warnings: chunk over 1000 KB (map); the supabase client is both dynamically and statically imported (src/lib/auditLogger.ts, src/lib/authCookie.ts); the mapbox dynamic import is ineffective; caniuse-lite is 7 months old. Other heavy chunks: AreaChart (recharts) 383 KB / 105 KB gzip, AdminDashboard 215 KB, Enterprise 187 KB, OpportunityDetail 118 KB, react-vendor 157 KB, index 89 KB."
+    ],
+    "media": "There are 5 hero background videos, in src/components/HeroVideoCarousel.tsx. They are imported as Vite assets from src/assets and played in the order [hero-video-5, 4, 3, 2, 1]:\n- hero-video-5.mp4: h264 1280x720, 24fps, 4.0s, 862 KB, NOT faststart, no audio\n- hero-video-4.mp4: h264 1504x832, 24fps, 6.0s, 4.4 MB (5.7 Mbps), faststart, has an unused audio track\n- hero-video-3.mp4: h264 1504x832, 24fps, 6.0s, 6.4 MB (8.4 Mbps), faststart, has audio\n- hero-video-2.mp4: HEVC 464x312, 24fps, 6.0s, 2.6 MB, NOT faststart, 2 video streams plus audio. It will not play in Firefox or most non-Apple Chrome, and it is very low resolution.\n- hero-video-1.mp4: h264 1376x928, 24fps, 6.0s, 2.6 MB, faststart, has audio\n- src/assets/hero-video.mp4 (h264 720p, 8s, 3.8 MB, not faststart) is unused.\n\nHow they play: two stacked <video> slots (A: preload=auto, B: preload=metadata) crossfade over 0.5 s near the end of each clip, driven by timeupdate. A swap calls .load() on the hidden slot. There is no poster, so the first paint is black, and a bg-black/60 overlay plus a gradient hide most of the footage. Autoplay is retried through IntersectionObserver and a first touch/click listener. None of them are 4K. The largest is 1504x832, and the 24fps AI-stock clips look soft at full screen on retina displays.\n\nSecondary 'product preview' videos are in public/screenshots and are used by HeroBrowserCarousel.tsx (home, below the hero, synced to the hero index) and RotatingCarousel.tsx (guest dashboard):\n- dashboard-preview.mp4: 1920x1080, 29.97fps, 6.2s, 824 KB\n- dashboard-preview2.mp4: 3600x2062, 60fps, 6.25s, 1.65 MB\n- dashboard-preview3.mp4: 3600x2062, 60fps, 5.4s, 2.48 MB\n- dashboard-preview4.mp4: 3600x2062, 60fps, 5.7s, 1.99 MB\n\nAll are faststart with no audio. HeroBrowserCarousel mounts 5 <video> elements at once (preview.mp4 is duplicated) with mismatched PNG posters (map.png alone is 1.36 MB). RotatingCarousel mounts 4 with default preload. Decoding 3600x2062 at 60fps in 3-5 simultaneous elements is the main source of jank on laptops and phones.\n\nRecommended changes:\n1) Re-encode every clip with ffmpeg: H.264 High (and optionally AV1 or VP9 WebM as a first <source>), `-movflags +faststart`, `-an` to strip audio, 24-30fps. Make a 1080p master at about 4-6 Mbps and a 720p mobile variant at about 1.5-2 Mbps. Offer a 2160p (4K) source only for the single hero clip, selected with `<source media=\"(min-width:1920px) and (min-resolution:2dppx)\">` or with JS based on screen size and navigator.connection. True '4K that starts fast' means a fast first frame from the poster plus progressive download, not a large first byte.\n2) Move the videos to public/media (or Vercel Blob or a CDN) with long immutable Cache-Control and versioned filenames. Add `<link rel=\"preload\" as=\"image\">` for a high-quality AVIF/WebP poster of the first frame. Preload only clip 1, and lazy-attach the src of the others after `canplaythrough` or idle.\n3) Replace the hand-rolled timeupdate crossfade with one component (e.g. `<HeroVideo>`). It should keep a single playing element, pre-buffer the next clip into a hidden element only after the current one reaches canplaythrough, crossfade with motion, pause when off-screen or the tab is hidden, honour prefers-reduced-motion (show the poster only) and Save-Data (show the poster only).\n4) Drop hero-video-2 (HEVC, 464px) or re-source it. Consider cutting the hero to 1-2 strong clips, or a single seamless 8-10 s loop, which removes swap glitches entirely.\n5) For the product previews, re-encode at 1600-1920px wide, 30fps, about 1 MB each. Mount only the active video (render a poster <img> for inactive cards) and fix the duplicated entry and the mismatched posters. Generate posters from each video's first frame (`ffmpeg -frames:v 1`) as WebP under 100 KB.\n6) Remove the global `video {}` style injection, and use `disablePictureInPicture` and `controls={false}` on each element instead.",
+    "dead_or_duplicate_components": [
+      "/Users/shivam/ClinicalHours/src/components/HomeGlobe.tsx (unused; GlobeTransitionManager.ts and the __globeTransition logic in MapView.tsx exist only for it)",
+      "/Users/shivam/ClinicalHours/src/lib/GlobeTransitionManager.ts (only reachable through the unused HomeGlobe)",
+      "/Users/shivam/ClinicalHours/src/components/StarfieldBackground.tsx (only in ImmersiveMap; candidate to remove)",
+      "/Users/shivam/ClinicalHours/src/components/Breadcrumbs.tsx (unused)",
+      "/Users/shivam/ClinicalHours/src/components/ExperienceBuilder.tsx (unused)",
+      "/Users/shivam/ClinicalHours/src/components/LoadingSpinner.tsx (unused; three other inline spinner variants exist)",
+      "/Users/shivam/ClinicalHours/src/components/NavLink.tsx (unused)",
+      "/Users/shivam/ClinicalHours/src/components/OnboardingModal.tsx (unused)",
+      "/Users/shivam/ClinicalHours/src/components/onboarding/OnboardingFlow.tsx (unused)",
+      "/Users/shivam/ClinicalHours/src/pages/HospitalDashboard.tsx (1,503 lines, not routed)",
+      "/Users/shivam/ClinicalHours/src/components/ThemeToggle.tsx (theme is forced dark in App.tsx)",
+      "/Users/shivam/ClinicalHours/src/assets/hero-video.mp4 (3.8 MB, unused)",
+      "/Users/shivam/ClinicalHours/src/assets/dashboard-bg.jpeg, hero-medical-abstract.png, hero-medical-purple.png, community-illustration.png, opportunities-accent.png (verify; none appear in the build output, so likely unused)",
+      "Duplicate carousels: HeroBrowserCarousel.tsx and RotatingCarousel.tsx both render browser-frame video carousels of the same 4 clips with different code, styles and dot logic",
+      "Duplicate AnimatedCounter: src/components/AnimatedCounter.tsx and src/components/enterprise/animations/AnimatedCounter.tsx",
+      "Duplicate hours logging: the Dashboard hours widgets plus LogHoursDialog, and HourTracker.tsx plus AddMomentDialog",
+      "Unused shadcn ui: accordion, aspect-ratio, breadcrumb, carousel, context-menu, drawer, form, hover-card, input-otp, menubar, navigation-menu, pagination, radio-group, resizable, slider, toggle-group (accordion is worth keeping for the FAQ)",
+      "public/data/*.csv (4.7 MB raw import data shipped publicly)",
+      "public/placeholder.svg (Lovable default)",
+      "Duplicate animation systems: CSS keyframes in index.css, keyframes in tailwind.config.ts (fade-in-up defined in both with different values), and the motion package"
+    ],
+    "recommended_plan": "Ordered plan, grouped so parallel implementers own disjoint files.\n\nPHASE 0: Foundation (one owner; must land first because everything depends on it)\nOwner A, design system: /Users/shivam/ClinicalHours/src/index.css, tailwind.config.ts, src/main.tsx, src/components/ui/button.tsx|card.tsx|input.tsx|badge.tsx|skeleton.tsx.\n- Define a brand palette as HSL tokens: a clinical teal/emerald or indigo primary plus a neutral zinc scale, with success, warning and premium (amber) tokens. Keep dark as the default but make the tokens real. Set --radius to 0.75rem so shadcn radii work. Add surface/elevated/glass tokens and a subtle grain or radial-gradient background utility.\n- Fonts: keep 2 families (Inter or Geist Sans for UI, plus one display face such as Plus Jakarta), latin subset only (import '@fontsource-variable/inter/wght.css' latin). Align tailwind fontFamily.sans with --font-sans, and remove Playfair, Times and DM Sans.\n- Replace the bouncy CSS keyframes with a small motion preset library (src/lib/motion.ts: fadeUp, stagger, reveal-on-scroll using motion's whileInView with once:true). Delete the opacity:0 animation classes. Remove the blanket 44px mobile min-size rule and the 14px html font-size, and apply touch sizing per component instead.\n- Add shared primitives: src/components/layout/PageShell.tsx (nav plus main plus footer, consistent pt and container), PageHeader.tsx, SectionHeading.tsx, EmptyState.tsx, and skeleton patterns (CardSkeleton, ListSkeleton).\n\nPHASE 1: Run in parallel after Phase 0\nOwner B, build, perf and media: vite.config.ts, vercel.json, public/ (media, data removal), src/components/HeroVideo.tsx (new), src/assets/*.mp4, src/App.tsx (PageLoader and lazyRetry only).\n- Remove the `map` and `map-vendor` manualChunks. Make the ImmersiveMap mapbox import dynamic-only (coordinate with Owner E on that one-line change). Add manualChunks for recharts so it stays out of the student paths. Remove the lovable-tagger plugin and the Supabase/Mapbox fallbacks (fail the build if env is missing).\n- Re-encode the videos (faststart, no audio, 1080p/720p plus one 4K hero source, WebM/AV1 first), generate WebP/AVIF posters, move them to public/media, and add Cache-Control immutable for /assets/* and /media/* in vercel.json. Delete public/data/*.csv and unused assets. Convert carousel-bg.png, auth-background.png and logo.png to WebP/AVIF at proper sizes. Add a real og-image.png (1200x630).\n- Build one HeroVideo component (single active element, next-clip prebuffer, poster first, reduced-motion and Save-Data fallbacks, pause off-screen).\n- Fix lazyRetry key clearing, and make PageLoader a skeleton-style shell rather than a spinner.\n\nOwner C, landing and marketing: src/pages/Home.tsx, src/components/HeroVideoCarousel.tsx (replace with HeroVideo), HeroBrowserCarousel.tsx (rewrite as ProductPreview with one active video), FeatureShowcase.tsx, HowItWorksTimeline.tsx, Footer.tsx, src/pages/NotFound.tsx, src/pages/Contact.tsx.\n- New hero: headline plus inline city/ZIP search that routes to /opportunities, a live opportunity count (9,516 in the DB), a single 4K-capable loop with poster, and dvh sizing. Bento feature grid, social proof (review count, hours logged), a state/city browse grid, FAQ accordion, final CTA, then a short story section. Redirect logged-in users before paint. Branded 404.\n\nOwner D, student app shell and dashboard: src/components/Navigation.tsx, src/components/StudentOnlyRoute.tsx, src/pages/Dashboard.tsx, src/components/HeroBanner.tsx, src/components/RotatingCarousel.tsx (delete), src/components/dashboard/*, src/pages/HourTracker.tsx, src/pages/MyApplications.tsx, src/pages/Settings.tsx.\n- Nav: a clean glass top bar (Explore, Map, Journal, Applications, Tools) with a command-K search (cmdk). Always show Tools to all users, with free and premium badges. Keep the mobile bottom tabs.\n- Dashboard: bento layout (hours ring and pace, this week, saved-opportunity kanban, reflections), skeletons, no photo background, split into hooks and components. Journal: heatmap, charts, export. Applications: status timeline. Settings: tabbed layout.\n- StudentOnlyRoute: render the page shell with skeletons instead of a full-screen spinner, and allow public read-only access where Owner E needs it.\n\nOwner E, discovery: src/pages/Opportunities.tsx, src/pages/OpportunityDetail.tsx, src/components/HospitalCard.tsx, HospitalDetail.tsx, TrustChips.tsx, QASection.tsx, ReviewsList.tsx, ReviewForm.tsx, src/pages/MapView.tsx, src/components/ImmersiveMap.tsx, StarfieldBackground.tsx (delete), src/lib/GlobeTransitionManager.ts (delete).\n- Make /opportunities and /opportunities/:slug public. This requires changing their App.tsx route wrapper, which should be coordinated through Owner B as the App.tsx owner, or done as a single agreed edit. Gate only save, apply and review with an inline auth dialog.\n- URL-synced filters, an explicit 'Use my location' button, a split list and map view, redesigned cards, virtualized list, skeletons. Detail page: hero header, spec list, sticky CTA, lazy Q&A and reviews.\n- Map: dynamic mapbox only, delete the globe and starfield code, add a mobile bottom-sheet preview.\n\nOwner F, tools and premium: src/pages/Premium.tsx, PremiumPurchase.tsx, AMCASGenerator.tsx, CompetencyMapper.tsx, SecondaryEngine.tsx, CostSimulator.tsx, src/components/PremiumGate.tsx, plus a new src/pages/Tools.tsx (route added through the App.tsx owner).\n- Shared ToolLayout, a Tools hub, a public cost-calculator landing page, and blurred premium previews.\n\nOwner G, SEO and tracking correctness (small, isolated): index.html, public/robots.txt, public/sitemap.xml, public/llms.txt, src/components/PageViewTracker.tsx, src/lib/tracking.ts, and the Helmet blocks are left to the page owners, who get a shared src/lib/seo.ts helper (canonical builder using https://clinicalhours.org).\n- Replace every clinicalhours.lovable.app reference (21 occurrences). Fix og:image and the JSON-LD urls. Generate the sitemap from the DB (opportunities, states and cities) at build time. Add noindex to the auth and app-only pages.\n- PageViewTracker: wait for auth to resolve (use the useAuth loading state from AuthProvider instead of its own getSession subscription), then fire exactly one page_view per route change with the correct user_id. Include the session start, UTM and referrer.\n\nPHASE 2: Cleanup and QA (single owner after merge)\nDelete the dead components listed, unused shadcn ui files, HospitalDashboard.tsx and the unused assets. Run `npm run build` and confirm no chunk over 500 KB on student routes and no map chunk in the index.html preloads. Lighthouse mobile on /, /opportunities and /opportunities/:slug, targeting LCP under 2.5 s and CLS under 0.05. Cross-browser video check (Safari, Chrome, Firefox, iOS, Android), a reduced-motion pass, and a 375px width pass for horizontal overflow."
+  },
+  "admin": {
+    "tracking_architecture": "CLIENT\n- src/components/PageViewTracker.tsx (mounted once in src/App.tsx:133) subscribes to supabase auth, and on every change to pathname, search or userId calls trackPageView(userId) from src/lib/tracking.ts. On load, userId goes from undefined to the user's id. That runs the effect twice, so authed users log a guest page_view and then an authed one. The 1s same-URL debounce sometimes catches this, but the two events carry different session ids.\n- src/lib/tracking.ts: trackEvent() POSTs JSON with keepalive to `${VITE_SUPABASE_URL}/functions/v1/track`. The payload is {session_id, event_type, page_url (path+query), referrer_url (document.referrer, the same value on every event of a page load), user_agent, screen_w/h, timezone, user_id (client-supplied), metadata}. Tracking is off in dev unless VITE_ENABLE_TRACKING=true.\n- The session id is not a session. Guests reuse localStorage `clinicalhours_guest_session_id` (written by guest mode in src/hooks/useAuth.tsx:150-170, which also inserts into guest_sessions straight from the client). Otherwise they get `clinicalhours_tracking_session_id`. Both persist forever, so \"session\" really means \"device\". Authed users get a separate `clinicalhours_tracking_session_id_auth` (also persistent). Login switches ids, so the guest-to-student journey cannot be stitched. resetAuthTrackingSession() exists but nothing calls it.\n- Event helpers: trackLogin and trackSignup (src/pages/Auth.tsx:209/448/539, where Google OAuth logs only 'login' and never 'signup'). trackOpportunityViewed, trackOpportunitySearch and trackOpportunitySaved (src/pages/Opportunities.tsx:75/214/221). trackApplyLinkClicked (src/pages/OpportunityDetail.tsx:568, internal /apply only). Auth.tsx:122 sends a fake 'page_view' with metadata.action='guest_mode_entered'. trackGuestConversion, trackButtonClick and trackProfileIncompleteBounce are never called. The opportunity events arrived in commit 3ebb6e2 (2026-05-28). That commit is on feat/site-revamp and claude/rebuild-clinicalhours but NOT on origin/main, so production never shipped them.\n\nEDGE / DB\n- supabase/functions/track/index.ts (deployed v2, verify_jwt=false). Checks origin against the _shared/auth.ts allowlist; a missing Origin and Referer is allowed. Validates a uuid session_id and an event_type from an 11-value whitelist. Rate-limits with an in-memory Map at 60 events/min/session; this has no effect across isolates, and real loops hit about 650/min. It sanitizes fields and inserts into public.tracking_events with the service role. user_id is trusted from the body without verifying the JWT. Metadata is cut with JSON.stringify().slice(0,5000) and re-parsed, so large metadata throws a 500.\n- RLS on tracking_events: \"Allow anonymous tracking inserts\" with WITH CHECK true for anon and authenticated, and SELECT for admins only. Anyone holding the public anon key can insert directly through PostgREST and skip all edge validation. guest_sessions likewise allows public INSERT with true.\n- Tables: tracking_events (96,244 rows); guest_sessions (686); platform_events (23, only 'application_submitted'); admin_activity_log (11); metric_definitions (8); metric_snapshots (0); analytics_cohorts (6). Domain tables: profiles (1071, 1:1 with auth.users), saved_opportunities (471), experience_entries (67), student_applications (42).\n- Views: admin_student_summary (every profile left-joined to tracking_events for last_login and last_active, plus student_applications, clinic_members hours and volunteer_tracker eval scores) and admin_unified_activity (a UNION of platform_events, tracking_events filtered by a hard-coded event list, and admin_activity_log).\n- RPCs (SECURITY DEFINER, assert_admin()): get_admin_dashboard_kpis, get_admin_time_series (new_users | active_users | logins | applications | evaluations | avg_evaluation_score), get_promotion_funnel, get_student_analytics_bundle, run_cohort_filter, list_public_tables. Migrations: supabase/migrations/20260203000000_tracking_events.sql, 20260618100000_admin_analytics.sql, 20260619100000_student_analytics_hub.sql.\n- supabase/functions/student-analytics/index.ts: an external, token-gated (ANALYTICS_API_TOKEN, also accepted as a ?token= query param) generic read proxy that uses the service role. It can read EVERY public table except 4 credential tables (profiles PII, phone, stripe ids and so on), with arbitrary filters, plus proxies for the 5 RPCs. It logs all params, including the token, to console.\n- supabase/functions/metric-snapshot-recompute/index.ts: admin-only, invoked manually from DataTrustTab. It computes 8 hard-coded metrics into metric_snapshots, and has never run (0 rows). There is no cron: cron.job is empty.\n- supabase/functions/admin-get-users/index.ts: admin-only. Pages profiles plus auth.admin.listUsers to attach emails, with pageSize capped at 100.\n\nADMIN CONSUMERS\n- Two parallel analytics layers. (1) The /admin \"Students\" tab: AdminAnalyticsCenter, using src/lib/admin/analytics.ts. (2) The /analytics hub: src/layouts/StudentAnalyticsLayout.tsx with pages Overview, Students, StudentDetail, Events, Cohorts, Reports, using src/lib/analytics/api.ts. They call the same RPCs through duplicated fetchers (fetchAdminKpis vs fetchAdminKPIs and so on).\n- Legacy tabs (AdminUsersTab, AdminFunnelTab, AdminAutomationTab, AdminPremiumTab) query tracking_events, profiles and saved_opportunities directly from the browser and aggregate client-side.",
+    "data_reality": "All figures come from read-only SQL on txtzthvqbmcfciujrbpk, run 2026-11-29.\n\ntracking_events: 96,244 rows, 2026-01-26 to 2026-11-28 (effectively starting 2026-03-10). Event types EVER recorded: page_view 94,416 (77,979 anon), login 1,598, signup 230. That is all. opportunity_viewed, opportunity_search, opportunity_saved, apply_link_clicked, button_click, guest_conversion and profile_incomplete_bounce have 0 rows each, so nothing about search, viewing or apply behavior has ever been measured.\n\nOutage: no rows anywhere (tracking_events, auth.users, guest_sessions, saved_opportunities) between 2026-10-30 and 2026-11-23. Either the site or DB was down, or the data was migrated or restored with a gap. Every \"last 30 days\" number currently shows only Nov 24-28.\n\nContamination, by classifying all events:\n- Sessions that ever contained an admin user: 65,749 events (18 devices)\n- Admin users themselves: 3,534\n- Hospital or clinic users: 1,419\n- Bot user agents (Googlebot and similar): 1,267 events / 997 sessions\n- /hospital, /admin and /analytics paths with no user: 361\n- Real student-side traffic: only about 23,900 events (anon 15,583 / 4,177 devices; authed 8,331 / 919 users)\nThat means about 75% of tracking_events is internal or bot noise.\n\nOne device (session 214c39c9\u2026, Windows Chrome, 9 different user_ids including an admin) produced 62,151 events (65% of the table). It ran an /auth \u2194 /hospital-dashboard redirect loop at about 650 events/min (for example 2026-03-23 20:40 and 2026-05-07 18:00). The same loop explains the March spike: 46,754 raw events vs 1,847 clean page views. Page views repeated on the same URL within 3s: 61,607 in total, 3,040 outside the loop device.\n\nClean student-side monthly figures (admin, hospital and bot sessions excluded). \"Visitors\" means distinct devices.\n| Month | Page views | Visitors | Authed students | Signup events |\n|---|---|---|---|---|\n| Mar | 1,847 | 371 | 45 | 11 |\n| Apr | 2,287 | 574 | 84 | 17 |\n| May | 4,042 | 1,006 | 178 | 38 |\n| Jun | 4,257 | 1,010 | 177 | 38 |\n| Jul | 3,030 | 657 | 120 | 30 |\n| Aug | 512 | 136 | 23 | 7 |\n| Sep | 1,099 | 266 | 56 | 12 |\n| Oct | 3,864 | 982 | 206 | 41 |\n| Nov (partial) | 1,412 | 364 | 74 | 11 |\n\nTop clean pages, as page views / devices:\n- / 4,893 / 3,113\n- /auth 7,157 / 2,950\n- /opportunities 3,141 / 1,600\n- /dashboard 2,474 / 1,237\n- /settings 573\n- /check-email 421\n- /verify-email 353\n- /apply/<id> (top position 410 / 171)\n- /my-applications 255\n- /enterprise 250\n- /map 193\n- /premium/purchase 125\n- /hours 124\n- /opportunities/<slug> 1,085 in total\n\nFirst-touch referrer per device:\n- direct 2,213\n- bing 1,188\n- accounts.google.com 728 (an OAuth return, wrongly counted as a referrer)\n- google 266\n- duckduckgo 199\n- yahoo 189+\n- linkedin 110\n- instagram 44\n- chatgpt.com 22\n- copilot 8\n\nDevices: desktop 3,161, mobile 1,764, tablet 214. Only 147 of 5,139 first landings carried utm_ params, and UTM is never parsed into columns.\n\nUsers: auth.users and profiles both have 1,071 rows; 2 are unconfirmed. 4 admins and 5 hospital-member profiles sit inside profiles. 7 emails look like test addresses and 5 are on the internal clinicalhours domain. New users by month: Jan 38, Feb 26, Mar 55, Apr 87, May 190, Jun 191, Jul 146, Aug 19, Sep 53, Oct 193, Nov 73. Signup events per month are about 22% of real new users (230 vs 1,071), because Google signups emit only 'login' and Jan and Feb predate tracking. 127 profiles have no tracking rows at all. last_sign_in_at in the last 7 days = in the last 30 days = 75, all after Nov 25 (the outage gap).\n\nProfile completeness:\n- onboarding_complete = true for only 4 of 1,071 (the flag is effectively unused)\n- university: 233\n- graduation_year: 189\n- state: 233\n- is_premium: 12 (subscriptions table: 3 rows)\n\nEngagement tables:\n- saved_opportunities: 471 rows from 94 users (2026-03-08 to 2026-11-26)\n- experience_entries (hours tracker): 67 entries from 13 users\n- student_applications: 42 (new 19, accepted 7, rejected 8, under_review 4, interview 3, waitlisted 1)\n- reviews: 0\n- guest_sessions: 686, converted_to_user_id set on 0\n- platform_events: 23 (application_submitted only, Jun 19 to Oct 18)\n- metric_snapshots: 0\n\nBusiness-ops tables are empty or near-empty: agent_tasks 0, approval_tasks 0, agent_recommendations 0, campaign_messages 0, campaigns 1, message_sequences 0, playbooks 0, clinic_leads (exists, used by ClinicPipeline). The Control Tower, Agent Inbox, Messaging and Data Trust tabs render essentially empty data.",
+    "accuracy_problems": [
+      "Internal traffic is never excluded. get_admin_dashboard_kpis, get_admin_time_series, get_promotion_funnel and admin_student_summary all read tracking_events and profiles with no filter on user_roles, hospital_members/clinic_members, test emails or bot user agents. About 75% of tracking_events (about 72k of 96k rows) is admin or dev or hospital or bot traffic, including one redirect-loop device with 62,151 events.",
+      "get_promotion_funnel.landing_visitors = count(DISTINCT session_id) over ALL tracking_events in range. It includes bots, admins and hospital users, every page (not just landing pages), and treats a persistent device id as a 'session'.",
+      "Signups are under-counted wherever tracking_events 'signup' is used. AdminFunnelTab.tsx:123-126 does this. Auth.tsx:209 logs Google OAuth signups as 'login', so only 230 signup events exist against 1,071 real accounts. The RPCs use profiles.created_at, which is correct but includes the 4 admin and 5 hospital profiles. So the two surfaces disagree by about 4.6x.",
+      "total_students = count(*) FROM profiles (get_admin_dashboard_kpis, ControlTowerTab.tsx:82, metric-snapshot-recompute total_students). This includes admins, hospital or clinic staff and test accounts.",
+      "active_students_week / active_users count any tracking row with a user_id. The user_id is supplied by the client and unverified (track/index.ts sanitizedEvent.user_id). RLS also lets anon INSERT directly into tracking_events (policy 'Allow anonymous tracking inserts' WITH CHECK true), so these counts can be forged. Admin and hospital users are included.",
+      "students_needing_attention and the admin_student_summary attention_level mark every profile without a recent tracking row. Those rows were missing during the Oct 30 to Nov 23 data gap, and 127 profiles have no tracking at all. Most of the 1,071 come out 'red' or 'gray', which makes the metric meaningless.",
+      "onboarding_complete is true for only 4 of 1,071 profiles. The funnel step 'onboarding_complete' and the DropOffInsights 'Incomplete onboarding' item (src/lib/analytics/engagement.ts computeDropOffInsights) therefore report about 99.6% drop-off. That is an artifact of the flag being unused, not real behavior.",
+      "The funnel 'applied' and 'accepted' steps use only student_applications (42 rows: in-platform applications to 13 partner positions). Most students apply externally via the opportunity website link, which is not tracked at all. AdminFunnelTab instead uses saved_opportunities.applied, a self-reported checkbox. The two definitions conflict.",
+      "The evaluations_completed, avg_evaluation_score, upcoming_interviews and pending_applications KPIs (AdminKPIGrid.tsx:29-32) describe the clinic-side volunteer tracker and hospital pipeline, not students visiting the site. The volunteer_tracker tables hold 2 to 9 rows.",
+      "PostgREST's default max-rows is 1000, which silently truncates client-side aggregates. fetchAdminStudentSummaries (src/lib/analytics/api.ts) selects admin_student_summary with no pagination (1,071 rows). fetchUniversityBreakdown, fetchStateBreakdown and fetchPremiumStats select all profiles. AdminUsersTab.tsx:487-507 uses .limit(1000) and .limit(10000), and the latter is still capped at 1000. AdminFunnelTab.tsx:113-148 selects tracking_events and saved_opportunities with no limit. AdminAnalyticsCenter's fetchStudentSummaries(300) shows only 300.",
+      "metric-snapshot-recompute: active_students_7d selects tracking_events.user_id rows, which are capped at 1000, then dedupes in JS. pending_hospital_approvals filters hospital_accounts.status, but the column is account_status, so the query errors or returns 0. No cron is scheduled (cron.job is empty) and metric_snapshots has 0 rows, so the Data Trust tab shows nothing.",
+      "admin_unified_activity filters tracking_events on event names that the tracker never emits: 'save_opportunity', 'apply_click', 'opportunity_view', 'sign_up', 'application_started', 'profile_update', 'premium_upgrade'. The client actually sends opportunity_saved, apply_link_clicked and opportunity_viewed. The activity feed only ever shows login and signup.",
+      "Session semantics are wrong. tracking session_id is a persistent localStorage id per device (src/lib/tracking.ts getTrackingSessionId), so 'sessions' really means devices, and session length or pages-per-session cannot be computed. Login switches to a separate _auth id, so guest-to-signup attribution is impossible. resetAuthTrackingSession is never called.",
+      "Duplicate page views. PageViewTracker.tsx's effect fires on undefined\u2192userId and again on location, and the 1s debounce is per-URL only, so alternating-URL redirect loops pass straight through. That accounts for 61,607 page views repeated within 3s on the same URL. The in-memory rate limit in track/index.ts (60/min) does not hold across edge isolates; the loop device hit about 650/min.",
+      "The referrer is document.referrer captured on every event. OAuth returns record accounts.google.com as the referrer (728 first-touches). There is no first-touch storage and no UTM parsing, and only 147 landings had UTM params anyway.",
+      "guest_sessions.converted_to_user_id is never set (0 of 686), and trackGuestConversion is never called, so any guest-conversion metric (GuestSessionStats and similar) is always 0%.",
+      "Data gap: no rows in any table between 2026-10-30 and 2026-11-23. Rolling 30-day KPIs currently cover about 5 days, and nothing in the UI flags the gap.",
+      "fetchStudentEmails passes pageSize = userIds.length to admin-get-users, which caps perPage at 100 (admin-get-users/index.ts:81). Exports of more than 100 students silently lose emails.",
+      "Security issues that also undermine trust in the data. student-analytics edge function: a shared token is accepted as a query param, it can read every public table with the service role (profiles phone, stripe ids, notes), and it logs the request params including the token. tracking_events and guest_sessions accept anon inserts directly."
+    ],
+    "admin_tabs": [
+      {
+        "name": "Control Tower",
+        "file": "src/components/admin/ControlTowerTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "Business-ops cockpit built on approval_tasks, agent_tasks, agent_recommendations, clinic_leads and data_quality_incidents, all 0 or near-empty. Its only student number is a raw profiles count. Replace it with a new student 'Overview' landing."
+      },
+      {
+        "name": "Students",
+        "file": "src/components/admin/AdminAnalyticsCenter.tsx + src/components/admin/AdminStudentsTab.tsx",
+        "student_relevant": true,
+        "keep_remove_merge": "merge",
+        "notes": "Duplicates the /analytics hub using a second fetcher library (src/lib/admin/analytics.ts). Merge into a single student analytics IA and delete the duplicate lib. Clinic KPIs (evaluations, interviews) must go."
+      },
+      {
+        "name": "Growth",
+        "file": "src/components/admin/AdminUsersTab.tsx + src/components/admin/AdminFunnelTab.tsx",
+        "student_relevant": true,
+        "keep_remove_merge": "merge",
+        "notes": "Useful intent: a user list, a per-user journey and a funnel. But it does client-side aggregation hitting the 1000-row cap, counts signups from tracking events (4.6x under), and uses the self-reported 'applied'. Rebuild on server RPCs; keep the user journey drawer idea."
+      },
+      {
+        "name": "Clinic Pipeline",
+        "file": "src/components/admin/ClinicPipelineTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "B2B clinic lead CRM (clinic_leads, lead_contacts). Not student-side."
+      },
+      {
+        "name": "Clinic Ops",
+        "file": "src/components/admin/AdminHospitalsTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "Hospital account approvals and page management. Not student analytics. If partner approvals are still needed operationally, move them to a separate /admin/partners route outside the student dashboard."
+      },
+      {
+        "name": "Supply",
+        "file": "src/components/admin/AdminHospitalConsoleTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "Hospital pages console."
+      },
+      {
+        "name": "Messaging",
+        "file": "src/components/admin/MessagingTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "Campaign approval queue. campaigns has 1 row and campaign_messages has 0. Student re-engagement email could later come back as an action on a cohort."
+      },
+      {
+        "name": "Revenue",
+        "file": "src/components/admin/AdminPremiumTab.tsx",
+        "student_relevant": true,
+        "keep_remove_merge": "merge",
+        "notes": "Only 12 premium profiles and 3 subscriptions. Fold a small 'Premium' card (count, conversion from /premium views) into Overview; drop the standalone tab."
+      },
+      {
+        "name": "Data Trust",
+        "file": "src/components/admin/DataTrustTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "metric_snapshots has 0 rows, there is no cron, and the recompute function is buggy. Replace with a small 'data health' footer: last event time, % of traffic filtered as internal or bot, and a gap warning."
+      },
+      {
+        "name": "Agent Inbox",
+        "file": "src/components/admin/AgentInboxTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "agent_tasks and agent_recommendations are both empty."
+      },
+      {
+        "name": "Settings",
+        "file": "src/components/admin/AdminAutomationTab.tsx + src/components/admin/AdminToolsTab.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "Opportunity data-maintenance tools (CSV import, dedupe, fix coordinates or states, logos, mass email). Not analytics. If the owner still uses the data tools, keep them at a separate hidden /admin/tools route; remove them from the analytics dashboard. AdminAutomationTab also queries tracking_events 'opportunity_viewed', which has 0 rows."
+      },
+      {
+        "name": "Admin Chatbot (floating)",
+        "file": "src/components/admin/AdminChatbot.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "admin-chat LLM overlay. Optional; it could later be replaced by 'ask about student data' over the clean views."
+      },
+      {
+        "name": "/analytics hub (Overview, Students, Student detail, Events, Cohorts, Reports)",
+        "file": "src/layouts/StudentAnalyticsLayout.tsx, src/pages/analytics/*.tsx, src/components/analytics/*",
+        "student_relevant": true,
+        "keep_remove_merge": "keep",
+        "notes": "The right skeleton for the new admin. It must move onto filtered views and server-side aggregates. Drop the clinic KPIs, the onboarding-flag funnel step and the evaluation charts. LiveEventsPanel.tsx is a 1-line re-export of AdminUnifiedActivityFeed."
+      },
+      {
+        "name": "Unmounted legacy components",
+        "file": "src/components/admin/{ActivityFeed,AdminActivityTab,AdminOverviewTab,AdminPendingApprovalsTab,AdminLogosTab,AdminDuplicateHospitals,AdminUserList,AdminUserProfile,GuestSessionStats,GuestSessionsTab}.tsx",
+        "student_relevant": false,
+        "keep_remove_merge": "remove",
+        "notes": "Not imported anywhere: dead code, about 4.5k lines. AdminUserProfile has a useful per-student timeline pattern worth porting into StudentDetailPage before deleting."
+      }
+    ],
+    "tracking_gaps": [
+      "The opportunity events never reach production. trackOpportunityViewed, trackOpportunitySearch, trackOpportunitySaved and trackApplyLinkClicked exist only in commit 3ebb6e2, which is not on origin/main, so there are 0 rows of each. The track function already whitelists them.",
+      "Opportunity detail views on /opportunities/:slug (1,085 page views) do not fire opportunity_viewed; only list selection in Opportunities.tsx:221 does. OpportunityDialog and the map do not either.",
+      "External apply or website clicks, the core conversion, are untracked. OpportunityDetail.tsx:472 (website link) and OpportunityDialog.tsx:414 ('Visit website') have no handler. trackApplyLinkClicked fires only for internal /apply/:id navigation.",
+      "Filter changes on /opportunities (type filter, location radius, map) are not tracked. Search sends only the query and result_count, with no zero-result flag and no click-through position.",
+      "Unsave, tracker status changes (applied, heard_back, interview on saved_opportunities) and removal are not tracked as events. trackOpportunityUnsaved is never called.",
+      "Hours logging: experience_entries create, edit and delete and /hours usage emit no events, so it is impossible to tell who uses the tracker (13 users per the DB).",
+      "The signup funnel has no steps. There is no auth_view \u2192 signup_started \u2192 signup_submitted \u2192 email_verification_sent \u2192 email_verified \u2192 first_login \u2192 profile_completed chain. Google OAuth signups are logged as 'login', and email-verify completion (/verify-email, 353 views) is not evented.",
+      "Guest mode: Auth.tsx:122 logs a fake page_view instead of a guest_mode_entered event, guest_sessions.converted_to_user_id is never written, and trackGuestConversion is never called.",
+      "No identity stitching. Separate persistent guest and auth ids mean pre-signup browsing cannot be attributed to the account. No 'identify' call merges anon_id into user_id.",
+      "No real sessions. There is no 30-minute inactivity session id, landing page, exit page, time on page or engaged time, so bounce rate and session duration cannot be computed.",
+      "Referrer and UTM: there is no first-touch persistence, utm_source/medium/campaign are not parsed into columns, OAuth returns (accounts.google.com) and self-referrals pollute the source, and nothing classifies AI assistants (chatgpt.com, perplexity, copilot, gemini) vs search vs social.",
+      "Device: only raw UA and screen size, with no parsed device_type, browser or OS columns. There is no country or region, even though the edge function could read cf-ipcountry or x-forwarded-for headers at insert time without storing the IP.",
+      "No bot or internal flagging at ingest. There is no is_bot, is_internal or environment column, and no host or origin column, so localhost and preview traffic cannot be separated from production.",
+      "Premium funnel: /premium and /premium/purchase views exist but there are no checkout_started or checkout_completed events (stripe-webhook writes subscriptions only).",
+      "Tools (/amcas, /competencies, /costs, /quiz, /map) have no feature-usage events beyond page views.",
+      "Errors and performance: no client error, failed-fetch or web-vitals events, which the 'no glitches' goal needs.",
+      "Integrity: user_id is client-asserted, anon can INSERT directly into tracking_events via RLS, the rate limit is per-isolate memory, and there is no server-side dedupe key (client event_id)."
+    ],
+    "recommended_plan": "GOAL\nOne admin surface at /admin, about student visitors only. Every number comes from server-side SQL over a CLEAN view, carries a definition tooltip, and is guarded by a data-health strip.\n\nA. DATABASE (supabase/migrations/2026113000xxxx_analytics_v2.sql)\n1. Add columns to tracking_events:\n   - anon_id uuid (persistent device id)\n   - session_key uuid (30-minute inactivity session)\n   - event_id uuid UNIQUE (client-generated, for dedupe)\n   - is_bot bool default false\n   - is_internal bool default false\n   - device_type text, browser text, os text, country text\n   - utm_source, utm_medium, utm_campaign\n   - landing_path text, first_referrer_host text\n   - source_channel text (direct | search | ai_assistant | social | email | referral | internal)\n   - host text\n   Index (session_key), (anon_id), (created_at) WHERE NOT is_bot AND NOT is_internal.\n2. DROP POLICY \"Allow anonymous tracking inserts\" on tracking_events, so inserts happen only through the edge function with the service role. Do the same for guest_sessions, moving its insert into `track` as a guest_mode_entered event.\n3. Create the table analytics_excluded_users(user_id pk, reason) and a function is_internal_user(uuid). It returns true for user_roles admin, hospital_members, clinic_members (staff), emails matching the internal domain or test patterns, plus manual rows.\n4. Backfill once (owner-approved migration):\n   - is_bot via UA regex\n   - is_internal = true for the 18 devices that ever had an admin user (including 214c39c9\u2026), for hospital or clinic users, and for /hospital*, /admin* and /analytics* paths\n   - collapse page views repeated on the same session and URL within 3s (61,607 rows): mark them is_dup or delete them\n5. View analytics_clean_events: SELECT * FROM tracking_events WHERE NOT is_bot AND NOT is_internal AND NOT is_dup.\n   View analytics_students: SELECT p.* FROM profiles p JOIN auth.users u \u2026 WHERE NOT is_internal_user(p.id).\n6. Replace the RPCs with get_student_overview(p_since, p_until), get_student_timeseries(metric, granularity), get_acquisition(p_since, p_until), get_content_engagement, get_signup_funnel and get_student_list(p_filter, p_limit, p_offset, p_sort) (paginated server-side, which removes the 1000-row cap), plus get_student_detail(uid). All are SECURITY DEFINER with assert_admin(). Drop or replace get_admin_dashboard_kpis, get_promotion_funnel and the clinic metrics in get_admin_time_series. Rewrite admin_student_summary over analytics_students and analytics_clean_events. Its attention logic should use auth.users.last_sign_in_at combined with the last clean event, and it should drop the onboarding_complete dependence. Fix admin_unified_activity event names to match the emitted ones.\n7. Remove metric_definitions, metric_snapshots and data_quality_incidents usage, or keep the tables and stop referencing them. Delete the metric-snapshot-recompute function, or schedule a fixed version via pg_cron if snapshots are wanted (fix account_status and use count queries).\n\nB. EDGE FUNCTION supabase/functions/track/index.ts\n- Accept a batch array (up to 20 events). Verify an optional Authorization bearer with auth.getUser(token) and set user_id from the JWT only; ignore body.user_id.\n- Derive device_type, browser and os from UA. Set is_bot via the UA regex, plus missing-Origin or non-allowlisted host. Read country from the cf-ipcountry or x-country header without storing the IP. Set is_internal = is_internal_user(user_id) or host not in the production set (localhost, lovable previews).\n- Upsert on event_id with ON CONFLICT DO NOTHING.\n- Replace the in-memory rate limit with a per-session_key cap enforced in SQL (or reuse edge_function_rate_limits).\n- Fix the metadata truncation: drop oversize metadata instead of slicing the JSON.\n- Expand VALID_EVENT_TYPES as in C.\n- Lock down student-analytics/index.ts: header-only token, an allowlist of views (no raw profiles or phone), and no logging of params. Or delete it if nothing external uses it.\n\nC. CLIENT src/lib/tracking.ts + call sites\n- Use the existing helpers (trackEvent, trackPageView); add new ones.\n- IDs:\n  - anon_id: persistent localStorage id, kept the same across login\n  - session_key: sessionStorage, rotated after 30 minutes idle\n  - identify(userId) on login or signup emits 'identify' with anon_id, so the server can stitch pre-signup events\n  - resetAuthTrackingSession becomes unnecessary\n- Capture first touch once per session into sessionStorage: landing_path, document.referrer host (ignoring accounts.google.com and the site's own host) and utm_* parsed from the URL. Send them on every event.\n- Queue events and flush with navigator.sendBeacon or fetch keepalive every 2s and on visibilitychange. Each event carries an event_id.\n- Send the Supabase access token in Authorization when signed in.\n- PageViewTracker.tsx: wait for the auth state to resolve before the first page_view, track pathname only (with query params passed separately), and add a global guard of at most 1 page_view per path per 2s plus at most 30 per minute, to kill redirect-loop floods.\n- Event taxonomy, with call sites:\n  - opportunity_viewed: Opportunities.tsx select, OpportunityDetail.tsx mount, OpportunityDialog open, map marker\n  - opportunity_search: query, result_count, zero_results\n  - filter_changed: filter, value\n  - opportunity_saved / opportunity_unsaved (call the existing unused helper)\n  - tracker_status_changed: applied | heard_back | interview\n  - outbound_apply_click: OpportunityDetail.tsx:472 website link, OpportunityDialog.tsx:414, with opportunity_id and destination host\n  - apply_started / apply_submitted for internal /apply/:id\n  - hours_logged: experience_entries insert, with hours and category; hours_edited / hours_deleted\n  - signup funnel: auth_viewed, signup_started (method), signup_completed (email or google, emitted in GoogleAuthCallback when the user is new), email_verified (VerifyEmail.tsx), profile_completed (Settings save when key fields are filled)\n  - guest_mode_entered: replaces the fake page_view at Auth.tsx:122\n  - premium_viewed, checkout_started\n  - tool_used: amcas, competencies, costs, quiz, map\n  - client_error: window.onerror and unhandledrejection, sampled\n  - web_vitals: LCP, CLS, INP via the web-vitals package, sampled\n- Ensure these land on the deployed branch; 3ebb6e2 never reached main.\n\nD. NEW ADMIN IA (replace src/pages/AdminDashboard.tsx tabs; reuse src/layouts/StudentAnalyticsLayout.tsx)\nDelete from the admin nav: ControlTowerTab, ClinicPipelineTab, AdminHospitalsTab, AdminHospitalConsoleTab, MessagingTab, DataTrustTab, AgentInboxTab, AdminAutomationTab, AdminToolsTab, AdminPremiumTab (as a tab), AdminChatbot, AdminAnalyticsCenter, the src/lib/admin/analytics.ts duplicate, and the 10 unmounted legacy components. Optionally keep the hospital approvals and opportunity data tools at an unlinked /admin/ops route if the owner still needs them operationally. Sections:\n\n1. Overview. Range picker; shades the Oct 30 to Nov 23 gap.\n   - Visitors = count(DISTINCT anon_id) FROM analytics_clean_events WHERE created_at in range\n   - Sessions = count(DISTINCT session_key)\n   - New signups = count(*) FROM analytics_students WHERE created_at in range\n   - Visitor\u2192signup % = signups / visitors who were anon at first touch in range\n   - Active students = count(DISTINCT user_id) FROM analytics_clean_events WHERE user_id IS NOT NULL in range\n   - Returning students = students with clean events on 2 or more distinct days in range\n   - Opportunity views; outbound apply clicks; saves; hours logged = sum(hours) FROM experience_entries in range joined to analytics_students\n   - WAU and MAU trend lines\n   Today's clean baseline: Oct 982 visitors, 206 active students, 193 signups.\n2. Acquisition. Sessions by source_channel, first_referrer_host, utm_campaign, landing_path, device_type and country. Per source: signups attributed by anon_id stitching, and AI-assistant referrals (chatgpt.com, perplexity, copilot, gemini) broken out for AEO. Current baseline: bing 1,188, google 266, duckduckgo 199, chatgpt 22.\n3. Funnel, as distinct anon_id per step within the range:\n   - landing (session start)\n   - opportunity_viewed or /opportunities view\n   - auth_viewed\n   - signup_completed\n   - email_verified\n   - first save or hours log within 7 days\n   - outbound_apply_click or apply_submitted\n   Plus guest_mode_entered \u2192 signup.\n4. Content and search. Top opportunities by views, saves and apply clicks (join opportunities.name, city, state). Top searches, plus zero-result searches (what students want and can't find). Filter usage. Top pages with median engaged time. Geography of opportunity interest.\n5. Students. Paginated server-side list from get_student_list: name, email (admin-get-users fixed to page in chunks of 100), university, grad year, state, joined, last seen (max of last_sign_in_at and last clean event), sessions in the last 30 days, saves, apply clicks, hours logged, applications, premium, and segment (new <7d | active <14d | cooling 15-30d | dormant >30d | never active). Saved cohorts (keep analytics_cohorts) with CSV export.\n6. Student detail. A timeline joining analytics_clean_events (including pre-signup events via anon_id), saved_opportunities, experience_entries and student_applications, plus first-touch source.\n7. Retention. Weekly signup cohorts \u00d7 % with a clean event in week N.\n8. Data health strip (on every page): last event received; % of the last 7 days' raw events filtered as bot or internal; the dedupe count; a gap detector (any day with 0 clean events); track-function 4xx and 5xx counts.\n\nE. ORDER OF WORK, grouped by file ownership\n1. DB migration plus the backfill script (Supabase owner)\n2. track and student-analytics edge functions\n3. src/lib/tracking.ts, PageViewTracker.tsx and the event call sites in Opportunities.tsx, OpportunityDetail.tsx, OpportunityDialog.tsx, Auth.tsx, GoogleAuthCallback.tsx, VerifyEmail.tsx, HourTracker.tsx, Settings.tsx and Premium*.tsx\n4. Admin UI: AdminDashboard.tsx \u2192 a redirect to /analytics, StudentAnalyticsLayout and pages/analytics/*, components/analytics/*, src/lib/analytics/api.ts rewritten to the new RPCs, and deletion of the removed tabs and libs\n5. Verify: run each metric's SQL by hand against the clean views and compare it with the UI, and confirm that a test admin login creates is_internal rows only."
+  },
+  "seo": {
+    "current_state": "Audited read-only. Files: /Users/shivam/ClinicalHours/index.html, public/robots.txt, public/sitemap.xml, public/llms.txt, public/_headers, vercel.json, vite.config.ts, src/App.tsx, src/main.tsx, src/pages/*.tsx. I also ran read-only SELECTs on Supabase project txtzthvqbmcfciujrbpk.\n\n- index.html: static <title> \"ClinicalHours - Find Clinical Opportunities Near You\" plus description, OG and Twitter tags. og:url, the WebSite+SearchAction JSON-LD and the Organization JSON-LD all point to https://clinicalhours.lovable.app/. og:image is https://clinicalhours.org/og-image.png, but no og-image.* file exists in public/, so it returns 404. The favicon is hot-linked from storage.googleapis.com/gpt-engineer-file-uploads (a Lovable upload).\n- Per-route meta: react-helmet-async is used (HelmetProvider in src/App.tsx). Pages with Helmet titles: Home, Enterprise, Contact (has FAQPage JSON-LD), Privacy, Terms, Auth, Opportunities, OpportunityDetail, Dashboard, Premium, MyApplications, AdminDashboard, ClinicOnboard, PositionApplyPage, HospitalDashboard. OpportunityDetail.tsx (around line 353) has title, description, and MedicalOrganization JSON-LD with AggregateRating. Canonicals and og:url in Home.tsx:69, Enterprise.tsx:138, Contact.tsx:140, Privacy.tsx:11 and OpportunityDetail.tsx:358 are all hard-coded to https://clinicalhours.lovable.app. No page sets noindex. The /hours, /amcas, /competencies, /secondaries, /costs and /map tools have no meta of their own.\n- Rendering: pure client-side SPA. src/main.tsx calls createRoot(...).render(<App/>). index.html has an empty <div id=root>. There is no prerender or SSG plugin in vite.config.ts or package.json. vercel.json rewrites /(.*) to /index.html, so every URL serves the same shell.\n- Gating: /opportunities and /opportunities/:slug are wrapped in StudentOnlyRoute (src/components/StudentOnlyRoute.tsx). It redirects any visitor who is not signed in and not in guest mode (guest mode is a localStorage flag) to /auth?redirect=... Crawlers are never guests, so Googlebot, Bingbot and GPTBot only see a spinner, then the /auth page. The ~9.5k opportunity pages are effectively invisible to crawlers, even though RLS already allows public SELECT on opportunities and reviews (\"Anyone can view opportunities\").\n- Live data: 9,516 opportunities, all with slugs: 7,529 hospital, 1,969 clinic, 12 emt, 4 hospice, 2 volunteer. The location field is inconsistent (\"Bryan, Texas\", \"Fort Worth, TX\", or a bare city). 3,101 rows have no state in location and a null address, but they do have lat/lng. Top states: TX 702, CA 489, FL 292, IL 239, PA 237, WI 237, NY 220.\n- robots.txt: allows everyone. The Sitemap line points to https://clinicalhours.lovable.app/sitemap.xml. No AI-bot directives and no Disallow for private app routes.\n- sitemap.xml: 6 URLs, all on clinicalhours.lovable.app: /, /enterprise, /contact, /auth, /privacy, /terms. No opportunities, tools or content pages. /auth is listed.\n- llms.txt: a short summary and 5 links. It still describes features the user wants removed (the hospital Enterprise pitch is listed first). No guides, data or state coverage.\n- public/_headers: Netlify/Cloudflare syntax, which Vercel ignores. It also contradicts vercel.json (X-Frame-Options DENY vs SAMEORIGIN). Security headers actually come from vercel.json.\n- public/data/*.csv (4.7 MB, e.g. opportunities-deduped.csv with 9,604 rows of names, phones, emails and coordinates) ships in the build, is publicly downloadable, and is live at clinicalhours.lovable.app/data/opportunities-deduped.csv.\n- Domains: clinicalhours.org 308-redirects to www.clinicalhours.org, which has the redirect loop the task says to ignore. https://clinicalhours.lovable.app/ still serves the old build with HTTP 200 and self-canonicals, so it is a duplicate site that the canonicals on clinicalhours.org actively endorse. A WebSearch for \"clinicalhours.org\" returned no results from the domain.\n- Traffic (tracking_events, read-only): over 90 days, referrers were bing 911, google 432, yahoo 259 and duckduckgo 139 events. utm_source=chatgpt.com: 33 sessions; copilot.com: 9 sessions; ig: 115 sessions. Top landing paths from search/AI sessions: /auth 2,645, / 1,646, /opportunities 1,171, /dashboard 978. Search visitors mostly hit the login wall. Only one opportunity page (/opportunities/bcs-free-health-clinic, 91 sessions) gets meaningful entry traffic.\n- supabase/functions/_shared/auth.ts lists the lovable.app origins in its CORS allowlist. That is fine to keep during migration and is not an SEO issue.",
+    "problems": [
+      "The canonical domain is wrong everywhere. index.html og:url and JSON-LD, the Helmet canonicals in Home/Enterprise/Contact/Privacy/OpportunityDetail, robots.txt and sitemap.xml all point to clinicalhours.lovable.app. That host still serves the old build with HTTP 200, so Google and Bing are told the lovable.app copy is the real site. This is probably why a search for 'clinicalhours.org' returns nothing.",
+      "The apex-to-www redirect loop on clinicalhours.org (out of scope here) means crawlers following the canonical domain may get nothing. Fix it in Vercel domains before any SEO work pays off.",
+      "Opportunity pages are login-walled for crawlers. StudentOnlyRoute redirects non-guest visitors to /auth, so the 9,516 opportunity pages, the site's main content asset, are uncrawlable. /auth is the #1 landing page from search (2,645 sessions).",
+      "It is a client-rendered SPA with no prerendering. Every URL returns the same empty <div id=root> shell with the generic index.html title. Bing, which feeds ChatGPT search and Copilot and is already the biggest search referrer, plus GPTBot, OAI-SearchBot, PerplexityBot and ClaudeBot do not reliably execute JavaScript, so they see no content and no per-route meta.",
+      "The sitemap has only 6 URLs, all on the wrong host. It includes /auth and leaves out opportunities, tools and content. There is no lastmod and no sitemap index.",
+      "There is no informational content. Broad queries ('how to get clinical hours', 'how many clinical hours for med school', 'scribe vs EMT vs CNA', 'PA school PCE hours') are answered by university advising pages, Shemmassian, MedSchoolCoach, Blueprint, SDN and medicalaid.org. ClinicalHours has no page that could be cited for them.",
+      "There are no location landing pages, even though the data supports them (TX 702, CA 489, FL 292...). University pages like 'clinical volunteering Houston' or 'UH pre-health clinical experience list' rank for local queries with hand-made lists, and ClinicalHours has a far bigger national dataset that crawlers cannot see.",
+      "The location data is inconsistent: 3,101 of 9,516 rows have only a bare city name and no state. State and city pages cannot be generated until state_code is normalized, for example from lat/lng.",
+      "og-image.png is referenced but missing, so link previews in ChatGPT, iMessage, Slack and social shares are blank.",
+      "The favicon and Organization logo are hot-linked from storage.googleapis.com/gpt-engineer-file-uploads, a Lovable upload bucket that could disappear.",
+      "Private routes have no noindex: /auth, /dashboard, /settings, /check-email, /verify*, /reset-password, /admin, /analytics, /hospital*, /apply/*, /premium/purchase. robots.txt has no Disallow for app paths, which wastes crawl budget and lets thin app shells get indexed.",
+      "Raw scrape CSVs in public/data (4.7 MB, including contact info) are publicly downloadable from both hosts. That is a data leak, and anyone can clone the dataset with it.",
+      "public/_headers is dead config on Vercel and conflicts with vercel.json (X-Frame-Options DENY vs SAMEORIGIN).",
+      "llms.txt is thin and enterprise-first. It does not state the dataset size or coverage, does not link guides or tools, and does not describe what ClinicalHours uniquely knows. AI engines have no quotable facts about the site.",
+      "OpportunityDetail JSON-LD uses MedicalOrganization with address as a plain string. It has no PostalAddress or geo, no Hospital/MedicalClinic subtype, no BreadcrumbList, and its url falls back to lovable.app.",
+      "The free tools (/hours hour tracker, /amcas generator, /costs) have no SEO landing copy, even though 'clinical hours tracker' is a live query. Current competitors are iPhone-only apps (Aspire, NextStep, ShadowLog, Clinitime, PrePA Path) and university Excel templates (St. Thomas, UConn, UCSF). A free web tracker with AMCAS/CASPA export is a winnable position.",
+      "There is no AI-referral attribution in analytics. utm_source=chatgpt.com (33 sessions) and copilot.com (9 sessions) are buried in page_url, and there is no 'AI search' channel, so AEO progress can't be measured.",
+      "Off-site authority is weak: few referring domains and no presence on pre-health advising resource lists (Northwestern HPA, UH, UConn, UCLA all link to opportunity databases). SE Ranking's ChatGPT citation study ranks referring-domain diversity as the top citation factor and found llms.txt has negligible effect."
+    ],
+    "query_research": [
+      {
+        "query": "how to get clinical hours pre-med",
+        "intent": "Informational, early pre-med figuring out options",
+        "who_ranks_now": "WashU, UConn, JHU, Northeastern, UMass pre-health pages; Shemmassian; MedSchoolCoach; Blueprint; premedcatalyst; aucmed.edu",
+        "how_to_win": "Write the guide /guides/how-to-get-clinical-hours. Open with a 50-word direct answer, then a ranked list of routes (hospital volunteer, free clinic, hospice, scribe, EMT, CNA, MA, phlebotomy) with time-to-start, cost and patient-contact level. Embed a 'Find opportunities near you' search linking to state hubs. Add FAQPage and Article JSON-LD, plus a visible dateModified and reviewer."
+      },
+      {
+        "query": "how many clinical hours do you need for medical school",
+        "intent": "Informational, benchmark number",
+        "who_ranks_now": "Blueprint Prep, Immerse Education, PARSE, Shemmassian (ranges of 100-300, 150+, 200+)",
+        "how_to_win": "Write /guides/how-many-clinical-hours-for-medical-school. Lead with one quotable answer sentence ('No official minimum; most advisors cite 150-300 hours...'), add a table of benchmarks by goal (MD, DO, top-20, PA) with each source cited, and add ClinicalHours' own anonymized median logged hours once there is enough data. Original numbers are the most citable asset."
+      },
+      {
+        "query": "what counts as clinical experience for medical school",
+        "intent": "Informational, classification",
+        "who_ranks_now": "AAMC 'Five ways to gain experience without shadowing', Georgia Tech, GWU, Fordham, scienceinsights.org, medicalaid.org",
+        "how_to_win": "Write /guides/what-counts-as-clinical-experience with a counts / sometimes counts / does not count matrix (scribe, research, hospice, front desk, EMT, CNA, translation), linking to AAMC. AI answers favor matrix and table formats."
+      },
+      {
+        "query": "shadowing vs clinical experience vs volunteering",
+        "intent": "Informational, comparison",
+        "who_ranks_now": "LMU careers, Penn career services, Medical School HQ, Rutgers HPO, medicalaid.org",
+        "how_to_win": "Write /guides/shadowing-vs-clinical-experience-vs-volunteering with a 3-column comparison table and suggested hour targets for each. Link each column to the matching filtered opportunity list."
+      },
+      {
+        "query": "scribe vs EMT vs CNA pre-med",
+        "intent": "Commercial/decision, which job to pick",
+        "who_ranks_now": "SDN forum threads, Duke careerhub, UW-Madison prehealth/jobs, UF medi-futures, Shemmassian 'best premed jobs'",
+        "how_to_win": "Write /guides/scribe-vs-emt-vs-cna-vs-medical-assistant. One table: training length, typical cost, typical pay, patient-contact level, schedule flexibility, CASPA PCE eligibility. Add a 'which is right for me' decision list. Forums rank for this, so a structured, neutral table can win the AI summary."
+      },
+      {
+        "query": "paid clinical experience jobs for pre-med no certification",
+        "intent": "Commercial, job seeking",
+        "who_ranks_now": "Puget Sound, Northwestern, Colorado, Loyola pre-health pages; MedSchoolCoach premed-jobs; SDN",
+        "how_to_win": "Write /guides/paid-clinical-jobs-for-pre-meds covering roles that need no certification (scribe, patient care tech with on-the-job training, sitter, transporter, unit clerk) vs roles that need one. Add the type filter 'paid' to listings when the data supports it."
+      },
+      {
+        "query": "how to find shadowing opportunities pre-med",
+        "intent": "Informational/how-to",
+        "who_ranks_now": "JHU, UMich, USF, AAMC 'Shadowing a Doctor', AMA, Princeton Review, Claremont",
+        "how_to_win": "Write /guides/how-to-find-physician-shadowing with a cold-email template, a timeline, and a note that hospital volunteer offices often don't allow shadowing (Houston Methodist states this). Link to clinic listings, which are more shadowing-friendly."
+      },
+      {
+        "query": "clinical volunteering near me",
+        "intent": "Local/transactional",
+        "who_ranks_now": "VolunteerMatch, Idealist, individual hospital volunteer pages, university lists",
+        "how_to_win": "Prerender state and city hubs (/clinical-volunteering/texas/houston) listing real sites with type, hours required and a link to each detail page. Add ItemList and BreadcrumbList JSON-LD and an intro answering 'Which hospitals in Houston accept pre-med volunteers?'. Ungate /opportunities so crawlers can follow the links."
+      },
+      {
+        "query": "hospital volunteer programs [city] pre-med (e.g. Houston, Dallas, Los Angeles, Chicago)",
+        "intent": "Local",
+        "who_ranks_now": "Hospital sites (Houston Methodist, Texas Children's), university pre-health lists (UH, UCI, USC, Brown)",
+        "how_to_win": "City pages for metros with 5+ sites, with a 'top hospitals for pre-med volunteers' list sorted by review count, then rating. Show the count ('142 clinical sites in Houston') as a citable fact. Noindex city pages with fewer than 5 sites to avoid thin content."
+      },
+      {
+        "query": "is there a website to find clinical volunteering opportunities",
+        "intent": "Navigational/discovery (already working for ChatGPT)",
+        "who_ranks_now": "Northwestern HPA Opportunity Database, VolunteerMatch, Healthcare Volunteer Database, Idealist; ClinicalHours via ChatGPT for narrow phrasing",
+        "how_to_win": "Strengthen the entity. Fix canonicals to clinicalhours.org, complete the Organization JSON-LD (logo, sameAs Instagram and LinkedIn), and put one clear sentence in the homepage hero and llms.txt: 'ClinicalHours is a free national directory of 9,500+ hospitals, clinics, hospices and EMT programs where pre-med, pre-PA and pre-nursing students can find clinical hours.' Ask advising offices to add the site to their resource lists."
+      },
+      {
+        "query": "clinical hours tracker app",
+        "intent": "Transactional/tool",
+        "who_ranks_now": "App Store listings (Aspire, NextStep, ShadowLog, Clinitime, MedTrack, PrePA Path), St. Thomas and UConn Excel trackers, UCSF SJV MedBridge tracker",
+        "how_to_win": "Public landing page /clinical-hours-tracker (pairs with the existing /hours tool): free, web-based on any device, exports AMCAS Work & Activities and CASPA hours, de-identified by design. Add SoftwareApplication JSON-LD (offers price 0). The competitors are almost all iPhone-only."
+      },
+      {
+        "query": "how to log clinical hours for AMCAS work and activities",
+        "intent": "Informational/how-to",
+        "who_ranks_now": "AAMC AMCAS guide PDF, UConn W&A guide, residencyadvisor.com, SDN AMCAS threads, medicalaid.org",
+        "how_to_win": "Write /guides/amcas-work-and-activities-hours covering completed vs anticipated hours, 15 entries, 700 characters, and how to estimate honestly. CTA into the tracker's AMCAS export and the /amcas generator."
+      },
+      {
+        "query": "how many patient care hours for PA school",
+        "intent": "Informational (pre-PA)",
+        "who_ranks_now": "George Fox data guide (median minimum 500, range 80-2,500), Duke PA blog, Pacific U, Berkeley, BYU, South Alabama",
+        "how_to_win": "Write /guides/pa-school-patient-care-experience-hours: PCE vs HCE definitions, a table of typical minimums with cited sources, and which ClinicalHours site types usually count as PCE. This widens the audience to pre-PA."
+      },
+      {
+        "query": "PCE vs HCE PA school examples",
+        "intent": "Informational (pre-PA)",
+        "who_ranks_now": "PA program pages, CASPA help, The PA Platform-style blogs",
+        "how_to_win": "Add a section to the PA guide with an examples table (CNA, EMT, MA = PCE; scribe and transporter = often HCE). Answer-first formatting."
+      },
+      {
+        "query": "does scribing count as clinical experience",
+        "intent": "Informational, yes/no",
+        "who_ranks_now": "AAMC (lists scribe as an alternative), SDN threads, Duke careerhub",
+        "how_to_win": "Give an FAQ block in the scribe guide and in what-counts-as-clinical a one-sentence yes/no answer citing AAMC. Mark up with FAQPage."
+      },
+      {
+        "query": "is hospice volunteering clinical experience",
+        "intent": "Informational, yes/no",
+        "who_ranks_now": "AAMC fact sheet, Middlebury, scienceinsights.org, Idealist listing, Miami custom career blog",
+        "how_to_win": "Write /guides/hospice-volunteering-for-pre-meds with a short answer, what you actually do, and how to apply. Link to hospice listings, and grow the hospice inventory (only 4 today)."
+      },
+      {
+        "query": "free clinic volunteering pre-med / student-run free clinics near me",
+        "intent": "Local/informational",
+        "who_ranks_now": "UTSW, UCSD, UNR, UChicago Pritzker, UMich SRFC pages; AAMC news article; no national directory found",
+        "how_to_win": "The search found no national directory, so build one. Tag clinics as free or student-run (1,969 clinics in the DB), publish /clinical-volunteering/free-clinics plus per-state lists, and note that free clinics often allow pre-meds to do intake and translation."
+      },
+      {
+        "query": "hospital volunteering for high school students age 16",
+        "intent": "Local/informational (high schoolers and parents)",
+        "who_ranks_now": "UCLA Health, WakeMed, Henry Ford, Inova, Englewood, Lurie, nursejournal.org",
+        "how_to_win": "Write /guides/hospital-volunteering-for-high-school-students covering age minimums, application windows and summer programs. Add a 'min age' field to listings when known. This is a new top-of-funnel audience."
+      },
+      {
+        "query": "clinical experience for nursing school / pre-nursing volunteer hours",
+        "intent": "Informational (pre-nursing)",
+        "who_ranks_now": "nursejournal.org, nursing school admissions pages",
+        "how_to_win": "Write /guides/clinical-experience-for-pre-nursing-students (CNA as the standard path, volunteer roles), and reword hero copy to 'pre-med, pre-PA and pre-nursing'."
+      },
+      {
+        "query": "clinical gap year jobs pre-med",
+        "intent": "Commercial/decision",
+        "who_ranks_now": "Shemmassian, SDN, Loyola gap-year page, MedSchoolCoach",
+        "how_to_win": "Write /guides/clinical-gap-year listing full-time roles and timelines, linking to the paid-jobs guide and city hubs."
+      },
+      {
+        "query": "best clinical volunteering for pre-med reddit",
+        "intent": "Opinion/social proof",
+        "who_ranks_now": "Reddit r/premed, SDN threads (AI engines heavily cite Reddit)",
+        "how_to_win": "Off-site: helpful, transparent participation in r/premed and SDN that links to specific city pages and guides when relevant. On-site: surface real student reviews on opportunity pages (already public via RLS) so they are crawlable and quotable."
+      },
+      {
+        "query": "how many shadowing hours for medical school",
+        "intent": "Informational, benchmark",
+        "who_ranks_now": "Blueprint, Shemmassian, university pages (JHU: no magic number; commonly 50-75 hours cited)",
+        "how_to_win": "Cover it as an H2 in the hours guide and the shadowing guide, with its own FAQ entry and a cited range."
+      },
+      {
+        "query": "[hospital name] volunteer program pre-med (e.g. 'Baylor All Saints volunteer')",
+        "intent": "Navigational/long-tail",
+        "who_ranks_now": "The hospital's own volunteer page; sometimes university lists",
+        "how_to_win": "Prerendered, ungated /opportunities/:slug pages titled '<Hospital> Volunteer & Clinical Opportunities for Pre-Meds - <City, ST>'. Include requirements, hours, reviews, nearby alternatives, Hospital or MedicalClinic JSON-LD with PostalAddress and geo, and a link out to the official site. 9,500 long-tail pages is the largest scalable lever."
+      }
+    ],
+    "recommended_plan": "Lightweight plan for this Vite SPA on Vercel, in priority order. Every item fits the current stack: no framework migration, no SSR server.\n\nPHASE 0 (hygiene, hours not days)\n1. Fix the www/apex loop in Vercel domains and pick one canonical host; the edits below assume https://clinicalhours.org. Then 301 or unpublish clinicalhours.lovable.app in Lovable. If that is impossible, leave it, since the canonical fixes below will consolidate signals.\n2. New src/lib/site.ts: export const SITE_URL = 'https://clinicalhours.org'. Replace every clinicalhours.lovable.app reference in index.html, src/pages/Home.tsx, Enterprise.tsx, Contact.tsx, Privacy.tsx and OpportunityDetail.tsx with SITE_URL. Leave the CORS allowlist in supabase/functions/_shared/auth.ts alone.\n3. New src/components/SEO.tsx, a Helmet wrapper with props title, description, path, image, jsonLd[] and noindex. It emits title, description, canonical (SITE_URL+path), og:*, twitter:* and robots. Use it in every page. Add noindex to Auth, Dashboard, Settings, CheckEmail, VerifyEmail, ResetPassword, MyApplications, AdminDashboard, analytics/*, the hospital layouts, PositionApplyPage, PremiumPurchase and NotFound. Give the public tools (HourTracker, AMCASGenerator, CompetencyMapper, SecondaryEngine, CostSimulator, MapView) real titles and descriptions.\n4. Add public/og-image.png (1200x630) and a self-hosted public/logo.png and favicon. Update index.html and the Organization JSON-LD (add sameAs Instagram, plus a description naming pre-med, pre-PA and pre-nursing).\n5. Move public/data/*.csv to scripts/data/ so they stop being deployed, and update the scripts/*.ts paths. Delete public/_headers.\n6. Rewrite public/robots.txt: User-agent: * Allow: /. Disallow /admin, /analytics, /dashboard, /settings, /profile, /my-applications, /hospital-dashboard, /hospital/, /auth/google/callback, /apply/, /premium/purchase, /check-email, /verify, /reset-password. Add explicit Allow groups for OAI-SearchBot, ChatGPT-User, GPTBot, PerplexityBot, Perplexity-User, ClaudeBot, Claude-SearchBot, Applebot-Extended, Google-Extended and Bingbot. End with Sitemap: https://clinicalhours.org/sitemap.xml.\n7. vercel.json: keep the SPA rewrite (Vercel serves real files from the filesystem before rewrites, so prerendered HTML wins automatically). Add \"trailingSlash\": false, an X-Robots-Tag: noindex header for /admin/(.*), /analytics/(.*) and /hospital-dashboard/(.*), and Cache-Control for /sitemap*.xml.\n\nPHASE 1 (make the data crawlable; biggest lever)\n8. Ungate browsing. In src/App.tsx, drop StudentOnlyRoute for anonymous visitors on /opportunities and /opportunities/:slug, or change StudentOnlyRoute so it only redirects hospital members. Gate only actions (save, apply, review, log hours) behind GuestGate or ProfileGate. RLS already allows public SELECT, so no DB change is needed.\n9. State normalization, needed for hubs. Write a one-off script, scripts/backfill-state.ts, that assigns state_code from lat/lng with a bundled us-states GeoJSON and @turf/boolean-point-in-polygon (devDependency), plus city_slug. Apply it as a later migration that adds opportunities.state_code and city columns. Read-only for now; 3,101 rows lack a state today.\n10. Build-time static prerender, without Puppeteer: new scripts/prerender-seo.ts, run with \"build\": \"vite build && tsx scripts/prerender-seo.ts\". It reads dist/index.html as a template and fetches opportunities and review aggregates with the anon key, paged. For each route it writes dist/<route>/index.html. Each file gets the route-specific <title>, meta description, canonical, OG tags and JSON-LD injected into <head>, and semantic static HTML injected inside <div id=\"root\">: H1, summary paragraph, facts list, internal links. createRoot replaces that HTML on load, so users see the normal app with no hydration errors, while Bing, GPTBot, PerplexityBot and ClaudeBot get full content without running JS. Routes:\n   - /opportunities/<slug> (~9.5k pages). Title: '<Name> Volunteer & Clinical Opportunities - <City, ST> | ClinicalHours'. Content: type, location, hours required, requirements, review count, average rating and a few review excerpts, 'nearby opportunities' (up to 6 links, same city). JSON-LD: Hospital or MedicalClinic (by type) with PostalAddress, GeoCoordinates, sameAs the website, AggregateRating only where real reviews exist, and BreadcrumbList.\n   - /clinical-volunteering (national hub, all states with counts) plus /clinical-volunteering/<state> (50 pages) plus /clinical-volunteering/<state>/<city> (only cities with 5 or more sites; smaller cities stay out of the sitemap). Content: count sentence ('ClinicalHours lists 702 hospitals, clinics and EMT programs in Texas where pre-meds can get clinical hours'), type breakdown, a list of up to 50 sites with links, top cities, and a 3-question FAQ. JSON-LD: CollectionPage, ItemList, BreadcrumbList, FAQPage.\n   - /clinical-volunteering/free-clinics and /hospice and /emt type hubs.\n   - /guides/<slug> and /clinical-hours-tracker (see Phase 2).\n   Add matching client routes in App.tsx (src/pages/StateHub.tsx, CityHub.tsx, Guide.tsx, GuidesIndex.tsx) so the pages also work as SPA routes. They can reuse Opportunities components with a preset location filter.\n11. Sitemaps, generated by the same script: dist/sitemap.xml becomes a sitemap index pointing to sitemap-pages.xml (home, tools, guides, contact, privacy, terms; no /auth), sitemap-locations.xml and sitemap-opportunities-1.xml, -2.xml, and so on, each under 50k entries, with lastmod from updated_at. Delete the static public/sitemap.xml. Optionally ping IndexNow (Bing, Yandex) with changed URLs from a GitHub Action after deploy, using a public/<key>.txt file.\n\nPHASE 2 (AEO content hub; answer-first, citable)\n12. src/content/guides/*.md with frontmatter (title, description, slug, updated, reviewer, faqs[]). Render with marked in both Guide.tsx and the prerender script; add marked as a dependency. Each guide follows a fixed template:\n   - A 40-60 word direct answer at the top.\n   - H2s phrased as real questions.\n   - At least one comparison table.\n   - Short, cited facts linking to AAMC, PAEA/CASPA and school pages.\n   - A 'Find opportunities near you' block linking to state hubs.\n   - Visible 'Updated <date>'.\n   - JSON-LD: Article (author Organization, dateModified), FAQPage and BreadcrumbList.\n   First 14 guides:\n   - how-to-get-clinical-hours\n   - how-many-clinical-hours-for-medical-school\n   - what-counts-as-clinical-experience\n   - shadowing-vs-clinical-experience-vs-volunteering\n   - scribe-vs-emt-vs-cna-vs-medical-assistant\n   - paid-clinical-jobs-for-pre-meds\n   - how-to-find-physician-shadowing\n   - pa-school-patient-care-experience-hours (PCE vs HCE)\n   - amcas-work-and-activities-hours\n   - hospital-volunteering-for-high-school-students\n   - clinical-experience-for-pre-nursing-students\n   - free-clinic-volunteering\n   - hospice-volunteering-for-pre-meds\n   - clinical-gap-year\n13. /clinical-hours-tracker landing page for the existing /hours tool: free, web, any device, AMCAS and CASPA export, de-identified. JSON-LD: SoftwareApplication with offers price 0.\n14. Publish original data, the most citable AEO asset. Add a /data or 'ClinicalHours by the numbers' page: opportunities by state and type, and (once samples are large enough) anonymized median hours students log by category. Mark it up as Dataset JSON-LD and refresh it at build time. Quote these numbers in the guides.\n15. Home and footer: change the hero subline to 'free national directory of 9,500+ hospitals, clinics, hospices and EMT programs for pre-med, pre-PA and pre-nursing students'. Add crawlable footer links to /guides, /clinical-volunteering, top 10 states and /clinical-hours-tracker. Replace the Enterprise link with Guides, consistent with the student-only focus.\n16. Expand public/llms.txt (and generate public/llms-full.txt at build). Include a one-paragraph entity definition, dataset facts (9,516 sites: 7,529 hospitals, 1,969 clinics, EMT, hospice; top states with counts), links to the guides, state hubs and tools, and a note on how to cite. Remove or de-emphasize Enterprise. Cost is low; evidence of impact is mixed (SE Ranking study), so do not over-invest.\n\nPHASE 3 (off-site and measurement)\n17. Verify the domain in Bing Webmaster Tools (ChatGPT search and Copilot draw on Bing; Bing is already the top search referrer) and in Google Search Console, and submit the sitemap index.\n18. Outreach for referring domains, the top ChatGPT citation factor. Ask pre-health advising offices that already keep resource lists (Northwestern HPA, UH, UConn, UCLA, WashU, USF) to add ClinicalHours. Participate transparently in r/premed and SDN with links to the relevant city page or guide. Use Instagram (115 sessions) to promote guides.\n19. Analytics: in the tracking pipeline (src/components/PageViewTracker.tsx and the admin overview), add a derived channel. Values: 'AI search' when utm_source is chatgpt.com, copilot.com or perplexity, or the referrer is chatgpt.com, perplexity.ai, copilot.microsoft.com, gemini.google.com or claude.ai; 'Organic search' for Google, Bing, Yahoo, DDG, Ecosia and Brave; 'Social'; 'Direct'. Also record the first landing path per session. The admin can then report AI-search sessions over time and the top landing pages per channel. Baseline: chatgpt 33 sessions, copilot 9.\n\nExact file list.\n- Modify: index.html, public/robots.txt, public/llms.txt, vercel.json, package.json (build script; deps marked, @turf/boolean-point-in-polygon), src/App.tsx, src/components/StudentOnlyRoute.tsx, src/components/Footer.tsx, src/pages/Home.tsx, Enterprise.tsx, Contact.tsx, Privacy.tsx, Terms.tsx, Opportunities.tsx, OpportunityDetail.tsx, HourTracker.tsx, AMCASGenerator.tsx, CostSimulator.tsx, MapView.tsx, Auth.tsx and the other private pages (noindex), src/components/PageViewTracker.tsx and the analytics overview page (AI channel).\n- Add: src/lib/site.ts, src/components/SEO.tsx, src/lib/seo/jsonld.ts (Organization, WebSite, Hospital/Clinic, ItemList, FAQPage, Article, Breadcrumb builders shared by the app and the prerender script), src/pages/Guide.tsx, src/pages/GuidesIndex.tsx, src/pages/StateHub.tsx, src/pages/CityHub.tsx, src/pages/ClinicalHoursTrackerLanding.tsx, src/content/guides/*.md (14 files), scripts/prerender-seo.ts, scripts/backfill-state.ts, scripts/data/us-states.geojson, public/og-image.png, public/logo.png, public/llms-full.txt (generated).\n- Remove or move: public/sitemap.xml (replaced by the generated index), public/_headers, public/data/*.csv (to scripts/data/).\n- DB, as a later write step outside this read-only audit: add opportunities.state_code and city_slug, backfilled by the script.",
+    "competitors": [
+      "University pre-health advising pages (Northwestern HPA Opportunity Database, JHU, UConn, WashU, UH, UCLA, USF, Georgia Tech, Duke careerhub)",
+      "AAMC Aspiring Docs fact sheets (students-residents.aamc.org)",
+      "Shemmassian Consulting (shemmassianconsulting.com)",
+      "MedSchoolCoach",
+      "Blueprint Prep blog",
+      "Student Doctor Network forums and studentdoctor.net",
+      "Reddit r/premed",
+      "International Medical Aid blog (medicalaid.org)",
+      "Medical School HQ (medicalschoolhq.net)",
+      "Immerse Education",
+      "premedcatalyst.com",
+      "residencyadvisor.com",
+      "VolunteerMatch / Idealist / Healthcare Volunteer Database",
+      "Individual hospital volunteer pages (Houston Methodist, UCLA Health, Henry Ford, WakeMed)",
+      "George Fox PA requirements data guide and PA program pages (pre-PA queries)",
+      "Hours-tracker apps: Aspire, NextStep PreMed Tracker, ShadowLog, Clinitime, MedTrack, PrePA Path; university Excel trackers (St. Thomas, UConn, UCSF SJV MedBridge)",
+      "nursejournal.org (pre-nursing/high school volunteering)"
+    ]
+  }
+}

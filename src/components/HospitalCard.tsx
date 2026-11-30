@@ -1,167 +1,158 @@
-import { MapPin, Star, Clock, Check, Plus, Loader2, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Opportunity } from "@/types";
+import { memo } from "react";
+import { Link } from "react-router-dom";
+import { Bookmark, BookmarkCheck, Clock, MapPin, Navigation2, Star } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { Opportunity } from "@/types";
 import HospitalLogo from "@/components/HospitalLogo";
-import { TrustChips } from "@/components/TrustChips";
+import {
+  cleanHours,
+  formatDistance,
+  opportunityPath,
+  typeBadgeClass,
+  typeLabel,
+} from "@/components/opportunities/opportunityUtils";
 
 interface HospitalCardProps {
   opportunity: Opportunity;
-  isSelected: boolean;
+  /** 0-based position in the result list (sent with the view event). */
+  position?: number;
   isSaved: boolean;
-  isSavedLoading: boolean;
-  isSaving: boolean;
+  isSavedLoading?: boolean;
+  isSaving?: boolean;
+  isActive?: boolean;
   hasDirectApply?: boolean;
-  onSelect: (id: string) => void;
-  onAddToTracker: (id: string) => void;
-  getTypeColor: (type: string) => string;
+  onToggleSave: (id: string) => void;
+  onHover?: (id: string | null) => void;
 }
 
-export function HospitalCard({
-  opportunity,
-  isSelected,
+/**
+ * Search result card. The whole card links to the detail page; the save button is a
+ * separate control so it never triggers navigation.
+ */
+export const HospitalCard = memo(function HospitalCard({
+  opportunity: opp,
+  position,
   isSaved,
-  isSavedLoading,
-  isSaving,
-  hasDirectApply,
-  onSelect,
-  onAddToTracker,
-  getTypeColor,
+  isSavedLoading = false,
+  isSaving = false,
+  isActive = false,
+  hasDirectApply = false,
+  onToggleSave,
+  onHover,
 }: HospitalCardProps) {
+  const hours = cleanHours(opp.hours_required);
+  const distance = formatDistance(opp.distance);
+  const rated = (opp.review_count ?? 0) > 0 && opp.avg_rating != null;
+  const reqs = (opp.requirements ?? []).filter(Boolean).slice(0, 2);
+
   return (
-    <div
-      className={[
-        "relative rounded-xl bg-card border cursor-pointer transition-all duration-200 shadow-sm",
-        isSelected
-          ? "border-primary bg-primary/5 shadow-md ring-1 ring-primary/30"
-          : "border-border hover:border-primary/50 hover:shadow-md hover:bg-card/80",
-      ].join(" ")}
-      onClick={() => onSelect(opportunity.id)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect(opportunity.id);
-        }
-      }}
-      aria-selected={isSelected}
-      aria-label={`View details for ${opportunity.name}`}
+    <article
+      id={`opp-${opp.id}`}
+      className={cn(
+        "group relative rounded-2xl border bg-card p-4 shadow-elev-sm transition-colors duration-200 sm:p-5",
+        "[content-visibility:auto] [contain-intrinsic-size:auto_9rem]",
+        isActive ? "border-primary/50 bg-surface-raised" : "border-border hover:border-border-strong hover:bg-surface-raised",
+      )}
+      onMouseEnter={onHover ? () => onHover(opp.id) : undefined}
+      onMouseLeave={onHover ? () => onHover(null) : undefined}
     >
-      <div className="p-4 md:p-5">
-        <div className="flex gap-3">
-          <HospitalLogo
-            logoUrl={opportunity.logo_url ?? null}
-            hospitalName={opportunity.name}
-            size="md"
-            className="mt-0.5"
-          />
-          <div className="flex-1 min-w-0 flex flex-col gap-2">
-            {/* Name + type badge */}
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-base font-semibold text-foreground leading-snug">
-                {opportunity.name}
-              </h3>
-              <Badge className={`${getTypeColor(opportunity.type)} shrink-0`}>
-                {opportunity.type === "emt"
-                  ? "EMT"
-                  : opportunity.type.charAt(0).toUpperCase() + opportunity.type.slice(1)}
-              </Badge>
-            </div>
-
-            {/* Location + distance */}
-            <div className="flex items-start gap-2 text-sm text-muted-foreground">
-              <MapPin className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>
-                {opportunity.location}
-                {opportunity.distance != null && (
-                  <span className="text-primary ml-1">
-                    ({opportunity.distance.toFixed(1)} mi)
-                  </span>
-                )}
-              </span>
-            </div>
-
-            {/* Meta row: rating, hours, accepting badge */}
-            <div className="flex items-center gap-3 flex-wrap">
-              {opportunity.review_count != null && opportunity.review_count > 0 && (
-                <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                  <Star className="h-3.5 w-3.5 text-primary fill-primary" />
-                  <span>
-                    {opportunity.avg_rating?.toFixed(1)}{" "}
-                    <span className="text-xs">({opportunity.review_count})</span>
-                  </span>
-                </div>
-              )}
-              {opportunity.hours_required && (
-                <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>{opportunity.hours_required}</span>
-                </div>
-              )}
-              {opportunity.acceptance_likelihood === "high" && (
-                <Badge
-                  variant="outline"
-                  className="text-emerald-400 border-emerald-500/30 bg-emerald-500/10 text-xs"
-                >
-                  Accepting Volunteers
-                </Badge>
-              )}
-              {hasDirectApply && (
-                <Badge
-                  variant="outline"
-                  className="text-blue-400 border-blue-500/30 bg-blue-500/10 text-xs"
-                >
-                  Apply on ClinicalHours
-                </Badge>
-              )}
-            </div>
-
-            {/* Description / notes */}
-            {opportunity.description && (
-              <p className="text-sm text-muted-foreground line-clamp-2">
-                {opportunity.description}
-              </p>
-            )}
-
-            {/* Trust chips */}
-            <TrustChips opportunity={opportunity} />
-
-            {/* Actions row */}
-            <div className="flex items-center gap-2 pt-0.5" onClick={(e) => e.stopPropagation()}>
-              {isSavedLoading ? (
-                <Skeleton className="h-9 w-32" />
-              ) : isSaved ? (
-                <Button variant="secondary" size="sm" disabled className="h-9 min-w-[110px]">
-                  <Check className="h-3.5 w-3.5 mr-1.5" />
-                  In Tracker
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  onClick={() => onAddToTracker(opportunity.id)}
-                  disabled={isSaving}
-                  className="h-9 min-w-[120px]"
-                >
-                  {isSaving ? (
-                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                  ) : (
-                    <Plus className="h-3.5 w-3.5 mr-1.5" />
-                  )}
-                  Add to Tracker
-                </Button>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 text-muted-foreground hover:text-foreground gap-1"
-                onClick={() => onSelect(opportunity.id)}
+      <div className="flex gap-3.5">
+        <HospitalLogo logoUrl={opp.logo_url ?? null} hospitalName={opp.name} size="md" className="mt-0.5" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-3 pr-10">
+            <h3 className="min-w-0 font-display text-base font-semibold leading-snug text-foreground sm:text-lg">
+              <Link
+                to={opportunityPath(opp)}
+                state={{ from: "list", position }}
+                className="rounded-sm after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
               >
-                Details
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
-            </div>
+                {opp.name}
+              </Link>
+            </h3>
+          </div>
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{opp.location}</span>
+            </span>
+            {distance && (
+              <span className="inline-flex items-center gap-1 text-brand-soft tabular-nums">
+                <Navigation2 className="h-3 w-3" aria-hidden="true" />
+                {distance}
+              </span>
+            )}
+            {rated && (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Star className="h-3.5 w-3.5 fill-warning text-warning" aria-hidden="true" />
+                <span className="text-foreground">{Number(opp.avg_rating).toFixed(1)}</span>
+                <span className="sr-only">out of 5,</span>
+                <span>({opp.review_count})</span>
+              </span>
+            )}
+          </div>
+
+          {opp.description && (
+            <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{opp.description}</p>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className={cn("inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium", typeBadgeClass(opp.type))}>
+              {typeLabel(opp.type)}
+            </span>
+            {hours && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-raised px-2.5 py-0.5 text-xs text-muted-foreground">
+                <Clock className="h-3 w-3" aria-hidden="true" />
+                {hours}
+              </span>
+            )}
+            {reqs.map((r) => (
+              <span key={r} className="inline-flex max-w-[12rem] items-center truncate rounded-full border border-border bg-surface-raised px-2.5 py-0.5 text-xs text-muted-foreground">
+                {r}
+              </span>
+            ))}
+            {hasDirectApply && (
+              <span className="inline-flex items-center rounded-full border border-success/25 bg-success/10 px-2.5 py-0.5 text-xs font-medium text-success">
+                Apply on ClinicalHours
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => onToggleSave(opp.id)}
+        disabled={isSavedLoading || isSaving}
+        aria-pressed={isSaved}
+        aria-label={isSaved ? `Remove ${opp.name} from saved` : `Save ${opp.name}`}
+        title={isSaved ? "Saved" : "Save"}
+        className={cn(
+          "absolute right-3 top-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-[0.625rem] border transition-colors sm:right-4 sm:top-4",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+          isSaved
+            ? "border-primary/30 bg-primary/15 text-brand-soft hover:bg-primary/20"
+            : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground",
+        )}
+      >
+        {isSaved ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+      </button>
+    </article>
+  );
+});
+
+export function HospitalCardSkeleton() {
+  return (
+    <div className="rounded-2xl border border-border bg-card p-4 shadow-elev-sm sm:p-5" aria-hidden="true">
+      <div className="flex gap-3.5">
+        <div className="skeleton-shimmer h-12 w-12 shrink-0 rounded-lg" />
+        <div className="flex-1 space-y-2.5">
+          <div className="skeleton-shimmer h-4 w-2/3 rounded" />
+          <div className="skeleton-shimmer h-3 w-1/3 rounded" />
+          <div className="skeleton-shimmer h-3 w-full rounded" />
+          <div className="flex gap-1.5 pt-1">
+            <div className="skeleton-shimmer h-5 w-16 rounded-full" />
+            <div className="skeleton-shimmer h-5 w-24 rounded-full" />
           </div>
         </div>
       </div>

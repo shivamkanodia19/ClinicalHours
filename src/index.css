@@ -1,133 +1,137 @@
+/*
+ * ClinicalHours design system — tokens + base styles.
+ * Documentation: docs/revamp/design-system.md
+ *
+ * All colors are HSL triplets consumed as hsl(var(--token) / <alpha>).
+ * The app is forced dark (next-themes forcedTheme="dark"), so :root and .dark
+ * share the same dark palette; there is no light theme to maintain.
+ */
+
+/* ---------- Fonts: latin subset only (self-hosted via @fontsource-variable) ---------- */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@layer utilities {
-  /* Horizontal scroll regions: smoother on iOS */
-  .overflow-x-auto-touch {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
-
+/* ---------- Tokens ---------- */
 @layer base {
-  :root {
-    /* Font Stack - Self-hosted via @fontsource-variable */
-    --font-sans: "Inter Variable", "DM Sans Variable", system-ui, -apple-system,
-                 BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
-    --font-heading: "Plus Jakarta Sans Variable", "DM Sans Variable", system-ui,
-                    -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
-    
-    /* Light Theme - White background, dark text */
-    --background: 0 0% 100%;
-    --foreground: 0 0% 10%;
-
-    --card: 0 0% 98%;
-    --card-foreground: 0 0% 10%;
-
-    --popover: 0 0% 98%;
-    --popover-foreground: 0 0% 10%;
-
-    --primary: 0 0% 10%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 10%;
-
-    --muted: 0 0% 96%;
-    --muted-foreground: 0 0% 45%;
-
-    --accent: 0 0% 96%;
-    --accent-foreground: 0 0% 10%;
-
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 0 0% 90%;
-    --input: 0 0% 96%;
-    --ring: 0 0% 10%;
-
-    --radius: 0rem;
-    
-    /* Custom design tokens */
-    --success: 160 50% 42%;
-    --success-foreground: 0 0% 100%;
-    
-    /* Shadows */
-    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.05);
-    --shadow-md: 0 4px 6px -1px hsl(0 0% 0% / 0.1);
-    --shadow-lg: 0 10px 15px -3px hsl(0 0% 0% / 0.1);
-    --shadow-xl: 0 20px 25px -5px hsl(0 0% 0% / 0.1);
-    
-    /* Transitions */
-    --transition-base: all 0.2s ease-in-out;
-    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 0 0% 10%;
-    --sidebar-primary: 0 0% 10%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 0 0% 96%;
-    --sidebar-accent-foreground: 0 0% 10%;
-    --sidebar-border: 0 0% 90%;
-    --sidebar-ring: 0 0% 10%;
-  }
-
+  :root,
   .dark {
-    /* Dark Theme - Black background, white text */
-    --background: 0 0% 6%;
-    --foreground: 0 0% 95%;
+    color-scheme: dark;
 
-    --card: 0 0% 10%;
-    --card-foreground: 0 0% 95%;
+    /* Type */
+    --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+      Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-display: "Plus Jakarta Sans Variable", "Inter Variable", ui-sans-serif, system-ui, -apple-system,
+      BlinkMacSystemFont, "Segoe UI", sans-serif;
+    /* Back-compat alias: existing CSS (position-apply.css, waitlist-form.css) reads --font-heading */
+    --font-heading: var(--font-display);
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
-    --popover: 0 0% 10%;
-    --popover-foreground: 0 0% 95%;
+    /* Core surfaces — near-black ink with a cool blue cast */
+    --background: 222 22% 5%;
+    --foreground: 220 20% 96%;
 
-    --primary: 0 0% 95%;
-    --primary-foreground: 0 0% 6%;
+    --surface: 222 18% 8%; /* default card / panel */
+    --surface-raised: 222 17% 10.5%; /* popovers, hovered cards, inputs */
+    --surface-overlay: 222 16% 13%; /* menus, highest elevation */
 
-    --secondary: 0 0% 15%;
-    --secondary-foreground: 0 0% 90%;
+    --card: 222 18% 8%;
+    --card-foreground: 220 20% 96%;
 
-    --muted: 0 0% 12%;
-    --muted-foreground: 0 0% 60%;
+    --popover: 222 17% 10.5%;
+    --popover-foreground: 220 20% 96%;
 
-    --accent: 0 0% 85%;
-    --accent-foreground: 0 0% 6%;
+    /* Brand: clinical teal/emerald */
+    --primary: 168 76% 42%;
+    --primary-foreground: 222 30% 6%;
+    --primary-soft: 168 70% 60%; /* accent text/icons on dark */
 
-    --destructive: 0 55% 50%;
-    --destructive-foreground: 0 0% 95%;
+    /* Secondary accent: indigo (use sparingly) */
+    --indigo: 234 89% 70%;
+    --indigo-foreground: 222 30% 6%;
 
-    --border: 0 0% 18%;
-    --input: 0 0% 15%;
-    --ring: 0 0% 80%;
+    --secondary: 222 15% 14%;
+    --secondary-foreground: 220 16% 90%;
 
-    /* Custom design tokens */
-    --success: 160 50% 42%;
-    --success-foreground: 0 0% 100%;
-    
-    /* Shadows - subtle glow for dark theme */
-    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.2);
-    --shadow-md: 0 4px 6px -1px hsl(0 0% 0% / 0.3);
-    --shadow-lg: 0 10px 15px -3px hsl(0 0% 0% / 0.4);
-    --shadow-xl: 0 20px 25px -5px hsl(0 0% 0% / 0.5);
+    --muted: 222 15% 12%;
+    --muted-foreground: 220 10% 64%; /* ≥ 4.5:1 on background */
 
-    --sidebar-background: 0 0% 4%;
-    --sidebar-foreground: 0 0% 95%;
-    --sidebar-primary: 0 0% 95%;
-    --sidebar-primary-foreground: 0 0% 6%;
-    --sidebar-accent: 0 0% 12%;
-    --sidebar-accent-foreground: 0 0% 90%;
-    --sidebar-border: 0 0% 18%;
-    --sidebar-ring: 0 0% 80%;
+    --accent: 222 15% 14%;
+    --accent-foreground: 220 20% 96%;
+
+    /* Status */
+    --success: 152 62% 45%;
+    --success-foreground: 222 30% 6%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 222 30% 6%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --premium: 43 96% 58%; /* amber */
+    --premium-foreground: 30 40% 8%;
+    --info: 210 90% 64%;
+    --info-foreground: 222 30% 6%;
+
+    /* Lines */
+    /* Opaque triplets (≈ white/8% and white/14% over the ink background) so Tailwind
+       opacity modifiers like border-border/50 keep working. */
+    --border: 222 14% 14.5%;
+    --border-strong: 222 12% 21%;
+    --input: 222 13% 17%;
+    --ring: 168 76% 46%;
+
+    --radius: 0.75rem;
+
+    /* Elevation */
+    --shadow-sm: 0 1px 2px 0 hsl(222 40% 2% / 0.4);
+    --shadow-md: 0 4px 12px -2px hsl(222 40% 2% / 0.45), 0 2px 4px -2px hsl(222 40% 2% / 0.3);
+    --shadow-lg: 0 12px 32px -8px hsl(222 40% 2% / 0.55), 0 4px 8px -4px hsl(222 40% 2% / 0.35);
+    --shadow-xl: 0 24px 64px -16px hsl(222 40% 2% / 0.65);
+    --highlight: inset 0 1px 0 0 hsl(0 0% 100% / 0.05); /* soft top inner highlight */
+    --shadow-glow: 0 0 0 1px hsl(var(--primary) / 0.35), 0 8px 28px -6px hsl(var(--primary) / 0.35);
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --duration-fast: 150ms;
+    --duration-base: 220ms;
+    --transition-base: all var(--duration-base) var(--ease-out);
+    --transition-smooth: all 0.3s var(--ease-out);
+
+    /* Layout */
+    --nav-height: 4rem;
+
+    --sidebar-background: 222 20% 6.5%;
+    --sidebar-foreground: 220 16% 90%;
+    --sidebar-primary: 168 76% 42%;
+    --sidebar-primary-foreground: 222 30% 6%;
+    --sidebar-accent: 222 15% 12%;
+    --sidebar-accent-foreground: 220 20% 96%;
+    --sidebar-border: 222 14% 14.5%;
+    --sidebar-ring: 168 76% 46%;
   }
 }
 
+/* ---------- Base ---------- */
 @layer base {
   * {
     @apply border-border;
@@ -135,321 +139,263 @@ All colors MUST be HSL.
 
   html {
     overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
     font-weight: 400;
+    font-feature-settings: "cv11", "ss01"; /* Inter: single-storey a, open digits */
     overflow-x: clip;
-    text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
   }
 
   #root {
     min-width: 0;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-heading);
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
     font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
   }
 
   h1 {
     font-weight: 700;
+    letter-spacing: -0.03em;
   }
 
-  h2 {
-    font-weight: 650;
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.3);
+    color: hsl(var(--foreground));
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* Elements that draw their own ring via Tailwind (ring-*) opt out of the default outline */
+  .focus-ring-custom:focus-visible {
+    outline: none;
+  }
+
+  /* Thin, quiet scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(0 0% 100% / 0.14) transparent;
   }
 }
 
-/* Custom animations - Enhanced for dramatic scroll effects */
-@keyframes fade-in-up {
+/* ---------- Components ---------- */
+@layer components {
+  /* Standard bordered surface — what cards use */
+  .surface {
+    background-color: hsl(var(--surface));
+    border: 1px solid hsl(var(--border));
+    box-shadow: var(--highlight), var(--shadow-sm);
+  }
+
+  .surface-raised {
+    background-color: hsl(var(--surface-raised));
+    border: 1px solid hsl(var(--border));
+    box-shadow: var(--highlight), var(--shadow-md);
+  }
+
+  /* Glass — ONLY for nav bars and overlays */
+  .glass {
+    background-color: hsl(var(--background) / 0.72);
+    border-color: hsl(var(--border));
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
+    backdrop-filter: saturate(160%) blur(14px);
+  }
+
+  /* Gradient text for a single emphasized phrase in a hero headline */
+  .text-gradient-brand {
+    background-image: linear-gradient(
+      100deg,
+      hsl(var(--primary-soft)) 0%,
+      hsl(var(--primary)) 45%,
+      hsl(var(--indigo)) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Small uppercase label above section headings */
+  .eyebrow {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: hsl(var(--primary-soft));
+  }
+
+  /* Fine grid texture (use inside AuroraBackground or a hero) */
+  .bg-grid {
+    background-image: linear-gradient(to right, hsl(0 0% 100% / 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(0 0% 100% / 0.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  .mask-fade-b {
+    -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
+    mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  }
+
+  .mask-radial {
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 30%, transparent 75%);
+  }
+}
+
+@layer utilities {
+  /* Horizontal scroll regions: smoother on iOS */
+  .overflow-x-auto-touch {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Opt-in 44px touch target (replace the old global mobile rule) */
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---------- Legacy animation classes (kept safe) ----------
+ * The old bouncy keyframes were removed. These classes remain only because
+ * existing markup still references them; they now use a short, subtle fade-up
+ * and NEVER leave content invisible (no opacity:0 resting state outside the
+ * animation). New code should use src/lib/motion.ts instead.
+ */
+@keyframes ch-fade-up {
   from {
     opacity: 0;
-    transform: translateY(50px) scale(0.9);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
-@keyframes pop-in {
-  0% {
-    opacity: 0;
-    transform: translateY(60px) scale(0.8);
-  }
-  60% {
-    transform: translateY(-10px) scale(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes slide-in-left {
-  from {
-    opacity: 0;
-    transform: translateX(-80px) scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-}
-
-@keyframes slide-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(80px) scale(0.9);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0) scale(1);
-  }
-}
-
-@keyframes fade-in-left {
-  from {
-    opacity: 0;
-    transform: translateX(-50px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes fade-in-right {
-  from {
-    opacity: 0;
-    transform: translateX(50px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes scale-in {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes bounce-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  50% {
-    transform: scale(1.08);
-  }
-  70% {
-    transform: scale(0.95);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Removed busy float/pulse animations for cleaner Squarespace aesthetic */
-
-/* Fade in up with delays - Enhanced timing */
-.animate-fade-in-up {
-  animation: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.animate-fade-in-up-delay-1 {
-  animation: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.15s forwards;
-  opacity: 0;
-}
-
-.animate-fade-in-up-delay-2 {
-  animation: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.3s forwards;
-  opacity: 0;
-}
-
-.animate-fade-in-up-delay-3 {
-  animation: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
-  opacity: 0;
-}
-
-/* Pop-in animation for dramatic effect */
-.animate-pop-in {
-  animation: pop-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  opacity: 0;
-}
-
-/* Staggered animations for lists/cards - More dramatic */
-.animate-stagger-1 {
-  animation: pop-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  opacity: 0;
-}
-
-.animate-stagger-2 {
-  animation: pop-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.15s forwards;
-  opacity: 0;
-}
-
-.animate-stagger-3 {
-  animation: pop-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.3s forwards;
-  opacity: 0;
-}
-
-.animate-stagger-4 {
-  animation: pop-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.45s forwards;
-  opacity: 0;
-}
-
-.animate-stagger-5 {
-  animation: pop-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.6s forwards;
-  opacity: 0;
-}
-
-.animate-stagger-6 {
-  animation: pop-in 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.75s forwards;
-  opacity: 0;
-}
-
-/* Slide-in animations for alternating cards */
-.animate-slide-in-left {
-  animation: slide-in-left 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
-}
-
-.animate-slide-in-right {
-  animation: slide-in-right 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
-}
-
-/* Directional fades */
-.animate-fade-in-left {
-  animation: fade-in-left 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
-}
-
-.animate-fade-in-right {
-  animation: fade-in-right 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
-}
-
-/* Scale animations */
-.animate-scale-in {
-  animation: scale-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  opacity: 0;
-}
-
-/* Bounce-in for emphasis */
+.animate-fade-in-up,
+.animate-fade-in-up-delay-1,
+.animate-fade-in-up-delay-2,
+.animate-fade-in-up-delay-3,
+.animate-pop-in,
+.animate-stagger-1,
+.animate-stagger-2,
+.animate-stagger-3,
+.animate-stagger-4,
+.animate-stagger-5,
+.animate-stagger-6,
+.animate-slide-in-left,
+.animate-slide-in-right,
+.animate-fade-in-left,
+.animate-fade-in-right,
+.animate-scale-in,
 .animate-bounce-in {
-  animation: bounce-in 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  opacity: 0;
+  animation: ch-fade-up 0.5s var(--ease-out) both;
+}
+.animate-fade-in-up-delay-1,
+.animate-stagger-2 {
+  animation-delay: 0.08s;
+}
+.animate-fade-in-up-delay-2,
+.animate-stagger-3 {
+  animation-delay: 0.16s;
+}
+.animate-fade-in-up-delay-3,
+.animate-stagger-4 {
+  animation-delay: 0.24s;
+}
+.animate-stagger-5 {
+  animation-delay: 0.32s;
+}
+.animate-stagger-6 {
+  animation-delay: 0.4s;
 }
 
-/* Simplified hover effect for cleaner aesthetic */
 .hover-lift {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform var(--duration-base) var(--ease-out),
+    box-shadow var(--duration-base) var(--ease-out);
 }
-
-.hover-lift:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--shadow-md);
-}
-
-/* Scroll indicator animation */
-@keyframes scroll-indicator {
-  0%, 100% {
-    opacity: 0.6;
-    transform: translateY(0);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(10px);
+@media (hover: hover) {
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
   }
 }
 
-.animate-scroll-indicator {
-  animation: scroll-indicator 2s ease-in-out infinite;
-}
-
-/* Glow pulse animation */
-@keyframes glow-pulse {
-  0%, 100% {
-    opacity: 0.3;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.6;
-    transform: scale(1.05);
-  }
-}
-
-.animate-glow-pulse {
-  animation: glow-pulse 3s ease-in-out infinite;
-}
-
-/* Shimmer effect for buttons */
-@keyframes shimmer {
+/* ---------- Skeleton shimmer ---------- */
+@keyframes ch-shimmer {
   0% {
-    transform: translateX(-100%);
+    background-position: -200% 0;
   }
   100% {
-    transform: translateX(100%);
+    background-position: 200% 0;
   }
 }
 
-.animate-shimmer {
-  animation: shimmer 2s infinite;
+.skeleton-shimmer {
+  background-color: hsl(var(--muted));
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    hsl(0 0% 100% / 0.04) 40%,
+    hsl(0 0% 100% / 0.07) 50%,
+    hsl(0 0% 100% / 0.04) 60%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: ch-shimmer 1.6s linear infinite;
 }
 
-/* Smooth scale on hover */
-.hover-scale {
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.hover-scale:hover {
-  transform: scale(1.05);
-}
-
-/* Icon glow effect */
-.icon-glow {
-  transition: all 0.3s ease;
-}
-
-.icon-glow:hover {
-  filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.5));
-  transform: scale(1.1);
-}
-
-/* ==========================================
-   MOBILE OPTIMIZATIONS
-   ========================================== */
-
-/* Safe area insets for phones with notches/home indicators */
+/* ---------- Mobile ---------- */
 @supports (padding: max(0px)) {
   .safe-area-inset-bottom {
     padding-bottom: max(1rem, env(safe-area-inset-bottom));
   }
-  
+
   .safe-area-inset-top {
     padding-top: max(0px, env(safe-area-inset-top));
   }
-  
-  /* Apply to fixed bottom elements */
+
   .fixed.bottom-0 {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
 
-/* Reduced motion preference - respect user settings */
+/* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -459,100 +405,14 @@ All colors MUST be HSL.
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  
-  .animate-fade-in-up,
-  .animate-fade-in-up-delay-1,
-  .animate-fade-in-up-delay-2,
-  .animate-fade-in-up-delay-3,
-  .animate-pop-in,
-  .animate-stagger-1,
-  .animate-stagger-2,
-  .animate-stagger-3,
-  .animate-stagger-4,
-  .animate-stagger-5,
-  .animate-stagger-6,
-  .animate-slide-in-left,
-  .animate-slide-in-right,
-  .animate-fade-in-left,
-  .animate-fade-in-right,
-  .animate-scale-in,
-  .animate-bounce-in {
-    animation: none !important;
-    opacity: 1 !important;
-    transform: none !important;
+
+  .skeleton-shimmer {
+    animation: none;
+    background-image: none;
   }
 }
 
-/* Touch-friendly improvements for mobile */
-@media (max-width: 640px) {
-  /* Smaller base font on mobile so text fits in boxes without breaking words */
-  html {
-    font-size: 14px;
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
-
-  /* Ensure minimum touch target sizes */
-  button,
-  [role="button"],
-  a,
-  input[type="checkbox"],
-  input[type="radio"] {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  
-  /* Exception for inline text links */
-  a:not(.btn):not([class*="button"]) {
-    min-height: auto;
-    min-width: auto;
-  }
-  
-  /* Larger tap areas for checkboxes via their labels */
-  label:has(input[type="checkbox"]),
-  label:has(input[type="radio"]) {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-  }
-  
-  /* Prevent horizontal overflow on mobile */
-  body {
-    overflow-x: hidden;
-  }
-
-  /* Smoother scrolling on iOS */
-  .overflow-auto,
-  .overflow-y-auto,
-  .overflow-x-auto {
-    -webkit-overflow-scrolling: touch;
-  }
-}
-
-/* Improved focus states for accessibility */
-@media (hover: none) and (pointer: coarse) {
-  /* Remove hover effects on touch devices */
-  .hover-lift:hover {
-    transform: none;
-    box-shadow: none;
-  }
-  
-  .hover-scale:hover {
-    transform: none;
-  }
-  
-  /* Active states instead of hover for touch */
-  .hover-lift:active {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-sm);
-  }
-  
-  .hover-scale:active {
-    transform: scale(1.02);
-  }
-}
-
-/* Line clamp utility for mobile descriptions */
+/* ---------- Line clamp ---------- */
 .line-clamp-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;

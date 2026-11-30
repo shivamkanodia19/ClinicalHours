@@ -1,109 +1,143 @@
 import { Link } from "react-router-dom";
-import { Linkedin, Instagram } from "lucide-react";
+import { Instagram, Linkedin, Mail } from "lucide-react";
+import logo from "@/assets/logo.png";
+import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
+import { SUPPORT_EMAIL } from "@/lib/site";
+
+type FooterLink = { label: string; to: string };
+
+const PRODUCT: FooterLink[] = [
+  { label: "Opportunities", to: "/opportunities" },
+  { label: "Map", to: "/map" },
+  { label: "Hour tracker", to: "/clinical-hours-tracker" },
+  { label: "Tools", to: "/tools" },
+  { label: "Guides", to: "/guides" },
+];
+
+const COMPANY: FooterLink[] = [
+  { label: "Contact", to: "/contact" },
+  { label: "Privacy", to: "/privacy" },
+  { label: "Terms", to: "/terms" },
+];
+
+const linkClass =
+  "inline-flex py-1 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm";
+
+function Column({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <nav aria-label={title}>
+      <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-foreground/80">{title}</h2>
+      <ul className="space-y-1">{children}</ul>
+    </nav>
+  );
+}
 
 const Footer = () => {
+  const year = new Date().getFullYear();
   return (
-    <footer className="bg-background border-t border-border">
-      <div className="container mx-auto px-4 sm:px-6 pt-12 pb-24 sm:py-16 md:py-20">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 sm:gap-10 md:gap-12">
-          {/* Brand - Full width on mobile */}
-          <div className="col-span-2 md:col-span-1 space-y-4 sm:space-y-6">
-            <div className="text-xl text-foreground">
-              <span>Clinical</span>
-              <span className="font-semibold">Hours</span>
-            </div>
-            <p className="text-sm text-muted-foreground font-light leading-relaxed max-w-xs">
-              Empowering pre-med students to find and secure clinical opportunities.
+    <footer className="border-t border-border bg-background">
+      <div className="container pb-28 pt-14 md:pb-12 md:pt-16">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-12">
+          {/* Brand */}
+          <div className="col-span-2 md:col-span-4">
+            <Link to="/" className="inline-flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <img src={logo} alt="" width={28} height={28} className="h-7 w-7" loading="lazy" decoding="async" />
+              <span className="font-display text-lg font-semibold tracking-tight text-foreground">ClinicalHours</span>
+            </Link>
+            <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+              The free directory of clinical volunteering, shadowing and clinical-hour opportunities for pre-med,
+              pre-PA and pre-nursing students.
             </p>
+            <div className="mt-5 flex items-center gap-1">
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                aria-label={`Email ${SUPPORT_EMAIL}`}
+                className="touch-target inline-flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Mail className="h-[18px] w-[18px]" />
+              </a>
+              <a
+                href="https://linkedin.com/company/clinicalhours"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="ClinicalHours on LinkedIn"
+                className="touch-target inline-flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Linkedin className="h-[18px] w-[18px]" />
+              </a>
+              <a
+                href="https://instagram.com/clinicalhours"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="ClinicalHours on Instagram"
+                className="touch-target inline-flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Instagram className="h-[18px] w-[18px]" />
+              </a>
+            </div>
           </div>
 
-          {/* Quick Links */}
-          <div>
-            <h3 className="text-xs uppercase tracking-[0.15em] sm:tracking-[0.2em] text-muted-foreground mb-4 sm:mb-6">Quick Links</h3>
-            <ul className="space-y-3 sm:space-y-4 text-sm">
-              <li>
-                <Link to="/opportunities" className="text-foreground/70 hover:text-foreground transition-colors font-light inline-block min-h-[44px] sm:min-h-0 flex items-center">
-                  Find Opportunities
-                </Link>
-              </li>
-              <li>
-                <Link to="/map" className="text-foreground/70 hover:text-foreground transition-colors font-light inline-block min-h-[44px] sm:min-h-0 flex items-center">
-                  Map View
-                </Link>
-              </li>
-            </ul>
+          <div className="md:col-span-2">
+            <Column title="Product">
+              {PRODUCT.map((l) => (
+                <li key={l.to}>
+                  <Link to={l.to} className={linkClass}>
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </Column>
           </div>
 
-          {/* Resources */}
-          <div>
-            <h3 className="text-xs uppercase tracking-[0.15em] sm:tracking-[0.2em] text-muted-foreground mb-4 sm:mb-6">Resources</h3>
-            <ul className="space-y-3 sm:space-y-4 text-sm">
+          <div className="col-span-2 md:col-span-4">
+            <Column title="Explore">
               <li>
-                <Link to="/contact" className="text-foreground/70 hover:text-foreground transition-colors font-light inline-block min-h-[44px] sm:min-h-0 flex items-center">
-                  Contact
+                <Link to="/clinical-volunteering" className={linkClass}>
+                  Clinical volunteering by state
                 </Link>
               </li>
               <li>
-                <Link to="/terms" className="text-foreground/70 hover:text-foreground transition-colors font-light inline-block min-h-[44px] sm:min-h-0 flex items-center">
-                  Terms
-                </Link>
+                <ul className="grid grid-cols-2 gap-x-6 gap-y-1">
+                  {TOP_STATES.slice(0, 8).map((s) => (
+                    <li key={s.slug}>
+                      <Link to={stateHref(s)} className={linkClass}>
+                        {s.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </li>
-              <li>
-                <Link to="/privacy" className="text-foreground/70 hover:text-foreground transition-colors font-light inline-block min-h-[44px] sm:min-h-0 flex items-center">
-                  Privacy
-                </Link>
-              </li>
-            </ul>
+            </Column>
           </div>
 
-          {/* Connect */}
-          <div>
-            <h3 className="text-xs uppercase tracking-[0.15em] sm:tracking-[0.2em] text-muted-foreground mb-4 sm:mb-6">Connect</h3>
-            <ul className="space-y-3 sm:space-y-4 text-sm">
-              <li>
-                <a
-                  href="mailto:support@clinicalhours.org"
-                  className="text-foreground/70 hover:text-foreground transition-colors font-light inline-block min-h-[44px] sm:min-h-0 flex items-center break-all sm:break-normal"
-                >
-                  <span className="hidden sm:inline">support@clinicalhours.org</span>
-                  <span className="sm:hidden">Email Us</span>
-                </a>
+          <div className="col-start-2 row-start-2 md:col-span-2 md:col-start-auto md:row-start-auto">
+            <Column title="Company">
+              {COMPANY.map((l) => (
+                <li key={l.to}>
+                  <Link to={l.to} className={linkClass}>
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+              <li className="pt-2">
+                <Link to="/enterprise" className="inline-flex py-1 text-xs text-muted-foreground/80 transition-colors hover:text-foreground">
+                  For healthcare facilities
+                </Link>
               </li>
-              <li>
-                <div className="flex items-center gap-4 pt-1">
-                  <a
-                    href="https://linkedin.com/company/clinicalhours"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-foreground/70 hover:text-foreground transition-colors"
-                    aria-label="LinkedIn"
-                  >
-                    <Linkedin className="h-5 w-5" />
-                  </a>
-                  <a
-                    href="https://instagram.com/clinicalhours"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-foreground/70 hover:text-foreground transition-colors"
-                    aria-label="Instagram"
-                  >
-                    <Instagram className="h-5 w-5" />
-                  </a>
-                </div>
-              </li>
-            </ul>
+            </Column>
           </div>
         </div>
 
-        <div className="mt-12 sm:mt-16 md:mt-20 pt-6 sm:pt-8 border-t border-border text-center space-y-2">
-          <p className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-[0.15em] sm:tracking-[0.2em]">
-            &copy; {new Date().getFullYear()} <span>Clinical</span><span className="font-semibold">Hours</span>. All rights reserved.
-          </p>
-          <p className="text-[10px] text-muted-foreground/50">
-            <a href="https://logo.dev" target="_blank" rel="noopener noreferrer" className="hover:text-muted-foreground transition-colors">
-              Logos provided by Logo.dev
-            </a>
-          </p>
+        <div className="mt-12 flex flex-col gap-2 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>&copy; {year} ClinicalHours. All rights reserved.</p>
+          <a
+            href="https://logo.dev"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-foreground"
+          >
+            Logos provided by Logo.dev
+          </a>
         </div>
       </div>
     </footer>

@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEmailVerified } from "@/hooks/useEmailVerified";
 import { useProfileComplete } from "@/hooks/useProfileComplete";
 import { ProfileGate } from "@/components/ProfileGate";
-import { GuestGate } from "@/components/GuestGate";
+import { SignInPrompt } from "@/components/opportunities/SignInPrompt";
 import { VerificationGate } from "@/components/VerificationGate";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -65,7 +65,7 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
   }, [ratings]);
 
   const handleOpenReviewDialog = () => {
-    if (isGuest) {
+    if (isGuest || !user) {
       setShowGuestGate(true);
       return;
     }
@@ -198,7 +198,7 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
         }
       });
 
-      let { error } = await supabase.from("reviews").insert(reviewData);
+      const { error } = await supabase.from("reviews").insert(reviewData);
 
       if (error) {
         logger.error("Review submission error", error);
@@ -281,7 +281,7 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
         action="leave a review"
       />
 
-      <GuestGate
+      <SignInPrompt
         open={showGuestGate}
         onOpenChange={setShowGuestGate}
         action="write a review"

@@ -1,16 +1,61 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
+# ClinicalHours robots.txt (https://clinicalhours.org)
+# Public content (opportunities, location hubs, guides, tools, data) is open to every crawler,
+# including AI search and assistant crawlers. Private app routes are disallowed.
 
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /analytics
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /profile
+Disallow: /auth
+Disallow: /check-email
+Disallow: /verify
+Disallow: /reset-password
+Disallow: /pending-approval
+Disallow: /hospital
+Disallow: /clinic-onboard
+Disallow: /my-applications
+Disallow: /apply/
+Disallow: /opportunities/*/apply
+Disallow: /opportunities/*/admin
+Disallow: /premium/purchase
+Disallow: /*?*redirect=
 
-Sitemap: https://clinicalhours.lovable.app/sitemap.xml
+# AI search / assistant and major search crawlers: explicitly welcome on public content.
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Google-Extended
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: DuckDuckBot
+Allow: /
+Disallow: /admin
+Disallow: /analytics
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /profile
+Disallow: /auth
+Disallow: /check-email
+Disallow: /verify
+Disallow: /reset-password
+Disallow: /pending-approval
+Disallow: /hospital
+Disallow: /clinic-onboard
+Disallow: /my-applications
+Disallow: /apply/
+Disallow: /opportunities/*/apply
+Disallow: /opportunities/*/admin
+Disallow: /premium/purchase
+Disallow: /*?*redirect=
+
+Sitemap: https://clinicalhours.org/sitemap.xml

@@ -39,3 +39,6 @@ scripts/.import-checkpoint.json
 # Git worktrees
 .worktrees
 
+
+# Supabase CLI local link state
+supabase/.temp/

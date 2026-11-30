@@ -1,330 +1,273 @@
+// student-analytics: read-only, token-gated analytics API for external agents.
+//
+// Security model (v2):
+//   - Token ONLY via header: `x-api-token: <ANALYTICS_API_TOKEN>` or
+//     `Authorization: Bearer <ANALYTICS_API_TOKEN>`. Query-string tokens are rejected.
+//   - Never logs request parameters or tokens.
+//   - Only allowlisted reports (admin RPCs over the clean analytics views) and
+//     allowlisted datasets with explicit column lists. No raw profiles, phone
+//     numbers, Stripe ids, notes, essays or tokens are reachable.
+//
+// Usage:
+//   GET ?report=_list
+//   GET ?report=overview&since=ISO&until=ISO
+//   GET ?report=timeseries&metric=visitors&granularity=day&since=ISO&until=ISO
+//   GET ?report=acquisition|funnel|content&since=ISO&until=ISO
+//   GET ?report=students&search=&segment=active&sort=last_seen&limit=50&offset=0
+//   GET ?report=student&user_id=UUID
+//   GET ?report=retention&weeks=12
+//   GET ?report=health
+//   GET ?dataset=_list
+//   GET ?dataset=students&limit=100&offset=0&order=created_at.desc&state=eq.TX
+// (`analytics=` and `table=` are accepted as aliases of `report=` / `dataset=`.)
+
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
-// Pure-credential / security tables: no analytical value, real risk if exposed.
-// Everything else in the public schema is readable.
-const DENY_TABLES = new Set([
-  "password_reset_tokens",
-  "email_verification_tokens",
-  "oauth_states",
-  "edge_function_rate_limits",
-]);
-
-const MAX_LIMIT = 1000;
-
-// Analytics views that aren't returned by list_public_tables (which is tables-only)
-// but are safe, admin-equivalent read surfaces. admin_student_summary is where
-// last_login_at / last_active_at / attention_level live.
-const EXTRA_VIEWS = ["admin_student_summary"];
-
-// Whitelisted admin analytics RPCs exposed via ?analytics=<key>.
-// The edge function runs with the service role, so assert_admin() inside these
-// functions passes (auth.uid() is null in that context).
-const ANALYTICS_RPCS: Record<string, string> = {
-  kpis: "get_admin_dashboard_kpis",
-  timeseries: "get_admin_time_series",
-  funnel: "get_promotion_funnel",
-  student: "get_student_analytics_bundle",
-  cohort: "run_cohort_filter",
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "x-api-token, authorization, content-type",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
 };
 
-const FIELD_ALIASES: Record<string, Record<string, string>> = {
-  profiles: {
-    name: "full_name",
-    student_name: "full_name",
-    signup_date: "created_at",
-    signed_up_at: "created_at",
-    signup_time: "created_at",
+const MAX_LIMIT = 500;
+
+type ReportDef = {
+  rpc: string;
+  args: (p: URLSearchParams) => Record<string, unknown>;
+  usage: string;
+};
+
+const range = (p: URLSearchParams) => ({
+  p_since: p.get("since") ?? undefined,
+  p_until: p.get("until") ?? undefined,
+});
+
+const REPORTS: Record<string, ReportDef> = {
+  overview: { rpc: "get_student_overview", args: range, usage: "since=ISO&until=ISO" },
+  timeseries: {
+    rpc: "get_student_timeseries",
+    args: (p) => ({
+      p_metric: p.get("metric") ?? "visitors",
+      ...range(p),
+      p_granularity: p.get("granularity") ?? "day",
+    }),
+    usage:
+      "metric=visitors|sessions|page_views|signups|active_students|opportunity_views|outbound_apply_clicks|searches|saves|hours_logged|applications|wau|mau&granularity=hour|day|week|month&since=ISO&until=ISO",
+  },
+  acquisition: { rpc: "get_acquisition", args: range, usage: "since=ISO&until=ISO" },
+  funnel: { rpc: "get_signup_funnel", args: range, usage: "since=ISO&until=ISO" },
+  content: { rpc: "get_content_engagement", args: range, usage: "since=ISO&until=ISO" },
+  students: {
+    rpc: "get_student_list",
+    args: (p) => ({
+      p_search: p.get("search") ?? undefined,
+      p_segment: p.get("segment") ?? undefined,
+      p_sort: p.get("sort") ?? undefined,
+      p_limit: Math.min(Number(p.get("limit") ?? 50) || 50, 200),
+      p_offset: Math.max(Number(p.get("offset") ?? 0) || 0, 0),
+    }),
+    usage: "search=&segment=new|active|cooling|dormant|never&sort=last_seen|joined|name|saves|hours|sessions|apply_clicks|applications&limit=50&offset=0",
+  },
+  student: {
+    rpc: "get_student_detail",
+    args: (p) => ({ p_user_id: p.get("user_id") }),
+    usage: "user_id=UUID",
+  },
+  retention: {
+    rpc: "get_retention_cohorts",
+    args: (p) => ({ p_weeks: Number(p.get("weeks") ?? 12) || 12 }),
+    usage: "weeks=12",
+  },
+  health: { rpc: "get_data_health", args: () => ({}), usage: "" },
+};
+
+// Legacy report names from v1 map onto the clean v2 reports.
+const REPORT_ALIASES: Record<string, string> = {
+  kpis: "overview",
+  cohort: "students",
+};
+
+// Datasets: table/view + explicit column allowlist (also the filterable columns).
+const DATASETS: Record<string, { source: string; columns: string[]; defaultOrder: string }> = {
+  students: {
+    source: "analytics_students",
+    columns: [
+      "id", "full_name", "email", "university", "graduation_year", "pre_med_track", "major", "city", "state",
+      "clinical_hours", "is_premium", "premium_source", "created_at", "last_sign_in_at", "email_confirmed_at",
+    ],
+    defaultOrder: "created_at",
+  },
+  events: {
+    source: "analytics_clean_events",
+    columns: [
+      "id", "created_at", "event_type", "page_url", "user_id", "anon_id", "session_key", "metadata",
+      "device_type", "browser", "os", "country", "source_channel", "first_referrer_host", "landing_path",
+      "utm_source", "utm_medium", "utm_campaign",
+    ],
+    defaultOrder: "created_at",
+  },
+  saved_opportunities: {
+    source: "saved_opportunities",
+    columns: ["id", "user_id", "opportunity_id", "status", "applied", "heard_back", "scheduled_interview", "created_at", "updated_at"],
+    defaultOrder: "created_at",
+  },
+  experience_entries: {
+    source: "experience_entries",
+    columns: ["id", "user_id", "opportunity_id", "hours", "entry_date", "activity_type", "created_at"],
+    defaultOrder: "created_at",
   },
   student_applications: {
-    name: "applicant_name",
-    email: "applicant_email",
-    created_at: "submitted_at",
-    signup_date: "submitted_at",
+    source: "student_applications",
+    columns: ["id", "position_id", "student_id", "status", "submitted_at", "reviewed_at"],
+    defaultOrder: "submitted_at",
   },
-  hospital_applications: {
-    name: "applicant_name",
-    email: "applicant_email",
+  opportunities: {
+    source: "opportunities",
+    columns: ["id", "name", "type", "location", "slug", "website", "created_at", "updated_at"],
+    defaultOrder: "created_at",
   },
 };
 
-const resolveField = (table: string, field: string) => {
-  const trimmed = field.trim();
-  return FIELD_ALIASES[table]?.[trimmed.toLowerCase()] ?? trimmed;
+const DATASET_ALIASES: Record<string, string> = {
+  profiles: "students",
+  student: "students",
+  users: "students",
+  admin_student_summary: "students",
+  tracking_events: "events",
+  saved: "saved_opportunities",
+  experiences: "experience_entries",
+  applications: "student_applications",
 };
 
-const resolveSelect = (table: string, select: string) => {
-  if (!select || select === "*") return "*";
-  return select
-    .split(",")
-    .map((part) => {
-      const trimmed = part.trim();
-      if (!trimmed || trimmed.includes(":")) return trimmed;
-      return resolveField(table, trimmed);
-    })
-    .join(",");
-};
+const FILTER_OPS = new Set(["eq", "neq", "gt", "gte", "lt", "lte", "ilike", "in", "is"]);
+const RESERVED = new Set(["dataset", "table", "report", "analytics", "select", "limit", "offset", "order", "count_only"]);
 
-type QueryOptions = {
-  select: string;
-  countOnly: boolean;
-  offset: number;
-  limit: number;
-  order: string | null;
-  applyFilters: boolean;
-};
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  let diff = ab.length ^ bb.length;
+  const len = Math.max(ab.length, bb.length);
+  for (let i = 0; i < len; i++) diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  return diff === 0;
+}
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
 
-  // --- Auth: require the shared analytics token ---
-  const expected = Deno.env.get("ANALYTICS_API_TOKEN");
-  if (!expected) {
-    return json({ error: "Server not configured: ANALYTICS_API_TOKEN missing" }, 500);
-  }
-  const provided =
-    req.headers.get("x-api-token") ??
-    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
-    new URL(req.url).searchParams.get("token");
+  if (req.method !== "GET") return json({ error: "Method not allowed" }, 405);
 
-  if (provided !== expected) {
-    return json({ error: "Unauthorized" }, 401);
+  const expected = Deno.env.get("ANALYTICS_API_TOKEN");
+  if (!expected) return json({ error: "Server not configured" }, 500);
+
+  const url = new URL(req.url);
+  const params = url.searchParams;
+  if (params.has("token")) {
+    return json({ error: "Send the token in the x-api-token header, not the URL." }, 400);
   }
+  const provided = req.headers.get("x-api-token") ??
+    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (!provided || !timingSafeEqual(provided, expected)) return json({ error: "Unauthorized" }, 401);
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  );
 
   try {
-    const url = new URL(req.url);
-    const params = url.searchParams;
+    // ---- Reports (admin RPCs) ----
+    const reportParam = (params.get("report") ?? params.get("analytics"))?.toLowerCase();
+    if (reportParam) {
+      if (reportParam === "_list") {
+        return json({
+          reports: Object.fromEntries(Object.entries(REPORTS).map(([k, v]) => [k, `?report=${k}${v.usage ? "&" + v.usage : ""}`])),
+          datasets: Object.keys(DATASETS),
+          definitions: "See docs/revamp/tracking.md (metric definitions).",
+        });
+      }
+      const key = REPORT_ALIASES[reportParam] ?? reportParam;
+      const def = REPORTS[key];
+      if (!def) return json({ error: `Unknown report '${reportParam}'. Use report=_list.` }, 400);
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      { auth: { autoRefreshToken: false, persistSession: false } },
-    );
+      const args = def.args(params);
+      for (const k of Object.keys(args)) if (args[k] === undefined || args[k] === null) delete args[k];
+      if (key === "student" && !args.p_user_id) return json({ error: "report=student requires user_id" }, 400);
 
-    // ---- Analytics dispatcher: ?analytics=<key> proxies whitelisted admin RPCs ----
-    // Examples:
-    //   ?analytics=kpis&since=2026-05-01&until=2026-06-01
-    //   ?analytics=timeseries&metric=new_users&granularity=day&since=...&until=...
-    //   ?analytics=funnel&since=...&until=...
-    //   ?analytics=student&user_id=<uuid>
-    //   ?analytics=cohort&inactive_days_min=14&min_clinical_hours=10&limit=100
-    const analyticsKey = params.get("analytics");
-    if (analyticsKey === "_list") {
+      const { data, error } = await supabase.rpc(def.rpc, args);
+      if (error) return json({ error: error.message }, 400);
+      return json({ report: key, data });
+    }
+
+    // ---- Datasets (allowlisted columns only) ----
+    const datasetParam = (params.get("dataset") ?? params.get("table"))?.toLowerCase();
+    if (!datasetParam || datasetParam === "_list") {
       return json({
-        analytics: Object.keys(ANALYTICS_RPCS),
-        usage: {
-          kpis: "?analytics=kpis&since=ISO&until=ISO[&clinic_id=uuid]",
-          timeseries:
-            "?analytics=timeseries&metric=new_users|active_users|logins|applications|evaluations|avg_evaluation_score&granularity=hour|day|week|month&since=ISO&until=ISO[&clinic_id=uuid]",
-          funnel: "?analytics=funnel&since=ISO&until=ISO",
-          student: "?analytics=student&user_id=uuid",
-          cohort:
-            "?analytics=cohort&inactive_days_min=N&signed_up_days_max=N&min_clinical_hours=N&min_applications=N&graduation_year=YYYY&has_premium=bool&needs_attention=bool&saved_not_applied=bool&limit=N&offset=N",
-        },
+        datasets: Object.fromEntries(Object.entries(DATASETS).map(([k, v]) => [k, v.columns])),
+        reports: Object.keys(REPORTS),
       });
     }
-    if (analyticsKey) {
-      const fn = ANALYTICS_RPCS[analyticsKey.toLowerCase()];
-      if (!fn) {
-        return json(
-          { error: `Unknown analytics report '${analyticsKey}'. Use analytics=_list to see options.` },
-          400,
-        );
-      }
+    const dsKey = DATASET_ALIASES[datasetParam] ?? datasetParam;
+    const ds = DATASETS[dsKey];
+    if (!ds) return json({ error: `Unknown dataset '${datasetParam}'. Use dataset=_list.`, datasets: Object.keys(DATASETS) }, 400);
 
-      const since = params.get("since") ?? undefined;
-      const until = params.get("until") ?? undefined;
-      const clinicId = params.get("clinic_id") ?? undefined;
-      let rpcArgs: Record<string, unknown> = {};
-
-      if (fn === "get_admin_dashboard_kpis") {
-        rpcArgs = { p_since: since, p_until: until, p_clinic_id: clinicId };
-      } else if (fn === "get_admin_time_series") {
-        rpcArgs = {
-          p_metric: params.get("metric") ?? "new_users",
-          p_since: since,
-          p_until: until,
-          p_granularity: params.get("granularity") ?? "day",
-          p_clinic_id: clinicId,
-        };
-      } else if (fn === "get_promotion_funnel") {
-        rpcArgs = { p_since: since, p_until: until };
-      } else if (fn === "get_student_analytics_bundle") {
-        const userId = params.get("user_id");
-        if (!userId) return json({ error: "analytics=student requires user_id" }, 400);
-        rpcArgs = { p_user_id: userId };
-      } else if (fn === "run_cohort_filter") {
-        const filterKeys = [
-          "inactive_days_min",
-          "signed_up_days_max",
-          "min_clinical_hours",
-          "min_applications",
-          "graduation_year",
-          "has_premium",
-          "needs_attention",
-          "saved_not_applied",
-        ];
-        const filter: Record<string, string> = {};
-        for (const k of filterKeys) {
-          const v = params.get(k);
-          if (v !== null) filter[k] = v;
-        }
-        rpcArgs = {
-          p_filter: filter,
-          p_limit: Number(params.get("limit") ?? 100) || 100,
-          p_offset: Number(params.get("offset") ?? 0) || 0,
-        };
-      }
-
-      // Drop undefined args so the RPC uses its own defaults.
-      for (const k of Object.keys(rpcArgs)) {
-        if (rpcArgs[k] === undefined) delete rpcArgs[k];
-      }
-
-      const { data, error } = await supabase.rpc(fn, rpcArgs);
-      if (error) return json({ error: error.message }, 400);
-      return json({ analytics: analyticsKey.toLowerCase(), data });
-    }
-
-    // Discover every table in the database (minus the denylist).
-    const { data: tableRows, error: listErr } = await supabase.rpc("list_public_tables");
-    if (listErr) return json({ error: listErr.message }, 500);
-    const available = (tableRows ?? [])
-      .map((r: { table_name: string }) => r.table_name)
-      .filter((t: string) => !DENY_TABLES.has(t))
-      .concat(EXTRA_VIEWS);
-
-    // table=_list (or no table) returns the catalog of readable tables.
-    const rawTable = params.get("table");
-    console.log("student-analytics request:", JSON.stringify(Object.fromEntries(params.entries())));
-
-    if (!rawTable || rawTable === "_list") {
-      return json({ tables: available });
-    }
-
-    // Resolve the requested table tolerantly: exact match, then case-insensitive,
-    // then a few common natural-language aliases the agent tends to guess.
-    const ALIASES: Record<string, string> = {
-      students: "profiles",
-      student: "profiles",
-      users: "profiles",
-      user: "profiles",
-      applications: "student_applications",
-      experiences: "experience_entries",
-      saved: "saved_opportunities",
-      events: "tracking_events",
-      subscription: "subscriptions",
-      summary: "admin_student_summary",
-      student_summary: "admin_student_summary",
-      last_login: "admin_student_summary",
-      engagement: "admin_student_summary",
-    };
-    const lowered = rawTable.toLowerCase();
-    const table =
-      available.find((t) => t === rawTable) ??
-      available.find((t) => t.toLowerCase() === lowered) ??
-      (ALIASES[lowered] && available.includes(ALIASES[lowered]) ? ALIASES[lowered] : undefined);
-
-    if (!table) {
-      return json(
-        {
-          error: `Unknown or restricted table '${rawTable}'. Use table=_list to see all readable tables.`,
-          tables: available,
-        },
-        400,
-      );
-    }
-
-    const select = resolveSelect(table, params.get("select") ?? "*");
-    const limit = Math.min(Number(params.get("limit") ?? 100) || 100, MAX_LIMIT);
-    const offset = Number(params.get("offset") ?? 0) || 0;
-
-    // count_only=true returns just the total without fetching rows
+    const requested = (params.get("select") ?? "")
+      .split(",")
+      .map((c) => c.trim())
+      .filter((c) => c && ds.columns.includes(c));
+    const select = (requested.length ? requested : ds.columns).join(",");
+    const limit = Math.min(Math.max(Number(params.get("limit") ?? 100) || 100, 1), MAX_LIMIT);
+    const offset = Math.max(Number(params.get("offset") ?? 0) || 0, 0);
     const countOnly = params.get("count_only") === "true";
 
-    const buildQuery = (options: QueryOptions) => {
-      let query = options.countOnly
-        ? supabase.from(table).select("*", { count: "exact", head: true })
-        : supabase
-            .from(table)
-            .select(options.select, { count: "exact" })
-            .range(options.offset, options.offset + options.limit - 1);
+    let query = countOnly
+      ? supabase.from(ds.source).select("id", { count: "exact", head: true })
+      : supabase.from(ds.source).select(select, { count: "exact" }).range(offset, offset + limit - 1);
 
-      // Optional ordering: accepts "column.desc", "column desc", or just "column".
-      if (options.order) {
-        const [col, dir] = options.order.trim().split(/[.\s]+/);
-        if (col) query = query.order(resolveField(table, col), { ascending: (dir ?? "asc").toLowerCase() !== "desc" });
+    const [orderCol, orderDir] = (params.get("order") ?? `${ds.defaultOrder}.desc`).split(/[.\s]+/);
+    if (!countOnly && ds.columns.includes(orderCol)) {
+      query = query.order(orderCol, { ascending: (orderDir ?? "asc").toLowerCase() !== "desc", nullsFirst: false });
+    }
+
+    const ignored: string[] = [];
+    for (const [col, raw] of params.entries()) {
+      if (RESERVED.has(col)) continue;
+      const m = raw.match(/^([a-z]+)\.(.*)$/i);
+      if (!ds.columns.includes(col) || !m || !FILTER_OPS.has(m[1].toLowerCase())) {
+        ignored.push(col);
+        continue;
       }
-
-      if (!options.applyFilters) return query;
-
-      // Optional filters: ?column=op.value where op is one of the PostgREST operators.
-      // Examples: created_at=gte.2026-06-18  status=eq.active  role=in.(admin,user)
-      const reserved = new Set(["table", "select", "limit", "offset", "order", "token", "count_only"]);
-      const OPS = ["gte", "lte", "gt", "lt", "neq", "eq", "ilike", "like", "in", "is"];
-      for (const [key, value] of params.entries()) {
-        if (reserved.has(key)) continue;
-        const column = resolveField(table, key);
-        const m = value.match(/^([a-z]+)\.(.*)$/i);
-        if (!m) continue;
-        const op = m[1].toLowerCase();
-        const val: string = m[2];
-        if (!OPS.includes(op)) continue;
-        if (op === "in") {
-          const items = val.replace(/^\(|\)$/g, "").split(",").map((s) => s.trim()).filter(Boolean);
-          query = query.in(column, items);
-        } else if (op === "is") {
-          const lowered = val.toLowerCase();
-          const parsed = lowered === "null" ? null : lowered === "true" ? true : lowered === "false" ? false : val;
-          query = query.is(column, parsed as null | boolean);
-        } else {
-          // gte | lte | gt | lt | neq | eq | like | ilike
-          // deno-lint-ignore no-explicit-any
-          query = (query as any)[op](column, val);
-        }
+      const op = m[1].toLowerCase();
+      const val = m[2];
+      if (op === "in") {
+        query = query.in(col, val.replace(/^\(|\)$/g, "").split(",").map((s) => s.trim()).filter(Boolean));
+      } else if (op === "is") {
+        const v = val.toLowerCase();
+        query = query.is(col, v === "null" ? null : v === "true" ? true : v === "false" ? false : null);
+      } else {
+        // deno-lint-ignore no-explicit-any
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        query = (query as any)[op](col, val);
       }
-
-      return query;
-    };
-
-    const order = params.get("order");
-    let result = await buildQuery({ select, countOnly, offset, limit, order, applyFilters: true });
-    const warnings: string[] = [];
-
-    if (result.error && !countOnly && select !== "*") {
-      warnings.push(`Requested select failed (${result.error.message}); retried with all columns.`);
-      result = await buildQuery({ select: "*", countOnly, offset, limit, order, applyFilters: true });
     }
 
-    if (result.error && order) {
-      warnings.push(`Requested order failed (${result.error.message}); retried without ordering.`);
-      result = await buildQuery({ select: countOnly ? select : "*", countOnly, offset, limit, order: null, applyFilters: true });
-    }
-
-    if (result.error) {
-      warnings.push(`Requested filters failed (${result.error.message}); retried without filters.`);
-      result = await buildQuery({ select: countOnly ? select : "*", countOnly, offset, limit, order: null, applyFilters: false });
-    }
-
-    const { data, error, count } = result;
-    if (error) return json({ error: error.message, warnings }, 400);
-
+    const { data, error, count } = await query;
+    if (error) return json({ error: error.message }, 400);
     return json({
-      table,
-      returned: data?.length ?? 0,
+      dataset: dsKey,
+      returned: Array.isArray(data) ? data.length : 0,
       total: count ?? null,
       data: countOnly ? undefined : data,
-      warnings: warnings.length ? warnings : undefined,
+      ignored_params: ignored.length ? ignored : undefined,
     });
   } catch (err) {
-    return json({ error: String(err) }, 500);
+    console.error("student-analytics: unexpected error", err instanceof Error ? err.message : "unknown");
+    return json({ error: "Internal error" }, 500);
   }
 });

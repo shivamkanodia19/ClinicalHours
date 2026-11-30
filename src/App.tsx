@@ -14,23 +14,57 @@ import { HospitalOnlyRoute } from "./components/HospitalOnlyRoute";
 import { AdminOnlyRoute } from "./components/AdminOnlyRoute";
 import { useAppKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { AuthProvider } from "./hooks/useAuth";
-// Retry wrapper for lazy imports — handles chunk-loading failures after deploys
+import { PageSkeleton } from "./components/layout/Skeletons";
+
+const CHUNK_RELOAD_KEY = "chunk_reload";
+
+const safeSession = {
+  get(key: string): string | null {
+    try {
+      return sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string) {
+    try {
+      sessionStorage.setItem(key, value);
+    } catch {
+      /* storage unavailable (private mode) */
+    }
+  },
+  remove(key: string) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      /* storage unavailable */
+    }
+  },
+};
+
+// Retry wrapper for lazy imports — handles chunk-loading failures after deploys.
+// On failure: reload once (flag in sessionStorage). On any successful chunk load the flag is
+// cleared, so a later deploy in the same session can trigger another one-time reload.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- lazy() needs a props-agnostic component type
 function lazyRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
 ): React.LazyExoticComponent<T> {
   return lazy(() =>
-    factory().catch((err) => {
-      // If we already tried reloading, don't loop
-      const key = 'chunk_reload';
-      const hasReloaded = sessionStorage.getItem(key);
-      if (!hasReloaded) {
-        sessionStorage.setItem(key, '1');
-        window.location.reload();
-        return new Promise(() => {}); // never resolves — page is reloading
-      }
-      sessionStorage.removeItem(key);
-      throw err; // let ErrorBoundary handle it
-    }),
+    factory().then(
+      (mod) => {
+        safeSession.remove(CHUNK_RELOAD_KEY);
+        return mod;
+      },
+      (err) => {
+        if (!safeSession.get(CHUNK_RELOAD_KEY)) {
+          safeSession.set(CHUNK_RELOAD_KEY, "1");
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {}); // never resolves — page is reloading
+        }
+        safeSession.remove(CHUNK_RELOAD_KEY);
+        throw err; // let ErrorBoundary handle it
+      },
+    ),
   );
 }
 
@@ -54,9 +88,9 @@ const StudentAnalyticsLayout = lazyRetry(() => import("./layouts/StudentAnalytic
 const AnalyticsOverviewPage = lazyRetry(() => import("./pages/analytics/OverviewPage"));
 const AnalyticsStudentsPage = lazyRetry(() => import("./pages/analytics/StudentsPage"));
 const AnalyticsStudentDetailPage = lazyRetry(() => import("./pages/analytics/StudentDetailPage"));
-const AnalyticsEventsPage = lazyRetry(() => import("./pages/analytics/EventsPage"));
-const AnalyticsCohortsPage = lazyRetry(() => import("./pages/analytics/CohortsPage"));
-const AnalyticsReportsPage = lazyRetry(() => import("./pages/analytics/ReportsPage"));
+const AnalyticsAcquisitionPage = lazyRetry(() => import("./pages/analytics/AcquisitionPage"));
+const AnalyticsContentPage = lazyRetry(() => import("./pages/analytics/ContentPage"));
+const AnalyticsRetentionPage = lazyRetry(() => import("./pages/analytics/RetentionPage"));
 const HospitalAdmin = lazyRetry(() => import("./pages/HospitalAdmin"));
 const MyApplications = lazyRetry(() => import("./pages/MyApplications"));
 const HospitalApplyPage = lazyRetry(() => import("./pages/HospitalApplyPage"));
@@ -96,15 +130,17 @@ const AMCASGenerator = lazyRetry(() => import("./pages/AMCASGenerator"));
 const SecondaryEngine = lazyRetry(() => import("./pages/SecondaryEngine"));
 const CostSimulator = lazyRetry(() => import("./pages/CostSimulator"));
 
-// Loading fallback component
-const PageLoader = () => (
-  <div className="min-h-screen flex items-center justify-center bg-background">
-    <div className="text-center">
-      <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-      <p className="text-muted-foreground">Loading...</p>
-    </div>
-  </div>
-);
+// Public tools / content / programmatic SEO pages (filled in by feature agents)
+const Tools = lazyRetry(() => import("./pages/Tools"));
+const ClinicalHoursTrackerLanding = lazyRetry(() => import("./pages/ClinicalHoursTrackerLanding"));
+const GuidesIndex = lazyRetry(() => import("./pages/GuidesIndex"));
+const Guide = lazyRetry(() => import("./pages/Guide"));
+const StateHub = lazyRetry(() => import("./pages/StateHub"));
+const CityHub = lazyRetry(() => import("./pages/CityHub"));
+const DataPage = lazyRetry(() => import("./pages/DataPage"));
+
+// Route-level loading fallback: a skeleton of the page frame (no spinner, no layout jump)
+const PageLoader = () => <PageSkeleton />;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -128,7 +164,7 @@ function AppContent() {
       <Toaster />
       <Sonner />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-<KeyboardShortcuts />
+        <KeyboardShortcuts />
         <ScrollToTop />
         <PageViewTracker />
         <Suspense fallback={<PageLoader />}>
@@ -136,8 +172,9 @@ function AppContent() {
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/enterprise" element={<Enterprise />} />
-              <Route path="/opportunities" element={<StudentOnlyRoute><Opportunities /></StudentOnlyRoute>} />
-              <Route path="/opportunities/:slug" element={<StudentOnlyRoute><OpportunityDetail /></StudentOnlyRoute>} />
+              {/* Public browse: anyone can view; hospital members are redirected; actions are gated in-page */}
+              <Route path="/opportunities" element={<StudentOnlyRoute allowPublic><Opportunities /></StudentOnlyRoute>} />
+              <Route path="/opportunities/:slug" element={<StudentOnlyRoute allowPublic><OpportunityDetail /></StudentOnlyRoute>} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/auth" element={<Auth />} />
@@ -145,7 +182,7 @@ function AppContent() {
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Settings />} />
               <Route path="/dashboard" element={<StudentOnlyRoute><Dashboard /></StudentOnlyRoute>} />
-              <Route path="/my-applications" element={<StudentOnlyRoute><MyApplications /></StudentOnlyRoute>} />
+              <Route path="/my-applications" element={<StudentOnlyRoute skeleton="list"><MyApplications /></StudentOnlyRoute>} />
               <Route path="/map" element={<MapView />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
@@ -153,8 +190,10 @@ function AppContent() {
               <Route path="/verify-email" element={<VerifyEmail />} />
               <Route path="/verify" element={<VerifyEmail />} />
               <Route path="/reset-password" element={<ResetPassword />} />
+              {/* /admin opens the student analytics experience; hospital-approval ops live at /admin/ops */}
+              <Route path="/admin" element={<Navigate to="/analytics" replace />} />
               <Route
-                path="/admin"
+                path="/admin/ops"
                 element={
                   <AdminOnlyRoute>
                     <AdminDashboard />
@@ -172,11 +211,15 @@ function AppContent() {
                 <Route index element={<AnalyticsOverviewPage />} />
                 <Route path="students" element={<AnalyticsStudentsPage />} />
                 <Route path="students/:id" element={<AnalyticsStudentDetailPage />} />
-                <Route path="events" element={<AnalyticsEventsPage />} />
-                <Route path="cohorts" element={<AnalyticsCohortsPage />} />
-                <Route path="reports" element={<AnalyticsReportsPage />} />
+                <Route path="acquisition" element={<AnalyticsAcquisitionPage />} />
+                <Route path="content" element={<AnalyticsContentPage />} />
+                <Route path="retention" element={<AnalyticsRetentionPage />} />
+                {/* Legacy paths */}
+                <Route path="reports" element={<Navigate to="/analytics/acquisition" replace />} />
+                <Route path="events" element={<Navigate to="/analytics/content" replace />} />
+                <Route path="cohorts" element={<Navigate to="/analytics/retention" replace />} />
               </Route>
-              <Route path="/opportunities/:slug/apply" element={<StudentOnlyRoute><HospitalApplyPage /></StudentOnlyRoute>} />
+              <Route path="/opportunities/:slug/apply" element={<StudentOnlyRoute skeleton="detail"><HospitalApplyPage /></StudentOnlyRoute>} />
               <Route
                 path="/opportunities/:slug/admin"
                 element={
@@ -255,6 +298,15 @@ function AppContent() {
               <Route path="/amcas" element={<AMCASGenerator />} />
               <Route path="/secondaries" element={<SecondaryEngine />} />
               <Route path="/costs" element={<CostSimulator />} />
+              {/* Tools hub + public content / programmatic SEO */}
+              <Route path="/tools" element={<Tools />} />
+              <Route path="/clinical-hours-tracker" element={<ClinicalHoursTrackerLanding />} />
+              <Route path="/guides" element={<GuidesIndex />} />
+              <Route path="/guides/:slug" element={<Guide />} />
+              <Route path="/clinical-volunteering" element={<StateHub />} />
+              <Route path="/clinical-volunteering/:state" element={<StateHub />} />
+              <Route path="/clinical-volunteering/:state/:city" element={<CityHub />} />
+              <Route path="/data" element={<DataPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </ErrorBoundary>

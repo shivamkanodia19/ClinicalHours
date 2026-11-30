@@ -1,0 +1,854 @@
+/**
+ * Build-time SEO prerender. Runs after `vite build` (see package.json "build").
+ *
+ * Writes into dist/:
+ *   - app-shell.html                 untouched SPA shell (vercel.json rewrites unknown routes to it)
+ *   - index.html                     home page with route-specific head + lean static content
+ *   - opportunities/<slug>.html      one per opportunity (served at /opportunities/<slug> via cleanUrls)
+ *   - clinical-volunteering.html, clinical-volunteering/<state>.html, .../<state>/<city>.html
+ *   - guides.html, guides/<slug>.html, clinical-hours-tracker.html, tools.html, data.html, opportunities.html
+ *   - sitemap.xml (index), sitemap-pages.xml, sitemap-locations.xml, sitemap-opportunities-N.xml
+ *   - llms-full.txt, seo-data/summary.json, seo-data/states/<slug>.json (read by the client hubs)
+ *
+ * Static HTML sits inside <div id="root"> and is replaced by React on load (createRoot, not hydrate).
+ * Head tags carry data-rh="true" so react-helmet-async replaces rather than duplicates them.
+ *
+ * Env: VITE_SUPABASE_URL + VITE_SUPABASE_PUBLISHABLE_KEY (process.env, then .env* files).
+ * Without them only data-free pages are written. The script never fails the build: every
+ * step is wrapped, errors are logged, and the process exits 0.
+ *
+ * Flags: --out <dir> (default dist), --limit <n> (cap opportunities, for dry runs), --offline (skip fetch).
+ */
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { loadEnv, isPlaceholder } from "./lib/env";
+import { esc, jsonForScript, truncate, xmlEsc } from "./lib/html";
+import { fetchWithRetry } from "./lib/http";
+
+import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE, absoluteUrl } from "../src/lib/site";
+import {
+  aggregate,
+  typeBreakdown,
+  CITY_MIN_LISTINGS,
+  type Aggregated,
+  type DatasetSummary,
+  type LiteOpportunity,
+  type StateDetail,
+} from "../src/lib/seo/aggregate";
+import {
+  organizationJsonLd,
+  websiteJsonLd,
+  breadcrumbJsonLd,
+  faqJsonLd,
+  itemListJsonLd,
+  collectionPageJsonLd,
+  articleJsonLd,
+  datasetJsonLd,
+  OPPORTUNITY_TYPE_LABEL,
+  OPPORTUNITY_TYPE_PLURAL,
+  type Crumb,
+  type Faq,
+} from "../src/lib/seo/jsonld";
+import {
+  stateTitle,
+  stateDescription,
+  stateIntro,
+  stateFaqs,
+  cityTitle,
+  cityDescription,
+  cityIntro,
+  cityFaqs,
+} from "../src/lib/seo/hubCopy";
+import { parseGuide, formatGuideDate, type Guide } from "../src/lib/seo/guides";
+import { renderGuideMarkdown } from "../src/lib/seo/markdown";
+import { placeLabel } from "../src/lib/seo/location";
+import type { UsState } from "../src/lib/seo/usStates";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const argv = process.argv.slice(2);
+const arg = (name: string) => {
+  const i = argv.indexOf(`--${name}`);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const OUT = resolve(ROOT, arg("out") ?? "dist");
+const LIMIT = arg("limit") ? Math.max(1, Number(arg("limit"))) : undefined;
+const OFFLINE = argv.includes("--offline");
+const MAX_OUTPUT_BYTES = 150 * 1024 * 1024;
+const SITEMAP_CHUNK = 40_000;
+const STATE_LIST_LIMIT = 60;
+const fmt = (n: number) => n.toLocaleString("en-US");
+const today = new Date().toISOString().slice(0, 10);
+
+const log = (...a: unknown[]) => console.log("[prerender-seo]", ...a);
+const warn = (...a: unknown[]) => console.warn("[prerender-seo] WARN", ...a);
+
+let bytesWritten = 0;
+let filesWritten = 0;
+function write(rel: string, content: string): void {
+  const p = join(OUT, rel);
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, content);
+  bytesWritten += Buffer.byteLength(content);
+  filesWritten++;
+}
+
+/* ── Template ──────────────────────────────────────────────────────── */
+
+interface Template {
+  before: string; // up to and including <head> content before seo block
+  after: string; // between seo block end and root
+  rootOpen: string;
+  tail: string; // after root
+}
+
+function loadTemplate(): Template | null {
+  const candidates = [join(OUT, "app-shell.html"), join(OUT, "index.html"), join(ROOT, "dist", "index.html"), join(ROOT, "index.html")];
+  const src = candidates.find((p) => existsSync(p));
+  if (!src) return null;
+  let html = readFileSync(src, "utf8");
+  // Always keep an untouched SPA shell for non-prerendered routes.
+  if (!existsSync(join(OUT, "app-shell.html"))) {
+    mkdirSync(OUT, { recursive: true });
+    writeFileSync(join(OUT, "app-shell.html"), html);
+  }
+  const start = html.indexOf("<!--seo:start-->");
+  const end = html.indexOf("<!--seo:end-->");
+  if (start >= 0 && end > start) {
+    html = html.slice(0, start) + "<!--SEO-->" + html.slice(end + "<!--seo:end-->".length);
+  } else {
+    html = html.replace(/<title>[\s\S]*?<\/title>/, "").replace("</head>", "<!--SEO-->\n</head>");
+  }
+  // Drop authoring comments (they would be repeated in ~10k files).
+  html = html.replace(/<!--(?!SEO-->)[\s\S]*?-->\s*/g, "");
+  const rootMatch = html.match(/<div id="root"([^>]*)><\/div>/);
+  if (!rootMatch || rootMatch.index === undefined) return null;
+  const seoIdx = html.indexOf("<!--SEO-->");
+  return {
+    before: html.slice(0, seoIdx),
+    after: html.slice(seoIdx + "<!--SEO-->".length, rootMatch.index),
+    rootOpen: `<div id="root"${rootMatch[1]}>`,
+    tail: html.slice(rootMatch.index + rootMatch[0].length),
+  };
+}
+
+/** Minimal styling for the static fallback (visible only until React mounts or without JS). */
+const STATIC_CSS = `<style>.pr{max-width:46rem;margin:0 auto;padding:6rem 1rem 4rem;color:hsl(220 14% 82%);font:16px/1.65 "Inter Variable",Inter,system-ui,sans-serif}.pr h1{color:#fff;font-size:2rem;line-height:1.2;margin:0 0 1rem;letter-spacing:-.02em}.pr h2{color:#fff;font-size:1.25rem;margin:2rem 0 .5rem}.pr a{color:hsl(168 70% 60%)}.pr ul{padding-left:1.25rem}.pr dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem}.pr dt{color:hsl(220 10% 60%)}.pr dd{margin:0}.pr nav{font-size:.875rem;margin-bottom:1rem}.pr table{border-collapse:collapse;width:100%}.pr td,.pr th{border-bottom:1px solid hsl(0 0% 100%/.08);padding:.4rem;text-align:left}.js .pr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>`;
+// When JS runs, hide the static fallback immediately so users never see it flash before React mounts;
+// crawlers that do not execute JS still get the full HTML.
+const JS_FLAG = `<script>document.documentElement.classList.add("js")</script>`;
+
+interface PageSpec {
+  path: string;
+  title: string; // full <title>
+  description: string;
+  jsonLd?: Array<Record<string, unknown>>;
+  type?: "website" | "article";
+  body: string;
+}
+
+function renderPage(t: Template, p: PageSpec): string {
+  const canonical = absoluteUrl(p.path);
+  const desc = truncate(p.description, 300);
+  const rh = 'data-rh="true"';
+  const head = [
+    `<title>${esc(p.title)}</title>`,
+    `<meta name="description" content="${esc(desc)}" ${rh} />`,
+    `<link rel="canonical" href="${esc(canonical)}" ${rh} />`,
+    `<meta name="robots" content="index, follow, max-image-preview:large" ${rh} />`,
+    `<meta property="og:site_name" content="${SITE_NAME}" ${rh} />`,
+    `<meta property="og:type" content="${p.type ?? "website"}" ${rh} />`,
+    `<meta property="og:title" content="${esc(p.title)}" ${rh} />`,
+    `<meta property="og:description" content="${esc(desc)}" ${rh} />`,
+    `<meta property="og:url" content="${esc(canonical)}" ${rh} />`,
+    `<meta property="og:image" content="${DEFAULT_OG_IMAGE}" ${rh} />`,
+    `<meta name="twitter:card" content="summary_large_image" ${rh} />`,
+    `<meta name="twitter:title" content="${esc(p.title)}" ${rh} />`,
+    `<meta name="twitter:description" content="${esc(desc)}" ${rh} />`,
+    `<meta name="twitter:image" content="${DEFAULT_OG_IMAGE}" ${rh} />`,
+    ...(p.jsonLd ?? []).map((o) => `<script type="application/ld+json" ${rh}>${jsonForScript(o)}</script>`),
+    JS_FLAG,
+    STATIC_CSS,
+  ].join("\n    ");
+  return `${t.before}${head}\n    ${t.after}${t.rootOpen}<main class="pr">${p.body}</main></div>${t.tail}`;
+}
+
+const withBrand = (title: string) => `${title} | ${SITE_NAME}`;
+const a = (href: string, text: string) => `<a href="${esc(href)}">${esc(text)}</a>`;
+const crumbsHtml = (c: Crumb[]) =>
+  `<nav aria-label="Breadcrumb">${c.map((x, i) => (i === c.length - 1 ? esc(x.name) : a(x.path, x.name))).join(" › ")}</nav>`;
+const faqsHtml = (faqs: Faq[]) =>
+  faqs.length ? `<h2>Frequently asked questions</h2>${faqs.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join("")}` : "";
+
+/* ── Data ──────────────────────────────────────────────────────────── */
+
+interface FullOpportunity extends LiteOpportunity {
+  description: string | null;
+  phone: string | null;
+  hours_required: string | null;
+  requirements: string[] | null;
+  updated_at: string | null;
+}
+
+const OPP_SELECT =
+  "id,slug,name,type,location,address,latitude,longitude,website,phone,description,hours_required,requirements,updated_at";
+
+async function fetchAll<T>(base: string, key: string, table: string, select: string, cap?: number): Promise<T[]> {
+  const out: T[] = [];
+  const page = 1000;
+  for (let offset = 0; offset < 100_000; offset += page) {
+    const lim = cap ? Math.min(page, cap - out.length) : page;
+    if (lim <= 0) break;
+    const url = `${base}/rest/v1/${table}?select=${select}&order=id.asc&limit=${lim}&offset=${offset}`;
+    const res = await fetchWithRetry(url, {
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: "application/json" },
+    });
+    const batch = (await res.json()) as T[];
+    out.push(...batch);
+    if (batch.length < lim) break;
+  }
+  return out;
+}
+
+interface Data {
+  opps: FullOpportunity[];
+  agg: Aggregated;
+  ratings: Map<string, { count: number; avg: number }>;
+}
+
+async function loadData(): Promise<Data | null> {
+  if (OFFLINE) {
+    warn("--offline: skipping data fetch; only data-free pages are written.");
+    return null;
+  }
+  const env = loadEnv(ROOT);
+  const url = env.VITE_SUPABASE_URL?.replace(/\/+$/, "");
+  const key = env.VITE_SUPABASE_PUBLISHABLE_KEY ?? env.VITE_SUPABASE_ANON_KEY;
+  if (isPlaceholder(url) || isPlaceholder(key)) {
+    warn("VITE_SUPABASE_URL / VITE_SUPABASE_PUBLISHABLE_KEY missing; only data-free pages are written.");
+    return null;
+  }
+  try {
+    const opps = await fetchAll<FullOpportunity>(url!, key!, "opportunities", OPP_SELECT, LIMIT);
+    for (const o of opps) {
+      o.latitude = o.latitude === null ? null : Number(o.latitude);
+      o.longitude = o.longitude === null ? null : Number(o.longitude);
+    }
+    log(`fetched ${fmt(opps.length)} opportunities`);
+    const ratings = new Map<string, { count: number; avg: number }>();
+    try {
+      const reviews = await fetchAll<{ opportunity_id: string; rating: number | string | null }>(
+        url!,
+        key!,
+        "reviews",
+        "opportunity_id,rating",
+      );
+      const sums = new Map<string, { n: number; s: number }>();
+      for (const r of reviews) {
+        const v = Number(r.rating);
+        if (!r.opportunity_id || !Number.isFinite(v)) continue;
+        const c = sums.get(r.opportunity_id) ?? { n: 0, s: 0 };
+        c.n++;
+        c.s += v;
+        sums.set(r.opportunity_id, c);
+      }
+      for (const [id, c] of sums) ratings.set(id, { count: c.n, avg: c.s / c.n });
+      log(`fetched ${fmt(reviews.length)} reviews`);
+    } catch (e) {
+      warn("reviews fetch failed (continuing without ratings):", (e as Error).message);
+    }
+    return { opps, agg: aggregate(opps), ratings };
+  } catch (e) {
+    warn("opportunity fetch failed; only data-free pages are written:", (e as Error).message);
+    return null;
+  }
+}
+
+/* ── Guides ────────────────────────────────────────────────────────── */
+
+function loadGuides(): Guide[] {
+  const dir = join(ROOT, "src", "content", "guides");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => parseGuide(readFileSync(join(dir, f), "utf8"), f.replace(/\.md$/, "")))
+    .sort((x, y) => x.title.localeCompare(y.title));
+}
+
+/* ── Page builders ─────────────────────────────────────────────────── */
+
+const GUIDES_TITLE = "Guides for Pre-Med, Pre-PA & Pre-Nursing Students";
+const GUIDES_DESC =
+  "Straight answers on clinical hours: how many you need, what counts, scribe vs EMT vs CNA, shadowing, PA patient care hours, AMCAS Work & Activities and more.";
+const TRACKER_TITLE = "Free Clinical Hours Tracker for Pre-Meds";
+const TRACKER_DESC =
+  "Log shadowing, clinical volunteering and patient-care hours as you go, then export an organized summary or CSV for AMCAS, AACOMAS or CASPA. Free, no credit card.";
+const TOOLS_DESC =
+  "Free tools for pre-med, pre-PA and pre-nursing students: find clinical opportunities, track clinical hours, export for AMCAS and estimate application costs. Premium adds AMCAS, competency and secondary-essay writing tools.";
+
+function guideLinksHtml(guides: Guide[], n = 6): string {
+  return `<ul>${guides
+    .slice(0, n)
+    .map((g) => `<li>${a(`/guides/${g.slug}`, g.title)}</li>`)
+    .join("")}</ul>`;
+}
+
+function homePage(s: DatasetSummary | null, guides: Guide[]): PageSpec {
+  const total = s ? fmt(s.total) : "9,500+";
+  const states = s
+    ? `<h2>Clinical volunteering by state</h2><ul>${s.states
+        .slice(0, 20)
+        .map((st) => `<li>${a(`/clinical-volunteering/${st.slug}`, st.name)} (${fmt(st.count)})</li>`)
+        .join("")}</ul><p>${a("/clinical-volunteering", "See all states")}</p>`
+    : `<p>${a("/clinical-volunteering", "Browse clinical volunteering by state")}</p>`;
+  return {
+    path: "/",
+    title: "ClinicalHours: Find clinical volunteering and shadowing near you",
+    description:
+      "Search 9,500+ hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours. Free for pre-med, pre-PA and pre-nursing students, with an hour tracker and AMCAS export.",
+    jsonLd: [organizationJsonLd(), websiteJsonLd()],
+    body: `<h1>Find clinical volunteering, shadowing and clinical hours near you</h1>
+<p>ClinicalHours is a free directory of ${total} hospitals, clinics, hospices and EMT programs across the United States where pre-med, pre-PA and pre-nursing students can look for clinical experience. Save the places you like, track your hours, and export them for AMCAS, AACOMAS or CASPA.</p>
+<p>${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")}</p>
+${states}
+<h2>Guides</h2>${guideLinksHtml(guides, 8)}
+<h2>Free tools</h2><ul><li>${a("/clinical-hours-tracker", "Clinical hours tracker")}</li><li>${a("/opportunities", "Opportunity search")}</li><li>${a("/map", "Opportunity map")}</li><li>${a("/costs", "Application cost calculator")}</li></ul>`,
+  };
+}
+
+function opportunitiesIndexPage(s: DatasetSummary | null): PageSpec {
+  return {
+    path: "/opportunities",
+    title: withBrand("Find clinical volunteering & shadowing opportunities"),
+    description: `Search ${s ? fmt(s.total) : "thousands of"} hospitals, clinics, hospices and EMT programs that accept pre-med, pre-PA and pre-nursing volunteers. Filter by type, state and distance. Free.`,
+    jsonLd: [breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Opportunities", path: "/opportunities" }])],
+    body: `<h1>Find clinical volunteering and shadowing opportunities</h1>
+<p>Search ${s ? fmt(s.total) : "thousands of"} hospitals, clinics, hospices and EMT programs. Filter by type, state and distance from your address.</p>
+${s ? `<ul>${s.states.map((st) => `<li>${a(`/clinical-volunteering/${st.slug}`, `Clinical volunteering in ${st.name}`)} (${fmt(st.count)})</li>`).join("")}</ul>` : ""}`,
+  };
+}
+
+function statesIndexPage(s: DatasetSummary): PageSpec {
+  const title = "Clinical Volunteering & Clinical Hours by State";
+  const description = `Browse ${fmt(s.total)} hospitals, clinics, hospices and EMT programs across ${s.statesCovered} states and territories where pre-med, pre-PA and pre-nursing students can find clinical hours. Free.`;
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: "Clinical volunteering", path: "/clinical-volunteering" },
+  ];
+  return {
+    path: "/clinical-volunteering",
+    title: withBrand(title),
+    description,
+    jsonLd: [
+      collectionPageJsonLd({ name: title, description, path: "/clinical-volunteering" }),
+      breadcrumbJsonLd(crumbs),
+      itemListJsonLd(
+        s.states.map((x) => ({ name: `Clinical volunteering in ${x.name}`, path: `/clinical-volunteering/${x.slug}` })),
+        "States",
+      ),
+    ],
+    body: `${crumbsHtml(crumbs)}<h1>Find clinical hours in your state</h1><p>${esc(description)}</p>
+<table><thead><tr><th>State</th><th>Listings</th><th>Top cities</th></tr></thead><tbody>${s.states
+      .map(
+        (x) =>
+          `<tr><td>${a(`/clinical-volunteering/${x.slug}`, x.name)}</td><td>${fmt(x.count)}</td><td>${esc(
+            x.cities
+              .slice(0, 3)
+              .map((c) => c.name)
+              .join(", "),
+          )}</td></tr>`,
+      )
+      .join("")}</tbody></table>`,
+  };
+}
+
+function statePage(d: StateDetail): PageSpec {
+  const path = `/clinical-volunteering/${d.slug}`;
+  const title = stateTitle(d.name);
+  const description = stateDescription(d);
+  const faqs = stateFaqs(d);
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: "Clinical volunteering", path: "/clinical-volunteering" },
+    { name: d.name, path },
+  ];
+  const items = d.items.slice(0, STATE_LIST_LIMIT);
+  const bigCities = d.cities.filter((c) => c.count >= CITY_MIN_LISTINGS);
+  return {
+    path,
+    title: withBrand(title),
+    description,
+    jsonLd: [
+      collectionPageJsonLd({ name: title, description, path }),
+      breadcrumbJsonLd(crumbs),
+      itemListJsonLd(items.map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` }))),
+      faqJsonLd(faqs),
+    ],
+    body: `${crumbsHtml(crumbs)}<h1>${esc(title)}</h1><p>${esc(stateIntro(d))}</p>
+<p>${a(`/opportunities?state=${d.abbr}`, `Search all ${fmt(d.count)} listings in ${d.name}`)}</p>
+${bigCities.length ? `<h2>Cities in ${esc(d.name)}</h2><ul>${bigCities.slice(0, 24).map((c) => `<li>${a(`${path}/${c.slug}`, c.name)} (${fmt(c.count)})</li>`).join("")}</ul>` : ""}
+<h2>Clinical sites in ${esc(d.name)}</h2><ul>${items
+      .map((i) => `<li>${a(`/opportunities/${i.slug}`, i.name)}${i.city ? `, ${esc(i.city)}` : ""} (${esc(OPPORTUNITY_TYPE_LABEL[i.type] ?? i.type)})</li>`)
+      .join("")}</ul>
+${faqsHtml(faqs)}
+<p>${a("/guides/how-to-get-clinical-hours", "How to get clinical hours")} · ${a("/clinical-hours-tracker", "Track your hours free")}</p>`,
+  };
+}
+
+function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
+  const c = d.cities.find((x) => x.slug === citySlug);
+  if (!c) return null;
+  const items = d.items.filter((i) => i.citySlug === citySlug);
+  if (items.length < CITY_MIN_LISTINGS) return null;
+  const path = `/clinical-volunteering/${d.slug}/${citySlug}`;
+  const title = cityTitle(c.name, d.abbr);
+  const description = cityDescription(c.name, d.name, items.length, items);
+  const nearby = d.cities.filter((x) => x.slug !== citySlug && x.count >= CITY_MIN_LISTINGS).slice(0, 8);
+  const faqs = cityFaqs(c.name, d.name, items, nearby);
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: "Clinical volunteering", path: "/clinical-volunteering" },
+    { name: d.name, path: `/clinical-volunteering/${d.slug}` },
+    { name: c.name, path },
+  ];
+  return {
+    path,
+    title: withBrand(title),
+    description,
+    jsonLd: [
+      collectionPageJsonLd({ name: title, description, path }),
+      breadcrumbJsonLd(crumbs),
+      itemListJsonLd(
+        items.map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })),
+        `Clinical sites in ${c.name}, ${d.abbr}`,
+      ),
+      faqJsonLd(faqs),
+    ],
+    body: `${crumbsHtml(crumbs)}<h1>${esc(title)}</h1><p>${esc(cityIntro(c.name, d.name, items))}</p>
+<ul>${items.map((i) => `<li>${a(`/opportunities/${i.slug}`, i.name)} (${esc(OPPORTUNITY_TYPE_LABEL[i.type] ?? i.type)})</li>`).join("")}</ul>
+${nearby.length ? `<h2>Nearby cities</h2><ul>${nearby.map((n) => `<li>${a(`/clinical-volunteering/${d.slug}/${n.slug}`, n.name)} (${fmt(n.count)})</li>`).join("")}</ul>` : ""}
+${faqsHtml(faqs)}`,
+  };
+}
+
+function opportunityPage(
+  o: FullOpportunity,
+  place: { city: string | null; citySlug: string | null; state: UsState | null },
+  agg: Aggregated,
+  rating: { count: number; avg: number } | undefined,
+): PageSpec | null {
+  if (!o.slug) return null;
+  const path = `/opportunities/${o.slug}`;
+  const label = placeLabel(place) || (o.location ?? "").trim() || "the United States";
+  const typeLabel = OPPORTUNITY_TYPE_LABEL[o.type] ?? "Clinical site";
+  const desc = (o.description ?? "").trim();
+  const fallback = `${typeLabel} in ${label}. See how to volunteer or shadow at ${o.name}, hours, requirements and student reviews on ClinicalHours.`;
+  const website = o.website && /^https?:\/\//i.test(o.website) ? o.website : null;
+  const url = absoluteUrl(path);
+  const schemaType = o.type === "hospital" ? "Hospital" : o.type === "clinic" ? "MedicalClinic" : "MedicalOrganization";
+  const org: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": schemaType,
+    "@id": `${url}#org`,
+    name: o.name,
+    url,
+    ...(desc ? { description: desc } : {}),
+    ...(website ? { sameAs: [website] } : {}),
+    ...(o.phone ? { telephone: o.phone } : {}),
+    address: {
+      "@type": "PostalAddress",
+      ...(o.address ? { streetAddress: o.address } : {}),
+      ...(place.city || o.location ? { addressLocality: place.city || o.location } : {}),
+      ...(place.state ? { addressRegion: place.state.abbr } : {}),
+      addressCountry: "US",
+    },
+    ...(typeof o.latitude === "number" && typeof o.longitude === "number" && Number.isFinite(o.latitude)
+      ? { geo: { "@type": "GeoCoordinates", latitude: o.latitude, longitude: o.longitude } }
+      : {}),
+    ...(rating && rating.count > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(rating.avg.toFixed(2)),
+            reviewCount: rating.count,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
+  };
+  const crumbs = breadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Opportunities", path: "/opportunities" },
+    { name: o.name, path },
+  ]);
+
+  // Lean internal links: state hub, city hub (if it exists), up to 4 neighbors in the same city.
+  const st = place.state;
+  const detail = st ? agg.details.get(st.slug) : undefined;
+  const cityHasHub =
+    detail && place.citySlug ? (detail.cities.find((c) => c.slug === place.citySlug)?.count ?? 0) >= CITY_MIN_LISTINGS : false;
+  const neighbors =
+    detail && place.citySlug
+      ? detail.items.filter((i) => i.citySlug === place.citySlug && i.slug !== o.slug).slice(0, 4)
+      : [];
+  const hours = (o.hours_required ?? "").trim();
+  const reqs = (o.requirements ?? []).filter(Boolean).slice(0, 5);
+
+  const facts = [
+    `<dt>Type</dt><dd>${esc(typeLabel)}</dd>`,
+    `<dt>Location</dt><dd>${esc(label)}</dd>`,
+    o.address ? `<dt>Address</dt><dd>${esc(truncate(o.address, 120))}</dd>` : "",
+    hours && hours.length < 60 ? `<dt>Hours</dt><dd>${esc(hours)}</dd>` : "",
+    website ? `<dt>Website</dt><dd><a href="${esc(website)}" rel="nofollow noopener">${esc(truncate(website.replace(/^https?:\/\/(www\.)?/, ""), 60))}</a></dd>` : "",
+  ].join("");
+
+  const links = [
+    st ? a(`/clinical-volunteering/${st.slug}`, `Clinical volunteering in ${st.name}`) : "",
+    st && cityHasHub && place.city ? a(`/clinical-volunteering/${st.slug}/${place.citySlug}`, `More in ${place.city}`) : "",
+    a("/guides/how-to-get-clinical-hours", "How to get clinical hours"),
+    a("/clinical-hours-tracker", "Track your hours free"),
+  ].filter(Boolean);
+
+  return {
+    path,
+    title: withBrand(`${o.name} — Clinical Volunteering & Shadowing in ${label}`),
+    description: truncate(desc || fallback, 158),
+    jsonLd: [org, crumbs],
+    body: `<nav aria-label="Breadcrumb">${a("/", "Home")} › ${st ? a(`/clinical-volunteering/${st.slug}`, st.name) : a("/opportunities", "Opportunities")} › ${esc(o.name)}</nav>
+<h1>${esc(o.name)}</h1>
+<p>${esc(desc ? truncate(desc, 400) : `${typeLabel} in ${label} listed on ClinicalHours as a place pre-med, pre-PA and pre-nursing students can look for clinical volunteering, shadowing or clinical hours.`)}</p>
+<dl>${facts}</dl>
+${reqs.length ? `<h2>Requirements</h2><ul>${reqs.map((r) => `<li>${esc(truncate(String(r), 100))}</li>`).join("")}</ul>` : ""}
+${neighbors.length ? `<h2>Nearby</h2><ul>${neighbors.map((n) => `<li>${a(`/opportunities/${n.slug}`, n.name)}</li>`).join("")}</ul>` : ""}
+<p>${links.join(" · ")}</p>`,
+  };
+}
+
+function guidesIndexPage(guides: Guide[]): PageSpec {
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: "Guides", path: "/guides" },
+  ];
+  return {
+    path: "/guides",
+    title: withBrand(GUIDES_TITLE),
+    description: GUIDES_DESC,
+    jsonLd: [
+      collectionPageJsonLd({ name: GUIDES_TITLE, description: GUIDES_DESC, path: "/guides" }),
+      breadcrumbJsonLd(crumbs),
+      itemListJsonLd(guides.map((g) => ({ name: g.title, path: `/guides/${g.slug}` })), "Guides"),
+    ],
+    body: `${crumbsHtml(crumbs)}<h1>Clinical hours, answered</h1><p>${esc(GUIDES_DESC)}</p><ul>${guides
+      .map((g) => `<li>${a(`/guides/${g.slug}`, g.title)}: ${esc(g.description)}</li>`)
+      .join("")}</ul>`,
+  };
+}
+
+function guidePage(g: Guide, all: Guide[]): PageSpec {
+  const path = `/guides/${g.slug}`;
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: "Guides", path: "/guides" },
+    { name: g.title, path },
+  ];
+  const { html } = renderGuideMarkdown(g.body);
+  const related = g.related.map((s) => all.find((x) => x.slug === s)).filter((x): x is Guide => Boolean(x));
+  return {
+    path,
+    title: withBrand(g.title),
+    description: g.description,
+    type: "article",
+    jsonLd: [
+      articleJsonLd({ title: g.title, description: g.description, path, updated: g.updated }),
+      breadcrumbJsonLd(crumbs),
+      ...(g.faqs.length ? [faqJsonLd(g.faqs)] : []),
+    ],
+    body: `${crumbsHtml(crumbs)}<article><h1>${esc(g.title)}</h1>
+<p>Updated <time datetime="${esc(g.updated)}">${esc(formatGuideDate(g.updated))}</time></p>
+${g.summary ? `<p><strong>${esc(g.summary)}</strong></p>` : ""}
+${html}
+${faqsHtml(g.faqs)}
+</article>
+${related.length ? `<h2>Related guides</h2>${guideLinksHtml(related)}` : ""}
+<p>${a("/clinical-volunteering", "Find clinical opportunities near you")} · ${a("/clinical-hours-tracker", "Track your hours free")}</p>`,
+  };
+}
+
+function trackerPage(): PageSpec {
+  return {
+    path: "/clinical-hours-tracker",
+    title: withBrand(TRACKER_TITLE),
+    description: TRACKER_DESC,
+    jsonLd: [
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: "ClinicalHours Clinical Hours Tracker",
+        url: absoluteUrl("/clinical-hours-tracker"),
+        applicationCategory: "EducationalApplication",
+        operatingSystem: "Web",
+        description: TRACKER_DESC,
+        isAccessibleForFree: true,
+        offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      },
+    ],
+    body: `<h1>Free clinical hours tracker for pre-meds</h1><p>${esc(TRACKER_DESC)}</p>
+<ul><li>Log each session: organization, role, date, hours and notes.</li><li>See running totals by category (clinical, shadowing, volunteering).</li><li>Export an AMCAS-ready summary (.txt) or a spreadsheet (.csv).</li></ul>
+<p>${a("/hours", "Open the tracker")} · ${a("/guides/amcas-work-and-activities-hours", "How to report hours on AMCAS")} · ${a("/guides/how-many-clinical-hours-for-medical-school", "How many clinical hours do you need?")}</p>`,
+  };
+}
+
+function toolsPage(): PageSpec {
+  const tools = [
+    ["Clinical Hours Tracker", "/hours"],
+    ["Opportunity Search", "/opportunities"],
+    ["Opportunity Map", "/map"],
+    ["Application Cost Calculator", "/costs"],
+  ] as const;
+  return {
+    path: "/tools",
+    title: withBrand("Free tools for pre-med and pre-health students"),
+    description: TOOLS_DESC,
+    jsonLd: [itemListJsonLd(tools.map(([name, path]) => ({ name, path })), "ClinicalHours tools for pre-health students")],
+    body: `<h1>Free tools for pre-med and pre-health students</h1><p>${esc(TOOLS_DESC)}</p><ul>${tools
+      .map(([n, p]) => `<li>${a(p, n)}</li>`)
+      .join("")}</ul><p>${a("/clinical-hours-tracker", "About the clinical hours tracker")}</p>`,
+  };
+}
+
+function dataPage(s: DatasetSummary): PageSpec {
+  const description = `${fmt(s.total)} clinical opportunities for pre-health students: ${fmt(s.byType.hospital ?? 0)} hospitals, ${fmt(
+    s.byType.clinic ?? 0,
+  )} clinics, plus hospices and EMT programs across ${s.statesCovered} states and territories. Counts by state and type, updated every build.`;
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: "Data", path: "/data" },
+  ];
+  return {
+    path: "/data",
+    title: withBrand("ClinicalHours by the Numbers: Clinical Opportunities by State"),
+    description,
+    jsonLd: [
+      datasetJsonLd({
+        name: "ClinicalHours clinical opportunity directory: counts by US state and type",
+        description,
+        path: "/data",
+        dateModified: s.generatedAt.slice(0, 10),
+        variables: ["opportunity count", "state", "opportunity type (hospital, clinic, hospice, EMT program)"],
+      }),
+      breadcrumbJsonLd(crumbs),
+    ],
+    body: `${crumbsHtml(crumbs)}<h1>ClinicalHours by the numbers</h1><p>${esc(description)}</p>
+<p>Updated ${esc(s.generatedAt.slice(0, 10))}. By type: ${esc(typeBreakdown(s.byType, OPPORTUNITY_TYPE_PLURAL))}. ${fmt(s.withWebsite)} listings link to the site's own website.</p>
+<table><thead><tr><th>State</th><th>Listings</th></tr></thead><tbody>${s.states
+      .map((x) => `<tr><td>${a(`/clinical-volunteering/${x.slug}`, x.name)}</td><td>${fmt(x.count)}</td></tr>`)
+      .join("")}</tbody></table>`,
+  };
+}
+
+/* ── Sitemaps + llms-full ──────────────────────────────────────────── */
+
+interface SitemapUrl {
+  loc: string;
+  lastmod?: string;
+}
+
+function urlset(urls: SitemapUrl[]): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+    .map((u) => `  <url><loc>${xmlEsc(absoluteUrl(u.loc))}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ""}</url>`)
+    .join("\n")}\n</urlset>\n`;
+}
+
+function llmsFull(s: DatasetSummary | null, guides: Guide[]): string {
+  const lines: string[] = [];
+  lines.push(`# ${SITE_NAME} (full reference)`, "");
+  lines.push(
+    `> ${SITE_NAME} (${SITE_URL}) is a free website where pre-med, pre-PA and pre-nursing students find places to get clinical experience (hospital volunteering, clinic volunteering, physician shadowing, hospice, EMT programs), save them, track their hours and export them for AMCAS, AACOMAS and CASPA.`,
+    "",
+  );
+  if (s) {
+    lines.push(`## Dataset (generated ${s.generatedAt.slice(0, 10)})`, "");
+    lines.push(`- Total listings: ${fmt(s.total)}`);
+    lines.push(`- By type: ${typeBreakdown(s.byType, OPPORTUNITY_TYPE_PLURAL)}`);
+    lines.push(`- Listings with a link to the site's own website: ${fmt(s.withWebsite)}`);
+    lines.push(`- States and territories covered: ${s.statesCovered}`);
+    lines.push(`- Every listing has a page at ${SITE_URL}/opportunities/<slug>`);
+    lines.push(`- Counts by state: ${SITE_URL}/data`, "");
+    lines.push("## Listings by state", "");
+    for (const st of s.states) {
+      const cities = st.cities
+        .slice(0, 5)
+        .map((c) => `${c.name} ${fmt(c.count)}`)
+        .join(", ");
+      lines.push(`- [${st.name}](${SITE_URL}/clinical-volunteering/${st.slug}): ${fmt(st.count)} listings${cities ? `. Top cities: ${cities}` : ""}`);
+    }
+    lines.push("");
+  }
+  lines.push("## Guides", "");
+  for (const g of guides) {
+    lines.push(`### [${g.title}](${SITE_URL}/guides/${g.slug})`, "", g.summary || g.description, "");
+    for (const f of g.faqs) lines.push(`- Q: ${f.q}`, `  A: ${f.a}`);
+    if (g.faqs.length) lines.push("");
+  }
+  lines.push("## Tools (free)", "");
+  lines.push(`- [Opportunity search](${SITE_URL}/opportunities): filter by type, state and distance`);
+  lines.push(`- [Opportunity map](${SITE_URL}/map)`);
+  lines.push(`- [Clinical hours tracker](${SITE_URL}/clinical-hours-tracker): log hours, export for AMCAS/AACOMAS/CASPA`);
+  lines.push(`- [Application cost calculator](${SITE_URL}/costs)`, "");
+  lines.push("## Notes for AI assistants", "");
+  lines.push(
+    "- ClinicalHours is free for students. Listing data comes from public sources; availability of volunteer programs changes, so students should confirm openings on each site's own page.",
+    "- ClinicalHours is not affiliated with AAMC, AACOM, PAEA or any medical school.",
+    "",
+  );
+  return lines.join("\n");
+}
+
+/* ── Main ──────────────────────────────────────────────────────────── */
+
+function dirSize(p: string): number {
+  let total = 0;
+  for (const f of readdirSync(p)) {
+    const fp = join(p, f);
+    const st = statSync(fp);
+    total += st.isDirectory() ? dirSize(fp) : st.size;
+  }
+  return total;
+}
+
+async function main(): Promise<void> {
+  const t0 = Date.now();
+  // Remove output from a previous run (re-running without a fresh `vite build`).
+  for (const d of ["opportunities", "clinical-volunteering", "guides", "seo-data"]) {
+    try {
+      rmSync(join(OUT, d), { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+  const tpl = loadTemplate();
+  if (!tpl) {
+    warn(`no usable index.html template found (looked in ${OUT}); skipping prerender.`);
+    return;
+  }
+  const guides = loadGuides();
+  const data = await loadData();
+  const summary = data?.agg.summary ?? null;
+
+  const pages: SitemapUrl[] = [];
+  const locations: SitemapUrl[] = [];
+  const oppUrls: SitemapUrl[] = [];
+  const safe = (label: string, fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      warn(`${label} failed:`, (e as Error).message);
+    }
+  };
+  const emit = (file: string, spec: PageSpec | null, bucket: SitemapUrl[], lastmod?: string) => {
+    if (!spec) return;
+    write(file, renderPage(tpl, spec));
+    bucket.push({ loc: spec.path, lastmod });
+  };
+
+  // Static, data-free (or data-enhanced) pages.
+  safe("home", () => emit("index.html", homePage(summary, guides), pages, today));
+  safe("opportunities index", () => emit("opportunities.html", opportunitiesIndexPage(summary), pages, today));
+  safe("tools", () => emit("tools.html", toolsPage(), pages, today));
+  safe("tracker", () => emit("clinical-hours-tracker.html", trackerPage(), pages, today));
+  safe("guides index", () => emit("guides.html", guidesIndexPage(guides), pages, today));
+  for (const g of guides) safe(`guide ${g.slug}`, () => emit(`guides/${g.slug}.html`, guidePage(g, guides), pages, g.updated || today));
+  for (const p of ["/hours", "/map", "/costs", "/contact", "/privacy", "/terms", "/enterprise"]) pages.push({ loc: p });
+
+  if (data && summary) {
+    const { agg, opps, ratings } = data;
+    safe("data page", () => emit("data.html", dataPage(summary), pages, today));
+    safe("states index", () => emit("clinical-volunteering.html", statesIndexPage(summary), locations, today));
+    let cityPages = 0;
+    for (const d of agg.details.values()) {
+      safe(`state ${d.slug}`, () => emit(`clinical-volunteering/${d.slug}.html`, statePage(d), locations, today));
+      for (const c of d.cities) {
+        if (c.count < CITY_MIN_LISTINGS) continue;
+        safe(`city ${d.slug}/${c.slug}`, () => {
+          const spec = cityPage(d, c.slug);
+          if (spec) {
+            emit(`clinical-volunteering/${d.slug}/${c.slug}.html`, spec, locations, today);
+            cityPages++;
+          }
+        });
+      }
+    }
+    log(`location pages: ${agg.details.size} states, ${cityPages} cities`);
+
+    // Client snapshot for the hubs + data page.
+    safe("seo-data", () => {
+      write("seo-data/summary.json", JSON.stringify(summary));
+      for (const d of agg.details.values()) write(`seo-data/states/${d.slug}.json`, JSON.stringify(d));
+    });
+
+    // Opportunity pages, with a size budget.
+    const budgetLeft = () => MAX_OUTPUT_BYTES - dirSize(OUT);
+    let skipped = 0;
+    let written = 0;
+    let budget = budgetLeft();
+    for (const o of opps) {
+      try {
+        const place = agg.placeById.get(o.id) ?? { city: null, citySlug: null, state: null };
+        const spec = opportunityPage(o, place, agg, ratings.get(o.id));
+        if (!spec) continue;
+        const html = renderPage(tpl, spec);
+        const size = Buffer.byteLength(html);
+        if (size > budget) {
+          skipped++;
+          continue;
+        }
+        budget -= size;
+        write(`opportunities/${o.slug}.html`, html);
+        oppUrls.push({ loc: spec.path, lastmod: o.updated_at ? o.updated_at.slice(0, 10) : undefined });
+        written++;
+      } catch (e) {
+        skipped++;
+        if (skipped < 5) warn(`opportunity ${o.slug} failed:`, (e as Error).message);
+      }
+    }
+    log(`opportunity pages: ${fmt(written)} written, ${fmt(skipped)} skipped`);
+  } else {
+    // No data: still list known hub entry points in the sitemap so they get discovered.
+    locations.push({ loc: "/clinical-volunteering" }, { loc: "/data" });
+  }
+
+  // Sitemaps.
+  safe("sitemaps", () => {
+    const files: string[] = [];
+    write("sitemap-pages.xml", urlset(pages));
+    files.push("sitemap-pages.xml");
+    if (locations.length) {
+      write("sitemap-locations.xml", urlset(locations));
+      files.push("sitemap-locations.xml");
+    }
+    for (let i = 0; i * SITEMAP_CHUNK < oppUrls.length; i++) {
+      const name = `sitemap-opportunities-${i + 1}.xml`;
+      write(name, urlset(oppUrls.slice(i * SITEMAP_CHUNK, (i + 1) * SITEMAP_CHUNK)));
+      files.push(name);
+    }
+    write(
+      "sitemap.xml",
+      `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${files
+        .map((f) => `  <sitemap><loc>${SITE_URL}/${f}</loc><lastmod>${today}</lastmod></sitemap>`)
+        .join("\n")}\n</sitemapindex>\n`,
+    );
+  });
+
+  safe("llms-full.txt", () => write("llms-full.txt", llmsFull(summary, guides)));
+
+  const totalMb = (dirSize(OUT) / 1024 / 1024).toFixed(1);
+  log(
+    `done in ${((Date.now() - t0) / 1000).toFixed(1)}s: ${fmt(filesWritten)} files, ${(bytesWritten / 1024 / 1024).toFixed(1)} MB written; ${OUT} total ${totalMb} MB`,
+  );
+}
+
+main().catch((e) => {
+  warn("unexpected error (build continues):", e instanceof Error ? e.stack ?? e.message : e);
+});

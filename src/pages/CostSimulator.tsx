@@ -1,18 +1,144 @@
-import { useState, useMemo } from "react";
-import Navigation from "@/components/Navigation";
-import Footer from "@/components/Footer";
-import { UpgradeCTA } from "@/components/PremiumGate";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Calculator, GraduationCap, Plane, ReceiptText, TrendingDown } from "lucide-react";
+import { ToolLayout, ToolPanel } from "@/components/tools/ToolLayout";
+import { TOOLS, getTool } from "@/components/tools/tools";
+import { Section, SectionHeading } from "@/components/layout/Section";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { DollarSign, Calculator, TrendingUp, AlertTriangle, Sparkles } from "lucide-react";
 import { APPLICATION_COSTS } from "@/lib/premium";
+import { absoluteUrl } from "@/lib/site";
+import { trackToolUsed } from "@/lib/tracking";
+import { cn } from "@/lib/utils";
 
-function CostRow({ label, amount, highlight }: { label: string; amount: number; highlight?: boolean }) {
+const TOOL = getTool("costs")!;
+const TRANSCRIPT_FEE = 15;
+const FAP_AMCAS_CAP = 1068;
+
+const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+const clampInt = (v: string, min: number, max: number) => {
+  const n = parseInt(v, 10);
+  if (Number.isNaN(n)) return min;
+  return Math.min(max, Math.max(min, n));
+};
+
+// Total for the calculator's default inputs (used in the FAQ copy so it never drifts from the math).
+const DEFAULT_TOTAL =
+  APPLICATION_COSTS.amcas_first +
+  19 * APPLICATION_COSTS.amcas_additional +
+  20 * APPLICATION_COSTS.secondary_avg +
+  APPLICATION_COSTS.mcat +
+  APPLICATION_COSTS.casper_base +
+  3 * APPLICATION_COSTS.casper_additional +
+  APPLICATION_COSTS.preview +
+  APPLICATION_COSTS.msar +
+  8 * 500 +
+  2 * TRANSCRIPT_FEE;
+
+const FAQ: Array<{ q: string; a: string }> = [
+  {
+    q: "How much does it cost to apply to medical school?",
+    a: `It depends mostly on how many schools you apply to. With the defaults in this calculator (20 MD schools, ${usd(
+      APPLICATION_COSTS.secondary_avg,
+    )} average secondaries, the MCAT, CASPer and 8 in-person interviews at $500 each) the estimate is about ${usd(DEFAULT_TOTAL)}. Secondary fees and interview travel are usually the largest items after the primary application.`,
+  },
+  {
+    q: "How are AMCAS fees calculated?",
+    a: `This calculator uses ${usd(APPLICATION_COSTS.amcas_first)} for the first school and ${usd(
+      APPLICATION_COSTS.amcas_additional,
+    )} for each additional school. AACOMAS (DO) uses ${usd(APPLICATION_COSTS.aacomas_first)} plus ${usd(
+      APPLICATION_COSTS.aacomas_additional,
+    )} per additional school, and TMDSAS (Texas) is a flat ${usd(APPLICATION_COSTS.tmdsas_flat)}. Fees change each cycle, so confirm current amounts with each application service.`,
+  },
+  {
+    q: "Are secondary fees included?",
+    a: "Yes. Most schools charge a secondary fee after you submit your primary. Enter your expected average and the calculator multiplies it by your MD and DO school count.",
+  },
+  {
+    q: "What does the AAMC Fee Assistance Program cover?",
+    a: `If you qualify for FAP, AMCAS fees for up to 20 schools are waived (modeled here as up to ${usd(
+      FAP_AMCAS_CAP,
+    )}) and the MCAT fee is reduced. Many schools also waive their secondary fee for FAP recipients, which this calculator does not assume. Check the AAMC site for current eligibility and benefits.`,
+  },
+  {
+    q: "Is this calculator free?",
+    a: "Yes. The cost calculator is free and does not require an account. Nothing you enter is saved or sent anywhere.",
+  },
+];
+
+function NumberField({
+  id,
+  label,
+  value,
+  onChange,
+  min = 0,
+  max,
+  hint,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  min?: number;
+  max: number;
+  hint?: string;
+}) {
   return (
-    <div className={`flex items-center justify-between py-2.5 ${highlight ? "text-foreground font-medium" : "text-muted-foreground"}`}>
-      <span className="text-sm">{label}</span>
-      <span className={`text-sm font-mono ${highlight ? "text-foreground" : ""}`}>${amount.toLocaleString()}</span>
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        className="mt-1.5 tabular-nums"
+        value={value}
+        onChange={(e) => onChange(clampInt(e.target.value, min, max))}
+      />
+      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+function ToggleRow({
+  id,
+  label,
+  hint,
+  checked,
+  onChange,
+  children,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="py-3 first:pt-0 last:pb-0">
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor={id} className="min-w-0 cursor-pointer">
+          <span className="block text-sm text-foreground">{label}</span>
+          {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+        </label>
+        <Switch id={id} checked={checked} onCheckedChange={onChange} />
+      </div>
+      {checked && children}
+    </div>
+  );
+}
+
+function CostRow({ label, amount, tone }: { label: string; amount: number; tone?: "success" }) {
+  return (
+    <div className={cn("flex items-center justify-between gap-3 py-2.5 text-sm", tone === "success" ? "text-success" : "text-muted-foreground")}>
+      <span className="min-w-0">{label}</span>
+      <span className={cn("shrink-0 tabular-nums", tone !== "success" && "text-foreground")}>
+        {tone === "success" ? `−${usd(amount)}` : usd(amount)}
+      </span>
     </div>
   );
 }
@@ -32,192 +158,232 @@ const CostSimulator = () => {
   const [feeAssistance, setFeeAssistance] = useState(false);
 
   const costs = useMemo(() => {
-    const amcas = mdSchools > 0
-      ? APPLICATION_COSTS.amcas_first + Math.max(0, mdSchools - 1) * APPLICATION_COSTS.amcas_additional
-      : 0;
-    const aacomas = doSchools > 0
-      ? APPLICATION_COSTS.aacomas_first + Math.max(0, doSchools - 1) * APPLICATION_COSTS.aacomas_additional
-      : 0;
+    const amcas = mdSchools > 0 ? APPLICATION_COSTS.amcas_first + Math.max(0, mdSchools - 1) * APPLICATION_COSTS.amcas_additional : 0;
+    const aacomas = doSchools > 0 ? APPLICATION_COSTS.aacomas_first + Math.max(0, doSchools - 1) * APPLICATION_COSTS.aacomas_additional : 0;
     const tmdsas = txSchools > 0 ? APPLICATION_COSTS.tmdsas_flat : 0;
     const secondaries = (mdSchools + doSchools) * secondaryAvg;
     const mcat = takingMCAT ? APPLICATION_COSTS.mcat : 0;
     const casper = takingCASPer
-      ? APPLICATION_COSTS.casper_base + Math.max(0, casperPrograms - APPLICATION_COSTS.casper_free_programs) * APPLICATION_COSTS.casper_additional
+      ? APPLICATION_COSTS.casper_base +
+        Math.max(0, casperPrograms - APPLICATION_COSTS.casper_free_programs) * APPLICATION_COSTS.casper_additional
       : 0;
     const preview = APPLICATION_COSTS.preview;
     const msarCost = msar ? APPLICATION_COSTS.msar : 0;
     const interviewTotal = interviews * interviewCost;
-    const transcriptTotal = transcripts * 15;
+    const transcriptTotal = transcripts * TRANSCRIPT_FEE;
 
     let total = amcas + aacomas + tmdsas + secondaries + mcat + casper + preview + msarCost + interviewTotal + transcriptTotal;
-
     let feeAssistanceSavings = 0;
     if (feeAssistance) {
-      feeAssistanceSavings = Math.min(amcas, 1068) + (takingMCAT ? 345 : 0);
+      feeAssistanceSavings = Math.min(amcas, FAP_AMCAS_CAP) + (takingMCAT ? APPLICATION_COSTS.mcat : 0);
       total -= feeAssistanceSavings;
     }
-
-    return {
-      amcas,
-      aacomas,
-      tmdsas,
-      secondaries,
-      mcat,
-      casper,
-      preview,
-      msarCost,
-      interviewTotal,
-      transcriptTotal,
-      feeAssistanceSavings,
-      total,
-    };
+    const applying = amcas + aacomas + tmdsas + secondaries;
+    return { amcas, aacomas, tmdsas, secondaries, mcat, casper, preview, msarCost, interviewTotal, transcriptTotal, feeAssistanceSavings, total, applying };
   }, [mdSchools, doSchools, txSchools, secondaryAvg, interviews, interviewCost, takingMCAT, takingCASPer, casperPrograms, msar, transcripts, feeAssistance]);
 
+  // tool_used once, after the visitor has actually changed an input and paused.
+  const firstRender = useRef(true);
+  const tracked = useRef(false);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    if (tracked.current) return;
+    const t = setTimeout(() => {
+      tracked.current = true;
+      trackToolUsed("costs", "estimate", { md: mdSchools, do: doSchools, tx: txSchools, fap: feeAssistance });
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [costs, mdSchools, doSchools, txSchools, feeAssistance]);
+
+  const schoolCount = mdSchools + doSchools + (txSchools > 0 ? txSchools : 0);
+
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name: "Medical School Application Cost Calculator",
+      url: absoluteUrl("/costs"),
+      applicationCategory: "EducationalApplication",
+      operatingSystem: "Any",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      description: TOOL.description,
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+    },
+  ];
+
   return (
-    <div className="min-h-screen flex flex-col bg-background">
-      <Navigation />
-      <main className="flex-1 container mx-auto px-4 pt-24 pb-16 max-w-4xl">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-foreground font-heading">Application Cost Calculator</h1>
-          <p className="text-muted-foreground mt-1">Estimate your total application costs for the 2026 cycle.</p>
-        </div>
-
-        <div className="grid gap-8 lg:grid-cols-5">
-          {/* Inputs */}
-          <div className="lg:col-span-3 space-y-6">
-            <div className="rounded-lg border border-border bg-card p-6">
-              <h3 className="text-sm font-medium text-foreground mb-4">School Count</h3>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <Label>MD Schools (AMCAS)</Label>
-                  <Input type="number" min={0} max={50} className="mt-1.5" value={mdSchools} onChange={(e) => setMdSchools(parseInt(e.target.value) || 0)} />
-                </div>
-                <div>
-                  <Label>DO Schools (AACOMAS)</Label>
-                  <Input type="number" min={0} max={50} className="mt-1.5" value={doSchools} onChange={(e) => setDoSchools(parseInt(e.target.value) || 0)} />
-                </div>
-                <div>
-                  <Label>Texas (TMDSAS)</Label>
-                  <Input type="number" min={0} max={15} className="mt-1.5" value={txSchools} onChange={(e) => setTxSchools(parseInt(e.target.value) || 0)} />
-                </div>
-              </div>
+    <ToolLayout
+      title={TOOL.name}
+      icon={TOOL.icon}
+      tier={TOOL.tier}
+      width="narrow"
+      description="Estimate what your medical school application cycle will cost: primaries, secondaries, tests and interviews, with or without AAMC Fee Assistance."
+      seo={{
+        title: "Medical school application cost calculator (AMCAS, AACOMAS, TMDSAS)",
+        description:
+          "Free calculator for the full cost of applying to medical school: AMCAS, AACOMAS and TMDSAS fees, secondaries, MCAT, CASPer, interviews and AAMC Fee Assistance savings.",
+        path: "/costs",
+        jsonLd,
+      }}
+    >
+      <div className="grid gap-6 lg:grid-cols-5">
+        <div className="space-y-6 lg:col-span-3">
+          <ToolPanel title="Schools" description="How many programs you plan to apply to." icon={GraduationCap}>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <NumberField id="md" label="MD (AMCAS)" value={mdSchools} onChange={setMdSchools} max={60} />
+              <NumberField id="do" label="DO (AACOMAS)" value={doSchools} onChange={setDoSchools} max={40} />
+              <NumberField id="tx" label="Texas (TMDSAS)" value={txSchools} onChange={setTxSchools} max={15} />
             </div>
+          </ToolPanel>
 
-            <div className="rounded-lg border border-border bg-card p-6">
-              <h3 className="text-sm font-medium text-foreground mb-4">Testing & Resources</h3>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-foreground">MCAT Registration ($345)</p>
-                  </div>
-                  <Switch checked={takingMCAT} onCheckedChange={setTakingMCAT} />
+          <ToolPanel title="Tests and resources" icon={ReceiptText}>
+            <div className="divide-y divide-border">
+              <ToggleRow id="mcat" label="MCAT registration" hint={usd(APPLICATION_COSTS.mcat)} checked={takingMCAT} onChange={setTakingMCAT} />
+              <ToggleRow
+                id="casper"
+                label="CASPer"
+                hint={`${usd(APPLICATION_COSTS.casper_base)} + ${usd(APPLICATION_COSTS.casper_additional)} per program after ${APPLICATION_COSTS.casper_free_programs}`}
+                checked={takingCASPer}
+                onChange={setTakingCASPer}
+              >
+                <div className="mt-3 max-w-[10rem]">
+                  <NumberField id="casper-programs" label="CASPer programs" value={casperPrograms} onChange={setCasperPrograms} min={1} max={40} />
                 </div>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-foreground">CASPer ($85 + $18/program after 7)</p>
-                  </div>
-                  <Switch checked={takingCASPer} onCheckedChange={setTakingCASPer} />
-                </div>
-                {takingCASPer && (
-                  <div className="ml-4">
-                    <Label>Number of CASPer programs</Label>
-                    <Input type="number" min={1} max={30} className="mt-1.5 w-24" value={casperPrograms} onChange={(e) => setCasperPrograms(parseInt(e.target.value) || 0)} />
-                  </div>
-                )}
-                <div className="flex items-center justify-between">
-                  <p className="text-sm text-foreground">MSAR Subscription ($28)</p>
-                  <Switch checked={msar} onCheckedChange={setMsar} />
-                </div>
-              </div>
+              </ToggleRow>
+              <ToggleRow id="msar" label="MSAR subscription" hint={usd(APPLICATION_COSTS.msar)} checked={msar} onChange={setMsar} />
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">PREview ({usd(APPLICATION_COSTS.preview)}) is always included.</p>
+          </ToolPanel>
 
-            <div className="rounded-lg border border-border bg-card p-6">
-              <h3 className="text-sm font-medium text-foreground mb-4">Additional Costs</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <Label>Avg. Secondary Fee ($)</Label>
-                  <Input type="number" min={0} max={300} className="mt-1.5" value={secondaryAvg} onChange={(e) => setSecondaryAvg(parseInt(e.target.value) || 0)} />
-                </div>
-                <div>
-                  <Label>Expected Interviews</Label>
-                  <Input type="number" min={0} max={30} className="mt-1.5" value={interviews} onChange={(e) => setInterviews(parseInt(e.target.value) || 0)} />
-                </div>
-                <div>
-                  <Label>Avg. Interview Travel ($)</Label>
-                  <Input type="number" min={0} max={2000} className="mt-1.5" value={interviewCost} onChange={(e) => setInterviewCost(parseInt(e.target.value) || 0)} />
-                </div>
-                <div>
-                  <Label>Transcript Orders</Label>
-                  <Input type="number" min={0} max={10} className="mt-1.5" value={transcripts} onChange={(e) => setTranscripts(parseInt(e.target.value) || 0)} />
-                </div>
-              </div>
+          <ToolPanel title="Secondaries, interviews and transcripts" icon={Plane}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <NumberField
+                id="secondary"
+                label="Average secondary fee ($)"
+                value={secondaryAvg}
+                onChange={setSecondaryAvg}
+                max={300}
+                hint={`Typically ${usd(APPLICATION_COSTS.secondary_min)}–${usd(APPLICATION_COSTS.secondary_max)}`}
+              />
+              <NumberField id="interviews" label="Expected interviews" value={interviews} onChange={setInterviews} max={40} />
+              <NumberField
+                id="interview-cost"
+                label="Average cost per interview ($)"
+                value={interviewCost}
+                onChange={setInterviewCost}
+                max={3000}
+                hint="Use $0 for virtual interviews"
+              />
+              <NumberField id="transcripts" label="Transcript orders" value={transcripts} onChange={setTranscripts} max={10} hint={`${usd(TRANSCRIPT_FEE)} each`} />
             </div>
+          </ToolPanel>
 
-            <div className={`rounded-lg border p-5 ${feeAssistance ? "border-emerald-500/30 bg-emerald-500/5" : "border-border bg-card"}`}>
-              <div className="flex items-center gap-3">
-                <Switch checked={feeAssistance} onCheckedChange={setFeeAssistance} />
-                <div>
-                  <p className="text-sm font-medium text-foreground">AAMC Fee Assistance Program (FAP)</p>
-                  <p className="text-xs text-muted-foreground">Waives up to $1,068 in AMCAS fees and MCAT registration</p>
-                </div>
-              </div>
+          <div
+            className={cn(
+              "rounded-2xl border p-5 transition-colors duration-200",
+              feeAssistance ? "border-success/30 bg-success/[0.07]" : "border-border bg-card shadow-elev-sm",
+            )}
+          >
+            <div className="flex items-center gap-4">
+              <Switch id="fap" checked={feeAssistance} onCheckedChange={setFeeAssistance} />
+              <label htmlFor="fap" className="min-w-0 cursor-pointer">
+                <span className="block text-sm font-medium text-foreground">AAMC Fee Assistance Program (FAP)</span>
+                <span className="block text-xs text-muted-foreground">
+                  Models AMCAS fees waived (up to {usd(FAP_AMCAS_CAP)}) and the MCAT fee covered.
+                </span>
+              </label>
             </div>
           </div>
+        </div>
 
-          {/* Breakdown */}
-          <div className="lg:col-span-2">
-            <div className="sticky top-24 rounded-lg border border-border bg-card p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <Calculator className="h-5 w-5 text-primary" />
-                <h3 className="text-sm font-medium text-foreground">Cost Breakdown</h3>
-              </div>
+        <div className="lg:col-span-2">
+          <div className="space-y-4 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)]">
+            <ToolPanel title="Estimated total" icon={Calculator}>
+              <p className="font-display text-4xl font-bold tabular-nums tracking-tight text-foreground" aria-live="polite">
+                {usd(costs.total)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {schoolCount} school{schoolCount === 1 ? "" : "s"} · applications and secondaries {usd(costs.applying)}
+              </p>
 
-              <div className="divide-y divide-border">
-                {costs.amcas > 0 && <CostRow label={`AMCAS (${mdSchools} schools)`} amount={costs.amcas} />}
-                {costs.aacomas > 0 && <CostRow label={`AACOMAS (${doSchools} schools)`} amount={costs.aacomas} />}
+              <div className="mt-5 divide-y divide-border border-t border-border">
+                {costs.amcas > 0 && <CostRow label={`AMCAS (${mdSchools} school${mdSchools === 1 ? "" : "s"})`} amount={costs.amcas} />}
+                {costs.aacomas > 0 && <CostRow label={`AACOMAS (${doSchools} school${doSchools === 1 ? "" : "s"})`} amount={costs.aacomas} />}
                 {costs.tmdsas > 0 && <CostRow label="TMDSAS" amount={costs.tmdsas} />}
-                {costs.secondaries > 0 && <CostRow label={`Secondaries (${mdSchools + doSchools}×$${secondaryAvg})`} amount={costs.secondaries} />}
+                {costs.secondaries > 0 && <CostRow label={`Secondaries (${mdSchools + doSchools} × ${usd(secondaryAvg)})`} amount={costs.secondaries} />}
                 {costs.mcat > 0 && <CostRow label="MCAT" amount={costs.mcat} />}
                 {costs.casper > 0 && <CostRow label="CASPer" amount={costs.casper} />}
                 <CostRow label="PREview" amount={costs.preview} />
                 {costs.msarCost > 0 && <CostRow label="MSAR" amount={costs.msarCost} />}
-                {costs.interviewTotal > 0 && <CostRow label={`Interviews (${interviews}×$${interviewCost})`} amount={costs.interviewTotal} />}
+                {costs.interviewTotal > 0 && <CostRow label={`Interviews (${interviews} × ${usd(interviewCost)})`} amount={costs.interviewTotal} />}
                 {costs.transcriptTotal > 0 && <CostRow label="Transcripts" amount={costs.transcriptTotal} />}
-                {costs.feeAssistanceSavings > 0 && (
-                  <div className="flex items-center justify-between py-2.5 text-emerald-400">
-                    <span className="text-sm">FAP Savings</span>
-                    <span className="text-sm font-mono">-${costs.feeAssistanceSavings.toLocaleString()}</span>
-                  </div>
-                )}
+                {costs.feeAssistanceSavings > 0 && <CostRow label="Fee Assistance savings" amount={costs.feeAssistanceSavings} tone="success" />}
               </div>
 
-              <div className="mt-4 pt-4 border-t border-border">
-                <div className="flex items-center justify-between">
-                  <span className="text-lg font-bold text-foreground">Total</span>
-                  <span className="text-2xl font-bold text-foreground font-mono">
-                    ${costs.total.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-
-              {feeAssistance && costs.feeAssistanceSavings > 0 && (
-                <div className="mt-3 rounded-lg bg-emerald-500/10 p-3 flex items-start gap-2">
-                  <TrendingUp className="h-4 w-4 text-emerald-400 mt-0.5 shrink-0" />
-                  <p className="text-xs text-emerald-300">
-                    FAP saves you ${costs.feeAssistanceSavings.toLocaleString()} on AMCAS and MCAT fees.
-                  </p>
+              {costs.feeAssistanceSavings > 0 && (
+                <div className="mt-4 flex items-start gap-2 rounded-xl border border-success/20 bg-success/10 p-3">
+                  <TrendingDown className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                  <p className="text-xs text-foreground">FAP saves you about {usd(costs.feeAssistanceSavings)} on AMCAS and MCAT fees.</p>
                 </div>
               )}
-            </div>
+              <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
+                Estimates only. Fees change every cycle. Confirm current amounts with AAMC, AACOM and TMDSAS.
+              </p>
+            </ToolPanel>
 
-            <div className="mt-6">
-              <UpgradeCTA message="Planning your school list? Premium members get AI-powered school recommendations." />
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-elev-sm">
+              <p className="text-sm font-medium text-foreground">Still building your application?</p>
+              <p className="mt-1 text-xs text-muted-foreground">Find clinical volunteering and shadowing near you, then log the hours as you go.</p>
+              <div className="mt-3 flex flex-col gap-1.5 text-sm">
+                <Link to="/opportunities" className="inline-flex items-center gap-1.5 text-brand-soft hover:underline">
+                  Browse opportunities <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+                <Link to="/clinical-hours-tracker" className="inline-flex items-center gap-1.5 text-brand-soft hover:underline">
+                  Free clinical hours tracker <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             </div>
           </div>
         </div>
-      </main>
-      <Footer />
-    </div>
+      </div>
+
+      <Section spacing="md" divider className="mt-16" aria-labelledby="cost-faq">
+        <SectionHeading id="cost-faq" eyebrow="FAQ" title="Application cost questions" />
+        <Accordion type="single" collapsible className="max-w-3xl">
+          {FAQ.map((f, i) => (
+            <AccordionItem key={f.q} value={`q${i}`}>
+              <AccordionTrigger className="text-left">{f.q}</AccordionTrigger>
+              <AccordionContent className="text-muted-foreground">{f.a}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </Section>
+
+      <Section spacing="sm" divider aria-labelledby="more-tools">
+        <SectionHeading id="more-tools" as="h3" title="More tools" />
+        <div className="grid gap-3 sm:grid-cols-3">
+          {TOOLS.filter((t) => ["hours", "opportunities", "amcas"].includes(t.id)).map((t) => (
+            <Link
+              key={t.id}
+              to={t.href}
+              className="group rounded-2xl border border-border bg-card p-4 shadow-elev-sm transition-colors duration-200 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <t.icon className="mb-2 h-5 w-5 text-brand-soft" aria-hidden="true" />
+              <p className="text-sm font-medium text-foreground">{t.name}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t.tagline}</p>
+            </Link>
+          ))}
+        </div>
+      </Section>
+    </ToolLayout>
   );
 };
 

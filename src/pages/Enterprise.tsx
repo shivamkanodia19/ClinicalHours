@@ -135,10 +135,10 @@ const Enterprise = () => {
           name="description"
           content="ClinicalHours is the operating system for community health clinics. Onboarding, credentialing, compliance, and supply — in one place."
         />
-        <link rel="canonical" href="https://clinicalhours.lovable.app/enterprise" />
+        <link rel="canonical" href="https://clinicalhours.org/enterprise" />
         <meta property="og:title" content="ClinicalHours for Healthcare Facilities" />
         <meta property="og:description" content="The operating system for community health clinics. Onboarding, credentialing, compliance, and supply — in one place." />
-        <meta property="og:url" content="https://clinicalhours.lovable.app/enterprise" />
+        <meta property="og:url" content="https://clinicalhours.org/enterprise" />
         <meta property="og:type" content="website" />
       </Helmet>
 

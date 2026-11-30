@@ -1,20 +1,24 @@
-import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { CheckCircle2, XCircle, Loader2, ArrowLeft, Mail } from "lucide-react";
+import { CheckCircle2, XCircle, Loader2, Mail } from "lucide-react";
 import { logger } from "@/lib/logger";
-import logo from "@/assets/logo.png";
+import { trackEmailVerified } from "@/lib/tracking";
+import { useAuth } from "@/hooks/useAuth";
+import { SEO } from "@/components/SEO";
+import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
 
 const VerifyEmail = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
   
   const [status, setStatus] = useState<"loading" | "success" | "error" | "already_verified">("loading");
   const [errorMessage, setErrorMessage] = useState("");
   const [email, setEmail] = useState("");
+  const ranRef = useRef(false);
 
   useEffect(() => {
     if (!token) {
@@ -23,6 +27,9 @@ const VerifyEmail = () => {
       return;
     }
 
+    // Tokens are single-use: never verify twice (StrictMode double effects).
+    if (ranRef.current) return;
+    ranRef.current = true;
     verifyEmail();
   }, [token]);
 
@@ -60,6 +67,7 @@ const VerifyEmail = () => {
 
       setEmail(data?.email || "");
       setStatus("success");
+      trackEmailVerified();
     } catch (error: unknown) {
       logger.error("Verification error", error);
       
@@ -85,110 +93,61 @@ const VerifyEmail = () => {
     }
   };
 
+  const copy = {
+    loading: { title: "Verifying your email", body: "This only takes a moment." },
+    success: { title: "Email verified", body: "Your account is fully set up. Thanks for confirming." },
+    already_verified: { title: "Already verified", body: "Your email address was verified earlier. You're all set." },
+    error: { title: "We couldn't verify your email", body: errorMessage },
+  }[status];
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-      {/* Back to Home Link */}
-      <Link 
-        to="/" 
-        className="absolute top-6 left-6 flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span className="text-sm">Back to Home</span>
-      </Link>
+    <AuthShell variant="centered">
+      <SEO title="Verify email" path="/verify-email" noindex />
+      <div className="text-center" aria-live="polite">
+        {status === "loading" ? (
+          <AuthStatusIcon>
+            <Loader2 className="h-6 w-6 animate-spin" aria-hidden />
+          </AuthStatusIcon>
+        ) : status === "error" ? (
+          <AuthStatusIcon tone="destructive">
+            <XCircle className="h-6 w-6" aria-hidden />
+          </AuthStatusIcon>
+        ) : (
+          <AuthStatusIcon tone="success">
+            <CheckCircle2 className="h-6 w-6" aria-hidden />
+          </AuthStatusIcon>
+        )}
+        <h1 className="font-display text-2xl font-bold tracking-tight">{copy.title}</h1>
+        <p className="mt-2 text-muted-foreground">{copy.body}</p>
+        {status === "success" && email && (
+          <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+            <Mail className="h-4 w-4" aria-hidden /> {email}
+          </p>
+        )}
+      </div>
 
-      <Card className="w-full max-w-md shadow-xl border-border/50">
-        <CardHeader className="text-center space-y-4">
-          <img src={logo} alt="ClinicalHours" className="h-12 w-auto mx-auto" />
-          <div>
-            <CardTitle className="text-2xl">
-              {status === "loading" && "Verifying Email..."}
-              {status === "success" && "Email Verified!"}
-              {status === "already_verified" && "Already Verified"}
-              {status === "error" && "Verification Failed"}
-            </CardTitle>
-            <CardDescription className="mt-2">
-              {status === "loading" && "Please wait while we verify your email address."}
-              {status === "success" && "Your email has been successfully verified."}
-              {status === "already_verified" && "Your email address has already been verified."}
-              {status === "error" && "We couldn't verify your email address."}
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center space-y-6">
-          {status === "loading" && (
-            <div className="flex flex-col items-center gap-4 py-8">
-              <Loader2 className="h-16 w-16 animate-spin text-primary" />
-              <p className="text-muted-foreground">Verifying your email...</p>
-            </div>
-          )}
-
-          {status === "success" && (
-            <div className="flex flex-col items-center gap-4 py-4">
-              <div className="relative">
-                <div className="absolute inset-0 bg-green-500/20 rounded-full blur-xl animate-pulse" />
-                <CheckCircle2 className="relative h-20 w-20 text-green-500" />
-              </div>
-              {email && (
-                <p className="text-muted-foreground text-center">
-                  <Mail className="inline-block w-4 h-4 mr-1" />
-                  {email}
-                </p>
-              )}
-              <p className="text-center text-foreground">
-                You can now sign in to your account and start exploring clinical opportunities!
-              </p>
-              <Button 
-                onClick={() => navigate("/auth")} 
-                className="w-full mt-4"
-                size="lg"
-              >
-                Sign In Now
+      {status !== "loading" && (
+        <div className="mt-7 space-y-2.5">
+          {status === "error" ? (
+            <>
+              <Button onClick={() => navigate(user ? "/settings" : "/auth")} className="h-11 w-full">
+                {user ? "Resend from settings" : "Back to sign in"}
               </Button>
-            </div>
-          )}
-
-          {status === "already_verified" && (
-            <div className="flex flex-col items-center gap-4 py-4">
-              <CheckCircle2 className="h-16 w-16 text-primary" />
-              <p className="text-center text-muted-foreground">
-                Your account is ready to use. You can sign in anytime.
+              <p className="pt-1 text-center text-xs text-muted-foreground">
+                Need help? Email{" "}
+                <a href="mailto:support@clinicalhours.org" className="text-brand-soft hover:underline">
+                  support@clinicalhours.org
+                </a>
               </p>
-              <Button 
-                onClick={() => navigate("/auth")} 
-                className="w-full mt-4"
-                size="lg"
-              >
-                Go to Sign In
-              </Button>
-            </div>
+            </>
+          ) : (
+            <Button onClick={() => navigate(user ? "/dashboard" : "/auth")} className="h-11 w-full">
+              {user ? "Go to dashboard" : "Sign in"}
+            </Button>
           )}
-
-          {status === "error" && (
-            <div className="flex flex-col items-center gap-4 py-4">
-              <div className="relative">
-                <div className="absolute inset-0 bg-destructive/20 rounded-full blur-xl" />
-                <XCircle className="relative h-16 w-16 text-destructive" />
-              </div>
-              <p className="text-center text-muted-foreground">
-                {errorMessage}
-              </p>
-              <div className="flex flex-col gap-2 w-full mt-4">
-                <Button 
-                  onClick={() => navigate("/auth")} 
-                  className="w-full"
-                  size="lg"
-                >
-                  Back to Sign Up
-                </Button>
-                <p className="text-xs text-center text-muted-foreground mt-2">
-                  Need help? Contact us at support@clinicalhours.org
-                </p>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+        </div>
+      )}
+    </AuthShell>
   );
 };
 

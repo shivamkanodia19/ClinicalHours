@@ -3,10 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useHospitalAccount } from "@/hooks/useHospitalAccount";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Clock, XCircle, Loader2, LogOut, Building2, Mail } from "lucide-react";
-import logo from "@/assets/logo.png";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Clock, XCircle, LogOut, Building2, Mail } from "lucide-react";
+import { SEO } from "@/components/SEO";
+import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
 
 export default function PendingApproval() {
   const navigate = useNavigate();
@@ -30,115 +31,93 @@ export default function PendingApproval() {
 
   if (authLoading || hospitalLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
+      <AuthShell variant="centered" backTo={null}>
+        <div role="status" aria-label="Loading account status" className="space-y-4">
+          <Skeleton className="mx-auto h-14 w-14 rounded-2xl" />
+          <Skeleton className="mx-auto h-7 w-56" />
+          <Skeleton className="mx-auto h-4 w-64" />
+          <Skeleton className="h-24 w-full rounded-xl" />
+        </div>
+      </AuthShell>
     );
   }
 
   const isRejected = hospitalAccount?.account_status === "rejected";
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <div className="w-full max-w-lg">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="flex items-center justify-center gap-3 mb-2">
-            <img src={logo} alt="ClinicalHours" className="h-10 w-auto" />
-            <h1 className="text-xl font-heading">
-              <span className="font-normal">Clinical</span>
-              <span className="font-bold">Hours</span>
-            </h1>
-          </div>
-        </div>
-
-        <Card className="border-border/50">
-          <CardHeader className="text-center pb-4">
-            <div className="mx-auto mb-4">
-              {isRejected ? (
-                <div className="h-16 w-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto">
-                  <XCircle className="h-8 w-8 text-destructive" />
-                </div>
-              ) : (
-                <div className="h-16 w-16 rounded-full bg-yellow-500/10 flex items-center justify-center mx-auto">
-                  <Clock className="h-8 w-8 text-yellow-500" />
-                </div>
-              )}
-            </div>
-            <CardTitle className="text-2xl">
-              {isRejected ? "Account Not Approved" : "Account Pending Approval"}
-            </CardTitle>
-            <CardDescription className="text-base mt-2">
-              {isRejected
-                ? "Your hospital account application was not approved."
-                : "Your hospital account is awaiting admin review."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Hospital info */}
-            <div className="bg-muted/30 rounded-xl p-4 space-y-3">
-              <div className="flex items-center gap-2">
-                <Building2 className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-medium">{hospitalAccount?.hospital_name}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm text-muted-foreground">{hospitalAccount?.contact_email}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">Status:</span>
-                <Badge
-                  variant={isRejected ? "destructive" : "secondary"}
-                  className="text-xs"
-                >
-                  {isRejected ? "Rejected" : "Pending Review"}
-                </Badge>
-              </div>
-            </div>
-
-            {/* Rejection note */}
-            {isRejected && hospitalAccount?.admin_note && (
-              <div className="bg-destructive/5 border border-destructive/20 rounded-xl p-4">
-                <p className="text-xs font-semibold text-destructive uppercase tracking-wider mb-2">
-                  Admin Note
-                </p>
-                <p className="text-sm text-foreground">{hospitalAccount.admin_note}</p>
-              </div>
-            )}
-
-            {/* Info message */}
-            {!isRejected && (
-              <div className="bg-primary/5 border border-primary/20 rounded-xl p-4">
-                <p className="text-sm text-muted-foreground">
-                  Our team reviews new hospital registrations to ensure quality and safety for our students.
-                  You'll receive an email once your account has been reviewed.
-                </p>
-              </div>
-            )}
-
-            {isRejected && (
-              <p className="text-sm text-muted-foreground text-center">
-                If you believe this was an error, please contact us at{" "}
-                <a href="mailto:support@clinicalhours.org" className="text-primary hover:underline">
-                  support@clinicalhours.org
-                </a>
-              </p>
-            )}
-
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={async () => {
-                await signOut();
-                navigate("/auth");
-              }}
-            >
-              <LogOut className="h-4 w-4 mr-2" />
-              Sign Out
-            </Button>
-          </CardContent>
-        </Card>
+    <AuthShell variant="centered" backTo={null} className="max-w-lg">
+      <SEO title={isRejected ? "Account not approved" : "Pending approval"} path="/pending-approval" noindex />
+      {isRejected ? (
+        <AuthStatusIcon tone="destructive">
+          <XCircle className="h-6 w-6" aria-hidden />
+        </AuthStatusIcon>
+      ) : (
+        <AuthStatusIcon tone="warning">
+          <Clock className="h-6 w-6" aria-hidden />
+        </AuthStatusIcon>
+      )}
+      <div className="text-center">
+        <h1 className="font-display text-2xl font-bold tracking-tight">
+          {isRejected ? "Account not approved" : "Pending approval"}
+        </h1>
+        <p className="mt-2 text-muted-foreground">
+          {isRejected
+            ? "Your hospital account application was not approved."
+            : "Your hospital account is waiting for review by our team."}
+        </p>
       </div>
-    </div>
+
+      <dl className="mt-6 space-y-2.5 rounded-xl border border-border bg-surface-raised/50 p-4 text-sm">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden />
+          <dt className="sr-only">Organization</dt>
+          <dd className="font-medium text-foreground">{hospitalAccount?.hospital_name}</dd>
+        </div>
+        <div className="flex items-center gap-2">
+          <Mail className="h-4 w-4 text-muted-foreground" aria-hidden />
+          <dt className="sr-only">Contact email</dt>
+          <dd className="text-muted-foreground">{hospitalAccount?.contact_email}</dd>
+        </div>
+        <div className="flex items-center gap-2">
+          <dt className="text-xs text-muted-foreground">Status</dt>
+          <dd>
+            <Badge variant={isRejected ? "destructive" : "warning"}>{isRejected ? "Rejected" : "Pending review"}</Badge>
+          </dd>
+        </div>
+      </dl>
+
+      {isRejected && hospitalAccount?.admin_note && (
+        <div className="mt-4 rounded-xl border border-destructive/25 bg-destructive/10 p-4">
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-destructive">Note from our team</p>
+          <p className="text-sm text-foreground">{hospitalAccount.admin_note}</p>
+        </div>
+      )}
+
+      <p className="mt-5 text-center text-sm text-muted-foreground">
+        {isRejected ? (
+          <>
+            If you think this is a mistake, email{" "}
+            <a href="mailto:support@clinicalhours.org" className="text-brand-soft hover:underline">
+              support@clinicalhours.org
+            </a>
+            .
+          </>
+        ) : (
+          "We review every new organization to keep listings accurate for students. You'll get an email once your account is reviewed."
+        )}
+      </p>
+
+      <Button
+        variant="outline"
+        className="mt-6 h-11 w-full"
+        onClick={async () => {
+          await signOut();
+          navigate("/auth");
+        }}
+      >
+        <LogOut className="mr-2 h-4 w-4" aria-hidden />
+        Sign out
+      </Button>
+    </AuthShell>
   );
 }

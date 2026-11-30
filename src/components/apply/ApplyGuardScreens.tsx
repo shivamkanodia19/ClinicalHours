@@ -1,4 +1,5 @@
-import { Loader2, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Link } from 'react-router-dom';
 import ApplyTopNav from './ApplyTopNav';
 
@@ -8,8 +9,12 @@ interface LoadingScreenProps {
 
 export function LoadingScreen({ layout }: LoadingScreenProps) {
   return layout(
-    <div className="flex min-h-screen items-center justify-center">
-      <Loader2 className="h-8 w-8 animate-spin" style={{ color: 'var(--pa-accent)' }} />
+    <div className="pa-page mx-auto w-full max-w-3xl space-y-6 px-4 py-10" role="status" aria-label="Loading application">
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="h-9 w-2/3" />
+      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-64 w-full rounded-2xl" />
+      <Skeleton className="h-11 w-40" />
     </div>,
   );
 }

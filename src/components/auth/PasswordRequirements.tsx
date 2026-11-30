@@ -1,7 +1,7 @@
 import { Check, X } from "lucide-react";
 
 const PasswordReq = ({ met, label }: { met: boolean; label: string }) => (
-  <div className={`flex items-center gap-1.5 ${met ? "text-green-500" : "text-muted-foreground"}`}>
+  <div className={`flex items-center gap-1.5 ${met ? "text-success" : "text-muted-foreground"}`}>
     {met ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
     <span>{label}</span>
   </div>

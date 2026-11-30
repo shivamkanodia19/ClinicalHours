@@ -1,12 +1,13 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Mail, RefreshCw, ArrowLeft, AlertTriangle } from "lucide-react";
+import { Mail, RefreshCw, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import logo from "@/assets/logo.png";
+import { SEO } from "@/components/SEO";
+import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
+import { cn } from "@/lib/utils";
 
 const CheckEmail = () => {
   const navigate = useNavigate();
@@ -61,82 +62,45 @@ const CheckEmail = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-primary/5 p-4">
-      {/* Back to Home Link */}
-      <Link 
-        to="/" 
-        className="absolute top-6 left-6 flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span className="text-sm">Back to Home</span>
-      </Link>
+    <AuthShell variant="centered">
+      <SEO title="Check your email" path="/check-email" noindex />
+      <AuthStatusIcon>
+        <Mail className="h-6 w-6" aria-hidden />
+      </AuthStatusIcon>
+      <div className="text-center">
+        <h1 className="font-display text-2xl font-bold tracking-tight">Check your email</h1>
+        <p className="mt-2 text-muted-foreground">
+          We sent a verification link to{" "}
+          {email ? <span className="font-medium text-foreground">{email}</span> : "your inbox"}.
+        </p>
+      </div>
 
-      <Card className="w-full max-w-md shadow-xl border-border/50">
-        <CardHeader className="text-center space-y-4">
-          <img src={logo} alt="ClinicalHours" className="h-12 w-auto mx-auto" />
-          <div>
-            <CardTitle className="text-2xl">Check Your Email</CardTitle>
-            <CardDescription className="mt-2">
-              We've sent a verification link to complete your registration.
-            </CardDescription>
-          </div>
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-left">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
-            <p className="text-sm text-amber-800 dark:text-amber-200">
-              <strong>Verify within 24 hours</strong> or your account will be deleted. You can use the site now—click below to continue.
-            </p>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center space-y-6">
-          <div className="flex flex-col items-center gap-4 py-4">
-            <div className="relative">
-              <div className="absolute inset-0 bg-primary/20 rounded-full blur-xl animate-pulse" />
-              <div className="relative w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center">
-                <Mail className="h-10 w-10 text-primary" />
-              </div>
-            </div>
-            
-            {email && (
-              <p className="text-foreground font-medium text-center">
-                {email}
-              </p>
-            )}
+      <div className="mt-6 flex items-start gap-2.5 rounded-[0.625rem] border border-warning/30 bg-warning/10 p-3 text-left">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+        <p className="text-sm text-foreground/90">
+          <span className="font-semibold">Verify within 24 hours</span> or your account will be deleted. You can keep
+          using the site in the meantime.
+        </p>
+      </div>
 
-            <div className="bg-muted/50 rounded-lg p-4 text-left w-full">
-              <p className="text-sm text-muted-foreground mb-3">
-                Click the link in the email to verify your account. If you don't see it, check your spam folder.
-              </p>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={handleResendVerification}
-                disabled={resendLoading || !userId}
-              >
-                {resendLoading ? (
-                  <>
-                    <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                    Sending...
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    Resend Verification Email
-                  </>
-                )}
-              </Button>
-            </div>
-
-            <Button
-              onClick={() => navigate(redirectTo || "/dashboard")}
-              className="w-full"
-              size="lg"
-            >
-              {redirectTo ? "Continue to Application" : "Continue to Dashboard"}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+      <div className="mt-6 space-y-2.5">
+        <Button onClick={() => navigate(redirectTo || "/dashboard")} className="h-11 w-full">
+          {redirectTo ? "Continue to application" : "Continue to dashboard"}
+        </Button>
+        <Button
+          variant="outline"
+          className="h-11 w-full"
+          onClick={handleResendVerification}
+          disabled={resendLoading || !userId}
+        >
+          <RefreshCw className={cn("mr-2 h-4 w-4", resendLoading && "animate-spin")} aria-hidden />
+          {resendLoading ? "Sending…" : "Resend verification email"}
+        </Button>
+      </div>
+      <p className="mt-5 text-center text-xs text-muted-foreground">
+        Can't find it? Check your spam or promotions folder.
+      </p>
+    </AuthShell>
   );
 };
 

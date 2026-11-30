@@ -1,18 +1,12 @@
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 
-const AVATAR_COLORS = [
-  'hsl(210, 70%, 50%)',  // blue
-  'hsl(340, 65%, 47%)',  // rose
-  'hsl(160, 55%, 40%)',  // teal
-  'hsl(270, 55%, 50%)',  // purple
-  'hsl(25, 75%, 47%)',   // orange
-  'hsl(190, 60%, 42%)',  // cyan
-  'hsl(350, 60%, 52%)',  // red
-  'hsl(140, 50%, 38%)',  // green
-  'hsl(45, 70%, 45%)',   // amber
-  'hsl(230, 55%, 52%)',  // indigo
-];
+/** Token-based monogram tints (no hard-coded colors). */
+const MONOGRAM_TINTS = [
+  'border-primary/25 bg-primary/10 text-brand-soft',
+  'border-indigo/25 bg-indigo/10 text-indigo',
+  'border-info/25 bg-info/10 text-info',
+] as const;
 
 function hashName(name: string): number {
   let hash = 0;
@@ -41,6 +35,7 @@ const textSizeMap = {
   lg: 'text-2xl',
 } as const;
 
+/** Organization logo, falling back to a calm tinted monogram when there is no image (or it fails). */
 export default function HospitalLogo({
   logoUrl,
   hospitalName,
@@ -49,39 +44,36 @@ export default function HospitalLogo({
 }: HospitalLogoProps) {
   const [imgError, setImgError] = useState(false);
   const px = sizeMap[size];
-  const letter = (hospitalName || '?')[0].toUpperCase();
-  const color = AVATAR_COLORS[hashName(hospitalName) % AVATAR_COLORS.length];
-
-  const showAvatar = !logoUrl || imgError;
+  const name = (hospitalName || '').trim();
+  const letter = (name.replace(/^the\s+/i, '')[0] || '?').toUpperCase();
+  const tint = MONOGRAM_TINTS[hashName(name) % MONOGRAM_TINTS.length];
+  const showImage = !!logoUrl && !imgError;
 
   return (
     <div
       className={cn(
-        'relative shrink-0 rounded-lg overflow-hidden flex items-center justify-center',
-        showAvatar ? '' : 'border border-border bg-muted/30',
+        'relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg border',
+        // Most logos are dark artwork on transparent backgrounds, so images sit on a light tile.
+        showImage ? 'border-border bg-foreground' : tint,
         className,
       )}
       style={{ width: px, height: px }}
     >
-      {!showAvatar ? (
+      {showImage ? (
         <img
           src={logoUrl!}
-          alt={`${hospitalName} logo`}
-          className="w-full h-full object-contain p-1"
+          alt=""
+          width={px}
+          height={px}
+          className="h-full w-full object-contain p-1"
           loading="lazy"
+          decoding="async"
           onError={() => setImgError(true)}
         />
       ) : (
-        <div
-          className={cn(
-            'w-full h-full flex items-center justify-center font-semibold text-white select-none rounded-lg',
-            textSizeMap[size],
-          )}
-          style={{ backgroundColor: color }}
-          aria-label={`${hospitalName} avatar`}
-        >
+        <span className={cn('select-none font-display font-semibold', textSizeMap[size])} aria-hidden="true">
           {letter}
-        </div>
+        </span>
       )}
     </div>
   );

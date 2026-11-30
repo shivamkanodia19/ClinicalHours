@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 import { useProfileComplete } from "@/hooks/useProfileComplete";
 import { ProfileGate } from "@/components/ProfileGate";
-import { GuestGate } from "@/components/GuestGate";
+import { SignInPrompt } from "@/components/opportunities/SignInPrompt";
 import { VerificationGate } from "@/components/VerificationGate";
 import { UserProfileBadge } from "@/components/UserProfileBadge";
 import { logger } from "@/lib/logger";
@@ -252,7 +252,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       return;
     }
 
-    if (isGuest) {
+    if (isGuest || (isReady && !user)) {
       setGuestGateAction("ask a question");
       setShowGuestGate(true);
       return;
@@ -383,7 +383,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       return;
     }
 
-    let { error } = await supabase.from("opportunity_questions").insert({
+    const { error } = await supabase.from("opportunity_questions").insert({
       opportunity_id: opportunityId,
       user_id: user.id,
       title: newQuestion.title.trim(),
@@ -405,7 +405,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
   };
 
   const handleAnswer = async (questionId: string) => {
-    if (isGuest) {
+    if (isGuest || (isReady && !user)) {
       setGuestGateAction("answer a question");
       setShowGuestGate(true);
       return;
@@ -499,7 +499,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
       return;
     }
 
-    let { error } = await supabase.from("question_answers").insert({
+    const { error } = await supabase.from("question_answers").insert({
       question_id: questionId,
       user_id: user.id,
       body: answerText,
@@ -517,7 +517,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
   };
 
   const handleVote = async (votableId: string, votableType: "question" | "answer", value: 1 | -1) => {
-    if (isGuest) {
+    if (isGuest || (isReady && !user)) {
       setGuestGateAction("vote on Q&A");
       setShowGuestGate(true);
       return;
@@ -684,7 +684,7 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
         action={gateAction}
       />
 
-      <GuestGate
+      <SignInPrompt
         open={showGuestGate}
         onOpenChange={setShowGuestGate}
         action={guestGateAction}

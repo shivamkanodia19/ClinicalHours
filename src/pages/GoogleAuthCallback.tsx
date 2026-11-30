@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { SEO } from "@/components/SEO";
+import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
 
 type Status = "loading" | "success" | "error";
 
@@ -67,35 +70,35 @@ export default function GoogleAuthCallback() {
   }, [navigate]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <div className="w-full max-w-sm rounded-xl border bg-card p-8 text-center shadow-lg">
+    <AuthShell variant="centered" backTo={null}>
+      <SEO title="Connecting Gmail" path="/auth/google/callback" noindex />
+      <div role="status" aria-live="polite" className="text-center">
         {status === "loading" && (
           <>
-            <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-muted border-t-primary" />
-            <p className="text-muted-foreground">Connecting Gmail…</p>
+            <AuthStatusIcon>
+              <Loader2 className="h-6 w-6 animate-spin" aria-hidden />
+            </AuthStatusIcon>
+            <p className="font-medium text-foreground">Connecting Gmail…</p>
           </>
         )}
         {status === "success" && (
           <>
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-500/10">
-              <svg className="h-6 w-6 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
+            <AuthStatusIcon tone="success">
+              <CheckCircle2 className="h-6 w-6" aria-hidden />
+            </AuthStatusIcon>
             <p className="font-medium text-foreground">{message}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Taking you back…</p>
           </>
         )}
         {status === "error" && (
           <>
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-              <svg className="h-6 w-6 text-destructive" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </div>
+            <AuthStatusIcon tone="destructive">
+              <XCircle className="h-6 w-6" aria-hidden />
+            </AuthStatusIcon>
             <p className="font-medium text-destructive">{message}</p>
           </>
         )}
       </div>
-    </div>
+    </AuthShell>
   );
 }

@@ -117,7 +117,7 @@ export default function HospitalSidebar() {
           {isSuperAdmin && (
             <SidebarMenuItem>
               <SidebarMenuButton asChild tooltip="Site admin">
-                <Link to="/admin">
+                <Link to="/admin/ops">
                   <Shield className="h-4 w-4" />
                   <span>Site admin</span>
                 </Link>

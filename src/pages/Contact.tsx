@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from "react";
-import { Helmet } from "react-helmet-async";
-import { useSearchParams } from "react-router-dom";
-import Navigation from "@/components/Navigation";
-import Footer from "@/components/Footer";
+import { Link, useSearchParams } from "react-router-dom";
+import { SEO } from "@/components/SEO";
+import { PageShell } from "@/components/layout/PageShell";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Section, SectionHeading } from "@/components/layout/Section";
+import { Reveal } from "@/components/layout/Reveal";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Mail, MapPin, Loader2, Linkedin, Clock, MessageCircle, HelpCircle, Send } from "lucide-react";
+import { Mail, MapPin, Loader2, Linkedin, Clock, Send, Check } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
@@ -16,7 +19,40 @@ import { sanitizeErrorMessage } from "@/lib/errorUtils";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { useAuth } from "@/hooks/useAuth";
 import { MAX_LENGTHS, validateEmail } from "@/lib/inputValidation";
+import { SUPPORT_EMAIL } from "@/lib/site";
 // CSRF protection is handled by Supabase's built-in JWT token validation
+
+const CONTACT_FAQS: { q: string; a: string }[] = [
+  {
+    q: "How do I add a new clinical opportunity?",
+    a: "If you know of a clinical opportunity that is not listed, send us the details with the form on this page. We verify the information and add it so other students can find it.",
+  },
+  {
+    q: "Can I update information about an existing opportunity?",
+    a: "Yes. If something on a listing is wrong or out of date, let us know. We rely on students to keep listings accurate.",
+  },
+  {
+    q: "How can I contribute to ClinicalHours?",
+    a: "Write reviews, answer other students' questions, share opportunities you know about, or suggest features. For partnerships, reach out with the form.",
+  },
+  {
+    q: "Is ClinicalHours free to use?",
+    a: "Yes. Searching, saving opportunities, tracking applications, logging hours and AMCAS export are free for students. An optional Premium plan adds AI writing tools.",
+  },
+  {
+    q: "I'm having trouble with my account. What should I do?",
+    a: "Send us the email address on your account and a short description of the problem, and we will help you sort it out as quickly as we can.",
+  },
+];
+
+const HELP_TOPICS = [
+  "Finding clinical opportunities",
+  "Account or profile issues",
+  "Reporting incorrect listing information",
+  "Partnerships and collaborations",
+  "Feature requests and feedback",
+  "General questions about the platform",
+];
 
 const Contact = () => {
   const { toast } = useToast();
@@ -132,309 +168,229 @@ const Contact = () => {
     }
   };
 
+  const counter = (n: number, max: number) => (
+    <span className={n > max * 0.9 ? "text-warning" : undefined}>
+      {n}/{max}
+    </span>
+  );
+
   return (
-    <div className="min-h-screen bg-background">
-      <Helmet>
-        <title>Contact ClinicalHours — Support & Partnerships</title>
-        <meta name="description" content="Contact the ClinicalHours team for support, partnerships, or questions about clinical volunteer opportunities. We respond within 24-48 hours." />
-        <link rel="canonical" href="https://clinicalhours.lovable.app/contact" />
-        <meta property="og:title" content="Contact ClinicalHours — Support & Partnerships" />
-        <meta property="og:description" content="Contact the ClinicalHours team for support, partnerships, or questions about clinical volunteer opportunities." />
-        <meta property="og:url" content="https://clinicalhours.lovable.app/contact" />
-        <meta property="og:type" content="website" />
-        <script type="application/ld+json">{JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          mainEntity: [
-            { "@type": "Question", name: "How do I add a new clinical opportunity?", acceptedAnswer: { "@type": "Answer", text: "If you know of a clinical opportunity that's not listed on our platform, please contact us with the details. We'll verify the information and add it to help other students." } },
-            { "@type": "Question", name: "Can I update information about an existing opportunity?", acceptedAnswer: { "@type": "Answer", text: "Yes! If you notice incorrect information about an opportunity, please let us know. We rely on our community to keep the platform accurate and up-to-date." } },
-            { "@type": "Question", name: "How can I contribute to ClinicalHours?", acceptedAnswer: { "@type": "Answer", text: "We welcome contributions! You can help by submitting reviews, sharing opportunities, answering questions, or suggesting new features. Reach out to discuss partnership opportunities." } },
-            { "@type": "Question", name: "Is ClinicalHours free to use?", acceptedAnswer: { "@type": "Answer", text: "Yes, ClinicalHours is completely free for students. Our mission is to make clinical opportunities accessible to all pre-med students, regardless of their background or resources." } },
-            { "@type": "Question", name: "I'm having trouble with my account. What should I do?", acceptedAnswer: { "@type": "Answer", text: "If you're experiencing account issues, please contact us with your email address and a description of the problem. We'll help you resolve it as quickly as possible." } },
-          ],
-        })}</script>
-      </Helmet>
-      <Navigation />
+    <PageShell>
+      <SEO
+        title="Contact"
+        description="Contact the ClinicalHours team for support, listing corrections, partnerships or questions about clinical volunteering opportunities. We reply within 24 to 48 hours."
+        path="/contact"
+        jsonLd={[
+          {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: CONTACT_FAQS.map((f) => ({
+              "@type": "Question",
+              name: f.q,
+              acceptedAnswer: { "@type": "Answer", text: f.a },
+            })),
+          },
+        ]}
+      />
 
-      <div className="container mx-auto px-4 pt-28 pb-24 md:pb-12">
-        <div className="max-w-5xl mx-auto">
-          {/* Header */}
-          <div className="text-center mb-12">
-            <h1 className="text-4xl md:text-5xl font-bold mb-4 scroll-mt-28">Get In Touch</h1>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Have questions about clinical opportunities, want to contribute to the platform, or need help with your account? We're here to help and would love to hear from you.
-            </p>
-          </div>
+      <div className="mx-auto max-w-5xl">
+        <PageHeader
+          eyebrow="Contact"
+          title={isStudentFeedback ? "Tell us what to improve" : "Get in touch"}
+          description="Questions about opportunities, a listing that needs fixing, or a problem with your account? We read every message and usually reply within 24 to 48 hours."
+        />
 
-          <div className="grid md:grid-cols-2 gap-8 mb-8">
-            {/* Contact Info Cards */}
-            <div className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <Mail className="h-8 w-8 text-primary mb-2" />
-                  <CardTitle className="text-lg">Email</CardTitle>
-                  <CardDescription>Send us an email anytime</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <a 
-                    href="mailto:support@clinicalhours.org" 
-                    className="text-sm text-primary hover:underline font-medium"
-                  >
-                    support@clinicalhours.org
-                  </a>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    We typically respond within 24-48 hours
-                  </p>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <Linkedin className="h-8 w-8 text-primary mb-2" />
-                  <CardTitle className="text-lg">LinkedIn</CardTitle>
-                  <CardDescription>Connect with us on LinkedIn</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <a
-                    href="https://linkedin.com/company/clinicalhours"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm text-primary hover:underline font-medium inline-flex items-center gap-2"
-                  >
-                    <Linkedin className="h-4 w-4" />
-                    Follow ClinicalHours
-                  </a>
-                  <p className="text-xs text-muted-foreground mt-2">
-                    Stay updated with platform news and updates
-                  </p>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <MapPin className="h-8 w-8 text-primary mb-2" />
-                  <CardTitle className="text-lg">Location</CardTitle>
-                  <CardDescription>Based in Dallas, Texas</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground">Dallas, Texas, United States</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* What We Can Help With */}
-            <div className="space-y-4">
-              <Card>
-                <CardHeader>
-                  <HelpCircle className="h-8 w-8 text-primary mb-2" />
-                  <CardTitle className="text-lg">What We Can Help With</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <ul className="space-y-3 text-sm text-muted-foreground">
-                    <li className="flex items-start gap-2">
-                      <span className="text-primary mt-1">•</span>
-                      <span>Questions about finding clinical opportunities</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-primary mt-1">•</span>
-                      <span>Account or profile issues</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-primary mt-1">•</span>
-                      <span>Reporting incorrect opportunity information</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-primary mt-1">•</span>
-                      <span>Partnership or collaboration inquiries</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-primary mt-1">•</span>
-                      <span>Feature requests or feedback</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-primary mt-1">•</span>
-                      <span>General questions about the platform</span>
-                    </li>
-                  </ul>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <Clock className="h-8 w-8 text-primary mb-2" />
-                  <CardTitle className="text-lg">Response Time</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground">
-                    We aim to respond to all inquiries within <strong className="text-foreground">24-48 hours</strong> during business days. For urgent matters, please include "URGENT" in your subject line.
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          {/* Contact Form */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-3 mb-2">
-                <Send className="h-6 w-6 text-primary" />
-                <CardTitle>Send a Message</CardTitle>
-              </div>
-              <CardDescription>Fill out the form below and we'll respond as soon as possible. All fields are required.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Name</Label>
-                    <Input
-                      id="name"
-                      name="name"
-                      value={formData.name}
-                      onChange={handleChange}
-                      placeholder="Your name"
-                      required
-                      maxLength={MAX_LENGTHS.CONTACT_NAME}
-                    />
-                    <p className="text-xs text-muted-foreground text-right">
-                      {formData.name.length}/{MAX_LENGTHS.CONTACT_NAME} characters
+        <div className="grid gap-6 lg:grid-cols-[1fr_1.5fr] lg:gap-8">
+          {/* Contact details */}
+          <Reveal immediate className="space-y-4">
+            <div className="rounded-2xl border border-border bg-surface p-5 shadow-elev-sm">
+              <ul className="space-y-5">
+                <li className="flex gap-3">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
+                    <Mail className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground">Email</p>
+                    <a href={`mailto:${SUPPORT_EMAIL}`} className="break-all text-sm text-brand-soft hover:underline">
+                      {SUPPORT_EMAIL}
+                    </a>
+                  </div>
+                </li>
+                <li className="flex gap-3">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
+                    <Linkedin className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-medium text-foreground">LinkedIn</p>
+                    <a
+                      href="https://linkedin.com/company/clinicalhours"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-brand-soft hover:underline"
+                    >
+                      Follow ClinicalHours
+                    </a>
+                  </div>
+                </li>
+                <li className="flex gap-3">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
+                    <Clock className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Response time</p>
+                    <p className="text-sm text-muted-foreground">
+                      24 to 48 hours on business days. Put &quot;URGENT&quot; in the subject if it can&apos;t wait.
                     </p>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Email</Label>
-                    <Input
-                      id="email"
-                      name="email"
-                      type="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      placeholder="your.email@example.com"
-                      required
-                      maxLength={MAX_LENGTHS.CONTACT_EMAIL}
-                      onBlur={handleEmailBlur}
-                    />
-                    <p className="text-xs text-muted-foreground text-right">
-                      {formData.email.length}/{MAX_LENGTHS.CONTACT_EMAIL} characters
-                    </p>
-                    {emailError && (
-                      <p className="text-xs text-destructive mt-1">
-                        {emailError}
-                      </p>
-                    )}
+                </li>
+                <li className="flex gap-3">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-brand-soft">
+                    <MapPin className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Location</p>
+                    <p className="text-sm text-muted-foreground">Dallas, Texas, United States</p>
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="subject">Subject</Label>
-                  <Input
-                    id="subject"
-                    name="subject"
-                    value={formData.subject}
-                    onChange={handleChange}
-                    placeholder="What is this about?"
-                    required
-                    maxLength={MAX_LENGTHS.CONTACT_SUBJECT}
-                  />
-                  <p className="text-xs text-muted-foreground text-right">
-                    {formData.subject.length}/{MAX_LENGTHS.CONTACT_SUBJECT} characters
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="message">Message</Label>
-                  <Textarea
-                    id="message"
-                    name="message"
-                    value={formData.message}
-                    onChange={handleChange}
-                    placeholder={messagePlaceholder}
-                    rows={6}
-                    required
-                    maxLength={5000}
-                  />
-                  <p className="text-xs text-muted-foreground text-right">
-                    {formData.message.length}/5000 characters
-                  </p>
-                </div>
-                <div className="flex flex-col gap-3">
-                  <Button type="submit" className="w-full" disabled={loading}>
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-surface p-5 shadow-elev-sm">
+              <h2 className="font-display text-base font-semibold text-foreground">We can help with</h2>
+              <ul className="mt-3 space-y-2">
+                {HELP_TOPICS.map((t) => (
+                  <li key={t} className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-soft" aria-hidden="true" />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Reveal>
+
+          {/* Form */}
+          <Reveal immediate delay={0.05}>
+            <Card>
+              <CardHeader>
+                <CardTitle>Send a message</CardTitle>
+                <CardDescription>All fields are required.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleSubmit} className="space-y-5">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Name</Label>
+                      <Input
+                        id="name"
+                        name="name"
+                        autoComplete="name"
+                        value={formData.name}
+                        onChange={handleChange}
+                        placeholder="Your name"
+                        required
+                        maxLength={MAX_LENGTHS.CONTACT_NAME}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Email</Label>
+                      <Input
+                        id="email"
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        value={formData.email}
+                        onChange={handleChange}
+                        placeholder="you@example.com"
+                        required
+                        maxLength={MAX_LENGTHS.CONTACT_EMAIL}
+                        onBlur={handleEmailBlur}
+                        aria-invalid={emailError ? true : undefined}
+                        aria-describedby={emailError ? "email-error" : undefined}
+                      />
+                      {emailError && (
+                        <p id="email-error" className="text-xs text-destructive">
+                          {emailError}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="subject">Subject</Label>
+                    <Input
+                      id="subject"
+                      name="subject"
+                      value={formData.subject}
+                      onChange={handleChange}
+                      placeholder="What is this about?"
+                      required
+                      maxLength={MAX_LENGTHS.CONTACT_SUBJECT}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="flex items-baseline justify-between">
+                      <Label htmlFor="message">Message</Label>
+                      <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                        {counter(formData.message.length, MAX_LENGTHS.CONTACT_MESSAGE)}
+                      </span>
+                    </div>
+                    <Textarea
+                      id="message"
+                      name="message"
+                      value={formData.message}
+                      onChange={handleChange}
+                      placeholder={messagePlaceholder}
+                      rows={7}
+                      required
+                      maxLength={MAX_LENGTHS.CONTACT_MESSAGE}
+                    />
+                  </div>
+                  <Button type="submit" size="lg" className="w-full gap-2" disabled={loading}>
                     {loading ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Sending...
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Sending…
                       </>
                     ) : (
                       <>
-                        <Send className="mr-2 h-4 w-4" />
-                        Send Message
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                        Send message
                       </>
                     )}
                   </Button>
-                  <p className="text-xs text-center text-muted-foreground">
-                    By submitting this form, you agree to our{" "}
-                    <a href="/privacy" className="text-primary hover:underline">
+                  <p className="text-center text-xs text-muted-foreground">
+                    By sending this form you agree to our{" "}
+                    <Link to="/privacy" className="text-brand-soft hover:underline">
                       Privacy Policy
-                    </a>
-                    {" "}and{" "}
-                    <a href="/terms" className="text-primary hover:underline">
+                    </Link>{" "}
+                    and{" "}
+                    <Link to="/terms" className="text-brand-soft hover:underline">
                       Terms of Service
-                    </a>
+                    </Link>
                     .
                   </p>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-
-          {/* FAQ Section */}
-          <div className="mt-12">
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-3">
-                  <MessageCircle className="h-6 w-6 text-primary" />
-                  <CardTitle>Frequently Asked Questions</CardTitle>
-                </div>
-                <CardDescription>Quick answers to common questions</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="font-semibold text-foreground mb-2">How do I add a new clinical opportunity?</h3>
-                    <p className="text-sm text-muted-foreground">
-                      If you know of a clinical opportunity that's not listed on our platform, please contact us with the details. We'll verify the information and add it to help other students.
-                    </p>
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-foreground mb-2">Can I update information about an existing opportunity?</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Yes! If you notice incorrect information about an opportunity, please let us know. We rely on our community to keep the platform accurate and up-to-date.
-                    </p>
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-foreground mb-2">How can I contribute to ClinicalHours?</h3>
-                    <p className="text-sm text-muted-foreground">
-                      We welcome contributions! You can help by submitting reviews, sharing opportunities, answering questions, or suggesting new features. Reach out to discuss partnership opportunities.
-                    </p>
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-foreground mb-2">Is ClinicalHours free to use?</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Yes, ClinicalHours is completely free for students. Our mission is to make clinical opportunities accessible to all pre-med students, regardless of their background or resources.
-                    </p>
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-foreground mb-2">I'm having trouble with my account. What should I do?</h3>
-                    <p className="text-sm text-muted-foreground">
-                      If you're experiencing account issues, please contact us with your email address and a description of the problem. We'll help you resolve it as quickly as possible.
-                    </p>
-                  </div>
-                </div>
+                </form>
               </CardContent>
             </Card>
-          </div>
+          </Reveal>
         </div>
-      </div>
 
-      <Footer />
-    </div>
+        <Section spacing="md" aria-labelledby="contact-faq">
+          <SectionHeading id="contact-faq" eyebrow="FAQ" title="Common questions" />
+          <Accordion type="single" collapsible className="w-full">
+            {CONTACT_FAQS.map((f, i) => (
+              <AccordionItem key={f.q} value={`faq-${i}`} className="border-border">
+                <AccordionTrigger className="gap-4 py-5 text-left font-display text-base font-medium text-foreground hover:no-underline">
+                  {f.q}
+                </AccordionTrigger>
+                <AccordionContent className="pb-5 text-sm leading-relaxed text-muted-foreground">
+                  {f.a}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </Section>
+      </div>
+    </PageShell>
   );
 };
 

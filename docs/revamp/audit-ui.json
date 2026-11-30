@@ -1,0 +1,308 @@
+{
+ "design_system": "Tokens: /Users/shivam/ClinicalHours/src/index.css defines shadcn HSL tokens in :root (light) and .dark. It is fully achromatic (every color is 0 0% X%) with no brand hue at all. The only accent colors are hard-coded per component: amber-400/500 for premium, success 160 50% 42%, and hex gradients in FeatureShowcase (#1c1917, #042f2e, #1e1b4b). There are 44 hard-coded hex values across pages and components. `--radius: 0rem` at index.css:52, so Tailwind `rounded-lg` (119 uses) renders as 0, and `rounded-md` (35 uses) becomes calc(0rem - 2px), which is invalid and also renders as 0. Meanwhile `rounded-xl/2xl/full` (177 uses) stay rounded, so the UI mixes square and rounded corners on the same screen.\n\nTheme: App.tsx forces dark (`ThemeProvider forcedTheme=\"dark\"`), so the light tokens and ThemeToggle.tsx are dead weight. Many pages ignore the tokens anyway and hard-code `bg-black`/`text-white` (121 occurrences in pages/*.tsx and components/*.tsx).\n\nFonts: main.tsx self-hosts 4 variable families with every subset: Inter, DM Sans, Plus Jakarta Sans and Geist Mono. That ships 16 woff2 files (cyrillic, greek, vietnamese and so on). The stacks conflict: index.css sets body to `--font-sans` (\"Inter Variable\"), but tailwind.config.ts `fontFamily.sans` begins with `system-ui`, so any `font-sans` class falls back to San Francisco or Segoe. Tailwind `font-display` points to Playfair Display, which is never loaded. FeatureShowcase.tsx:112, HowItWorksTimeline.tsx:119 and tutorial/TutorialStep.tsx:69 inline `fontFamily: \"Times New Roman\"`. The home hero H1 uses `font-mono` (Geist Mono) in uppercase. So the home page alone shows 4 typefaces: mono, Times, Jakarta and Inter.\n\nAnimation: package.json has `motion` 12.40 but student pages barely use it. Animation is roughly 300 lines of hand-rolled CSS keyframes in index.css (fade-in-up with scale 0.9, pop-in with overshoot cubic-bezier(0.34,1.56,0.64,1), bounce-in, slide-in with 80px offsets). These read as dated and bouncy. Many classes set `opacity:0` up front, which risks invisible content if the JS in-view trigger fails. tailwindcss-animate is also present.\n\nBackgrounds: Home uses src/assets/carousel-bg.png (2.5 MB PNG) for the mid section. Auth uses src/assets/auth-background.png (2.4 MB PNG). Dashboard uses a fixed full-page /public/hero/clinicalhours-hero-bg.webp (126 KB) under a 35% black wash. StarfieldBackground.tsx is a 2D-canvas rAF starfield, used only in ImmersiveMap.tsx:496 (80 stars). HomeGlobe.tsx is no longer used. The nav logo is src/assets/logo.png at 565 KB, shown at 32px. The favicon and the JSON-LD logo point to a Lovable storage.googleapis.com upload.\n\nLayout: fixed 80px nav (Navigation.tsx, 508 lines) with transparent mode on / and /dashboard, a hover hamburger dropdown on the home page only, a mobile bottom tab bar for students, and a \"Tools\" dropdown. container is 2rem padding, max 1400. Mobile CSS (index.css, max-width 640px) sets html font-size to 14px and forces min 44x44 on every button and anchor, which inflates small icon buttons and chips. shadcn/ui has the full set of Radix primitives; 16 ui/*.tsx files are unused.",
+ "pages": [
+  {
+   "route": "/",
+   "purpose": "Marketing landing page for anonymous visitors. Logged-in users are redirected to /dashboard.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/Home.tsx",
+    "/Users/shivam/ClinicalHours/src/components/HeroVideoCarousel.tsx",
+    "/Users/shivam/ClinicalHours/src/components/HeroBrowserCarousel.tsx",
+    "/Users/shivam/ClinicalHours/src/components/FeatureShowcase.tsx",
+    "/Users/shivam/ClinicalHours/src/components/HowItWorksTimeline.tsx",
+    "/Users/shivam/ClinicalHours/src/assets/carousel-bg.png"
+   ],
+   "problems": [
+    "The hero is 5 stock AI clips under a 60% black overlay (HeroVideoCarousel.tsx:252), so they are barely visible. There is no poster, so visitors see a pure black screen until the first clip decodes.",
+    "The hero H1 is uppercase monospace with a tiny 12-14px subtitle at text-white/70. It feels like a template, and the value proposition ('9,500+ free clinical opportunities, reviews, hour tracking') is not stated clearly.",
+    "`h-screen` hero (Home.tsx:84) on mobile Safari: the URL bar causes jump and cropping. Use svh/dvh.",
+    "The 'top hospitals' marquee lists Mayo, Hopkins, Cleveland Clinic and others as plain text at white/40. It implies partnerships, and unless those opportunities exist in the DB it reads as filler or is misleading.",
+    "The section-two background is a 2.5 MB PNG (carousel-bg.png) with loading=lazy. It pops in late behind the browser-frame carousel.",
+    "HeroBrowserCarousel lists /screenshots/dashboard-preview.mp4 twice (indices 0 and 1), so the same clip plays two cycles in a row. Its posters do not match the clips.",
+    "FeatureShowcase and HowItWorksTimeline render in Times New Roman (inline style), and FeatureShowcase is min-h-screen with hard-coded indigo, teal and stone gradients. The palette clashes with the monochrome site.",
+    "Stats are hard-coded ('3,700+ Cities'; '9,500' fallback). Live DB: 9,516 opportunities and 5,150 distinct location strings, so 'Cities' is unverified and could be stated more accurately.",
+    "The 'Our Story' section sits after the final CTA, so the page ends on a long text block in an odd order. There is no social proof (testimonials, review count, schools represented) and no FAQ.",
+    "Logged-in users see the marketing page flash before the useEffect redirect (Home.tsx:42-46).",
+    "The primary CTA 'Find Clinical Hours Near You' sends visitors to /auth (a signup wall) instead of letting them search.",
+    "Canonical and og:url are hard-coded to clinicalhours.lovable.app (Home.tsx:68,71)."
+   ],
+   "revamp_ideas": [
+    "Replace the dark video wall with a bright or hybrid hero: a strong headline ('Find clinical hours near you. Free.'), an inline ZIP/city search that goes straight to /opportunities?near=\u2026, and a live count from the DB.",
+    "Use one short, high-quality product loop (real UI) in a device frame with a poster, rather than 5 stock clips. Or use a subtle animated gradient or mesh background (CSS or WebGL with a static fallback).",
+    "Add a 'Browse by state/city' grid of links. This doubles as SEO internal linking.",
+    "Add social proof: number of student reviews, hours logged on the platform, and a testimonial row. Add an FAQ accordion with FAQPage JSON-LD for AEO.",
+    "Use a bento grid of features (Explore map, Journal, Applications tracker, AMCAS writer) with real screenshots and motion reveal-on-scroll. Drop Times New Roman.",
+    "Server-render or prerender the landing page, and redirect logged-in users before paint (check the session synchronously from storage)."
+   ]
+  },
+  {
+   "route": "/dashboard",
+   "purpose": "Student home: hours, saved opportunities, reflections, checklist, recommended items. Guests can access it.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/Dashboard.tsx",
+    "/Users/shivam/ClinicalHours/src/components/HeroBanner.tsx",
+    "/Users/shivam/ClinicalHours/src/components/RotatingCarousel.tsx",
+    "/Users/shivam/ClinicalHours/src/components/dashboard/*"
+   ],
+   "problems": [
+    "Dashboard.tsx is 899 lines with 16 useState/useEffect calls in one component, so it re-renders the whole page often.",
+    "There is a fixed full-viewport photo background (Dashboard.tsx:510-518) under the cards. It hurts legibility, and the photo was designed for marketing.",
+    "For guests, HeroBanner renders RotatingCarousel with 4 <video> elements and no preload attribute (default preload, often 'auto'), pointing at 3600x2062 60fps files. This is heavy decode on an app page.",
+    "The guest banner, premium upsell, onboarding card, activation checklist, ThisWeekRail, HoursGoal, RecommendedStrip, ApplyYearCountdown and PaceInsight all stack vertically. The page is long and noisy with no clear hierarchy.",
+    "Loading state is a centered spinner (Dashboard.tsx:672) rather than skeletons, which causes layout shift when the data arrives.",
+    "Copy hard-codes '9,500+' in three places (HeroBanner.tsx:16, Dashboard.tsx onboarding).",
+    "Mixed radii: rounded-xl cards next to rounded-lg (0px) inner tiles."
+   ],
+   "revamp_ideas": [
+    "Use a 12-column bento layout: a hours progress ring with goal and pace at the top left, 'Next up / this week' at the top right, saved opportunities as a kanban (Interested, Applied, Active, Done), and a reflections feed.",
+    "Use a clean surface background (token-based, subtle radial gradient or grain) instead of the photo.",
+    "Use skeleton loaders that match the card shapes, and React Query for data with cached refetch.",
+    "Collapse onboarding and the checklist into one dismissible 'Get started' card with progress.",
+    "Split into smaller components and hooks (useDashboardData)."
+   ]
+  },
+  {
+   "route": "/opportunities",
+   "purpose": "Search and filter of about 9.5k opportunities, a list with a detail side panel, and a map toggle.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/Opportunities.tsx",
+    "/Users/shivam/ClinicalHours/src/components/HospitalCard.tsx",
+    "/Users/shivam/ClinicalHours/src/components/HospitalDetail.tsx",
+    "/Users/shivam/ClinicalHours/src/components/TrustChips.tsx"
+   ],
+   "problems": [
+    "The route is wrapped in StudentOnlyRoute, which redirects anonymous visitors to /auth (StudentOnlyRoute.tsx:30-32). The core value is behind a wall, crawlers can never index it, and it adds friction for the top of the funnel.",
+    "Full-page spinner states (Opportunities.tsx:238-243, 441-447) and no skeleton cards.",
+    "The map mode overlay uses magic offsets (fixed top-20, the List button at top-24 right-16 z-[60]) and a hard-coded bg-[#070c1a]. It is fragile with the nav height and on mobile.",
+    "Sticky filters at top-20 and a detail panel at top-[11.5rem] with max-h calc(100vh-12.5rem) are magic numbers that break if the filter bar wraps.",
+    "The geolocation prompt fires automatically on load (Opportunities.tsx:154), which is intrusive.",
+    "Mobile detail is a fixed inset-0 overlay with no route change, so the back button leaves the page and the view is not shareable."
+   ],
+   "revamp_ideas": [
+    "Make the list public (read-only), and gate only saving, applying and reviewing with an inline auth sheet.",
+    "Add URL-synced filters (?q=&type=&near=&radius=) and a command-palette style search (cmdk is already installed).",
+    "Use a split view, list plus a sticky Mapbox map, with hover sync. Use virtualized results and skeleton cards.",
+    "Card redesign: logo, type chip, distance, rating stars, 'accepting volunteers' badge, and a save heart with optimistic UI.",
+    "Ask for location through an explicit 'Use my location' button or a ZIP input."
+   ]
+  },
+  {
+   "route": "/opportunities/:slug",
+   "purpose": "Opportunity detail: info, reviews, Q&A, apply link.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/OpportunityDetail.tsx",
+    "/Users/shivam/ClinicalHours/src/components/QASection.tsx",
+    "/Users/shivam/ClinicalHours/src/components/ReviewsList.tsx",
+    "/Users/shivam/ClinicalHours/src/components/ReviewForm.tsx"
+   ],
+   "problems": [
+    "Also behind StudentOnlyRoute, so the 9.5k pages with existing JSON-LD (OpportunityDetail.tsx:363) cannot be crawled. This is the largest SEO and AEO loss.",
+    "Canonical points to clinicalhours.lovable.app (OpportunityDetail.tsx:358).",
+    "The chunk is 117.5 KB (33 KB gzip). QASection.tsx is 1,012 lines and loads eagerly even below the fold.",
+    "Pure client rendering, so crawlers and AI tools see an empty #root."
+   ],
+   "revamp_ideas": [
+    "Make the page public and prerender or SSG it (vite-plugin-ssr, react-snap or a Vercel prerender function) with correct canonical, Place/MedicalOrganization/VolunteerAction JSON-LD, AggregateRating and FAQ from the Q&A.",
+    "Hero header with logo, a static map snapshot, key facts (min age, hours commitment, requirements) as a scannable spec list, and a sticky Save/Apply bar.",
+    "Lazy-load Q&A and reviews when they scroll into view."
+   ]
+  },
+  {
+   "route": "/map",
+   "purpose": "Full-screen Mapbox map of opportunities.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/MapView.tsx",
+    "/Users/shivam/ClinicalHours/src/components/ImmersiveMap.tsx",
+    "/Users/shivam/ClinicalHours/src/components/StarfieldBackground.tsx",
+    "/Users/shivam/ClinicalHours/src/lib/GlobeTransitionManager.ts"
+   ],
+   "problems": [
+    "ImmersiveMap.tsx statically imports mapbox-gl (line 3) and also dynamically imports it (line 239), so the dynamic import does nothing (Vite warns about this).",
+    "The vite manualChunks entry `map: ['./src/pages/MapView']` bundles mapbox-gl plus shared app modules into a 2.13 MB chunk (577 KB gzip). dist/index.html modulepreloads it on every page, including the home page.",
+    "The globe-morph transition code (GlobeTransitionManager, the __globeTransition checks in MapView.tsx) is effectively dead now that HomeGlobe is unused.",
+    "StarfieldBackground: with prefers-reduced-motion, draw(0) still schedules requestAnimationFrame recursively (StarfieldBackground.tsx:46-57), so the animation never actually stops.",
+    "ImmersiveMap.tsx is 1,002 lines."
+   ],
+   "revamp_ideas": [
+    "Remove mapbox from manualChunks and the static import, and load it only on /map or in map view.",
+    "Use a lighter custom Mapbox style matching the brand, clustered pins, a bottom-sheet preview on mobile, and 'search this area'.",
+    "Delete the globe transition code and the starfield."
+   ]
+  },
+  {
+   "route": "/hours",
+   "purpose": "The 'ClinicalHours Journal': log hours and reflections. Reflections are premium.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/HourTracker.tsx",
+    "/Users/shivam/ClinicalHours/src/components/LogHoursDialog.tsx",
+    "/Users/shivam/ClinicalHours/src/components/AddMomentDialog.tsx"
+   ],
+   "problems": [
+    "Not route-guarded (no StudentOnlyRoute), unlike /dashboard.",
+    "A plain page header plus a 762-line component, with no visual summary beyond stat cards.",
+    "Reflections and meaningful-moment stats are hidden for non-premium users with no teaser.",
+    "Overlaps heavily with the dashboard hours widgets, so there are two places to log hours."
+   ],
+   "revamp_ideas": [
+    "Add a GitHub-style contribution heatmap of hours, a weekly bar chart, totals by category (clinical, shadowing, volunteering) mapped to AMCAS types, and CSV/PDF export.",
+    "Add a one-tap 'Log session' floating button and a timer mode.",
+    "Show premium reflections as blurred previews with an upgrade CTA."
+   ]
+  },
+  {
+   "route": "/my-applications",
+   "purpose": "Student view of applications submitted to partner positions.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/MyApplications.tsx"
+   ],
+   "problems": [
+    "547 lines, a basic list, and a full-screen spinner while loading (MyApplications.tsx:355).",
+    "The status representation is not visual, with no timeline."
+   ],
+   "revamp_ideas": [
+    "Use a status timeline per application (Submitted, Reviewed, Interview, Accepted) and a kanban or table toggle.",
+    "Add empty states that link to opportunities that accept in-app applications."
+   ]
+  },
+  {
+   "route": "/auth",
+   "purpose": "Sign in, sign up, forgot password, check email.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/Auth.tsx",
+    "/Users/shivam/ClinicalHours/src/assets/auth-background.png",
+    "/Users/shivam/ClinicalHours/src/assets/logo.png"
+   ],
+   "problems": [
+    "The background is a 2.4 MB PNG (Auth.tsx:640,726), which loads slowly and shows a blank or flat background first.",
+    "862 lines with every auth mode in one file. The chunk is 81 KB (20.6 KB gzip).",
+    "The logo is a 565 KB PNG."
+   ],
+   "revamp_ideas": [
+    "Use a split layout: the form on the left, and on the right a brand panel with a product screenshot, a testimonial and live stats. Use a compressed AVIF/WebP background or a CSS gradient.",
+    "Put Google OAuth first, then email. Show an inline value list ('Save opportunities, log hours, export AMCAS list').",
+    "Break the file into components per mode."
+   ]
+  },
+  {
+   "route": "/settings (and /profile)",
+   "purpose": "Profile and account settings.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/Settings.tsx"
+   ],
+   "problems": [
+    "1,168 lines in one file. The chunk is 53.6 KB.",
+    "Not guarded. It shows a bare centered loader (Settings.tsx:438) with no nav."
+   ],
+   "revamp_ideas": [
+    "Use a tabbed settings layout (Profile, Academic, Notifications, Account, Billing) with a left rail on desktop and segmented tabs on mobile, plus autosave indicators."
+   ]
+  },
+  {
+   "route": "/premium, /premium/purchase, /amcas, /competencies, /secondaries, /costs",
+   "purpose": "Premium upsell and AI and planning tools.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/Premium.tsx",
+    "/Users/shivam/ClinicalHours/src/pages/PremiumPurchase.tsx",
+    "/Users/shivam/ClinicalHours/src/pages/AMCASGenerator.tsx",
+    "/Users/shivam/ClinicalHours/src/pages/CompetencyMapper.tsx",
+    "/Users/shivam/ClinicalHours/src/pages/SecondaryEngine.tsx",
+    "/Users/shivam/ClinicalHours/src/pages/CostSimulator.tsx",
+    "/Users/shivam/ClinicalHours/src/components/PremiumGate.tsx"
+   ],
+   "problems": [
+    "Every tool page is the same plain template: an h1 at text-2xl, a muted subtitle, then the content. They look unfinished.",
+    "Premium tools appear in the Tools dropdown only for premium users (Navigation.tsx:73), so free users never discover them except through the dashboard banner.",
+    "/costs is free but buried in the dropdown. It is good SEO bait (AAMC application cost calculator) with no metadata.",
+    "None of these pages have a Helmet title or description except Premium."
+   ],
+   "revamp_ideas": [
+    "Create a 'Tools' hub page with cards (free and premium badges), each with a preview.",
+    "Turn the cost calculator into a public SEO landing page with FAQ schema.",
+    "Use a consistent ToolLayout: breadcrumb, icon header, a left input panel and right output panel, with copy/export actions."
+   ]
+  },
+  {
+   "route": "/contact, /projects, /terms, /privacy",
+   "purpose": "Static and secondary pages.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/Contact.tsx",
+    "/Users/shivam/ClinicalHours/src/pages/Projects.tsx"
+   ],
+   "problems": [
+    "Contact is 441 lines with a canonical pointing to lovable.app (Contact.tsx:140).",
+    "Projects ('My Projects') has an unclear purpose for students and is not linked in the nav."
+   ],
+   "revamp_ideas": [
+    "Contact: a short form, a FAQ accordion, and email. Decide whether Projects belongs in the student scope or should be removed."
+   ]
+  },
+  {
+   "route": "*",
+   "purpose": "404 page.",
+   "files": [
+    "/Users/shivam/ClinicalHours/src/pages/NotFound.tsx"
+   ],
+   "problems": [
+    "A bare bg-muted page with no nav or footer, a raw <a href> (causing a full reload), and the copy 'Oops!'. The site returns HTTP 200 for every route (SPA rewrite), so 404s are soft 404s for SEO."
+   ],
+   "revamp_ideas": [
+    "A branded 404 with nav, search, popular links, and a <meta name='robots' content='noindex'>."
+   ]
+  }
+ ],
+ "glitch_risks": [
+  "CRITICAL perf: vite.config.ts manualChunks `map: ['./src/pages/MapView']` plus the static `import mapboxgl from 'mapbox-gl'` in src/components/ImmersiveMap.tsx:3 produce dist/assets/map-*.js at 2,128 KB (577 KB gzip). dist/index.html modulepreloads it (with map-*.css), so every visitor downloads mapbox on the landing page. The chunk also absorbed shared modules: AMCASGenerator, Auth, CheckEmail and others all import from './map-*.js'. The `map-vendor` chunk is an empty 27 bytes. Fix: delete both manualChunks entries for map and use only the dynamic import.",
+  "Hero videos are imported through Vite (src/components/HeroVideoCarousel.tsx:2-6), giving 16.9 MB of hashed MP4s with no poster. Slot A uses preload='auto' (line 216). The first frame is black for 1-3 s on average connections.",
+  "src/assets/hero-video-2.mp4 is HEVC (h265) at 464x312 with 2 video streams plus audio. It will not decode in Firefox or many Chrome/Windows/Android builds, so the hero shows black or frozen frames for that cycle. Where it does play, it is upscaled 4x to full screen and blurry.",
+  "hero-video-5.mp4 and hero-video.mp4 are not faststart (moov atom at the end), so the browser must download the whole file before playback begins. hero-video-1/2/3/4 carry unused audio tracks.",
+  "HeroVideoCarousel.tsx:166-198 injects a global `<style>` targeting every `video` element, including `video[controls]{display:none}`. Any future video with controls anywhere on the page is hidden while the home page is mounted.",
+  "HeroVideoCarousel effect churn: the timeupdate effect depends on isFading and on refs that change every swap. It also calls `.load()` and resets currentTime on the hidden slot each swap (lines 151-163). With a 0.5 s crossfade on clips of 4-6 s, a slow network gives stalls and black flashes between clips.",
+  "HeroBrowserCarousel.tsx:59-71 fallback interval: `lastExternalIndex.current === activeIndex` is always true inside the closure, so it auto-advances every 8 s regardless of hero sync. The two carousels drift and fight (double jumps). Index 0 and 1 are the same file (lines 10-16).",
+  "HeroBrowserCarousel renders 5 <video> elements at once (4 with preload=metadata) from 3600x2062 60fps sources (dashboard-preview2/3/4.mp4). That is heavy GPU decode, and on mobile all 5 are stacked with opacity 0 but still decoding when played.",
+  "RotatingCarousel.tsx (guest dashboard) renders 4 <video> elements with no preload attribute, pointing at the same 3600x2062 60fps files. Posters are mismatched (map.png labelled 'Dashboard').",
+  "PageViewTracker.tsx:9-24: the first page view fires with userId undefined before getSession resolves. The re-fire with the real userId is usually swallowed by the 1 s same-URL debounce in src/lib/tracking.ts:206-220, so logged-in users' landing page views are recorded as anonymous. If auth takes more than 1 s, the view is double counted instead. A second onAuthStateChange subscription also duplicates the one in AuthProvider.",
+  "Home.tsx:42-46 redirects authenticated users in useEffect after first paint, so the full video hero flashes before the dashboard loads (and hero videos start downloading for nothing).",
+  "src/index.css:52 `--radius: 0rem` makes `rounded-lg` 0 and `rounded-md` invalid (calc(0rem - 2px)) across all shadcn components, while bespoke code uses rounded-xl/full. Corners are inconsistent everywhere (Buttons, Inputs, Cards, Dialogs are square; custom cards are rounded).",
+  "index.css mobile block (max-width 640px) forces `button, [role=button], a { min-height:44px; min-width:44px }`. This inflates icon buttons, badges rendered as buttons, dropdown items and inline chips, and causes overflow in tight rows (dashboard toolbar, filter chips). html font-size:14px also shrinks every rem-based size on phones.",
+  "index.css:150 and 513: `html, body { overflow-x: clip }` plus mobile `body { overflow-x: hidden }`. `hidden` on body breaks `position: sticky` descendants in some iOS versions (Opportunities sticky filter bar at top-20).",
+  "Many CSS animation classes start at opacity:0 (index.css animate-stagger-*, animate-fade-in-up-delay-*). If the useInView trigger never fires (e.g., the element is taller than the threshold, or a print or screenshot is taken), the content stays invisible. Home stats and CTA use `statsInView ? 'animate-fade-in-up' : 'opacity-0'`.",
+  "StarfieldBackground.tsx:46-57: under prefers-reduced-motion it calls draw(0), which schedules requestAnimationFrame itself, so the loop runs forever anyway. resizeCanvas also accumulates ctx.scale on the initial call path.",
+  "Hero `h-screen` (Home.tsx:84) and FeatureShowcase `min-h-screen`: 100vh on iOS Safari causes jump and crop when the toolbar collapses. Use svh/dvh.",
+  "StudentOnlyRoute.tsx:21-27 shows a full-screen spinner while both auth and the hospital-member lookup resolve, so every navigation to /dashboard, /opportunities and so on shows a spinner flash. That is followed by a second spinner in the page itself (Dashboard.tsx:672, Opportunities.tsx:441).",
+  "App.tsx PageLoader (lines 102-109) is another full-screen spinner for every lazy chunk. Three different spinner styles appear in sequence, and nothing resembles the final layout.",
+  "lazyRetry (App.tsx:18-33) removes the 'chunk_reload' key only on a second failure, so after one successful reload the key stays set for the session. Any later deploy-induced chunk error in that session throws straight to the ErrorBoundary instead of reloading.",
+  "Large assets: carousel-bg.png 2.5 MB, auth-background.png 2.4 MB, logo.png 565 KB (rendered at 32px), dashboard-bg.jpeg 1.1 MB (unused), and public/screenshots/map.png 1.36 MB used as a poster. There is no AVIF/WebP and no responsive srcset.",
+  "public/data/*.csv (4.7 MB of raw hospital import files, e.g. hospitals_lovable_ready_shivam.csv) are copied to dist/ and publicly downloadable at /data/*.csv. The internal data dump is exposed and inflates the deploy (dist is 47 MB).",
+  "index.html references https://clinicalhours.org/og-image.png, but public/og-image.png does not exist, so social shares have no image. og:url, JSON-LD url and SearchAction target all point to clinicalhours.lovable.app (index.html:27-31).",
+  "21 references to clinicalhours.lovable.app in canonicals, sitemap.xml and robots.txt (Home.tsx:68, OpportunityDetail.tsx:358, Contact.tsx:140, Privacy, Enterprise, public/sitemap.xml, public/robots.txt). Google treats lovable.app as canonical, so authority leaks off the real domain.",
+  "vite.config.ts fallbacks: VITE_SUPABASE_URL defaults to wjgfdlkxbnfjzyrjbhpv.supabase.co while the fallback anon key's JWT ref is sysbtcikrbrrgafffody, and the live project is txtzthvqbmcfciujrbpk. A build without env vars (like this local `npm run build`) silently ships a mismatched, wrong backend. lovable-tagger is still a dev plugin.",
+  "vercel.json has no Cache-Control rules. Hashed /assets/* should be `public, max-age=31536000, immutable`. /screenshots/*.mp4 and /hero/* are unhashed and revalidated on every visit, which hurts video start time on repeat visits.",
+  "Fonts: 4 variable families x all subsets (16 woff2 files, ~400 KB if all fetched), plus Playfair referenced but not loaded, plus inline Times New Roman, which causes font swapping and layout shift.",
+  "NotFound.tsx uses `<a href=\"/\">` (full reload) with no nav. SPA rewrite returns 200 for unknown URLs (soft 404).",
+  "Build warnings: chunk over 1000 KB (map); the supabase client is both dynamically and statically imported (src/lib/auditLogger.ts, src/lib/authCookie.ts); the mapbox dynamic import is ineffective; caniuse-lite is 7 months old. Other heavy chunks: AreaChart (recharts) 383 KB / 105 KB gzip, AdminDashboard 215 KB, Enterprise 187 KB, OpportunityDetail 118 KB, react-vendor 157 KB, index 89 KB."
+ ],
+ "media": "There are 5 hero background videos, in src/components/HeroVideoCarousel.tsx. They are imported as Vite assets from src/assets and played in the order [hero-video-5, 4, 3, 2, 1]:\n- hero-video-5.mp4: h264 1280x720, 24fps, 4.0s, 862 KB, NOT faststart, no audio\n- hero-video-4.mp4: h264 1504x832, 24fps, 6.0s, 4.4 MB (5.7 Mbps), faststart, has an unused audio track\n- hero-video-3.mp4: h264 1504x832, 24fps, 6.0s, 6.4 MB (8.4 Mbps), faststart, has audio\n- hero-video-2.mp4: HEVC 464x312, 24fps, 6.0s, 2.6 MB, NOT faststart, 2 video streams plus audio. It will not play in Firefox or most non-Apple Chrome, and it is very low resolution.\n- hero-video-1.mp4: h264 1376x928, 24fps, 6.0s, 2.6 MB, faststart, has audio\n- src/assets/hero-video.mp4 (h264 720p, 8s, 3.8 MB, not faststart) is unused.\n\nHow they play: two stacked <video> slots (A: preload=auto, B: preload=metadata) crossfade over 0.5 s near the end of each clip, driven by timeupdate. A swap calls .load() on the hidden slot. There is no poster, so the first paint is black, and a bg-black/60 overlay plus a gradient hide most of the footage. Autoplay is retried through IntersectionObserver and a first touch/click listener. None of them are 4K. The largest is 1504x832, and the 24fps AI-stock clips look soft at full screen on retina displays.\n\nSecondary 'product preview' videos are in public/screenshots and are used by HeroBrowserCarousel.tsx (home, below the hero, synced to the hero index) and RotatingCarousel.tsx (guest dashboard):\n- dashboard-preview.mp4: 1920x1080, 29.97fps, 6.2s, 824 KB\n- dashboard-preview2.mp4: 3600x2062, 60fps, 6.25s, 1.65 MB\n- dashboard-preview3.mp4: 3600x2062, 60fps, 5.4s, 2.48 MB\n- dashboard-preview4.mp4: 3600x2062, 60fps, 5.7s, 1.99 MB\n\nAll are faststart with no audio. HeroBrowserCarousel mounts 5 <video> elements at once (preview.mp4 is duplicated) with mismatched PNG posters (map.png alone is 1.36 MB). RotatingCarousel mounts 4 with default preload. Decoding 3600x2062 at 60fps in 3-5 simultaneous elements is the main source of jank on laptops and phones.\n\nRecommended changes:\n1) Re-encode every clip with ffmpeg: H.264 High (and optionally AV1 or VP9 WebM as a first <source>), `-movflags +faststart`, `-an` to strip audio, 24-30fps. Make a 1080p master at about 4-6 Mbps and a 720p mobile variant at about 1.5-2 Mbps. Offer a 2160p (4K) source only for the single hero clip, selected with `<source media=\"(min-width:1920px) and (min-resolution:2dppx)\">` or with JS based on screen size and navigator.connection. True '4K that starts fast' means a fast first frame from the poster plus progressive download, not a large first byte.\n2) Move the videos to public/media (or Vercel Blob or a CDN) with long immutable Cache-Control and versioned filenames. Add `<link rel=\"preload\" as=\"image\">` for a high-quality AVIF/WebP poster of the first frame. Preload only clip 1, and lazy-attach the src of the others after `canplaythrough` or idle.\n3) Replace the hand-rolled timeupdate crossfade with one component (e.g. `<HeroVideo>`). It should keep a single playing element, pre-buffer the next clip into a hidden element only after the current one reaches canplaythrough, crossfade with motion, pause when off-screen or the tab is hidden, honour prefers-reduced-motion (show the poster only) and Save-Data (show the poster only).\n4) Drop hero-video-2 (HEVC, 464px) or re-source it. Consider cutting the hero to 1-2 strong clips, or a single seamless 8-10 s loop, which removes swap glitches entirely.\n5) For the product previews, re-encode at 1600-1920px wide, 30fps, about 1 MB each. Mount only the active video (render a poster <img> for inactive cards) and fix the duplicated entry and the mismatched posters. Generate posters from each video's first frame (`ffmpeg -frames:v 1`) as WebP under 100 KB.\n6) Remove the global `video {}` style injection, and use `disablePictureInPicture` and `controls={false}` on each element instead.",
+ "dead_or_duplicate_components": [
+  "/Users/shivam/ClinicalHours/src/components/HomeGlobe.tsx (unused; GlobeTransitionManager.ts and the __globeTransition logic in MapView.tsx exist only for it)",
+  "/Users/shivam/ClinicalHours/src/lib/GlobeTransitionManager.ts (only reachable through the unused HomeGlobe)",
+  "/Users/shivam/ClinicalHours/src/components/StarfieldBackground.tsx (only in ImmersiveMap; candidate to remove)",
+  "/Users/shivam/ClinicalHours/src/components/Breadcrumbs.tsx (unused)",
+  "/Users/shivam/ClinicalHours/src/components/ExperienceBuilder.tsx (unused)",
+  "/Users/shivam/ClinicalHours/src/components/LoadingSpinner.tsx (unused; three other inline spinner variants exist)",
+  "/Users/shivam/ClinicalHours/src/components/NavLink.tsx (unused)",
+  "/Users/shivam/ClinicalHours/src/components/OnboardingModal.tsx (unused)",
+  "/Users/shivam/ClinicalHours/src/components/onboarding/OnboardingFlow.tsx (unused)",
+  "/Users/shivam/ClinicalHours/src/pages/HospitalDashboard.tsx (1,503 lines, not routed)",
+  "/Users/shivam/ClinicalHours/src/components/ThemeToggle.tsx (theme is forced dark in App.tsx)",
+  "/Users/shivam/ClinicalHours/src/assets/hero-video.mp4 (3.8 MB, unused)",
+  "/Users/shivam/ClinicalHours/src/assets/dashboard-bg.jpeg, hero-medical-abstract.png, hero-medical-purple.png, community-illustration.png, opportunities-accent.png (verify; none appear in the build output, so likely unused)",
+  "Duplicate carousels: HeroBrowserCarousel.tsx and RotatingCarousel.tsx both render browser-frame video carousels of the same 4 clips with different code, styles and dot logic",
+  "Duplicate AnimatedCounter: src/components/AnimatedCounter.tsx and src/components/enterprise/animations/AnimatedCounter.tsx",
+  "Duplicate hours logging: the Dashboard hours widgets plus LogHoursDialog, and HourTracker.tsx plus AddMomentDialog",
+  "Unused shadcn ui: accordion, aspect-ratio, breadcrumb, carousel, context-menu, drawer, form, hover-card, input-otp, menubar, navigation-menu, pagination, radio-group, resizable, slider, toggle-group (accordion is worth keeping for the FAQ)",
+  "public/data/*.csv (4.7 MB raw import data shipped publicly)",
+  "public/placeholder.svg (Lovable default)",
+  "Duplicate animation systems: CSS keyframes in index.css, keyframes in tailwind.config.ts (fade-in-up defined in both with different values), and the motion package"
+ ],
+ "recommended_plan": "Ordered plan, grouped so parallel implementers own disjoint files.\n\nPHASE 0: Foundation (one owner; must land first because everything depends on it)\nOwner A, design system: /Users/shivam/ClinicalHours/src/index.css, tailwind.config.ts, src/main.tsx, src/components/ui/button.tsx|card.tsx|input.tsx|badge.tsx|skeleton.tsx.\n- Define a brand palette as HSL tokens: a clinical teal/emerald or indigo primary plus a neutral zinc scale, with success, warning and premium (amber) tokens. Keep dark as the default but make the tokens real. Set --radius to 0.75rem so shadcn radii work. Add surface/elevated/glass tokens and a subtle grain or radial-gradient background utility.\n- Fonts: keep 2 families (Inter or Geist Sans for UI, plus one display face such as Plus Jakarta), latin subset only (import '@fontsource-variable/inter/wght.css' latin). Align tailwind fontFamily.sans with --font-sans, and remove Playfair, Times and DM Sans.\n- Replace the bouncy CSS keyframes with a small motion preset library (src/lib/motion.ts: fadeUp, stagger, reveal-on-scroll using motion's whileInView with once:true). Delete the opacity:0 animation classes. Remove the blanket 44px mobile min-size rule and the 14px html font-size, and apply touch sizing per component instead.\n- Add shared primitives: src/components/layout/PageShell.tsx (nav plus main plus footer, consistent pt and container), PageHeader.tsx, SectionHeading.tsx, EmptyState.tsx, and skeleton patterns (CardSkeleton, ListSkeleton).\n\nPHASE 1: Run in parallel after Phase 0\nOwner B, build, perf and media: vite.config.ts, vercel.json, public/ (media, data removal), src/components/HeroVideo.tsx (new), src/assets/*.mp4, src/App.tsx (PageLoader and lazyRetry only).\n- Remove the `map` and `map-vendor` manualChunks. Make the ImmersiveMap mapbox import dynamic-only (coordinate with Owner E on that one-line change). Add manualChunks for recharts so it stays out of the student paths. Remove the lovable-tagger plugin and the Supabase/Mapbox fallbacks (fail the build if env is missing).\n- Re-encode the videos (faststart, no audio, 1080p/720p plus one 4K hero source, WebM/AV1 first), generate WebP/AVIF posters, move them to public/media, and add Cache-Control immutable for /assets/* and /media/* in vercel.json. Delete public/data/*.csv and unused assets. Convert carousel-bg.png, auth-background.png and logo.png to WebP/AVIF at proper sizes. Add a real og-image.png (1200x630).\n- Build one HeroVideo component (single active element, next-clip prebuffer, poster first, reduced-motion and Save-Data fallbacks, pause off-screen).\n- Fix lazyRetry key clearing, and make PageLoader a skeleton-style shell rather than a spinner.\n\nOwner C, landing and marketing: src/pages/Home.tsx, src/components/HeroVideoCarousel.tsx (replace with HeroVideo), HeroBrowserCarousel.tsx (rewrite as ProductPreview with one active video), FeatureShowcase.tsx, HowItWorksTimeline.tsx, Footer.tsx, src/pages/NotFound.tsx, src/pages/Contact.tsx.\n- New hero: headline plus inline city/ZIP search that routes to /opportunities, a live opportunity count (9,516 in the DB), a single 4K-capable loop with poster, and dvh sizing. Bento feature grid, social proof (review count, hours logged), a state/city browse grid, FAQ accordion, final CTA, then a short story section. Redirect logged-in users before paint. Branded 404.\n\nOwner D, student app shell and dashboard: src/components/Navigation.tsx, src/components/StudentOnlyRoute.tsx, src/pages/Dashboard.tsx, src/components/HeroBanner.tsx, src/components/RotatingCarousel.tsx (delete), src/components/dashboard/*, src/pages/HourTracker.tsx, src/pages/MyApplications.tsx, src/pages/Settings.tsx.\n- Nav: a clean glass top bar (Explore, Map, Journal, Applications, Tools) with a command-K search (cmdk). Always show Tools to all users, with free and premium badges. Keep the mobile bottom tabs.\n- Dashboard: bento layout (hours ring and pace, this week, saved-opportunity kanban, reflections), skeletons, no photo background, split into hooks and components. Journal: heatmap, charts, export. Applications: status timeline. Settings: tabbed layout.\n- StudentOnlyRoute: render the page shell with skeletons instead of a full-screen spinner, and allow public read-only access where Owner E needs it.\n\nOwner E, discovery: src/pages/Opportunities.tsx, src/pages/OpportunityDetail.tsx, src/components/HospitalCard.tsx, HospitalDetail.tsx, TrustChips.tsx, QASection.tsx, ReviewsList.tsx, ReviewForm.tsx, src/pages/MapView.tsx, src/components/ImmersiveMap.tsx, StarfieldBackground.tsx (delete), src/lib/GlobeTransitionManager.ts (delete).\n- Make /opportunities and /opportunities/:slug public. This requires changing their App.tsx route wrapper, which should be coordinated through Owner B as the App.tsx owner, or done as a single agreed edit. Gate only save, apply and review with an inline auth dialog.\n- URL-synced filters, an explicit 'Use my location' button, a split list and map view, redesigned cards, virtualized list, skeletons. Detail page: hero header, spec list, sticky CTA, lazy Q&A and reviews.\n- Map: dynamic mapbox only, delete the globe and starfield code, add a mobile bottom-sheet preview.\n\nOwner F, tools and premium: src/pages/Premium.tsx, PremiumPurchase.tsx, AMCASGenerator.tsx, CompetencyMapper.tsx, SecondaryEngine.tsx, CostSimulator.tsx, src/components/PremiumGate.tsx, plus a new src/pages/Tools.tsx (route added through the App.tsx owner).\n- Shared ToolLayout, a Tools hub, a public cost-calculator landing page, and blurred premium previews.\n\nOwner G, SEO and tracking correctness (small, isolated): index.html, public/robots.txt, public/sitemap.xml, public/llms.txt, src/components/PageViewTracker.tsx, src/lib/tracking.ts, and the Helmet blocks are left to the page owners, who get a shared src/lib/seo.ts helper (canonical builder using https://clinicalhours.org).\n- Replace every clinicalhours.lovable.app reference (21 occurrences). Fix og:image and the JSON-LD urls. Generate the sitemap from the DB (opportunities, states and cities) at build time. Add noindex to the auth and app-only pages.\n- PageViewTracker: wait for auth to resolve (use the useAuth loading state from AuthProvider instead of its own getSession subscription), then fire exactly one page_view per route change with the correct user_id. Include the session start, UTM and referrer.\n\nPHASE 2: Cleanup and QA (single owner after merge)\nDelete the dead components listed, unused shadcn ui files, HospitalDashboard.tsx and the unused assets. Run `npm run build` and confirm no chunk over 500 KB on student routes and no map chunk in the index.html preloads. Lighthouse mobile on /, /opportunities and /opportunities/:slug, targeting LCP under 2.5 s and CLS under 0.05. Cross-browser video check (Safari, Chrome, Firefox, iOS, Android), a reduced-motion pass, and a 375px width pass for horizontal overflow."
+}

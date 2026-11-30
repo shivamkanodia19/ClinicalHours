@@ -5,7 +5,14 @@ import { useHospitalAccount } from "@/hooks/useHospitalAccount";
 import { useHospitalMember } from "@/hooks/useHospitalMember";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { supabase } from "@/integrations/supabase/client";
-import CinematicLayout from "@/components/layout/CinematicLayout";
+import { PageShell } from "@/components/layout/PageShell";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageSkeleton } from "@/components/layout/Skeletons";
+import { SEO } from "@/components/SEO";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { readApplyYear, writeApplyYear } from "@/components/dashboard/goals";
+import { trackLogout, trackProfileCompleted } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +29,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Upload,
   Loader2,
@@ -39,7 +45,6 @@ import {
   Globe,
   Phone,
   MapPin,
-  ChevronDown,
   User,
   Settings as SettingsIcon,
   CreditCard,
@@ -78,9 +83,13 @@ const Settings = () => {
   const [uploading, setUploading] = useState(false);
   const [resumeSignedUrl, setResumeSignedUrl] = useState<string | null>(null);
 
-  // Collapsible section state
-  const [profileOpen, setProfileOpen] = useState(true);
-  const [settingsOpen, setSettingsOpen] = useState(true);
+  // Tabs (deep-linkable via ?tab=profile|academic|notifications|account)
+  const TAB_KEYS = ["profile", "academic", "notifications", "account"] as const;
+  const initialTab = new URLSearchParams(location.search).get("tab");
+  const [tab, setTab] = useState<string>(
+    initialTab && (TAB_KEYS as readonly string[]).includes(initialTab) ? initialTab : "profile",
+  );
+  const [applyYear, setApplyYear] = useState<number | null>(() => readApplyYear());
 
   // Delete account modal
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -128,6 +137,27 @@ const Settings = () => {
 
   const completeness = getCompletenessInfo();
   const isProfileComplete = completeness.percentage === 100;
+
+  /** Fire profile_completed once per user, the first time university, grad year and state are saved. */
+  const maybeTrackProfileCompleted = useCallback(
+    (p: typeof profile) => {
+      if (!user?.id) return;
+      if (!p.university.trim() || !p.graduation_year.trim() || !p.state.trim()) return;
+      const key = `ch_profile_completed_tracked:${user.id}`;
+      try {
+        if (localStorage.getItem(key)) return;
+        localStorage.setItem(key, "1");
+      } catch {
+        // storage blocked: may fire again next session; the server dedupes per user
+      }
+      const fields = (Object.keys(p) as Array<keyof typeof p>).filter((k) => {
+        const v = p[k];
+        return typeof v === "string" ? v.trim() !== "" : false;
+      });
+      trackProfileCompleted({ fields_filled: fields as string[], completeness: Math.round(completeness.percentage) });
+    },
+    [user?.id, completeness.percentage],
+  );
 
   const { loadSavedData, clearSavedData } = useAutoSave(profile, "profile-form-draft", true);
   const { status: autoSaveStatus, markAsSaved } = useAutoSaveProfile(profile, {
@@ -354,13 +384,20 @@ const Settings = () => {
       logProfileUpdate(updatedFields);
       clearSavedData();
       markAsSaved(profile);
+      maybeTrackProfileCompleted(profile);
       return true;
     } catch (error: unknown) {
       logger.error("Error updating profile", error);
       toast.error(sanitizeErrorMessage(error) || "Failed to update profile. Please try again.");
       return false;
     }
-  }, [user?.id, profile, markAsSaved, clearSavedData]);
+  }, [user?.id, profile, markAsSaved, clearSavedData, maybeTrackProfileCompleted]);
+
+  // Auto-save writes through useAutoSaveProfile; track completion when it lands too.
+  useEffect(() => {
+    if (autoSaveStatus === "saved") maybeTrackProfileCompleted(profile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSaveStatus]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -386,6 +423,7 @@ const Settings = () => {
   };
 
   const handleSignOut = async () => {
+    trackLogout();
     await signOut();
     navigate("/");
   };
@@ -394,7 +432,7 @@ const Settings = () => {
     if (deleteConfirmText !== "DELETE") return;
     setDeleting(true);
     try {
-      const { error } = await supabase.rpc("delete_user_account" as any);
+      const { error } = await supabase.rpc("delete_user_account");
       if (error) throw error;
 
       toast.success("Account deleted successfully.");
@@ -434,11 +472,7 @@ const Settings = () => {
   const RequiredBadge = () => <span className="text-destructive ml-1">*</span>;
 
   if (authLoading || !isReady || (user && (hospitalLoading || memberLoading))) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <PageSkeleton variant="list" />;
   }
 
   // Hospital profile view
@@ -450,9 +484,9 @@ const Settings = () => {
       rejected: "Rejected",
     };
     const statusColors: Record<string, string> = {
-      approved: "bg-green-500/15 text-green-600 border-green-500/30",
-      pending: "bg-amber-500/15 text-amber-600 border-amber-500/30",
-      rejected: "bg-red-500/15 text-red-600 border-red-500/30",
+      approved: "bg-success/10 text-success border-success/30",
+      pending: "bg-warning/10 text-warning border-warning/30",
+      rejected: "bg-destructive/10 text-destructive border-destructive/30",
     };
     const roleLabels: Record<string, string> = {
       owner: "Owner",
@@ -460,8 +494,10 @@ const Settings = () => {
       viewer: "Viewer",
     };
     return (
-      <CinematicLayout title="Settings" subtitle="Manage your hospital account and preferences">
-        <div className="max-w-3xl mx-auto space-y-6">
+      <PageShell>
+        <SEO title="Settings" path="/settings" noindex />
+        <div className="mx-auto max-w-3xl space-y-6">
+          <PageHeader title="Settings" description="Manage your hospital account and preferences." />
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -582,184 +618,141 @@ const Settings = () => {
             </CardContent>
           </Card>
         </div>
-      </CinematicLayout>
+      </PageShell>
     );
   }
 
+  const autoSaveIndicator = (
+    <span className="flex items-center gap-1.5 text-xs" aria-live="polite">
+      {autoSaveStatus === "saving" && (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <Cloud className="h-3.5 w-3.5" aria-hidden /> Saving…
+        </span>
+      )}
+      {autoSaveStatus === "saved" && (
+        <span className="flex items-center gap-1.5 text-success">
+          <Check className="h-3.5 w-3.5" aria-hidden /> Saved
+        </span>
+      )}
+      {autoSaveStatus === "unsaved" && (
+        <span className="flex items-center gap-1.5 text-warning">
+          <Cloud className="h-3.5 w-3.5" aria-hidden /> Unsaved changes
+        </span>
+      )}
+      {autoSaveStatus === "error" && (
+        <span className="flex items-center gap-1.5 text-destructive">
+          <CloudOff className="h-3.5 w-3.5" aria-hidden /> Save failed
+        </span>
+      )}
+      {autoSaveStatus === "idle" && (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <Check className="h-3.5 w-3.5" aria-hidden /> Auto-save on
+        </span>
+      )}
+    </span>
+  );
+
+  const saveBar = (
+    <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
+      {autoSaveIndicator}
+      <Button type="button" onClick={handleSaveProfileClick} disabled={loading || !user?.id} className="gap-1.5">
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        Save changes
+      </Button>
+    </div>
+  );
+
+  const applyYearOptions = (() => {
+    const y = new Date().getFullYear();
+    return Array.from({ length: 7 }, (_, i) => y + i);
+  })();
+
+  const tabTriggers: { value: string; label: string; icon: typeof User }[] = [
+    { value: "profile", label: "Profile", icon: User },
+    { value: "academic", label: "Academic", icon: SettingsIcon },
+    { value: "notifications", label: "Notifications", icon: Bell },
+    { value: "account", label: "Account", icon: CreditCard },
+  ];
+
   return (
-    <CinematicLayout title="Settings" subtitle="Manage your profile, subscription, and account preferences">
-      <div className="max-w-3xl mx-auto space-y-6">
-        {/* ──────────── Profile Section (Collapsible) ──────────── */}
-        <Collapsible open={profileOpen} onOpenChange={setProfileOpen}>
-          <Card>
-            <CollapsibleTrigger asChild>
-              <button className="w-full text-left">
-                <CardHeader className="cursor-pointer hover:bg-muted/30 transition-colors rounded-t-lg">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center">
-                        <User className="h-5 w-5 text-primary" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-base">Profile</CardTitle>
-                        <CardDescription className="text-xs mt-0.5">
-                          Name, school, resume, and contact info
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <ChevronDown
-                      className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${profileOpen ? "rotate-180" : ""}`}
-                    />
-                  </div>
+    <PageShell>
+      <SEO title="Settings" path="/settings" noindex />
+      <div className="mx-auto max-w-5xl">
+        <PageHeader eyebrow="Settings" title="Your account" description="Profile, academics, notifications and billing." />
+
+        <Tabs
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v);
+            const params = new URLSearchParams(location.search);
+            params.set("tab", v);
+            navigate({ search: params.toString() }, { replace: true });
+          }}
+          orientation="vertical"
+          className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)] md:gap-8"
+        >
+          <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto p-1 scrollbar-none md:sticky md:top-[calc(var(--nav-height)+1.5rem)] md:flex-col md:items-stretch md:self-start">
+            {tabTriggers.map((t) => (
+              <TabsTrigger key={t.value} value={t.value} className="shrink-0 justify-start gap-2 px-3 py-2">
+                <t.icon className="h-4 w-4" aria-hidden />
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          <div className="min-w-0">
+            {/* ─── Profile ─── */}
+            <TabsContent value="profile" className="mt-0 space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Profile</CardTitle>
+                  <CardDescription>How you appear to other students in reviews and Q&amp;A.</CardDescription>
                 </CardHeader>
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="pt-0 space-y-6">
-                {/* Profile Completeness */}
-                <div
-                  className={`rounded-lg p-4 ${isProfileComplete ? "border border-primary/50 bg-primary/5" : "border border-destructive/30 bg-destructive/5"}`}
-                >
-                  <div className="flex items-start gap-4">
-                    <div
-                      className={`h-10 w-10 rounded-full flex items-center justify-center flex-shrink-0 ${isProfileComplete ? "bg-primary/20" : "bg-destructive/20"}`}
-                    >
-                      {isProfileComplete ? (
-                        <CheckCircle2 className="h-5 w-5 text-primary" />
-                      ) : (
-                        <AlertCircle className="h-5 w-5 text-destructive" />
-                      )}
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center justify-between mb-2">
-                        <h3 className="font-medium">
-                          {isProfileComplete ? "Profile Complete!" : "Complete Your Profile"}
-                        </h3>
-                        <span className="text-sm text-muted-foreground">
-                          {completeness.filledCount}/{completeness.total} required fields
-                        </span>
-                      </div>
-                      <Progress value={completeness.percentage} className="h-2" />
-                      {!isProfileComplete && (
-                        <p className="text-sm text-muted-foreground mt-2">
-                          Fill in the required fields to participate in reviews and Q&A.
-                          Missing: {completeness.missingFields.map((f) => f.label).join(", ")}
-                        </p>
-                      )}
-                      {isProfileComplete && (
-                        <p className="text-sm text-muted-foreground mt-2">
-                          You can now leave reviews and participate in Q&A discussions.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Author Card Preview */}
-                <div className="rounded-lg border border-border p-4">
-                  <p className="text-sm font-medium mb-2">Your Author Card Preview</p>
-                  <p className="text-xs text-muted-foreground mb-3">
-                    This is how you'll appear in reviews and Q&A discussions
-                  </p>
-                  <UserProfileBadge
-                    fullName={profile.full_name || null}
-                    university={profile.university || null}
-                    major={profile.major || null}
-                    graduationYear={
-                      profile.graduation_year ? parseInt(profile.graduation_year) : null
-                    }
-                    clinicalHours={
-                      profile.clinical_hours ? parseInt(profile.clinical_hours) : null
-                    }
-                    variant="full"
-                  />
-                </div>
-
-                {/* Manual save + auto-save status */}
-                <div className="flex flex-wrap items-center justify-end gap-2 text-sm">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleSaveProfileClick}
-                    disabled={loading || !user?.id}
-                    className="gap-1.5"
+                <CardContent className="space-y-6">
+                  <div
+                    className={`rounded-xl border p-4 ${isProfileComplete ? "border-primary/30 bg-primary/[0.06]" : "border-warning/30 bg-warning/[0.06]"}`}
                   >
-                    {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                    Save profile
-                  </Button>
-                  {autoSaveStatus === "saving" && (
-                    <span className="flex items-center gap-1.5 text-muted-foreground animate-pulse">
-                      <Cloud className="h-4 w-4" />
-                      Saving...
-                    </span>
-                  )}
-                  {autoSaveStatus === "saved" && (
-                    <span className="flex items-center gap-1.5 text-green-600">
-                      <Check className="h-4 w-4" />
-                      Saved
-                    </span>
-                  )}
-                  {autoSaveStatus === "unsaved" && (
-                    <span className="flex items-center gap-1.5 text-amber-600">
-                      <Cloud className="h-4 w-4" />
-                      Unsaved changes
-                    </span>
-                  )}
-                  {autoSaveStatus === "error" && (
-                    <span className="flex items-center gap-1.5 text-destructive">
-                      <CloudOff className="h-4 w-4" />
-                      Save failed
-                    </span>
-                  )}
-                  {autoSaveStatus === "idle" && (
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <Check className="h-4 w-4" />
-                      Auto-save on
-                    </span>
-                  )}
-                </div>
-
-                {/* Profile Form */}
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  {/* Basic Information */}
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">Basic Information</h3>
-                    <p className="text-xs text-muted-foreground -mt-2">
-                      Fields marked with <span className="text-destructive">*</span> are required. Click{" "}
-                      <span className="font-medium text-foreground">Save profile</span> to save your changes (recommended). Auto-save may also run after you stop typing.
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        {isProfileComplete ? (
+                          <CheckCircle2 className="h-4 w-4 text-brand-soft" aria-hidden />
+                        ) : (
+                          <AlertCircle className="h-4 w-4 text-warning" aria-hidden />
+                        )}
+                        {isProfileComplete ? "Profile complete" : "Complete your profile"}
+                      </p>
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {completeness.filledCount}/{completeness.total} required
+                      </span>
+                    </div>
+                    <Progress value={completeness.percentage} className="h-1.5" />
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {isProfileComplete
+                        ? "You can leave reviews and take part in Q&A."
+                        : `Needed for reviews and Q&A. Missing: ${completeness.missingFields.map((f) => f.label).join(", ")}.`}
                     </p>
+                  </div>
 
+                  <form onSubmit={handleSubmit} className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="email" className="flex items-center gap-2">
-                        <Mail className="h-4 w-4 text-muted-foreground" />
-                        Email Address
+                        <Mail className="h-4 w-4 text-muted-foreground" aria-hidden />
+                        Email
                       </Label>
-                      <div className="relative">
-                        <Input
-                          id="email"
-                          type="email"
-                          value={user?.email || ""}
-                          disabled
-                          className="bg-muted/50 text-muted-foreground cursor-not-allowed"
-                        />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">
-                          Cannot be changed
-                        </span>
-                      </div>
+                      <Input id="email" type="email" value={user?.email || ""} disabled className="cursor-not-allowed text-muted-foreground" />
+                      <p className="text-xs text-muted-foreground">Your sign-in email can't be changed here.</p>
                     </div>
 
-                    <div className="grid md:grid-cols-2 gap-4">
+                    <div className="grid gap-4 md:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor="full_name">
-                          Full Name
+                          Full name
                           {isFieldRequired("full_name") && <RequiredBadge />}
                         </Label>
                         <Input
                           id="full_name"
                           value={profile.full_name}
-                          onChange={(e) =>
-                            setProfile({ ...profile, full_name: e.target.value.slice(0, 100) })
-                          }
+                          onChange={(e) => setProfile({ ...profile, full_name: e.target.value.slice(0, 100) })}
                           maxLength={100}
                           required
                         />
@@ -770,21 +763,19 @@ const Settings = () => {
                           id="phone"
                           type="tel"
                           value={profile.phone}
-                          onChange={(e) =>
-                            setProfile({ ...profile, phone: e.target.value.slice(0, 20) })
-                          }
+                          onChange={(e) => setProfile({ ...profile, phone: e.target.value.slice(0, 20) })}
                           maxLength={20}
                         />
                       </div>
                     </div>
 
-                    <div className="grid md:grid-cols-2 gap-4">
+                    <div className="grid gap-4 md:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor="city">City</Label>
                         <CityAutocomplete
                           value={profile.city}
                           onValueChange={(value) => setProfile({ ...profile, city: value })}
-                          placeholder="Search for a city..."
+                          placeholder="Search for a city…"
                           disabled={loading}
                         />
                       </div>
@@ -795,335 +786,322 @@ const Settings = () => {
                           value={profile.state}
                           onValueChange={(value) => setProfile({ ...profile, state: value })}
                           options={US_STATES}
-                          placeholder="Type or select state..."
+                          placeholder="Type or select state…"
                           disabled={loading}
                         />
                       </div>
                     </div>
-                  </div>
+                  </form>
 
-                  {/* Academic Information */}
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">Academic Information</h3>
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="university">
-                          University
-                          {isFieldRequired("university") && <RequiredBadge />}
-                        </Label>
-                        <DatalistInput
-                          id="university"
-                          value={profile.university}
-                          onValueChange={(value) => setProfile({ ...profile, university: value })}
-                          options={COMMON_UNIVERSITIES}
-                          placeholder="Type or select university..."
-                          disabled={loading}
-                          allowCustom={true}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="major">
-                          Major
-                          {isFieldRequired("major") && <RequiredBadge />}
-                        </Label>
-                        <DatalistInput
-                          id="major"
-                          value={profile.major}
-                          onValueChange={(value) => setProfile({ ...profile, major: value })}
-                          options={COMMON_MAJORS}
-                          placeholder="Type or select major..."
-                          disabled={loading}
-                          allowCustom={true}
-                        />
-                      </div>
-                    </div>
+                  {saveBar}
+                </CardContent>
+              </Card>
 
-                    <div className="grid md:grid-cols-3 gap-4">
-                      <div className="space-y-2">
-                        <Label htmlFor="gpa">GPA</Label>
-                        <Input
-                          id="gpa"
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max="4"
-                          value={profile.gpa}
-                          onChange={(e) => setProfile({ ...profile, gpa: e.target.value })}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="graduation_year">
-                          Graduation Year
-                          {isFieldRequired("graduation_year") && <RequiredBadge />}
-                        </Label>
-                        <DatalistInput
-                          id="graduation_year"
-                          value={profile.graduation_year}
-                          onValueChange={(value) =>
-                            setProfile({ ...profile, graduation_year: value })
-                          }
-                          options={graduationYears.map(String)}
-                          placeholder="Type or select graduation year..."
-                          disabled={loading}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="clinical_hours">Clinical Hours</Label>
-                        <Input
-                          id="clinical_hours"
-                          type="number"
-                          value={profile.clinical_hours}
-                          onChange={(e) =>
-                            setProfile({ ...profile, clinical_hours: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Author card preview</CardTitle>
+                  <CardDescription>This is how your name appears on reviews and answers.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <UserProfileBadge
+                    fullName={profile.full_name || null}
+                    university={profile.university || null}
+                    major={profile.major || null}
+                    graduationYear={profile.graduation_year ? parseInt(profile.graduation_year) : null}
+                    clinicalHours={profile.clinical_hours ? parseInt(profile.clinical_hours) : null}
+                    variant="full"
+                  />
+                </CardContent>
+              </Card>
+            </TabsContent>
 
+            {/* ─── Academic ─── */}
+            <TabsContent value="academic" className="mt-0 space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Academics</CardTitle>
+                  <CardDescription>School, major and where you are in the application cycle.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="pre_med_track">Pre-Med Track</Label>
-                      <Input
-                        id="pre_med_track"
-                        value={profile.pre_med_track}
-                        onChange={(e) =>
-                          setProfile({ ...profile, pre_med_track: e.target.value.slice(0, 100) })
-                        }
-                        placeholder="e.g., Traditional, Post-Bacc, Career Changer"
-                        maxLength={100}
+                      <Label htmlFor="university">
+                        University
+                        {isFieldRequired("university") && <RequiredBadge />}
+                      </Label>
+                      <DatalistInput
+                        id="university"
+                        value={profile.university}
+                        onValueChange={(value) => setProfile({ ...profile, university: value })}
+                        options={COMMON_UNIVERSITIES}
+                        placeholder="Type or select university…"
+                        disabled={loading}
+                        allowCustom={true}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="major">
+                        Major
+                        {isFieldRequired("major") && <RequiredBadge />}
+                      </Label>
+                      <DatalistInput
+                        id="major"
+                        value={profile.major}
+                        onValueChange={(value) => setProfile({ ...profile, major: value })}
+                        options={COMMON_MAJORS}
+                        placeholder="Type or select major…"
+                        disabled={loading}
+                        allowCustom={true}
                       />
                     </div>
                   </div>
 
-                  {/* Resume Upload */}
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold">Resume</h3>
+                  <div className="grid gap-4 md:grid-cols-3">
                     <div className="space-y-2">
-                      <Label htmlFor="resume">Upload Resume</Label>
-                      <div className="flex items-center gap-4">
-                        <Input
-                          id="resume"
-                          type="file"
-                          accept=".pdf,.doc,.docx"
-                          onChange={handleUploadResume}
-                          disabled={uploading}
-                          className="flex-1"
-                        />
-                        {uploading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
-                      </div>
-                      {profile.resume_url && resumeSignedUrl && (
-                        <p className="text-sm text-muted-foreground flex items-center gap-2">
-                          Current resume:{" "}
-                          <button
-                            type="button"
-                            onClick={handleResumeView}
-                            className="text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            Download Resume <ExternalLink className="h-3 w-3" />
-                          </button>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </form>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
-
-        {/* ──────────── Settings Section (Collapsible) ──────────── */}
-        <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen}>
-          <Card>
-            <CollapsibleTrigger asChild>
-              <button className="w-full text-left">
-                <CardHeader className="cursor-pointer hover:bg-muted/30 transition-colors rounded-t-lg">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center">
-                        <SettingsIcon className="h-5 w-5 text-muted-foreground" />
-                      </div>
-                      <div>
-                        <CardTitle className="text-base">Settings</CardTitle>
-                        <CardDescription className="text-xs mt-0.5">
-                          Subscription, notifications, and account actions
-                        </CardDescription>
-                      </div>
-                    </div>
-                    <ChevronDown
-                      className={`h-5 w-5 text-muted-foreground transition-transform duration-200 ${settingsOpen ? "rotate-180" : ""}`}
-                    />
-                  </div>
-                </CardHeader>
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className="pt-0 space-y-6">
-                {/* Subscription Management */}
-                <div className="rounded-lg border border-border p-4 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="h-4 w-4 text-muted-foreground" />
-                    <h3 className="font-medium">Subscription</h3>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium">Current Plan</p>
-                      <div className="flex items-center gap-2">
-                        {isPremium ? (
-                          <>
-                            <span className="inline-flex items-center gap-1 text-sm text-amber-400 font-medium">
-                              <Sparkles className="h-3.5 w-3.5" />
-                              Premium
-                            </span>
-                            {premiumExpiresAt && (
-                              <span className="text-xs text-muted-foreground">
-                                (access until{" "}
-                                {new Date(premiumExpiresAt).toLocaleDateString()})
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-sm text-muted-foreground">Free</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {isPremium ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-destructive border-destructive/30 hover:bg-destructive/10"
-                        onClick={() => setCancelModalOpen(true)}
-                      >
-                        Cancel Subscription
-                      </Button>
-                    ) : (
-                      <Button variant="default" size="sm" className="gap-1.5" asChild>
-                        <Link to="/premium">
-                          Upgrade <ArrowRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Notifications */}
-                <div className="rounded-lg border border-border p-4 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <Bell className="h-4 w-4 text-muted-foreground" />
-                    <h3 className="font-medium">Notifications</h3>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <Label htmlFor="email-opt-in-toggle" className="font-medium text-sm">
-                        Email Updates
+                      <Label htmlFor="graduation_year">
+                        Graduation year
+                        {isFieldRequired("graduation_year") && <RequiredBadge />}
                       </Label>
-                      <p className="text-xs text-muted-foreground">
-                        Receive updates about new clinical opportunities and platform features
-                      </p>
+                      <DatalistInput
+                        id="graduation_year"
+                        value={profile.graduation_year}
+                        onValueChange={(value) => setProfile({ ...profile, graduation_year: value })}
+                        options={graduationYears.map(String)}
+                        placeholder="Select year…"
+                        disabled={loading}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="gpa">GPA</Label>
+                      <Input
+                        id="gpa"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="4"
+                        inputMode="decimal"
+                        value={profile.gpa}
+                        onChange={(e) => setProfile({ ...profile, gpa: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="clinical_hours">Clinical hours (self-reported)</Label>
+                      <Input
+                        id="clinical_hours"
+                        type="number"
+                        inputMode="numeric"
+                        value={profile.clinical_hours}
+                        onChange={(e) => setProfile({ ...profile, clinical_hours: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="pre_med_track">Track</Label>
+                      <Input
+                        id="pre_med_track"
+                        value={profile.pre_med_track}
+                        onChange={(e) => setProfile({ ...profile, pre_med_track: e.target.value.slice(0, 100) })}
+                        placeholder="e.g. Traditional, post-bacc, career changer"
+                        maxLength={100}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="apply_year">Planned application year</Label>
+                      <Select
+                        value={applyYear ? String(applyYear) : "none"}
+                        onValueChange={(v) => {
+                          const y = v === "none" ? null : parseInt(v, 10);
+                          setApplyYear(y);
+                          writeApplyYear(y);
+                          toast.success(y ? `Dashboard pace now targets June ${y}.` : "Application year cleared.");
+                        }}
+                      >
+                        <SelectTrigger id="apply_year">
+                          <SelectValue placeholder="Not sure yet" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Not sure yet</SelectItem>
+                          {applyYearOptions.map((y) => (
+                            <SelectItem key={y} value={String(y)}>
+                              {y} cycle
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">Used for the weekly pace on your dashboard. Stored on this device.</p>
+                    </div>
+                  </div>
+
+                  {saveBar}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Resume</CardTitle>
+                  <CardDescription>PDF, DOC or DOCX, up to 5 MB. Shared only with sites you apply to.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <Input
+                      id="resume"
+                      type="file"
+                      accept=".pdf,.doc,.docx"
+                      onChange={handleUploadResume}
+                      disabled={uploading}
+                      className="flex-1"
+                      aria-label="Upload resume"
+                    />
+                    {uploading && <Loader2 className="h-5 w-5 animate-spin text-primary" aria-label="Uploading" />}
+                  </div>
+                  {profile.resume_url && resumeSignedUrl && (
+                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Upload className="h-4 w-4" aria-hidden /> Resume on file.
+                      <button type="button" onClick={handleResumeView} className="inline-flex items-center gap-1 text-brand-soft hover:underline">
+                        Download <ExternalLink className="h-3 w-3" aria-hidden />
+                      </button>
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* ─── Notifications ─── */}
+            <TabsContent value="notifications" className="mt-0">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Notifications</CardTitle>
+                  <CardDescription>Choose what we email you about.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  <div className="flex items-center justify-between gap-4 rounded-xl border border-border p-4">
+                    <div className="space-y-1">
+                      <Label htmlFor="email-opt-in-toggle" className="text-sm font-medium">
+                        Opportunity and product updates
+                      </Label>
+                      <p className="text-xs text-muted-foreground">New clinical opportunities near you and occasional feature news.</p>
                     </div>
                     <Switch
                       id="email-opt-in-toggle"
                       checked={profile.email_opt_in}
-                      onCheckedChange={(checked) => {
-                        setProfile({ ...profile, email_opt_in: checked });
-                      }}
+                      onCheckedChange={(checked) => setProfile({ ...profile, email_opt_in: checked })}
                     />
                   </div>
-                </div>
+                  <p className="text-xs text-muted-foreground">
+                    Account emails (verification, password resets, application updates) are always sent.
+                  </p>
+                  {saveBar}
+                </CardContent>
+              </Card>
+            </TabsContent>
 
-                {/* Account Actions */}
-                <div className="rounded-lg border border-border p-4 space-y-4">
-                  <div className="flex items-center gap-2">
-                    <LogOut className="h-4 w-4 text-muted-foreground" />
-                    <h3 className="font-medium">Account</h3>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium">Sign Out</p>
-                      <p className="text-xs text-muted-foreground">
-                        Sign out of your account on this device
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSignOut}
-                    >
-                      <LogOut className="mr-2 h-3.5 w-3.5" />
-                      Log Out
-                    </Button>
-                  </div>
-
-                  <div className="border-t border-border pt-4">
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium text-destructive">Delete Account</p>
-                        <p className="text-xs text-muted-foreground">
-                          Permanently delete your account and all associated data
+            {/* ─── Account ─── */}
+            <TabsContent value="account" className="mt-0 space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Plan</CardTitle>
+                  <CardDescription>Searching, saving and tracking hours are free forever.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      {isPremium ? (
+                        <p className="flex items-center gap-1.5 font-medium text-premium">
+                          <Sparkles className="h-4 w-4" aria-hidden /> Premium
                         </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => setDeleteModalOpen(true)}
-                      >
-                        <Trash2 className="mr-2 h-3.5 w-3.5" />
-                        Delete Account
-                      </Button>
+                      ) : (
+                        <p className="font-medium text-foreground">Free</p>
+                      )}
+                      {isPremium && premiumExpiresAt && (
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Access until {new Date(premiumExpiresAt).toLocaleDateString()}
+                        </p>
+                      )}
                     </div>
+                    {isPremium ? (
+                      <Button variant="outline" size="sm" className="border-destructive/30 text-destructive hover:bg-destructive/10" onClick={() => setCancelModalOpen(true)}>
+                        Cancel subscription
+                      </Button>
+                    ) : (
+                      <Button size="sm" className="gap-1.5" asChild>
+                        <Link to="/premium">
+                          See Premium <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                        </Link>
+                      </Button>
+                    )}
                   </div>
-                </div>
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Session</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm text-muted-foreground">Sign out of ClinicalHours on this device.</p>
+                  <Button type="button" variant="outline" size="sm" onClick={handleSignOut}>
+                    <LogOut className="mr-2 h-3.5 w-3.5" aria-hidden /> Sign out
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card className="border-destructive/25">
+                <CardHeader>
+                  <CardTitle className="text-destructive">Delete account</CardTitle>
+                  <CardDescription>Permanently delete your account, saved opportunities, hours and applications.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button type="button" variant="destructive" size="sm" onClick={() => setDeleteModalOpen(true)}>
+                    <Trash2 className="mr-2 h-3.5 w-3.5" aria-hidden /> Delete account
+                  </Button>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </div>
+        </Tabs>
       </div>
 
       {/* Delete Account Modal */}
-      <Dialog open={deleteModalOpen} onOpenChange={(open) => {
-        setDeleteModalOpen(open);
-        if (!open) setDeleteConfirmText("");
-      }}>
+      <Dialog
+        open={deleteModalOpen}
+        onOpenChange={(open) => {
+          setDeleteModalOpen(open);
+          if (!open) setDeleteConfirmText("");
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Account</DialogTitle>
+            <DialogTitle className="text-destructive">Delete account</DialogTitle>
             <DialogDescription>
-              This action is permanent. All your data, saved opportunities, and application
-              history will be deleted forever.
+              This is permanent. Your saved opportunities, logged hours, reflections and application history will be deleted.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-muted-foreground">
-              Type <span className="font-mono font-semibold text-foreground">DELETE</span> to
-              confirm.
-            </p>
+          <div className="space-y-3 py-2">
+            <Label htmlFor="delete-confirm" className="text-sm font-normal text-muted-foreground">
+              Type <span className="font-mono font-semibold text-foreground">DELETE</span> to confirm.
+            </Label>
             <Input
+              id="delete-confirm"
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
-              placeholder="Type DELETE to confirm"
+              placeholder="DELETE"
               className="font-mono"
+              autoComplete="off"
             />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteModalOpen(false)} disabled={deleting}>
               Cancel
             </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteAccount}
-              disabled={deleteConfirmText !== "DELETE" || deleting}
-            >
+            <Button variant="destructive" onClick={handleDeleteAccount} disabled={deleteConfirmText !== "DELETE" || deleting}>
               {deleting ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Deleting...
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> Deleting…
                 </>
               ) : (
-                "Delete My Account"
+                "Delete my account"
               )}
             </Button>
           </DialogFooter>
@@ -1134,34 +1112,26 @@ const Settings = () => {
       <Dialog open={cancelModalOpen} onOpenChange={setCancelModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Cancel Subscription</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to cancel? You'll lose access to premium features at the end
-              of your billing period.
-            </DialogDescription>
+            <DialogTitle>Cancel subscription?</DialogTitle>
+            <DialogDescription>You'll keep Premium until the end of your billing period, then move to the free plan.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCancelModalOpen(false)} disabled={cancelling}>
-              Keep Subscription
+              Keep Premium
             </Button>
-            <Button
-              variant="destructive"
-              onClick={handleCancelSubscription}
-              disabled={cancelling}
-            >
+            <Button variant="destructive" onClick={handleCancelSubscription} disabled={cancelling}>
               {cancelling ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Cancelling...
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> Cancelling…
                 </>
               ) : (
-                "Yes, Cancel"
+                "Yes, cancel"
               )}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </CinematicLayout>
+    </PageShell>
   );
 };
 

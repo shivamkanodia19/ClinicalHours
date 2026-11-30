@@ -1,119 +1,196 @@
-import { useCallback, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import AdminKPIGrid from '@/components/analytics/AdminKPIGrid';
-import AdminAnalyticsFilters from '@/components/analytics/AdminAnalyticsFilters';
-import AdminTrendCharts from '@/components/analytics/AdminTrendCharts';
-import AdminAttentionPanel from '@/components/analytics/AdminAttentionPanel';
-import LiveEventsPanel from '@/components/analytics/LiveEventsPanel';
-import PromotionFunnelChart from '@/components/analytics/PromotionFunnel';
-import {
-  fetchAdminKPIs,
-  fetchAdminTimeSeries,
-  fetchAdminStudentSummaries,
-  fetchClinicOptions,
-  fetchPromotionFunnel,
-  type TimeSeriesMetric,
-} from '@/lib/analytics/api';
-import { resolveAdminDateRange, type AdminTimeRange } from '@/lib/analytics/timeRanges';
-import { analyticsQueryKeys } from '@/hooks/useAnalyticsRealtime';
-import { useNavigate } from 'react-router-dom';
-import AnalyticsBackendBanner from '@/components/analytics/AnalyticsBackendBanner';
-import { useAnalyticsBackendStatus } from '@/hooks/useAnalyticsBackendStatus';
+import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { AnalyticsHeader } from "@/components/analytics/AnalyticsHeader";
+import { KpiCard } from "@/components/analytics/KpiCard";
+import { ReportCard, ReportState } from "@/components/analytics/ReportCard";
+import { TrendChart } from "@/components/analytics/TrendChart";
+
+import { Skeleton } from "@/components/ui/skeleton";
+import { DEFINITIONS } from "@/lib/analytics/definitions";
+import { fmtInt, fmtNumber, fmtPct } from "@/lib/analytics/format";
+import { useChartGaps, useOverview, useTimeseries } from "@/lib/analytics/hooks";
+import { useAnalyticsRange } from "@/lib/analytics/range";
+import type { OverviewMetricKey, OverviewMetrics } from "@/lib/analytics/api";
+
+interface KpiDef {
+  key: OverviewMetricKey;
+  label: string;
+  format?: (n: number | null) => string;
+  rate?: boolean;
+  sub?: (m: OverviewMetrics) => string | null;
+}
+
+const KPIS: KpiDef[] = [
+  { key: "visitors", label: "Visitors", sub: (m) => `${fmtInt(m.anon_visitors)} not signed in` },
+  { key: "sessions", label: "Sessions", sub: (m) => `${fmtInt(m.page_views)} page views` },
+  { key: "new_signups", label: "New signups" },
+  {
+    key: "visitor_to_signup_rate",
+    label: "Visitor → signup",
+    format: (n) => fmtPct(n, 2),
+    rate: true,
+    sub: () => "signups ÷ anonymous visitors",
+  },
+  { key: "active_students", label: "Active students" },
+  { key: "returning_students", label: "Returning students", sub: () => "active on 2+ days" },
+  {
+    key: "opportunity_views",
+    label: "Opportunity views",
+    sub: (m) => `${fmtInt(m.opportunity_page_views)} detail page views`,
+  },
+  { key: "outbound_apply_clicks", label: "Outbound apply clicks", sub: (m) => `${fmtInt(m.apply_started)} internal applies started` },
+  { key: "searches", label: "Searches" },
+  { key: "saves", label: "Saves" },
+  { key: "hours_logged", label: "Hours logged", format: (n) => fmtNumber(n), sub: (m) => `${fmtInt(m.hours_entries)} entries` },
+  { key: "applications", label: "Applications submitted" },
+];
 
 export default function OverviewPage() {
-  const navigate = useNavigate();
-  const { ready: backendReady } = useAnalyticsBackendStatus();
-  const [timeRange, setTimeRange] = useState<AdminTimeRange>('30d');
-  const [clinicId, setClinicId] = useState<string | null>(null);
-  const dateRange = useMemo(() => resolveAdminDateRange(timeRange), [timeRange]);
+  const { range } = useAnalyticsRange();
+  const overview = useOverview(range);
+  const gaps = useChartGaps();
 
-  const { data: kpis, isLoading: kpisLoading, refetch: refetchKpis } = useQuery({
-    queryKey: analyticsQueryKeys.kpis(dateRange.since.toISOString(), dateRange.until.toISOString(), clinicId),
-    queryFn: () => fetchAdminKPIs(dateRange.since, dateRange.until, clinicId),
-  });
+  const visitors = useTimeseries("visitors", range);
+  const signups = useTimeseries("signups", range);
+  const wau = useTimeseries("wau", range);
+  const mau = useTimeseries("mau", range);
+  const applyClicks = useTimeseries("outbound_apply_clicks", range);
 
-  const { data: summaries = [], isLoading: studentsLoading } = useQuery({
-    queryKey: analyticsQueryKeys.students(),
-    queryFn: fetchAdminStudentSummaries,
-  });
-
-  const { data: clinics = [] } = useQuery({
-    queryKey: [...analyticsQueryKeys.all, 'clinics'],
-    queryFn: fetchClinicOptions,
-  });
-
-  const { data: funnel, isLoading: funnelLoading } = useQuery({
-    queryKey: analyticsQueryKeys.funnel(dateRange.since.toISOString(), dateRange.until.toISOString()),
-    queryFn: () => fetchPromotionFunnel(dateRange.since, dateRange.until),
-  });
-
-  const metrics: TimeSeriesMetric[] = ['new_users', 'active_users', 'logins', 'applications', 'evaluations'];
-
-  const chartQueries = useQuery({
-    queryKey: [...analyticsQueryKeys.all, 'charts', timeRange, clinicId],
-    queryFn: async () => {
-      const results = await Promise.all(
-        metrics.map(async (metric) => ({
-          metric,
-          data: await fetchAdminTimeSeries(metric, dateRange.since, dateRange.until, dateRange.granularity, clinicId),
-        }))
-      );
-      return Object.fromEntries(results.map((r) => [r.metric, r.data]));
-    },
-  });
-
-  const profileNames = useMemo(() => {
-    const map: Record<string, string> = {};
-    summaries.forEach((s) => { if (s.full_name && s.id) map[s.id] = s.full_name; });
-    return map;
-  }, [summaries]);
-
-  const refresh = useCallback(() => {
-    refetchKpis();
-    chartQueries.refetch();
-  }, [refetchKpis, chartQueries]);
-
-  const loading = kpisLoading || studentsLoading;
+  const m = overview.data;
+  const prevLabel = useMemo(() => `prev. ${range.days}d`, [range.days]);
 
   return (
     <div className="space-y-6">
-      <AnalyticsBackendBanner show={backendReady === false} />
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">Overview</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Student growth pulse — {dateRange.label.toLowerCase()}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-wrap">
-          <AdminAnalyticsFilters
-            timeRange={timeRange}
-            onTimeRangeChange={setTimeRange}
-            clinicId={clinicId}
-            onClinicChange={setClinicId}
-            clinics={clinics}
-          />
-          <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
-        </div>
-      </div>
+      <AnalyticsHeader
+        title="Overview"
+        description="Real student-side traffic only: bots, staff, admin and hospital accounts are filtered out on the server."
+      />
 
-      <AdminKPIGrid kpis={kpis ?? null} loading={kpisLoading} />
+      {overview.isError && !m ? (
+        <ReportCard title="Key metrics">
+          <ReportState query={overview}>{() => null}</ReportState>
+        </ReportCard>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {KPIS.map((k) => {
+            const cur = m ? (m[k.key] as number | null) : null;
+            const prev = m ? (m.previous[k.key] as number | null) : null;
+            const fmt = k.format ?? fmtInt;
+            return (
+              <KpiCard
+                key={k.key}
+                label={k.label}
+                loading={!m}
+                value={fmt(cur)}
+                current={cur}
+                previous={prev}
+                previousLabel={prevLabel}
+                formatPrevious={fmt}
+                deltaMode={k.rate ? "points" : "relative"}
+                definition={DEFINITIONS[k.key as keyof typeof DEFINITIONS]}
+                sub={m && k.sub ? k.sub(m) : undefined}
+              />
+            );
+          })}
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <PromotionFunnelChart funnel={funnel ?? null} loading={funnelLoading} />
-        <LiveEventsPanel profileNames={profileNames} />
+        <ReportCard title="Visitors" info={DEFINITIONS.visitors} description={`Distinct browsers per ${range.granularity}`}>
+          <ReportState query={visitors} skeleton={<Skeleton className="h-[220px] w-full" />}>
+            {(data) => (
+              <TrendChart
+                ariaLabel="Visitors over time"
+                granularity={range.granularity}
+                gaps={gaps}
+                series={[{ key: "visitors", label: "Visitors", data, color: 1 }]}
+              />
+            )}
+          </ReportState>
+        </ReportCard>
+
+        <ReportCard title="New signups" info={DEFINITIONS.signups} description={`Student accounts created per ${range.granularity}`}>
+          <ReportState query={signups} skeleton={<Skeleton className="h-[220px] w-full" />}>
+            {(data) => (
+              <TrendChart
+                ariaLabel="New student signups over time"
+                granularity={range.granularity}
+                gaps={gaps}
+                series={[{ key: "signups", label: "Signups", data, color: 1 }]}
+              />
+            )}
+          </ReportState>
+        </ReportCard>
+
+        <ReportCard
+          title="Weekly and monthly active students"
+          info={
+            <>
+              {DEFINITIONS.wau} {DEFINITIONS.mau}
+            </>
+          }
+          description="Trailing 7- and 30-day distinct active students"
+        >
+          <ReportState
+            query={{
+              data: wau.data && mau.data ? { wau: wau.data, mau: mau.data } : undefined,
+              isLoading: wau.isLoading || mau.isLoading,
+              isError: wau.isError || mau.isError,
+              error: wau.error ?? mau.error,
+              refetch: () => {
+                wau.refetch();
+                mau.refetch();
+              },
+            }}
+            skeleton={<Skeleton className="h-[244px] w-full" />}
+          >
+            {(d) => (
+              <TrendChart
+                ariaLabel="Weekly and monthly active students over time"
+                granularity={range.granularity}
+                gaps={gaps}
+                series={[
+                  { key: "mau", label: "Monthly active (MAU)", data: d.mau, color: 1 },
+                  { key: "wau", label: "Weekly active (WAU)", data: d.wau, color: 2 },
+                ]}
+              />
+            )}
+          </ReportState>
+        </ReportCard>
+
+        <ReportCard
+          title="Outbound apply clicks"
+          info={DEFINITIONS.outbound_apply_clicks}
+          description="Clicks to an opportunity's own site"
+          actions={
+            <Link
+              to="/analytics/content"
+              className="inline-flex items-center gap-1 text-xs text-brand-soft hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Top opportunities <ArrowRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          }
+        >
+          <ReportState query={applyClicks} skeleton={<Skeleton className="h-[220px] w-full" />}>
+            {(data) => (
+              <>
+                <TrendChart
+                  ariaLabel="Outbound apply clicks over time"
+                  granularity={range.granularity}
+                  gaps={gaps}
+                  series={[{ key: "apply", label: "Apply clicks", data, color: 1 }]}
+                />
+                {data.every((p) => p.value === 0) && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    No clicks recorded yet. This event starts when the v2 tracking call sites are deployed.
+                  </p>
+                )}
+              </>
+            )}
+          </ReportState>
+        </ReportCard>
       </div>
-
-      <AdminTrendCharts series={chartQueries.data ?? {}} loading={chartQueries.isLoading} />
-
-      <AdminAttentionPanel
-        students={summaries}
-        onSelect={(id) => navigate(`/analytics/students/${id}`)}
-      />
     </div>
   );
 }
