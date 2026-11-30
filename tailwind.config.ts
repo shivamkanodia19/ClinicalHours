@@ -78,6 +78,8 @@ export default {
           DEFAULT: "hsl(var(--info))",
           foreground: "hsl(var(--info-foreground))",
         },
+        peach: "hsl(var(--peach))",
+        sky: "hsl(var(--sky))",
         indigo: {
           DEFAULT: "hsl(var(--indigo))",
           foreground: "hsl(var(--indigo-foreground))",

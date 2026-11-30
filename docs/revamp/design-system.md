@@ -12,8 +12,8 @@ The source files are:
 
 ## Principles
 - **Dark only.** The theme is forced dark (`next-themes forcedTheme="dark"`), and `:root` and `.dark` share one palette. Never add `dark:` variants.
-- **Calm.** Near-black ink with faint teal/indigo aurora glows, 1px hairline borders, and soft shadows. Use glass (`.glass`) only on nav bars and overlays.
-- **One accent.** Teal is the brand. Use indigo sparingly, for a second data series or a gradient end. Amber (`premium`) is only for paid features.
+- **Calm.** Near-black ink with faint coral/violet aurora glows, 1px hairline borders, and soft shadows. Use glass (`.glass`) only on nav bars and overlays.
+- **One accent.** Coral (from the logo) is the brand. Use violet (`--indigo` token) sparingly, for a second data series or a gradient end. Amber (`premium`) is only for paid features.
 - **Mobile-first.** Use a 16px gutter (`container`). Touch targets are opt-in with `.touch-target`; there is no global 44px rule. Use `min-h-dvh`/`svh`, never `h-screen`, for full-height blocks.
 
 ## Color tokens
@@ -29,9 +29,10 @@ Each token is an HSL triplet. Use it through Tailwind, and opacity modifiers wor
 | `--surface-overlay` | `bg-surface-overlay` | menus, active tabs, tooltips |
 | `--border` (≈ white/8%) | `border-border` (default border) | hairlines |
 | `--border-strong` (≈ white/14%) | `border-border-strong` | inputs, outline buttons, dialogs |
-| `--primary` 168 76% 42% | `bg-primary`, `text-primary` | CTAs, focus ring, key data |
-| `--primary-soft` 168 70% 60% | `text-brand-soft` | accent text and icons on dark |
-| `--indigo` 234 89% 70% | `text-indigo`, `bg-indigo/10` | secondary accent (sparingly) |
+| `--primary` 4 50% 62% (logo coral) | `bg-primary`, `text-primary` | CTAs, focus ring, key data |
+| `--primary-soft` 10 62% 76% | `text-brand-soft` | accent text and icons on dark |
+| `--indigo` 272 22% 72% (logo violet) | `text-indigo`, `bg-indigo/10` | secondary accent (sparingly) |
+| `--peach` 18 52% 74% / `--sky` 199 34% 78% | `text-peach`, `text-sky` | logo sweep, gradients, second chart series |
 | `--success` / `--warning` / `--destructive` / `--info` | `text-success`, `bg-warning/10`… | status |
 | `--premium` (amber) | `text-premium`, `border-premium/30` | premium badges and gates only |
 | `--ring` | `ring-ring` | focus |

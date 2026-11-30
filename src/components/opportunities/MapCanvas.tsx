@@ -106,8 +106,8 @@ export default function MapCanvas({
         map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-left");
 
         const primary = tokenColor("primary");
-        const primarySoft = tokenColor("primary-soft", 1, "hsl(168, 70%, 60%)");
-        const indigo = tokenColor("indigo", 1, "hsl(234, 89%, 70%)");
+        const primarySoft = tokenColor("primary-soft", 1, "hsl(10, 62%, 76%)");
+        const indigo = tokenColor("indigo", 1, "hsl(272, 22%, 72%)");
         const info = tokenColor("info", 1, "hsl(210, 90%, 64%)");
         const warning = tokenColor("warning", 1, "hsl(38, 92%, 55%)");
         const ink = tokenColor("background", 1, "hsl(222, 22%, 5%)");
