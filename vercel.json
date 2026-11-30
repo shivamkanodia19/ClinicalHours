@@ -103,7 +103,7 @@
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/app-shell.html"
+      "destination": "/app-shell"
     }
   ]
 }
