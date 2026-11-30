@@ -1,0 +1,97 @@
+[
+ {
+  "angle": "github-systems",
+  "key_takeaways": [
+   "The 'sloppy' feeling comes from system gaps, not from missing features. Crafted open-source systems share five traits: (1) tokens with named jobs (12-step or 10-step ramps where steps map to background, border, solid and text), (2) one neutral family paired on purpose with one accent, (3) a tiny set of radii, weights (400 and 500) and shadows, (4) hierarchy from 1px borders and surface steps instead of glows and floating cards, (5) tight letter-spacing at large sizes.",
+   "Do not adopt a new library. Keep Tailwind + Radix and rebuild the tokens. Generate light and dark 12-step ramps for coral #ca7670, violet #8f8099, slate #4c5466 and a warm sand neutral with the Radix Colors custom-scale tool (or author them in OKLCH like Oxide), then map shadcn's CSS variables onto the steps. This alone removes most of the template look.",
+   "Drop forced dark mode and the aurora glows. Every reference above (Primer, Radix, Geist, Oxide's light option) defaults to flat surfaces with hairline borders. The logo sits on white and the palette is pastel, so a warm-white or sand light theme (sand-1 to sand-3 backgrounds) will match the brand far better, with dark mode as a real second theme.",
+   "Replace grids of identical cards with divided rows for the 9,516-item directory (Primer and Carbon lists, Cloudscape's property-filter chips and split-panel detail). Keep cards for the few places where a thing is genuinely a card, such as a saved hours summary.",
+   "Cut the template tells: eyebrow labels over every section, icon-in-rounded-square on every item, a badge pill on every card, 'Open ->' links, two sans fonts, glass nav. Keep uppercase mono for true data labels only (Oxide's rule). Use one UI font, optionally with one serif for display headings.",
+   "Motion and elevation: one duration (about 150ms), one easing, border-as-shadow for resting state and a soft shadow only for popovers, menus and toasts (Oxide's named border shadows, Open Props' shadow ladder).",
+   "For hard interaction widgets (institution combobox, date picker for hours, saved-list grid) consider React Aria Components or Base UI beside Radix, styled with your own tokens. Mantine's Timeline and Stepper are good visual models for the hours log and application checklist."
+  ],
+  "refs": [
+   "Radix Themes + Radix Colors \u2014 https://github.com/radix-ui/themes (8.9k stars, MIT) and https://github.com/radix-ui/colors (1.8k, MIT)",
+   "Oxide Design System (and the Oxide web console) \u2014 https://github.com/oxidecomputer/design-system and https://github.com/oxidecomputer/console",
+   "GitHub Primer (primer/primitives, primer/react, primer/css) \u2014 https://github.com/primer/primitives (423 stars, MIT), https://github.com/primer/react (3.9k, MIT), https://github.com/primer/css (13k, MIT)",
+   "Geist (Vercel) and the Geist font \u2014 https://github.com/vercel/geist-font (3.8k stars) and https://vercel.com/geist",
+   "Mantine \u2014 https://github.com/mantinedev/mantine",
+   "Park UI on Ark UI \u2014 https://github.com/chakra-ui/park-ui (2.4k stars) on https://github.com/chakra-ui/ark (5.5k)",
+   "React Spectrum / React Aria (Adobe) \u2014 https://github.com/adobe/react-spectrum",
+   "Base UI (MUI, from the Radix and Floating UI authors) \u2014 https://github.com/mui/base-ui",
+   "Carbon (IBM) and Cloudscape (AWS) \u2014 https://github.com/carbon-design-system/carbon (9.7k stars) and https://github.com/cloudscape-design/components (2.7k)",
+   "Smaller crafted references: Oat, Pico, Open Props, Basecoat \u2014 https://github.com/knadh/oat (5.7k, MIT), https://github.com/picocss/pico (16.8k, MIT), https://github.com/argyleink/open-props (5.6k, MIT), https://github.com/hunvreus/basecoat (4.5k, MIT)"
+  ]
+ },
+ {
+  "angle": "anti-vibecode",
+  "key_takeaways": [
+   "The consensus tell list across Impeccable, Pixelslop, the DEV post and the hey.com post. It is practitioner opinion, not research, but independent authors converge on the same cluster: Inter or a generic font pair; purple/blue/cyan gradients or glow on near-black; gradient text; glassmorphism; icon-in-rounded-square above every heading; grids of identical rounded cards; nested cards; pill badges everywhere; centered hero plus three feature cards; uniform radius, shadow and spacing; every button primary; same section template repeated; generic copy ('Discover', 'Scale without limits').",
+   "Mapped to ClinicalHours (from the description, not the code): HAS forced dark mode with faint coral/violet radial aurora glows (glow-on-dark, severity 3 in Pixelslop). HAS Inter + Plus Jakarta Sans (generic font stack). HAS glass nav (glassmorphism). HAS grids of identical rounded cards with icon tile + badge pill + gray text + 'Open ->' (identical card grid, icon-above-heading, pill badges, gray text, cards wrapping everything). HAS tiny uppercase eyebrow labels over every section (repeated section structure, redundant information). HAS lucide icons and shadcn/Radix defaults. HAS a decorative \u2318K pill (developer-tool signifier on a student product). Probably has near-black rather than a tinted off-black, uniform spacing and shadows, and one section template repeated. Not confirmed from the description: gradient text, centered hero plus three cards, bounce motion, placeholder copy. Check these in the code and live page.",
+   "The deepest mismatch is audience. Forced dark mode, aurora glows and a cmd-K pill read as a developer or crypto SaaS. The users are stressed 18-24 year-olds applying to med school who want trust, calm and a clear next step. The brand logo is pastel on white (coral #ca7670, peach #d7ab98, sand #d8c5ba, dusty violet #8f8099, slate navy #4c5466, sky #baced7), which suggests a warm, light, paper-like system that the current dark UI ignores.",
+   "Replacement move, color: switch to a light default (keep dark as an optional toggle, not forced). Use a warm tinted off-white background (sand-tinted, not #fff) and slate navy #4c5466 for text, not gray-on-black. Use coral as the single action color, used sparingly. Use violet, sky and peach only as semantic or data colors (for example hours-logged, saved, category). Remove the aurora glows. Name tokens by function, not by hue.",
+   "Replacement move, typography: drop Inter and Jakarta for one distinctive pairing, such as a warm serif or humanist display face for headlines plus a clean text face for body. Use real hierarchy of size and weight instead of tiny uppercase eyebrows. Use tabular numerals for hours and counts. Use sentence-case section titles that state something specific.",
+   "Replacement move, layout and density: break the identical-card grid. For a directory of 9,516 places, the strongest pattern is a dense, scannable list or table with real facts (name, city, distance, type, whether it takes volunteers vs shadowing, requirements, last verified) and hairline dividers, not boxed cards with icons. Reserve cards for 2-3 genuinely featured items at different sizes. Use asymmetric, left-aligned compositions, and vary section layouts so no two consecutive sections share a template. Remove nested containers: use spacing and rules instead.",
+   "Replacement move, iconography and imagery: remove the rounded-square icon tiles. Use icons only where they aid comprehension, or use a small custom set. Use the logo's clock/swirl motif as the brand mark and a graphic device (for example an hours-clock progress ring in the tracker). Use real content as imagery: a map, real facility names and locations, a real logged-hours timeline, honest screenshots of the product. Avoid stock photos.",
+   "Replacement move, copy: write for a worried pre-med student, specific and concrete ('Find a hospital near you that takes first-time volunteers', 'Log 4 hours, see how far you are from the 100 most applicants log'). Drop generic verbs ('Discover', 'Unlock', 'Seamless'). Replace 'Open ->' with an action-specific label. Verify any statistic before using it. Write empty states, error states and the zero-results state in plain human language.",
+   "Replacement move, motion and polish: use restrained easing with no bounce, motion only for state change (saving a place, logging hours, a progress ring filling), and scope transitions to specific properties, not transition-all. Add micro-interactions on the primary button and inputs. Use one primary action per view and clear secondary and ghost styles for the rest. Remove the glass nav in favor of a solid or hairline header, and consider replacing or hiding the \u2318K pill behind a visible search field.",
+   "Process advice: do not apply this list piecemeal. First choose the point of view (warm, light, trustworthy, student-first), rewrite the tokens (CSS variables in globals.css, radius, shadows, type scale, spacing scale), restyle the shadcn primitives against those tokens, then rework the landing page and the directory list view. Score before and after with the Pixelslop rubric (CLEAN is 0-1 patterns).",
+   "Caveat on evidence: the tell lists are practitioner opinion from blogs and GitHub wikis, not user research, and one source argues that shadcn + Lucide + gradient is fine if it ships revenue. The owner's complaint is itself the evidence that it matters for this product. I could not fetch two sources in full (uxdesign.cc essay returned 403; builtin.com was snippet only), and I did not inspect the actual ClinicalHours code or live site, so the 'has it' mapping rests on the described look."
+  ],
+  "refs": [
+   "Impeccable (pbakaus/impeccable) - design-vocabulary skill and slop detector \u2014 https://github.com/pbakaus/impeccable",
+   "Pixelslop AI Slop Pattern Catalog (npm pixelslop) \u2014 https://cdn.jsdelivr.net/npm/pixelslop@0.3.8/dist/skill/resources/ai-slop-patterns.md",
+   "Kosta Canatselis, 'Spot the slop: a UI designer's guide to fixing AI defaults' \u2014 https://world.hey.com/kostac/spot-the-slop-a-ui-designer-s-guide-to-fixing-ai-defaults-4c448c9c",
+   "DEV: 'How to fix the AI-generated look in your frontend' \u2014 https://dev.to/alanwest/how-to-fix-the-ai-generated-look-in-your-frontend-1ahh",
+   "Laith0003 ux-skill wiki: 'Anti AI slop ban list' and 'How to detect AI slop' \u2014 https://github.com/Laith0003/ux-skill/wiki/Anti-AI-slop-ban-list",
+   "uxdesign.cc: 'AI design isn't ugly, it's fluent, and that's the problem' \u2014 https://uxdesign.cc/ai-design-isnt-ugly-it-s-fluent-and-that-s-the-problem-131b2f4eb78c",
+   "shadcn-ui/ui (the source of the 'shadcn look') \u2014 https://github.com/shadcn-ui/ui",
+   "builtin.com: 'AI makes bad design look good enough' \u2014 https://builtin.com/articles/ai-design-slop-era"
+  ]
+ },
+ {
+  "angle": "trust-systems",
+  "key_takeaways": [
+   "The 'vibecoded' feel comes from repetition and decoration, not from the UX. These trust-first systems share the opposite traits: dividers instead of boxes, lists instead of grids, one typeface family with a deliberate scale, a small named palette, and flat surfaces with hairlines.",
+   "Biggest single moves, in order of impact: (1) drop forced dark and the aurora glows for a light warm-neutral page with white surfaces and 1px borders; (2) replace the grid of identical cards with a divided Collection list for the directory and a Summary List (dl rows) for the detail page; (3) cut border radius to 2-4px; (4) delete the eyebrow labels, the icon-in-rounded-square tiles, and the Open-arrow on every card; (5) swap Inter plus Jakarta for one serif display plus one sans, with tabular figures for hours and counts.",
+   "Pull a palette from the logo, but restrained. Page: warm off-white near the sand #d8c5ba. Text: slate navy #4c5466 pushed darker (about #2b3140) for 7:1 contrast. Primary link and action: a deepened dusty violet #8f8099 (about #5e4f6e) or coral #ca7670 deepened (about #a8514b) for AA. Peach, sky and sand become the pale tag backgrounds (the NHS 'pale + dark of the same hue' pattern). Use one accent for one job.",
+   "Borrow GOV.UK's yellow focus ring and NHS's thickening-underline links as signature details. They are accessible, cheap, and instantly make the site feel intentionally made.",
+   "Map patterns to pages. Directory listing: USWDS Collection plus a Zocdoc-style filter chip row and a 'last verified' date. Detail page: GOV.UK Summary List plus USWDS Summary Box plus an Inset text callout. Tools hub: a task-named list of links, not a card grid. Hours tracker: NHS Task List and USWDS Step Indicator, a big tabular total, a progress bar and a dated table. Guides: Stripe-style 65ch measure, a right-rail In-page Navigation, a Process List for steps, and Do/Don't lists.",
+   "Source verification note: GOV.UK, NHS.UK and USWDS values above were read from their GitHub source this session. Observations about Stripe, Linear, Are.na, Zocdoc, One Medical, Oscar, Mayo, BigFuture and Common App come from memory of the live sites, were not re-checked, and should be eyeballed before copying specifics.",
+   "The GOV.UK, NHS.UK and USWDS repos are open source, so you can borrow tokens and patterns freely; check each licence file before copying code verbatim. Do not reuse the NHS or GOV.UK logos, crests or the GDS Transport / NHS fonts."
+  ],
+  "refs": [
+   "GOV.UK Design System / govuk-frontend \u2014 https://github.com/alphagov/govuk-frontend",
+   "NHS.UK frontend (nhsuk-frontend) \u2014 https://github.com/nhsuk/nhsuk-frontend",
+   "US Web Design System (USWDS) \u2014 https://github.com/uswds/uswds",
+   "Stripe Docs (observed, not source-verified this session) \u2014 https://docs.stripe.com",
+   "Linear changelog and marketing pages (observed, not source-verified) \u2014 https://linear.app/changelog",
+   "Are.na (observed, not source-verified) \u2014 https://www.are.na",
+   "Zocdoc, One Medical and Oscar Health (observed, not source-verified) \u2014 https://www.zocdoc.com",
+   "Mayo Clinic and College Board BigFuture and Common App (observed, not source-verified) \u2014 https://bigfuture.collegeboard.org"
+  ]
+ },
+ {
+  "angle": "type-color",
+  "key_takeaways": [
+   "Go light: a warm 'paper' theme (bg hsl(40 33% 98%), white cards, hairline warm borders) matches the pastel-on-white logo, reads better for dense directory listings, and removes the dark + aurora glow + glass nav combo that is the most recognizable vibecoded template.",
+   "Fix type first: use exactly two families. Top recommendation is Fraunces (500, opsz auto, SOFT 50) for H1/H2 + Hanken Grotesk (400/500/600) for body/UI; alternates are Newsreader + Public Sans (more institutional) and Instrument Serif + Geist/Geist Mono (trendier, riskier). All are OFL-1.1 and on fontsource. Retire Inter + Plus Jakarta Sans.",
+   "Raw logo colors cannot carry text: coral #ca7670 is 3.31:1, violet 3.67:1, peach 2.07:1, sand 1.66:1, sky 1.63:1 on white; only navy #4c5466 (7.59:1) passes. Use deepened coral hsl(5 45% 36%) #853932 (7.67:1 on paper; white-on-button 7.99:1) as the single action/link color, navy-hued inks hsl(222 22% 13%), hsl(222 13% 32%) 8.12:1, hsl(222 10% 42%) 5.45:1 for text, and keep the true brand pastels for the logo, tints, progress fill and illustration.",
+   "Color discipline: one accent for actions/links/selection/progress; neutrals for everything else; green/amber/red only for status and always paired with an icon or word; violet and sky only as quiet tints (category text 6.17:1, info callouts 7.18:1). Express all of it via Radix/shadcn-style tokens (Radix Colors step semantics, MIT) with no raw hex in components.",
+   "Most of the 'sloppy' feeling is structural, not just color: grids of identical cards with icon tile + badge pill + gray text + 'Open ->', uppercase eyebrows on every section, and effects standing in for hierarchy. Replace with a dense hairline-separated listing, whole-card links, sentence-case labels, one badge max carrying real data, a single radius, 64-96px section rhythm, tabular-nums for hours, and a 66ch measure.",
+   "Accessibility is a craft signal for this audience: underline links, one visible focus ring (2px coral-brand, 3.31:1), never rely on color alone, never use text lighter than ink-3 (5.45:1). GOV.UK and USWDS are the best open-source models of this restraint (MIT/CC0)."
+  ],
+  "refs": [
+   "Fraunces (Undercase Type) + Hanken Grotesk: 'warm editorial' pairing (RECOMMENDED primary) \u2014 https://github.com/undercasetype/Fraunces | npm @fontsource-variable/fraunces and @fontsource-variable/hanken-grotesk",
+   "Newsreader (Production Type) + Public Sans (USWDS): 'calm literary / trustworthy' pairing \u2014 https://github.com/productiontype/Newsreader | https://github.com/uswds/public-sans",
+   "Instrument Serif + Geist + Geist Mono: 'modern quiet product' pairing (use with restraint) \u2014 https://github.com/Instrument/instrument-serif | https://github.com/vercel/geist-font",
+   "Fonts to avoid or demote (and why) \u2014 https://fontsource.org/ (6.3k-star registry; all packages above verified OFL-1.1)",
+   "Light 'paper' theme recommendation: why light beats forced dark for this brand \u2014 https://claude.ai (warm off-white + clay/coral accent + serif headlines) and https://www.anthropic.com",
+   "Exact paper palette derived from the logo (HSL + computed WCAG contrast) \u2014 Computed locally with the WCAG 2.x relative-luminance formula (verified in a script this run)",
+   "Radix Colors (radix-ui/colors): the step-semantics model for disciplined color \u2014 https://github.com/radix-ui/colors",
+   "US Web Design System + GOV.UK design system: color-as-meaning and accessibility discipline \u2014 https://github.com/uswds/uswds | https://github.com/alphagov/govuk-frontend",
+   "Refactoring UI (Wathan & Schoger) color/hierarchy rules, as applied to the current 'sloppy' symptoms \u2014 https://www.refactoringui.com/ (book) and tailwindlabs/tailwindcss (MIT) for the tooling",
+   "Stripe Press and Readwise/Substack-style editorial sites: flat paper + one serif + one accent as 'crafted' reference class \u2014 https://press.stripe.com | https://readwise.io | https://substack.com"
+  ]
+ }
+]
