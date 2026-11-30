@@ -80,7 +80,7 @@ const SignInForm = ({
           <button
             type="button"
             onClick={onForgotPassword}
-            className="link rounded-sm text-meta font-medium"
+            className="link inline-flex min-h-6 items-center rounded-sm text-meta font-medium"
           >
             Forgot password?
           </button>
@@ -103,6 +103,7 @@ const SignInForm = ({
       </div>
       <div className="flex items-center gap-2">
         <Checkbox
+          className="h-6 w-6 [&_svg]:h-5 [&_svg]:w-5"
           id="remember-me"
           checked={rememberMe}
           onCheckedChange={(checked) => onRememberMeChange(checked === true)}

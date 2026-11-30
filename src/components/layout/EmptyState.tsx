@@ -16,6 +16,8 @@ interface EmptyStateProps {
   size?: "sm" | "md";
   /** "left" (default) or "center". Centered is for full-page empty views like a saved list. */
   align?: "left" | "center";
+  /** Heading level for the title. Use "h2" when the empty state sits right under the page h1. */
+  headingLevel?: "h2" | "h3";
   className?: string;
 }
 
@@ -28,9 +30,11 @@ export function EmptyState({
   variant = "card",
   size = "md",
   align = "left",
+  headingLevel = "h3",
   className,
 }: EmptyStateProps) {
   const centered = align === "center";
+  const Heading = headingLevel;
   return (
     <div
       className={cn(
@@ -42,7 +46,7 @@ export function EmptyState({
       )}
     >
       {Icon && <Icon className="mb-1 h-6 w-6 text-muted-foreground" strokeWidth={1.75} aria-hidden="true" />}
-      <h3 className="font-sans text-h4 font-semibold text-foreground">{title}</h3>
+      <Heading className="font-sans text-h4 font-semibold text-foreground">{title}</Heading>
       {description && <p className="max-w-[52ch] text-ui text-muted-foreground">{description}</p>}
       {action && (
         <div className={cn("mt-3 flex flex-wrap items-center gap-2", centered && "justify-center")}>{action}</div>

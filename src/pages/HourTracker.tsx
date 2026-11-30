@@ -655,6 +655,7 @@ const HourTracker = () => {
         </div>
       ) : all.length === 0 ? (
         <EmptyState
+          headingLevel="h2"
           title="No hours logged yet"
           description="Add your first shift: date, place, how long, and a line about what you did. It's the same detail AMCAS asks for later."
           action={

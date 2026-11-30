@@ -250,7 +250,7 @@ export const ARCHETYPE_OUTLINES: Record<ArchetypeId, string[]> = {
   why_school: [
     "Pick two or three specific programs, values or opportunities at this school.",
     "Link each one to something you have already done.",
-    "Explain what you would contribute, not just what you would gain.",
+    "Explain what you would contribute as well as what you would gain.",
     "End with a concrete picture of yourself as a student there.",
   ],
   research: [

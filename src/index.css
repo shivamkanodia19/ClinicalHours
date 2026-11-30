@@ -429,6 +429,21 @@
 
 /* ---------- Components ---------- */
 @layer components {
+  /* Container gutter: 16 / 24 / 32px. tailwind.config only lists the xl container screen,
+     so the plugin's per-breakpoint padding never applied and the gutter stayed 16px. */
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
+  }
+
   /* Resting panel: white, 1px border, no shadow */
   .surface {
     background-color: hsl(var(--surface));

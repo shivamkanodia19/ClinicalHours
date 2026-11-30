@@ -91,7 +91,7 @@ export default function Tools() {
           <p className="mt-4 text-ui text-muted-foreground">
             Haven't tracked hours before?{" "}
             <Link to="/clinical-hours-tracker" className="link">
-              Here's how the hours tracker works
+              How the hours tracker works
             </Link>
             .
           </p>

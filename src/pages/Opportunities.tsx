@@ -376,12 +376,12 @@ const Opportunities = () => {
           </form>
 
           <div className="mt-2 flex gap-2 overflow-x-auto scrollbar-none lg:mt-0 lg:flex-col lg:gap-5 lg:overflow-visible">
-            <div className="shrink-0">
+            <div className="min-w-[7.5rem] flex-1 lg:flex-none">
               <span id="opp-type-label" className="mb-1.5 hidden text-ui font-medium text-foreground lg:block">
                 Type
               </span>
               <Select value={type || ANY} onValueChange={setType}>
-                <SelectTrigger className="h-10 w-[8.5rem] lg:w-full" aria-label="Filter by type">
+                <SelectTrigger className="h-10 w-full" aria-label="Filter by type">
                   <SelectValue placeholder="All types" />
                 </SelectTrigger>
                 <SelectContent>
@@ -395,7 +395,7 @@ const Opportunities = () => {
               </Select>
             </div>
 
-            <div className="flex shrink-0 gap-2 lg:flex-col lg:gap-2">
+            <div className={cn("flex gap-2 lg:flex-col lg:gap-2", near ? "shrink-0" : "min-w-0 flex-[1.4] lg:flex-none")}>
               <span className="mb-[-0.125rem] hidden text-ui font-medium text-foreground lg:block">Location</span>
               {near ? (
                 <div className="flex shrink-0 items-center gap-1 rounded-md border border-border-strong bg-primary-soft pl-3 text-ui text-foreground">
@@ -425,7 +425,7 @@ const Opportunities = () => {
               ) : (
                 <>
                   <Select value={stateCode || ANY} onValueChange={setStateFilter}>
-                    <SelectTrigger className="h-10 w-[9.5rem] shrink-0 lg:w-full" aria-label="Filter by state">
+                    <SelectTrigger className="h-10 min-w-[7.5rem] flex-1 lg:w-full" aria-label="Filter by state">
                       <SelectValue placeholder="Any state" />
                     </SelectTrigger>
                     <SelectContent className="max-h-72">
@@ -437,9 +437,15 @@ const Opportunities = () => {
                       ))}
                     </SelectContent>
                   </Select>
-                  <Button type="button" variant="outline" onClick={requestLocation} disabled={locating} className="h-10 shrink-0 lg:w-full">
-                    {locating ? <Loader2 className="animate-spin" /> : <LocateFixed strokeWidth={1.75} />}
-                    Use my location
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={requestLocation}
+                    disabled={locating}
+                    className="h-10 w-10 shrink-0 px-0 sm:w-auto sm:px-4 lg:w-full"
+                  >
+                    {locating ? <Loader2 className="animate-spin" aria-hidden="true" /> : <LocateFixed strokeWidth={1.75} aria-hidden="true" />}
+                    <span className="sr-only sm:not-sr-only">Use my location</span>
                   </Button>
                 </>
               )}
@@ -449,6 +455,7 @@ const Opportunities = () => {
 
         {/* ── Results ──────────────────────────────────────────────── */}
         <section aria-label="Results" className={cn("pt-5 lg:pt-0", !isDesktop && view === "map" && "hidden")}>
+          <h2 className="sr-only">Results</h2>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p className="text-ui text-muted-foreground" aria-live="polite">
               <span className="font-semibold text-foreground tabular-nums">{countLabel}</span>

@@ -9,7 +9,7 @@ import {
 } from "./mediaSources";
 
 export interface SmartVideoProps {
-  /** Clip base name in /public/media, e.g. "dashboard-1". */
+  /** Clip base name in /public/media, e.g. "human-1". */
   name: string;
   /** CSS aspect-ratio of the box (reserves space so nothing shifts). Default "16 / 9". */
   aspectRatio?: string;

@@ -11,3 +11,11 @@ Each clip was trimmed to 8 seconds, stripped of audio and re-encoded into `publi
 | human-3 | Young woman filling out a form at a clinic front desk | Pavel Danilyuk | https://www.pexels.com/video/nurse-talking-a-patient-6997947/ |
 | human-4 | Nurse and doctor talking in a hospital hallway | RDNE Stock project | https://www.pexels.com/video/healthcare-workers-talking-on-hospital-corridor-6130553/ |
 | human-5 | Two caregivers settling an older man in bed | Kampus Production | https://www.pexels.com/video/man-and-woman-making-the-patient-s-bed-7522357/ |
+
+## Background hero candidates
+
+| File | Subject | Creator | Pexels page |
+|---|---|---|---|
+| bg-1 | Person in white gown walking away down a tiled hospital corridor | Pavel Danilyuk | https://www.pexels.com/video/a-woman-walking-on-a-hallway-8381606/ |
+| bg-2 | Two people in white gowns and safety glasses walking and talking down a corridor (back view) | Pavel Danilyuk | https://www.pexels.com/video/back-view-of-man-and-woman-talking-while-walking-on-a-hallway-8381607/ |
+| bg-3 | Couple and a nurse walking through a bright clinic hallway (slowed to 0.8x) | Pavel Danilyuk | https://www.pexels.com/video/couple-walking-in-the-hospital-6997942/ |

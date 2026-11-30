@@ -51,7 +51,7 @@ export function renderGuideMarkdown(body: string): { html: string; toc: TocItem[
       : `<a href="${href}" target="_blank" rel="noopener noreferrer"`,
   );
 
-  html = html.replace(/<table>/g, '<div class="guide-table"><table>').replace(/<\/table>/g, "</table></div>");
+  html = html.replace(/<table>/g, '<div class="guide-table" role="region" aria-label="Table" tabindex="0"><table>').replace(/<\/table>/g, "</table></div>");
 
   return { html, toc };
 }

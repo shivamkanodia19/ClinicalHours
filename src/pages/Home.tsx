@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -11,9 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { ProductVideo } from "@/components/media/ProductVideo";
+import { ProductScreenshot } from "@/components/media/ProductScreenshot";
 import { HumanHeroVideo } from "@/components/media/HumanHeroVideo";
-import { PRODUCT_CLIPS } from "@/components/media/clips";
+import { PRODUCT_SCREENS } from "@/components/media/screens";
 import { getHumanClip } from "@/components/media/humanClips";
 import { useSiteStats, STUDENT_COUNT_RPC as STUDENT_COUNT_ENABLED } from "@/components/marketing/useSiteStats";
 import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
@@ -217,19 +217,19 @@ function HomeSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
         </Button>
       </div>
       {lg && (
-        <p className="mt-3 text-meta text-muted-foreground">
+        <p className="mt-3 text-meta leading-6 text-muted-foreground">
           <span className="mr-1">Try</span>
           {POPULAR_SEARCHES.map((city, i) => (
-            <span key={city} className="whitespace-nowrap">
+            <Fragment key={city}>
               {i > 0 && <span aria-hidden="true"> · </span>}
               <Link
                 to={`/opportunities?q=${encodeURIComponent(city)}`}
                 onClick={() => trackOpportunitySearch(city, Number.NaN, { source: "home_popular" })}
-                className="text-muted-foreground underline decoration-1 underline-offset-[0.16em] transition-colors duration-150 ease-ledger hover:text-foreground"
+                className="whitespace-nowrap text-muted-foreground underline decoration-1 underline-offset-[0.16em] transition-colors duration-150 ease-ledger hover:text-foreground"
               >
                 {city}
               </Link>
-            </span>
+            </Fragment>
           ))}
         </p>
       )}
@@ -300,32 +300,31 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
 /* ------------------------------------------------------------------------- */
 
 function ProductTour() {
-  const [search, map] = PRODUCT_CLIPS;
   const rows = [
     {
-      clip: search,
+      screen: PRODUCT_SCREENS.search,
       title: "Results come back sorted by distance",
       body: "Type a city or ZIP and every hospital, clinic, hospice and EMT program comes back closest first. Save the ones worth a call. You don't need an account to look around.",
       link: { to: "/opportunities", label: "Search opportunities" },
     },
     {
-      clip: map,
+      screen: PRODUCT_SCREENS.detail,
       title: "Or zoom in on the map",
       body: "Every listing is pinned. Zoom into your town, or the one you'll be in for the summer, and click a pin to open the listing.",
       link: { to: "/map", label: "Browse the map" },
     },
-  ].filter((r) => r.clip);
+  ];
 
   return (
     <Section spacing="md" contained divider aria-labelledby="tour-title">
       <SectionHeading
         id="tour-title"
         title="This is what searching looks like"
-        description="Real screen recordings of the site, not mockups."
+        description="Screenshots of the actual site."
       />
       <div className="space-y-16 md:space-y-24">
         {rows.map((row, i) => (
-          <div key={row.clip.name} className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12">
+          <div key={row.screen.name} className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12">
             <div className={cn("lg:col-span-4", i % 2 === 1 && "lg:order-2 lg:col-start-9")}>
               <h3 className="text-h3 font-semibold text-foreground">{row.title}</h3>
               <p className="mt-3 text-body text-muted-foreground">{row.body}</p>
@@ -336,7 +335,7 @@ function ProductTour() {
               </p>
             </div>
             <div className={cn("lg:col-span-8", i % 2 === 1 && "lg:order-1 lg:col-start-1 lg:row-start-1")}>
-              <ProductVideo clips={[row.clip]} showTabs={false} />
+              <ProductScreenshot screen={row.screen} />
             </div>
           </div>
         ))}
@@ -357,8 +356,9 @@ function HowItWorks() {
         <div className="lg:col-span-5">
           <SectionHeading
             id="how-title"
+            className="mb-0 lg:mb-8"
             title="How most students get their first shift"
-            description="Three steps. The slow part is usually waiting for the volunteer office to call you back."
+            description="Three steps. Expect to wait a while for the volunteer office to call you back."
           />
           {frontDesk && (
             <figure className="hidden lg:block">

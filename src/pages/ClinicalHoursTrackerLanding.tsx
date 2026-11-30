@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Section, SectionHeading } from "@/components/layout/Section";
 import { SummaryList } from "@/components/layout/SummaryList";
 import { DataLabel } from "@/components/layout/DataLabel";
-import { ProductVideo, PRODUCT_CLIPS } from "@/components/media";
+import { ProductScreenshot, PRODUCT_SCREENS } from "@/components/media";
 import { getHumanClip } from "@/components/media/humanClips";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -17,8 +17,6 @@ const TITLE = "Free Clinical Hours Tracker for Pre-Meds";
 const DESCRIPTION =
   "Log shadowing, clinical volunteering and patient-care hours as you go, then export an organized summary or CSV for AMCAS, AACOMAS or CASPA. Free, no credit card.";
 
-/** Real screen recording of finding an opportunity and adding it to the tracker. */
-const SEARCH_CLIPS = PRODUCT_CLIPS.filter((c) => c.name === "dashboard-1");
 
 /** Real photo: a student with a stethoscope taking notes next to a patient. */
 const HERO_PHOTO = getHumanClip("human-2");
@@ -238,22 +236,20 @@ Notes and reflections:
           </div>
         </Section>
 
-        {/* Screen recording */}
-        {SEARCH_CLIPS.length > 0 && (
-          <Section spacing="sm" divider aria-labelledby="find-and-log">
-            <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12">
-              <SectionHeading
-                id="find-and-log"
-                className="mb-0 lg:col-span-4"
-                title="Find the place first, then log hours against it"
-                description="Search opportunities near you and save the ones you contact. When you log a shift, link it to the saved place so your outreach and hours sit together."
-              />
-              <div className="lg:col-span-8">
-                <ProductVideo clips={SEARCH_CLIPS} showTabs={false} />
-              </div>
+        {/* Screenshot of the tracker */}
+        <Section spacing="sm" divider aria-labelledby="find-and-log">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <SectionHeading
+              id="find-and-log"
+              className="mb-0 lg:col-span-4"
+              title="Find the place first, then log hours against it"
+              description="Search opportunities near you and save the ones you contact. When you log a shift, link it to the saved place so your outreach and hours sit together."
+            />
+            <div className="lg:col-span-8">
+              <ProductScreenshot screen={PRODUCT_SCREENS.hours} />
             </div>
-          </Section>
-        )}
+          </div>
+        </Section>
 
         {/* Storage + premium */}
         <Section spacing="sm" divider aria-labelledby="storage">
