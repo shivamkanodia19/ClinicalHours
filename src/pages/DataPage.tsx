@@ -195,7 +195,7 @@ export default function DataPage() {
                 volunteer or careers page.
               </p>
               <p>
-                Cite as: ClinicalHours, “ClinicalHours by the numbers,” https://clinicalhours.org/data
+                Cite as: ClinicalHours, “ClinicalHours by the numbers,” https://www.clinicalhours.org/data
                 {updated ? `, updated ${formatGuideDate(updated)}` : ""}.
               </p>
             </div>

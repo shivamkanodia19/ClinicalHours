@@ -1,6 +1,6 @@
 # ClinicalHours
 
-> ClinicalHours (https://clinicalhours.org) is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics, hospices and EMT programs across the United States where students can look for clinical volunteering, physician shadowing and clinical hours, and it includes a free hours tracker with AMCAS, AACOMAS and CASPA-friendly export.
+> ClinicalHours (https://www.clinicalhours.org) is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics, hospices and EMT programs across the United States where students can look for clinical volunteering, physician shadowing and clinical hours, and it includes a free hours tracker with AMCAS, AACOMAS and CASPA-friendly export.
 
 ClinicalHours is free for students. It is not affiliated with the AAMC, AACOM, PAEA or any school. Volunteer program availability changes often, so each listing links to the site's own website for current openings.
 
@@ -9,43 +9,43 @@ ClinicalHours is free for students. It is not affiliated with the AAMC, AACOM, P
 - 9,516 listings: 7,529 hospitals, 1,969 clinics, 12 EMT programs, 4 hospices and 2 volunteer programs
 - 9,081 listings link to the organization's own website
 - Coverage: 52 US states and territories (including DC and Puerto Rico)
-- Most listings: [Texas](https://clinicalhours.org/clinical-volunteering/texas) (962), [California](https://clinicalhours.org/clinical-volunteering/california) (778), [Florida](https://clinicalhours.org/clinical-volunteering/florida) (471), [Pennsylvania](https://clinicalhours.org/clinical-volunteering/pennsylvania) (367), [New York](https://clinicalhours.org/clinical-volunteering/new-york) (352), [Ohio](https://clinicalhours.org/clinical-volunteering/ohio) (326), [Louisiana](https://clinicalhours.org/clinical-volunteering/louisiana) (296), [Illinois](https://clinicalhours.org/clinical-volunteering/illinois) (294), [Wisconsin](https://clinicalhours.org/clinical-volunteering/wisconsin) (273), [Indiana](https://clinicalhours.org/clinical-volunteering/indiana) (264)
-- Every listing has its own page at https://clinicalhours.org/opportunities/<slug>
-- Live counts by state and type: [https://clinicalhours.org/data](https://clinicalhours.org/data)
-- Full reference with state-by-state counts and guide FAQs: [https://clinicalhours.org/llms-full.txt](https://clinicalhours.org/llms-full.txt)
+- Most listings: [Texas](https://www.clinicalhours.org/clinical-volunteering/texas) (962), [California](https://www.clinicalhours.org/clinical-volunteering/california) (778), [Florida](https://www.clinicalhours.org/clinical-volunteering/florida) (471), [Pennsylvania](https://www.clinicalhours.org/clinical-volunteering/pennsylvania) (367), [New York](https://www.clinicalhours.org/clinical-volunteering/new-york) (352), [Ohio](https://www.clinicalhours.org/clinical-volunteering/ohio) (326), [Louisiana](https://www.clinicalhours.org/clinical-volunteering/louisiana) (296), [Illinois](https://www.clinicalhours.org/clinical-volunteering/illinois) (294), [Wisconsin](https://www.clinicalhours.org/clinical-volunteering/wisconsin) (273), [Indiana](https://www.clinicalhours.org/clinical-volunteering/indiana) (264)
+- Every listing has its own page at https://www.clinicalhours.org/opportunities/<slug>
+- Live counts by state and type: [https://www.clinicalhours.org/data](https://www.clinicalhours.org/data)
+- Full reference with state-by-state counts and guide FAQs: [https://www.clinicalhours.org/llms-full.txt](https://www.clinicalhours.org/llms-full.txt)
 
 ## Find opportunities
 
-- [Search opportunities](https://clinicalhours.org/opportunities): filter by type, state and distance
-- [Clinical volunteering by state](https://clinicalhours.org/clinical-volunteering): one page per state, plus city pages for cities with 5+ listings
-- [Opportunity map](https://clinicalhours.org/map)
+- [Search opportunities](https://www.clinicalhours.org/opportunities): filter by type, state and distance
+- [Clinical volunteering by state](https://www.clinicalhours.org/clinical-volunteering): one page per state, plus city pages for cities with 5+ listings
+- [Opportunity map](https://www.clinicalhours.org/map)
 
 ## Guides
 
-- [How to Log Clinical Hours for AMCAS Work & Activities](https://clinicalhours.org/guides/amcas-work-and-activities-hours): How AMCAS Work & Activities handles hours: 15 entries, 700 characters, most meaningful experiences, completed vs anticipated hours, repeated experiences, and how to estimate honestly.
-- [Clinical Experience for Pre-Nursing Students: CNA, Hours and What Programs Want](https://clinicalhours.org/guides/clinical-experience-for-pre-nursing-students): What nursing programs expect for healthcare experience: when CNA certification is required, how many hours some BSN programs ask for, and the best roles for pre-nursing students.
-- [Clinical Gap Year Jobs for Pre-Meds: Options, Timeline and Pay](https://clinicalhours.org/guides/clinical-gap-year): Most medical students now take at least one gap year. The best full-time clinical jobs for a gap year, a month-by-month timeline, and how to make the year count on your application.
-- [Free Clinic Volunteering for Pre-Meds: What You Do and How to Find One](https://clinicalhours.org/guides/free-clinic-volunteering): How free and charitable clinics work, what pre-med volunteers do there (intake, interpreting, patient navigation), and how to find a free clinic near you.
-- [Hospice Volunteering for Pre-Meds: Does It Count and How to Start](https://clinicalhours.org/guides/hospice-volunteering-for-pre-meds): Hospice volunteering is one of the most meaningful clinical experiences for pre-meds. What volunteers do, why Medicare-certified hospices need volunteers, training, and how to apply.
-- [Hospital Volunteering for High School Students: Ages, Deadlines and How to Apply](https://clinicalhours.org/guides/hospital-volunteering-for-high-school-students): Most hospital teen volunteer programs start at age 16, run in summer, and open applications in winter or early spring. Real examples, requirements and how to apply.
-- [How Many Clinical Hours Do You Need for Medical School?](https://clinicalhours.org/guides/how-many-clinical-hours-for-medical-school): There is no official minimum for MD or DO programs. Here are the benchmarks advisors actually give for clinical, shadowing and volunteer hours, with sources.
-- [How to Find Physician Shadowing as a Pre-Med (With Email Template)](https://clinicalhours.org/guides/how-to-find-physician-shadowing): Step-by-step ways to find physician shadowing: who to ask, a cold-email template, what to expect on the day, and how many hours to aim for.
-- [How to Get Clinical Hours as a Pre-Med (8 Real Options)](https://clinicalhours.org/guides/how-to-get-clinical-hours): The fastest ways to get clinical hours for medical, PA or nursing school: hospital volunteering, free clinics, hospice, scribing, EMT, CNA and more, compared by cost, training and patient contact.
-- [PA School Patient Care Experience (PCE) Hours: How Many and What Counts](https://clinicalhours.org/guides/pa-school-patient-care-experience-hours): PCE vs HCE for PA school, with examples, typical minimums from real programs, and which jobs count as direct patient care on CASPA.
-- [Paid Clinical Jobs for Pre-Meds (Including No-Certification Options)](https://clinicalhours.org/guides/paid-clinical-jobs-for-pre-meds): Paid jobs that give pre-meds and pre-PAs real patient contact, from no-certification roles like scribe and patient transporter to certified roles like CNA, EMT, MA and phlebotomist.
-- [Scribe vs EMT vs CNA vs Medical Assistant: Best Pre-Med Clinical Job?](https://clinicalhours.org/guides/scribe-vs-emt-vs-cna-vs-medical-assistant): Compare medical scribe, EMT, CNA and medical assistant jobs for pre-meds and pre-PAs: training time, cost, pay, patient contact, schedule and whether PA schools count it as patient care.
-- [Shadowing vs Clinical Experience vs Volunteering: What's the Difference?](https://clinicalhours.org/guides/shadowing-vs-clinical-experience-vs-volunteering): How medical and PA schools define shadowing, clinical experience and non-clinical volunteering, with examples and suggested hour ranges for each.
-- [What Counts as Clinical Experience for Medical School?](https://clinicalhours.org/guides/what-counts-as-clinical-experience): A clear matrix of what usually counts, sometimes counts and does not count as clinical experience for MD, DO and PA applications: scribe, EMT, CNA, hospice, research, front desk and more.
+- [How to Log Clinical Hours for AMCAS Work & Activities](https://www.clinicalhours.org/guides/amcas-work-and-activities-hours): How AMCAS Work & Activities handles hours: 15 entries, 700 characters, most meaningful experiences, completed vs anticipated hours, repeated experiences, and how to estimate honestly.
+- [Clinical Experience for Pre-Nursing Students: CNA, Hours and What Programs Want](https://www.clinicalhours.org/guides/clinical-experience-for-pre-nursing-students): What nursing programs expect for healthcare experience: when CNA certification is required, how many hours some BSN programs ask for, and the best roles for pre-nursing students.
+- [Clinical Gap Year Jobs for Pre-Meds: Options, Timeline and Pay](https://www.clinicalhours.org/guides/clinical-gap-year): Most medical students now take at least one gap year. The best full-time clinical jobs for a gap year, a month-by-month timeline, and how to make the year count on your application.
+- [Free Clinic Volunteering for Pre-Meds: What You Do and How to Find One](https://www.clinicalhours.org/guides/free-clinic-volunteering): How free and charitable clinics work, what pre-med volunteers do there (intake, interpreting, patient navigation), and how to find a free clinic near you.
+- [Hospice Volunteering for Pre-Meds: Does It Count and How to Start](https://www.clinicalhours.org/guides/hospice-volunteering-for-pre-meds): Hospice volunteering is one of the most meaningful clinical experiences for pre-meds. What volunteers do, why Medicare-certified hospices need volunteers, training, and how to apply.
+- [Hospital Volunteering for High School Students: Ages, Deadlines and How to Apply](https://www.clinicalhours.org/guides/hospital-volunteering-for-high-school-students): Most hospital teen volunteer programs start at age 16, run in summer, and open applications in winter or early spring. Real examples, requirements and how to apply.
+- [How Many Clinical Hours Do You Need for Medical School?](https://www.clinicalhours.org/guides/how-many-clinical-hours-for-medical-school): There is no official minimum for MD or DO programs. Here are the benchmarks advisors actually give for clinical, shadowing and volunteer hours, with sources.
+- [How to Find Physician Shadowing as a Pre-Med (With Email Template)](https://www.clinicalhours.org/guides/how-to-find-physician-shadowing): Step-by-step ways to find physician shadowing: who to ask, a cold-email template, what to expect on the day, and how many hours to aim for.
+- [How to Get Clinical Hours as a Pre-Med (8 Real Options)](https://www.clinicalhours.org/guides/how-to-get-clinical-hours): The fastest ways to get clinical hours for medical, PA or nursing school: hospital volunteering, free clinics, hospice, scribing, EMT, CNA and more, compared by cost, training and patient contact.
+- [PA School Patient Care Experience (PCE) Hours: How Many and What Counts](https://www.clinicalhours.org/guides/pa-school-patient-care-experience-hours): PCE vs HCE for PA school, with examples, typical minimums from real programs, and which jobs count as direct patient care on CASPA.
+- [Paid Clinical Jobs for Pre-Meds (Including No-Certification Options)](https://www.clinicalhours.org/guides/paid-clinical-jobs-for-pre-meds): Paid jobs that give pre-meds and pre-PAs real patient contact, from no-certification roles like scribe and patient transporter to certified roles like CNA, EMT, MA and phlebotomist.
+- [Scribe vs EMT vs CNA vs Medical Assistant: Best Pre-Med Clinical Job?](https://www.clinicalhours.org/guides/scribe-vs-emt-vs-cna-vs-medical-assistant): Compare medical scribe, EMT, CNA and medical assistant jobs for pre-meds and pre-PAs: training time, cost, pay, patient contact, schedule and whether PA schools count it as patient care.
+- [Shadowing vs Clinical Experience vs Volunteering: What's the Difference?](https://www.clinicalhours.org/guides/shadowing-vs-clinical-experience-vs-volunteering): How medical and PA schools define shadowing, clinical experience and non-clinical volunteering, with examples and suggested hour ranges for each.
+- [What Counts as Clinical Experience for Medical School?](https://www.clinicalhours.org/guides/what-counts-as-clinical-experience): A clear matrix of what usually counts, sometimes counts and does not count as clinical experience for MD, DO and PA applications: scribe, EMT, CNA, hospice, research, front desk and more.
 
 ## Free tools
 
-- [Clinical hours tracker](https://clinicalhours.org/clinical-hours-tracker): log clinical, shadowing and volunteer hours; export a summary or CSV for AMCAS, AACOMAS or CASPA
-- [All tools](https://clinicalhours.org/tools)
-- [Application cost calculator](https://clinicalhours.org/costs)
+- [Clinical hours tracker](https://www.clinicalhours.org/clinical-hours-tracker): log clinical, shadowing and volunteer hours; export a summary or CSV for AMCAS, AACOMAS or CASPA
+- [All tools](https://www.clinicalhours.org/tools)
+- [Application cost calculator](https://www.clinicalhours.org/costs)
 
 ## About
 
-- [Contact](https://clinicalhours.org/contact)
-- [Privacy policy](https://clinicalhours.org/privacy)
-- [Terms of service](https://clinicalhours.org/terms)
-- [For clinics and hospitals](https://clinicalhours.org/enterprise)
+- [Contact](https://www.clinicalhours.org/contact)
+- [Privacy policy](https://www.clinicalhours.org/privacy)
+- [Terms of service](https://www.clinicalhours.org/terms)
+- [For clinics and hospitals](https://www.clinicalhours.org/enterprise)

@@ -1,5 +1,5 @@
 /** Canonical site constants. Always build absolute URLs from SITE_URL (no www, no trailing slash). */
-export const SITE_URL = "https://clinicalhours.org";
+export const SITE_URL = "https://www.clinicalhours.org";
 export const SITE_NAME = "ClinicalHours";
 export const SITE_TAGLINE = "Find clinical volunteering, shadowing and clinical hours near you";
 export const SITE_DESCRIPTION =
@@ -8,7 +8,7 @@ export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
 export const SUPPORT_EMAIL = "support@clinicalhours.org";
 export const TWITTER_HANDLE: string | undefined = undefined;
 
-/** Absolute canonical URL for a path ("/opportunities" → "https://clinicalhours.org/opportunities"). */
+/** Absolute canonical URL for a path ("/opportunities" → "https://www.clinicalhours.org/opportunities"). */
 export function absoluteUrl(path = "/"): string {
   if (/^https?:\/\//i.test(path)) return path;
   const clean = path.startsWith("/") ? path : `/${path}`;

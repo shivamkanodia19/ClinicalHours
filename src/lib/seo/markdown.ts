@@ -46,8 +46,8 @@ export function renderGuideMarkdown(body: string): { html: string; toc: TocItem[
   });
 
   html = html.replace(/<a href="(https?:\/\/[^"]+)"/g, (_m, href: string) =>
-    href.startsWith("https://clinicalhours.org")
-      ? `<a href="${href.replace("https://clinicalhours.org", "") || "/"}"`
+    /^https:\/\/(www\.)?clinicalhours\.org/.test(href)
+      ? `<a href="${href.replace(/^https:\/\/(www\.)?clinicalhours\.org/, "") || "/"}"`
       : `<a href="${href}" target="_blank" rel="noopener noreferrer"`,
   );
 

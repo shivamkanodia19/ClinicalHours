@@ -304,8 +304,8 @@ const Opportunities = () => {
             "@context": "https://schema.org",
             "@type": "BreadcrumbList",
             itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: "https://clinicalhours.org/" },
-              { "@type": "ListItem", position: 2, name: "Opportunities", item: "https://clinicalhours.org/opportunities" },
+              { "@type": "ListItem", position: 1, name: "Home", item: "https://www.clinicalhours.org/" },
+              { "@type": "ListItem", position: 2, name: "Opportunities", item: "https://www.clinicalhours.org/opportunities" },
             ],
           },
         ]}

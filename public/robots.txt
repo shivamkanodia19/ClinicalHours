@@ -1,4 +1,4 @@
-# ClinicalHours robots.txt (https://clinicalhours.org)
+# ClinicalHours robots.txt (https://www.clinicalhours.org)
 # Public content (opportunities, location hubs, guides, tools, data) is open to every crawler,
 # including AI search and assistant crawlers. Private app routes are disallowed.
 
@@ -58,4 +58,4 @@ Disallow: /opportunities/*/admin
 Disallow: /premium/purchase
 Disallow: /*?*redirect=
 
-Sitemap: https://clinicalhours.org/sitemap.xml
+Sitemap: https://www.clinicalhours.org/sitemap.xml

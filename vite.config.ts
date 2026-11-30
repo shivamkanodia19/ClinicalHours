@@ -56,7 +56,7 @@ const generateCSPPolicy = (isDev: boolean, supabaseUrl: string): string => {
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
-    `img-src 'self' data: blob: ${supabaseWildcard} https://*.tiles.mapbox.com https://api.mapbox.com https://storage.googleapis.com https://clinicalhours.org https://*.r2.dev https://img.logo.dev https://www.google.com https://*.gstatic.com`,
+    `img-src 'self' data: blob: ${supabaseWildcard} https://*.tiles.mapbox.com https://api.mapbox.com https://storage.googleapis.com https://clinicalhours.org https://www.clinicalhours.org https://*.r2.dev https://img.logo.dev https://www.google.com https://*.gstatic.com`,
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
     "child-src 'self' blob:",
