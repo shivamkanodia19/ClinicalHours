@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PROJECT_REF="${SUPABASE_PROJECT_REF:-wjgfdlkxbnfjzyrjbhpv}"
+PROJECT_REF="${SUPABASE_PROJECT_REF:-txtzthvqbmcfciujrbpk}"
 
 echo "→ ClinicalHours migration push (project: $PROJECT_REF)"
 echo "  Requires: supabase login (or SUPABASE_ACCESS_TOKEN in env)"

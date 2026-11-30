@@ -760,7 +760,7 @@ function LogosSection() {
 
   const invokeBatch = async (): Promise<BatchResult | null> => {
     try {
-      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID || 'wjgfdlkxbnfjzyrjbhpv';
+      const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID || 'txtzthvqbmcfciujrbpk';
       const anonKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
       const url = `https://${projectId}.supabase.co/functions/v1/batch-fetch-logos`;
       const res = await fetch(url, {

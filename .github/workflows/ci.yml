@@ -20,6 +20,6 @@ jobs:
         continue-on-error: true
       - run: npm run build
         env:
-          VITE_SUPABASE_URL: https://wjgfdlkxbnfjzyrjbhpv.supabase.co
-          VITE_SUPABASE_PROJECT_ID: wjgfdlkxbnfjzyrjbhpv
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_fNkvvEL8TWiXm19wk7m10Q_3o_Lax6P
+          VITE_SUPABASE_URL: https://txtzthvqbmcfciujrbpk.supabase.co
+          VITE_SUPABASE_PROJECT_ID: txtzthvqbmcfciujrbpk
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_XkfhqysMkjJOWNI1f7Q5vw_OTJoffNv

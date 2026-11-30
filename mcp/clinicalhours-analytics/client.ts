@@ -11,7 +11,7 @@ const TOKEN = process.env.ANALYTICS_API_TOKEN;
 function endpoint(): string {
   if (!SUPABASE_URL) {
     throw new Error(
-      "Missing SUPABASE_URL or VITE_SUPABASE_URL in .env (e.g. https://wjgfdlkxbnfjzyrjbhpv.supabase.co)",
+      "Missing SUPABASE_URL or VITE_SUPABASE_URL in .env (e.g. https://txtzthvqbmcfciujrbpk.supabase.co)",
     );
   }
   if (!TOKEN) {
