@@ -12,7 +12,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { ProductScreenshot } from "@/components/media/ProductScreenshot";
-import { HumanHeroVideo } from "@/components/media/HumanHeroVideo";
+import { BackgroundHeroVideo, type BackgroundClip } from "@/components/media/BackgroundHeroVideo";
+
+/** Full-bleed hero loop: hospital atrium, color-graded and dimmed at encode time (public/media/old-2.*). */
+const HERO_BACKGROUND: BackgroundClip = { name: "old-2", description: "People crossing a sunlit hospital atrium" };
 import { PRODUCT_SCREENS } from "@/components/media/screens";
 import { getHumanClip } from "@/components/media/humanClips";
 import { useSiteStats, STUDENT_COUNT_RPC as STUDENT_COUNT_ENABLED } from "@/components/marketing/useSiteStats";
@@ -252,10 +255,17 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
   return (
     <section
       aria-labelledby="hero-title"
-      className="relative pb-16 pt-[calc(var(--nav-height)+2.5rem)] md:pb-24 md:pt-[calc(var(--nav-height)+4rem)]"
+      className="relative isolate flex min-h-[min(100svh,56rem)] items-center overflow-hidden pb-16 pt-[calc(var(--nav-height)+3rem)] md:pb-24 md:pt-[calc(var(--nav-height)+5rem)]"
     >
-      <div className="container grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-12 lg:gap-12">
-        <div className="lg:col-span-6">
+      <BackgroundHeroVideo clip={HERO_BACKGROUND} className="-z-20" />
+      {/* Readability scrim: heavier on the text side and at the bottom; the clip itself is already graded and dimmed. */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.62)_0%,rgba(18,14,12,0.72)_55%,rgba(18,14,12,0.86)_100%)] md:bg-[linear-gradient(90deg,rgba(18,14,12,0.82)_0%,rgba(18,14,12,0.62)_42%,rgba(18,14,12,0.18)_100%),linear-gradient(0deg,rgba(18,14,12,0.55)_0%,rgba(18,14,12,0)_40%)]"
+      />
+      {/* "dark" scopes the dark-theme tokens to the hero so existing components stay legible on video. */}
+      <div className="dark container grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-12 lg:gap-12">
+        <div className="lg:col-span-7 xl:col-span-6">
           <h1 id="hero-title" className="font-display text-display font-medium text-foreground">
             Find clinical hours near you, then keep track of them.
           </h1>
@@ -285,10 +295,6 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
               Or browse the map
             </Link>
           </div>
-        </div>
-
-        <div className="lg:col-span-6">
-          <HumanHeroVideo className="aspect-[4/3] rounded-lg border border-border lg:aspect-[5/6]" />
         </div>
       </div>
     </section>
