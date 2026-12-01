@@ -1,7 +1,8 @@
 /**
  * Which listing pages search engines may index. Almost every listing's description, hours and requirements come from
  * federal datasets or defaults, so a listing only earns an indexable page once it has something of its own: a confirmed
- * application status from the crawler, a student review, or real requirements. The rest still render and pass links
+ * application status or crawler-extracted requirements (both via the seo_indexable_slugs RPC, passed in as
+ * confirmedStatus), a student review, or requirements on the listing itself. The rest still render and pass links
  * (noindex, follow) and drop out of the sitemap. The set grows by itself as the crawler confirms more programs.
  *
  * The build writes the confirmed slugs to /seo-data/indexable-listings.json so the client applies the same rule.
