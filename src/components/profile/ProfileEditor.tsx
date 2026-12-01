@@ -1,0 +1,340 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Check, CheckCircle2, Circle, CloudOff, Loader2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { CityAutocomplete } from "@/components/CityAutocomplete";
+import { COMMON_UNIVERSITIES } from "@/lib/data/universities";
+import { COMMON_MAJORS } from "@/lib/data/majors";
+import { US_STATES } from "@/lib/data/usStates";
+import { getGraduationYears } from "@/lib/data/graduationYears";
+import { sanitizeTextInput, validateGPA, validateLinkedInURL, validatePhoneNumber } from "@/lib/inputValidation";
+import { trackFeature } from "@/lib/tracking";
+import { cn } from "@/lib/utils";
+import { ResumeDropzone } from "./ResumeDropzone";
+import {
+  completenessPercent, normalizeLinkedIn, profileFields, profileUnlocks, stageForCycle, stateToCode, thisCycleYear,
+} from "./profileLogic";
+import { SignInPrompt } from "./SignInPrompt";
+import { useStudentProfile, type ProfilePatch } from "./useStudentProfile";
+
+type Status = "idle" | "saving" | "saved" | "error";
+type Validated = { ok: boolean; value?: string; error?: string };
+
+const DEBOUNCE_MS = 600;
+
+interface AutoTextProps {
+  id: string;
+  label: string;
+  value: string;
+  onSave: (value: string) => void;
+  validate?: (raw: string) => Validated;
+  options?: string[];
+  type?: string;
+  inputMode?: "text" | "tel" | "decimal" | "url";
+  placeholder?: string;
+  maxLength?: number;
+  optional?: boolean;
+  autoComplete?: string;
+}
+
+/** Text input that saves ~600ms after the last keystroke, and on blur or unmount. */
+function AutoText({ id, label, value, onSave, validate, options, type = "text", inputMode, placeholder, maxLength, optional, autoComplete }: AutoTextProps) {
+  const [text, setText] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const dirty = useRef(false);
+  const latest = useRef(value);
+  const saved = useRef(value);
+  const cb = useRef({ onSave, validate });
+  cb.current = { onSave, validate };
+  saved.current = value;
+
+  useEffect(() => {
+    if (!dirty.current) {
+      setText(value);
+      latest.current = value;
+    }
+  }, [value]);
+
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    if (!dirty.current) return;
+    dirty.current = false;
+    const raw = latest.current;
+    const r: Validated = cb.current.validate ? cb.current.validate(raw) : { ok: true, value: sanitizeTextInput(raw) };
+    if (!r.ok) {
+      setError(r.error ?? "Check this value.");
+      return;
+    }
+    setError(null);
+    if ((r.value ?? "") !== saved.current) cb.current.onSave(r.value ?? "");
+  }, []);
+
+  useEffect(() => () => flush(), [flush]);
+
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-meta">
+        {label}
+        {optional && <span className="ml-1 font-normal text-muted-foreground">(optional)</span>}
+      </Label>
+      <Input
+        id={id}
+        type={type}
+        inputMode={inputMode}
+        list={options ? `${id}-list` : undefined}
+        value={text}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        autoComplete={autoComplete}
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-err` : undefined}
+        className="h-9"
+        onChange={(e) => {
+          const v = e.target.value;
+          setText(v);
+          latest.current = v;
+          dirty.current = true;
+          clearTimeout(timer.current);
+          timer.current = setTimeout(flush, DEBOUNCE_MS);
+        }}
+        onBlur={flush}
+      />
+      {options && (
+        <datalist id={`${id}-list`}>
+          {options.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      )}
+      {error && (
+        <p id={`${id}-err`} role="alert" className="text-meta text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Chips<T extends string | number>({
+  label, items, selected, onPick,
+}: {
+  label: string;
+  items: { key: T; label: string }[];
+  selected: T | null;
+  onPick: (key: T) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <p id={`chips-${label.replace(/\s+/g, "-")}`} className="text-meta font-medium text-foreground">{label}</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`chips-${label.replace(/\s+/g, "-")}`}>
+        {items.map((it) => (
+          <Button
+            key={String(it.key)}
+            type="button"
+            size="sm"
+            variant={selected === it.key ? "default" : "outline"}
+            aria-pressed={selected === it.key}
+            className="h-7 px-2.5 text-meta tabular-nums"
+            onClick={() => onPick(it.key)}
+          >
+            {it.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SaveIndicator({ status }: { status: Status }) {
+  return (
+    <span className="flex min-w-[4.5rem] items-center justify-end gap-1 text-meta" aria-live="polite">
+      {status === "saving" && (
+        <span className="flex items-center gap-1 text-muted-foreground">
+          <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Saving
+        </span>
+      )}
+      {status === "saved" && (
+        <span className="flex items-center gap-1 text-success">
+          <Check className="h-3 w-3" aria-hidden /> Saved
+        </span>
+      )}
+      {status === "error" && (
+        <span className="flex items-center gap-1 text-destructive">
+          <CloudOff className="h-3 w-3" aria-hidden /> Not saved
+        </span>
+      )}
+    </span>
+  );
+}
+
+const validators = {
+  name: (raw: string): Validated => {
+    const v = sanitizeTextInput(raw).slice(0, 100);
+    return v ? { ok: true, value: v } : { ok: false, error: "Name can't be empty." };
+  },
+  phone: (raw: string): Validated => {
+    const r = validatePhoneNumber(raw);
+    return r.valid ? { ok: true, value: r.normalized ?? "" } : { ok: false, error: r.error ?? "Check the phone number." };
+  },
+  linkedin: (raw: string): Validated => {
+    const v = normalizeLinkedIn(sanitizeTextInput(raw));
+    const r = validateLinkedInURL(v);
+    return r.valid ? { ok: true, value: v } : { ok: false, error: r.error ?? "Use a linkedin.com address." };
+  },
+  gpa: (raw: string): Validated => {
+    const v = sanitizeTextInput(raw);
+    const r = validateGPA(v);
+    return r.valid ? { ok: true, value: v } : { ok: false, error: r.error ?? "GPA must be 0 to 4.0." };
+  },
+  state: (raw: string): Validated => {
+    const v = sanitizeTextInput(raw);
+    if (!v) return { ok: true, value: "" };
+    return stateToCode(v) ? { ok: true, value: v } : { ok: false, error: "Pick a US state." };
+  },
+};
+
+export function ProfileEditor() {
+  const { profile, canEdit, isLoading, isError, userId, update, refetch } = useStudentProfile();
+  const [status, setStatus] = useState<Status>("idle");
+  const pending = useRef(0);
+  const fadeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const commit = useCallback(
+    async (field: string, patch: ProfilePatch): Promise<boolean> => {
+      pending.current += 1;
+      clearTimeout(fadeTimer.current);
+      setStatus("saving");
+      const ok = await update(patch);
+      pending.current -= 1;
+      if (ok) trackFeature("profile", "field_saved", { field });
+      if (pending.current === 0) {
+        setStatus(ok ? "saved" : "error");
+        if (ok) fadeTimer.current = setTimeout(() => setStatus("idle"), 2500);
+      }
+      return ok;
+    },
+    [update],
+  );
+  useEffect(() => () => clearTimeout(fadeTimer.current), []);
+
+  const years = useMemo(() => getGraduationYears().map((y) => ({ key: y, label: String(y) })), []);
+  const cycleItems = useMemo(() => {
+    const base = thisCycleYear();
+    return [
+      ...Array.from({ length: 4 }, (_, i) => ({ key: String(base + i), label: String(base + i) })),
+      { key: "exploring", label: "Not sure yet" },
+      { key: "accepted", label: "Already accepted" },
+    ];
+  }, []);
+
+  if (!canEdit) return <SignInPrompt>Sign in to build your profile.</SignInPrompt>;
+  if (isError && !profile) {
+    return (
+      <p className="flex flex-wrap items-center gap-2 text-ui text-muted-foreground">
+        We couldn't load your profile.
+        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+          Try again
+        </Button>
+      </p>
+    );
+  }
+  if (isLoading || !profile) {
+    return (
+      <p className="flex items-center gap-2 text-ui text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Loading your profile…
+      </p>
+    );
+  }
+
+  const pct = completenessPercent(profile);
+  const fields = profileFields(profile);
+  const doneCount = fields.filter((f) => f.done).length;
+  const unlocks = profileUnlocks(profile);
+  const cycleSelected =
+    profile.application_cycle != null ? String(profile.application_cycle) : profile.journey_stage === "exploring" || profile.journey_stage === "accepted" ? profile.journey_stage : null;
+
+  const pickCycle = (key: string) => {
+    if (key === "exploring" || key === "accepted") {
+      void commit("application_cycle", { application_cycle: null, journey_stage: key });
+    } else {
+      const y = parseInt(key, 10);
+      void commit("application_cycle", { application_cycle: y, journey_stage: stageForCycle(y) });
+    }
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-ui font-medium text-foreground">
+              Profile {pct}% complete <span className="font-normal text-muted-foreground tabular-nums">({doneCount} of {fields.length})</span>
+            </p>
+            <SaveIndicator status={status} />
+          </div>
+          <Progress value={pct} aria-label={`Profile ${pct}% complete`} />
+          <p className="text-meta text-muted-foreground">Everything saves as you type. Nothing here is required.</p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <AutoText id="pf-name" label="Full name" value={profile.full_name === "Anonymous User" ? "" : profile.full_name ?? ""} validate={validators.name} onSave={(v) => void commit("full_name", { full_name: v })} maxLength={100} autoComplete="name" />
+          <AutoText id="pf-phone" label="Phone" optional type="tel" inputMode="tel" value={profile.phone ?? ""} validate={validators.phone} onSave={(v) => void commit("phone", { phone: v })} maxLength={20} autoComplete="tel" />
+          <AutoText id="pf-school" label="School" value={profile.university ?? ""} options={COMMON_UNIVERSITIES} placeholder="Start typing your school" onSave={(v) => void commit("university", { university: v })} maxLength={150} />
+          <AutoText id="pf-major" label="Major" value={profile.major ?? ""} options={COMMON_MAJORS} placeholder="Start typing your major" onSave={(v) => void commit("major", { major: v })} maxLength={100} />
+        </div>
+
+        <Chips label="Graduation year" items={years} selected={profile.graduation_year} onPick={(y) => void commit("graduation_year", { graduation_year: y })} />
+        <Chips label="Application year" items={cycleItems} selected={cycleSelected} onPick={pickCycle} />
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor="pf-city" className="text-meta">City</Label>
+            <CityAutocomplete
+              value={profile.city ?? ""}
+              onValueChange={(c) => void commit("city", { city: sanitizeTextInput(c).slice(0, 100) })}
+              placeholder="Search for a city…"
+              className="h-9"
+            />
+          </div>
+          <AutoText id="pf-state" label="State" value={profile.state ?? ""} options={US_STATES} validate={validators.state} placeholder="Type or pick a state" onSave={(v) => void commit("state", { state: v })} maxLength={40} autoComplete="address-level1" />
+          <AutoText id="pf-linkedin" label="LinkedIn" optional type="url" inputMode="url" value={profile.linkedin_url ?? ""} validate={validators.linkedin} placeholder="linkedin.com/in/you" onSave={(v) => void commit("linkedin_url", { linkedin_url: v })} maxLength={200} />
+          <AutoText id="pf-gpa" label="GPA" optional inputMode="decimal" value={profile.gpa != null ? String(profile.gpa) : ""} validate={validators.gpa} onSave={(v) => void commit("gpa", { gpa: v ? parseFloat(v) : null })} maxLength={4} />
+        </div>
+
+        <div className="space-y-1">
+          <p className="text-meta font-medium text-foreground">Resume</p>
+          {userId && (
+            <ResumeDropzone userId={userId} path={profile.resume_url || null} onChange={async (p) => commit("resume_url", { resume_url: p })} />
+          )}
+        </div>
+      </div>
+
+      <aside aria-label="What this unlocks" className="h-fit rounded-md border border-border bg-surface-sunken p-3 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)]">
+        <h3 className="font-sans text-ui font-semibold text-foreground">What this unlocks</h3>
+        <ul className="mt-2 space-y-2">
+          {unlocks.map((u) => (
+            <li key={u.feature} className="flex items-start gap-2">
+              {u.done ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-label="Unlocked" />
+              ) : (
+                <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="Not yet" />
+              )}
+              <div className="min-w-0">
+                <p className={cn("text-ui font-medium", u.done ? "text-foreground" : "text-muted-foreground")}>
+                  {u.feature === "Application kit" && u.done ? <Link to="/kit" className="link">{u.feature}</Link> : u.feature}
+                </p>
+                <p className="text-meta text-muted-foreground">{u.needs}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    </div>
+  );
+}
+
+export default ProfileEditor;

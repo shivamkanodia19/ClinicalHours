@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
-import { BookOpen, Clock, Compass, FileText, LayoutDashboard, Map as MapIcon, Menu, Search, Wrench, Building2 } from "lucide-react";
+import { BookOpen, Clock, Compass, LayoutDashboard, NotebookPen, Table2, Map as MapIcon, Menu, Search, Wrench, Building2 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,8 +33,9 @@ const STUDENT_LINKS: NavItem[] = [
   { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { name: "Explore", path: "/opportunities", icon: Compass },
   { name: "Map", path: "/map", icon: MapIcon },
-  { name: "Hour tracker", path: "/hours", icon: Clock },
-  { name: "Applications", path: "/my-applications", icon: FileText },
+  { name: "Journal", path: "/journal", icon: NotebookPen },
+  { name: "Tracker", path: "/tracker", icon: Table2 },
+  { name: "Hours", path: "/hours", icon: Clock },
   { name: "Tools", path: "/tools", icon: Wrench },
 ];
 
@@ -51,8 +52,8 @@ const HOSPITAL_LINKS: NavItem[] = [{ name: "Hospital dashboard", path: "/hospita
 const BOTTOM_TABS: NavItem[] = [
   { name: "Home", path: "/dashboard", icon: LayoutDashboard },
   { name: "Explore", path: "/opportunities", icon: Compass },
-  { name: "Hours", path: "/hours", icon: Clock },
-  { name: "Applications", path: "/my-applications", icon: FileText },
+  { name: "Journal", path: "/journal", icon: NotebookPen },
+  { name: "Tracker", path: "/tracker", icon: Table2 },
 ];
 
 function isActivePath(pathname: string, path: string) {

@@ -173,6 +173,8 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
     ...base, page_kind: kind, tier, next_check_at: nextCheckAt(tier, page.id, now), checked_at: now,
     last_changed_at: hashChanged ? now : undefined,
     classifier_version: CLASSIFIER_VERSION,
+    // not a status column: written under manual_lock too, since it only describes the page
+    requirements: res.requirements ? JSON.stringify(res.requirements) : null,
   };
   if (!hashChanged) delete patch.last_changed_at;
   if (!page.manual_lock) {

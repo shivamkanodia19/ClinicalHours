@@ -7,8 +7,10 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { logAuthEvent } from "@/lib/auditLogger";
+import { googleFill } from "@/components/profile/profileLogic";
 import {
   trackAuthViewed,
+  trackFeature,
   trackGuestModeEntered,
   trackLogin,
   trackSignupCompleted,
@@ -205,6 +207,21 @@ const Auth = () => {
     else trackLogin(user.id, "google");
   };
 
+  /** After Google sign-in, fill a blank name/avatar from Google's profile. Never blocks or asks anything. */
+  const fillProfileFromGoogle = async (user: { id: string; app_metadata?: Record<string, unknown>; user_metadata?: Record<string, unknown> }) => {
+    try {
+      const providers = Array.isArray(user.app_metadata?.providers) ? (user.app_metadata?.providers as string[]) : [];
+      if (user.app_metadata?.provider !== "google" && !providers.includes("google")) return;
+      const { data: row } = await supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).maybeSingle();
+      const patch = googleFill(row, user.user_metadata);
+      if (Object.keys(patch).length === 0) return;
+      const { error } = await supabase.from("profiles").update(patch).eq("id", user.id);
+      if (!error) trackFeature("onboarding", "profile_autofilled_from_google", { name: !!patch.full_name, avatar: !!patch.avatar_url });
+    } catch {
+      /* best effort: the profile page lets them fill this in later */
+    }
+  };
+
   const handleGuestMode = () => {
     trackGuestModeEntered({ from: "auth" });
     enterGuestMode();
@@ -294,6 +311,7 @@ const Auth = () => {
           const userId = data.session.user.id;
           const convertedFromGuest = isGuest;
           trackOAuthReturn(data.session.user);
+          void fillProfileFromGoogle(data.session.user);
           void migrateGuestDataToUser(userId, { convertedFromGuest });
           await redirectByAccountType(userId);
           return;
@@ -308,6 +326,7 @@ const Auth = () => {
         const userId = session.user.id;
         const convertedFromGuest = isGuest;
         trackOAuthReturn(session.user);
+        void fillProfileFromGoogle(session.user);
         void migrateGuestDataToUser(userId, { convertedFromGuest });
         await redirectByAccountType(userId);
       }

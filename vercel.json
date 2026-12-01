@@ -106,6 +106,10 @@
       "destination": "/api/mcp"
     },
     {
+      "source": "/calendar.ics",
+      "destination": "/api/calendar"
+    },
+    {
       "source": "/(.*)",
       "destination": "/app-shell"
     }

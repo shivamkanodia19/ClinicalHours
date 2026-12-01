@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Lightbulb, Shuffle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { trackFeature } from "@/lib/tracking";
+import { todayISO } from "@/lib/journal/dates";
+import { REFLECTION_PROMPTS, promptIndexForDay } from "@/lib/journal/prompts";
+import { EntryForm } from "./EntryForm";
+import { emptyInput, useJournalMutations, type JournalInput, type SiteOption } from "./useJournal";
+
+const draftKey = (userId: string) => `clinicalhours:journal-draft:${userId}`;
+
+function loadDraft(userId: string): JournalInput | null {
+  try {
+    const raw = localStorage.getItem(draftKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<JournalInput>;
+    return { ...emptyInput(todayISO()), ...parsed, tags: Array.isArray(parsed.tags) ? parsed.tags : [] };
+  } catch {
+    return null;
+  }
+}
+
+function saveDraft(userId: string, value: JournalInput | null) {
+  try {
+    if (value) localStorage.setItem(draftKey(userId), JSON.stringify(value));
+    else localStorage.removeItem(draftKey(userId));
+  } catch {
+    /* storage unavailable: drafts are a convenience only */
+  }
+}
+
+const isBlank = (v: JournalInput) => !v.body.trim() && !v.title.trim();
+
+interface JournalComposerProps {
+  userId: string;
+  sites: SiteOption[];
+  meaningfulCount: number;
+}
+
+/** Fast entry composer with a rotating reflection prompt and an autosaved local draft. */
+export function JournalComposer({ userId, sites, meaningfulCount }: JournalComposerProps) {
+  const { create } = useJournalMutations();
+  const [value, setValue] = useState<JournalInput>(() => loadDraft(userId) ?? emptyInput(todayISO()));
+  const [restored] = useState(() => !!loadDraft(userId));
+  const [promptIdx, setPromptIdx] = useState(() => promptIndexForDay());
+  const timer = useRef<number | undefined>(undefined);
+  const prompt = REFLECTION_PROMPTS[promptIdx];
+
+  // Autosave the draft (debounced).
+  useEffect(() => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => saveDraft(userId, isBlank(value) ? null : value), 400);
+    return () => window.clearTimeout(timer.current);
+  }, [value, userId]);
+
+  const patch = useCallback((p: Partial<JournalInput>) => setValue((v) => ({ ...v, ...p })), []);
+
+  const submit = useCallback(() => {
+    if (!value.body.trim() || create.isPending) return;
+    const input = value;
+    // Keep the text and the saved draft until the insert is confirmed; a failure leaves them intact.
+    create.mutate(
+      { input },
+      {
+        onSuccess: () => {
+          saveDraft(userId, null);
+          setValue({ ...emptyInput(todayISO()), experience_label: input.experience_label, opportunity_id: input.opportunity_id, tracker_item_id: input.tracker_item_id });
+        },
+      },
+    );
+  }, [value, create, userId]);
+
+  const insertPrompt = () => {
+    patch({ body: value.body.trim() ? `${value.body.trimEnd()}\n\n${prompt.text}\n` : `${prompt.text}\n` });
+    trackFeature("journal", "prompt_used", { prompt_id: prompt.id });
+  };
+
+  return (
+    <section aria-labelledby="journal-new" className="rounded-lg border border-border bg-surface p-3 md:p-4">
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <h2 id="journal-new" className="text-base font-semibold">
+          New entry
+        </h2>
+        {restored && !isBlank(value) && <span className="text-meta text-muted-foreground">Draft restored</span>}
+      </div>
+      <EntryForm
+        value={value}
+        onChange={patch}
+        sites={sites}
+        meaningfulOthers={meaningfulCount}
+        onSubmitShortcut={submit}
+        aboveBody={
+          <div className="mb-1.5 flex items-start gap-2 text-sm text-muted-foreground">
+            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <p className="min-w-0 flex-1">{prompt.text}</p>
+            <button type="button" onClick={insertPrompt} className="shrink-0 text-meta font-medium text-primary hover:underline">
+              Use
+            </button>
+            <button
+              type="button"
+              onClick={() => setPromptIdx((i) => (i + 1) % REFLECTION_PROMPTS.length)}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label="Show another prompt"
+            >
+              <Shuffle className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        }
+        actions={
+          <>
+            {!isBlank(value) && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setValue(emptyInput(todayISO()))}>
+                Clear
+              </Button>
+            )}
+            <Button type="button" size="sm" onClick={submit} disabled={!value.body.trim() || create.isPending}>
+              Save entry
+            </Button>
+          </>
+        }
+      />
+    </section>
+  );
+}

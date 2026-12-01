@@ -695,6 +695,18 @@ export function trackToolUsed(tool: ToolName, action?: string, props: TrackingMe
   enqueue("tool_used", { tool, action, ...props });
 }
 
+/** Student product areas tracked through `tool_used` (accepted by the deployed `track` function). */
+export type FeatureName = "journal" | "tracker" | "profile" | "onboarding" | "application_kit" | "nearby";
+
+/**
+ * Product action in a student feature, e.g. trackFeature("journal", "entry_created", { words: 120 }).
+ * Sent as tool_used with { tool: feature, feature, action } so admin timelines can group by feature.
+ * Never put free text a student wrote into props; counts, ids and enums only.
+ */
+export function trackFeature(feature: FeatureName, action: string, props: TrackingMetadata = {}): void {
+  enqueue("tool_used", { tool: feature, feature, action, ...props });
+}
+
 /** Legacy helpers kept so existing imports compile. */
 export function trackButtonClick(buttonName: string, _userId?: string): void {
   enqueue("button_click", { button_name: buttonName });

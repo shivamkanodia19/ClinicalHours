@@ -150,12 +150,29 @@ export const Program = z.object({
   apply_url: z.string().nullable(),
   source_url: z.string().nullable(),
 });
+export const SCREENINGS = ["background_check", "drug_screen", "tb_test", "interview", "orientation", "health_screening"] as const;
+export const IMMUNIZATIONS = ["flu", "mmr", "varicella", "hepatitis_b", "tdap", "covid"] as const;
+/** What the facility's page asks of applicants. Every field is only present when the page states it. */
+export const Requirements = z.object({
+  ages: z.array(z.number().int()).describe("Ages named in an age rule on the page, e.g. [16] or [15, 18] when teen and adult programs differ."),
+  hours: z.string().nullable().describe("Time commitment as worded on the page, e.g. 'a minimum of 50 hours within a 12-month time frame'."),
+  shift: z.string().nullable().describe("Shift pattern as worded on the page, e.g. 'one 2-4 hour shift each week'."),
+  references: z.number().int().nullable().describe("Number of references or letters asked for."),
+  screening: z.array(z.enum(SCREENINGS)),
+  immunizations: z.array(z.enum(IMMUNIZATIONS)),
+  fee: z.string().nullable(),
+  checked_on: isoOrNull,
+  source_url: z.string().nullable(),
+});
 export const DetailOutput = z.object({
   opportunity: Summary.extend({
     programs: z.array(Program),
     status_history: z.array(z.object({ date: z.string(), status: z.enum(STATUSES) })).max(6),
     phone: z.string().nullable(),
+    requirements: Requirements.nullable().describe(
+      "Applicant requirements read automatically from the facility's page. Absent items are not stated there, not waived; confirm on the page."),
   }),
+  calendar_url: z.string().nullable().describe("A calendar feed (.ics) with this facility's stated opening and closing dates, or null when it states none ahead. Offer it when the student wants a reminder."),
   as_of: z.string(),
 });
 export const UpcomingOutput = z.object({
@@ -163,6 +180,7 @@ export const UpcomingOutput = z.object({
   total: z.number(),
   next_cursor: z.string().nullable(),
   as_of: z.string(),
+  calendar_url: z.string().describe("A calendar feed (.ics) the student can subscribe to in Google, Apple or Outlook Calendar to get reminders before these dates. Offer it when they want to be reminded."),
 });
 export const StatsOutput = z.object({
   scope: z.string(),

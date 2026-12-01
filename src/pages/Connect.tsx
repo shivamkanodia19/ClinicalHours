@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Section, SectionHeading } from "@/components/layout/Section";
 
 const MCP_URL = "https://www.clinicalhours.org/mcp";
+const CALENDAR_URL = "https://www.clinicalhours.org/calendar.ics";
 
 const DESCRIPTION =
   "Connect Claude or ChatGPT to the ClinicalHours directory and ask where to volunteer, shadow or get clinical hours near you, with each site's application status and when it was last checked.";
@@ -15,6 +16,25 @@ const EXAMPLES = [
   "What hospice programs in Ohio have shadowing or general volunteering?",
   "Which Texas hospitals open applications in the next 60 days?",
   "I'm 17. What can I do in Chicago, and how do I apply?",
+];
+
+const TROUBLESHOOTING: { q: string; a: string }[] = [
+  {
+    q: "Opening the address in a browser shows \"Method not allowed\".",
+    a: "That is expected. The address only answers AI assistants, which send POST requests. Add it as a connector instead of visiting it.",
+  },
+  {
+    q: "The assistant does not use ClinicalHours.",
+    a: "Start a new chat, check that ClinicalHours is switched on in the connectors or tools menu, and name it in your question, for example \"Use ClinicalHours to find…\".",
+  },
+  {
+    q: "\"Rate limit reached\" or \"temporarily unavailable\".",
+    a: "Wait a minute and ask again. Each connection can make about two requests a second.",
+  },
+  {
+    q: "A status or date looks wrong.",
+    a: "Each result says when it was checked and quotes the facility's page. Open the facility's link to confirm, and tell us through the contact page so we can recheck it.",
+  },
 ];
 
 const STATUSES: { name: string; text: string }[] = [
@@ -124,6 +144,35 @@ export default function Connect() {
             Unknown rather than guess, and we do not turn a stale page into a confident answer. Always confirm on the
             facility's own site before you apply.
           </p>
+        </Section>
+
+        <Section spacing="sm" divider aria-labelledby="reminders">
+          <SectionHeading
+            id="reminders"
+            title="Get reminders before applications open"
+            description="No account needed. Subscribe once and your calendar app adds each opening and reminds you the day before."
+          />
+          <div className="prose-ledger max-w-[65ch] text-body">
+            <p className="mb-2">For every scheduled opening in a state, put its two-letter code at the end:</p>
+            <Code>{`${CALENDAR_URL}?state=TX`}</Code>
+            <p className="mt-3">
+              In Google Calendar choose Other calendars, then From URL. In Apple Calendar choose File, then New Calendar
+              Subscription. In Outlook choose Add calendar, then Subscribe from web. When you ask about openings, Claude or
+              ChatGPT can also give you a calendar link for the places it found.
+            </p>
+          </div>
+        </Section>
+
+        <Section spacing="sm" divider aria-labelledby="troubleshooting">
+          <SectionHeading id="troubleshooting" title="Troubleshooting" />
+          <dl className="max-w-[65ch] divide-y divide-border border-y border-border">
+            {TROUBLESHOOTING.map((t) => (
+              <div key={t.q} className="grid gap-1 py-3">
+                <dt className="font-semibold text-foreground">{t.q}</dt>
+                <dd className="text-body text-muted-foreground">{t.a}</dd>
+              </div>
+            ))}
+          </dl>
         </Section>
 
         <Section spacing="sm" divider aria-labelledby="privacy">
