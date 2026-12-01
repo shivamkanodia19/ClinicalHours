@@ -221,11 +221,22 @@ async function fetchAll<T>(base: string, key: string, table: string, select: str
   return out;
 }
 
+/** Confirmed application status for one directory listing (public.seo_directory_statuses). */
+interface DirStatus {
+  program: string;
+  status: "accepting" | "rolling" | "opening_soon" | "closed";
+  opens_on?: string;
+  closes_on?: string;
+  checked_on?: string;
+  apply_url?: string;
+}
+
 interface Data {
   opps: FullOpportunity[];
   agg: Aggregated;
   ratings: Map<string, { count: number; avg: number }>;
-  /** Slugs with a confirmed application status. null = RPC unavailable: index every listing, as before. */
+  statuses: Map<string, DirStatus>;
+  /** Slugs whose listing pages may be indexed (src/lib/seo/indexable.ts). null = status fetch failed: index every listing. */
   confirmed: Set<string> | null;
 }
 
@@ -270,21 +281,40 @@ async function loadData(): Promise<Data | null> {
     } catch (e) {
       warn("reviews fetch failed (continuing without ratings):", (e as Error).message);
     }
-    let confirmed: Set<string> | null = null;
+    const statuses = new Map<string, DirStatus>();
+    let statusesOk = false;
     try {
-      const res = await fetchWithRetry(`${url}/rest/v1/rpc/seo_indexable_slugs`, {
+      const res = await fetchWithRetry(`${url}/rest/v1/rpc/seo_directory_statuses`, {
         method: "POST",
         headers: { apikey: key!, Authorization: `Bearer ${key}`, Accept: "application/json", "Content-Type": "application/json" },
         body: "{}",
       });
-      const body: unknown = await res.json();
-      if (!Array.isArray(body)) throw new Error("expected a JSON array");
-      confirmed = new Set(body as string[]);
-      log(`fetched ${fmt(confirmed.size)} listings with a confirmed status`);
+      const obj = (await res.json()) as Record<string, DirStatus>;
+      for (const [slug, v] of Object.entries(obj ?? {})) if (v && STATUS_LABEL[v.status]) statuses.set(slug, v);
+      statusesOk = true;
+      log(`fetched ${fmt(statuses.size)} application statuses`);
     } catch (e) {
-      warn("seo_indexable_slugs failed (every listing stays indexable):", (e as Error).message);
+      warn("status fetch failed (continuing without statuses; every listing stays indexable):", (e as Error).message);
     }
-    return { opps, agg: aggregate(opps), ratings, confirmed };
+    // Indexable = confirmed status (same set the page shows) + crawler-extracted requirements.
+    let confirmed: Set<string> | null = null;
+    if (statusesOk) {
+      confirmed = new Set(statuses.keys());
+      try {
+        const res = await fetchWithRetry(`${url}/rest/v1/rpc/seo_requirement_slugs`, {
+          method: "POST",
+          headers: { apikey: key!, Authorization: `Bearer ${key}`, Accept: "application/json", "Content-Type": "application/json" },
+          body: "{}",
+        });
+        const body: unknown = await res.json();
+        if (!Array.isArray(body)) throw new Error("expected a JSON array");
+        for (const slug of body as string[]) confirmed.add(slug);
+        log(`fetched ${fmt(body.length)} listings with crawler requirements; ${fmt(confirmed.size)} indexable by status or requirements`);
+      } catch (e) {
+        warn("seo_requirement_slugs failed (indexing by status only):", (e as Error).message);
+      }
+    }
+    return { opps, agg: aggregate(opps), ratings, statuses, confirmed };
   } catch (e) {
     warn("opportunity fetch failed; only data-free pages are written:", (e as Error).message);
     return null;
@@ -332,11 +362,12 @@ function homePage(s: DatasetSummary | null, guides: Guide[]): PageSpec {
     path: "/",
     title: "ClinicalHours: Find clinical volunteering and shadowing near you",
     description:
-      "Search 9,500+ hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours. Free for pre-med, pre-PA and pre-nursing students, with an hour tracker and AMCAS export.",
+      `Search ${total} hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours, with live volunteer application status. Free for pre-med, pre-PA and pre-nursing students.`,
     jsonLd: [organizationJsonLd(), websiteJsonLd()],
     body: `<h1>Find clinical volunteering, shadowing and clinical hours near you</h1>
 <p>ClinicalHours is a free directory of ${total} hospitals, clinics, hospices and EMT programs across the United States where pre-med, pre-PA and pre-nursing students can look for clinical experience. Save the places you like, track your hours, and export them for AMCAS, AACOMAS or CASPA.</p>
-<p>${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")}</p>
+<p>${a(OPENINGS_PATH, "Hospitals accepting volunteers now")} · ${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")}</p>
+<p>Ask Claude or ChatGPT: ClinicalHours has a free connector that answers "which hospitals near me are taking volunteers?" with each program's application status and the date it was checked. ${a("/connect", "Set it up")}.</p>
 ${states}
 <h2>Guides</h2>${guideLinksHtml(guides, 8)}
 <h2>Free tools</h2><ul><li>${a("/clinical-hours-tracker", "Clinical hours tracker")}</li><li>${a("/opportunities", "Opportunity search")}</li><li>${a("/map", "Opportunity map")}</li><li>${a("/costs", "Application cost calculator")}</li></ul>`,
@@ -458,11 +489,47 @@ ${faqsHtml(faqs)}`,
   };
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  accepting: "Accepting applications",
+  rolling: "Rolling applications (accepted year-round)",
+  opening_soon: "Opening soon",
+  closed: "Closed for now",
+};
+const PROGRAM_LABEL: Record<string, string> = {
+  general_volunteer: "Volunteer program",
+  student_volunteer: "Student volunteer program",
+  teen_volunteer: "Teen (high school) volunteer program",
+  shadowing: "Physician shadowing",
+};
+const programLabel = (p: string) => PROGRAM_LABEL[p] ?? "Volunteer program";
+const longDate = (d: string) => {
+  const t = new Date(`${d.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+};
+const safeHttp = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : null);
+
+/** One plain sentence about the status, used in the intro, the FAQ and llms-full. */
+function statusSentence(name: string, s: DirStatus): string {
+  const prog = programLabel(s.program).toLowerCase();
+  const when = s.checked_on ? ` as of ${longDate(s.checked_on)}` : "";
+  switch (s.status) {
+    case "accepting":
+      return `${name}'s ${prog} was accepting applications${when}${s.closes_on ? `, with a deadline of ${longDate(s.closes_on)}` : ""}.`;
+    case "rolling":
+      return `${name}'s ${prog} accepts applications on a rolling basis${when}.`;
+    case "opening_soon":
+      return `${name}'s ${prog} was not yet open${when}${s.opens_on ? ` and is expected to open on ${longDate(s.opens_on)}` : " but is expected to open soon"}.`;
+    case "closed":
+      return `${name}'s ${prog} was closed to new applications${when}${s.opens_on ? `; it is expected to reopen on ${longDate(s.opens_on)}` : ""}.`;
+  }
+}
+
 function opportunityPage(
   o: FullOpportunity,
   place: { city: string | null; citySlug: string | null; state: UsState | null },
   agg: Aggregated,
   rating: { count: number; avg: number } | undefined,
+  status?: DirStatus,
 ): PageSpec | null {
   if (!o.slug) return null;
   const path = `/opportunities/${o.slug}`;
@@ -522,7 +589,38 @@ function opportunityPage(
   const hours = (o.hours_required ?? "").trim();
   const reqs = (o.requirements ?? []).filter(Boolean).slice(0, 5);
 
+  const applyUrl = safeHttp(status?.apply_url);
+  const statusFacts = status
+    ? [
+        `<dt>Application status</dt><dd>${esc(STATUS_LABEL[status.status])}</dd>`,
+        `<dt>Program</dt><dd>${esc(programLabel(status.program))}</dd>`,
+        status.opens_on ? `<dt>Opens</dt><dd><time datetime="${esc(status.opens_on)}">${esc(longDate(status.opens_on))}</time></dd>` : "",
+        status.closes_on ? `<dt>Deadline</dt><dd><time datetime="${esc(status.closes_on)}">${esc(longDate(status.closes_on))}</time></dd>` : "",
+        status.checked_on ? `<dt>Last checked</dt><dd><time datetime="${esc(status.checked_on)}">${esc(longDate(status.checked_on))}</time></dd>` : "",
+        applyUrl ? `<dt>Apply</dt><dd><a href="${esc(applyUrl)}" rel="nofollow noopener">Volunteer application page</a></dd>` : "",
+      ].join("")
+    : "";
+  const faqs: Faq[] = status
+    ? [
+        {
+          q: `Is ${o.name} accepting volunteers right now?`,
+          a: `${statusSentence(o.name, status)} ClinicalHours checks the hospital's own website automatically; confirm on its volunteer page before you apply.`,
+        },
+        {
+          q: `How do I apply to volunteer at ${o.name}?`,
+          a: applyUrl
+            ? `Apply through ${o.name}'s volunteer page: ${applyUrl}. Most programs ask for an online application, a background check, immunization records and a minimum time commitment.`
+            : `Apply through ${o.name}'s own website${website ? ` (${website})` : ""}. Most programs ask for an online application, a background check, immunization records and a minimum time commitment.`,
+        },
+        {
+          q: `Where is ${o.name}?`,
+          a: `${o.name} is a ${typeLabel.toLowerCase()} in ${label}${o.address ? ` at ${truncate(o.address, 120)}` : ""}.`,
+        },
+      ]
+    : [];
+
   const facts = [
+    statusFacts,
     `<dt>Type</dt><dd>${esc(typeLabel)}</dd>`,
     `<dt>Location</dt><dd>${esc(label)}</dd>`,
     o.address ? `<dt>Address</dt><dd>${esc(truncate(o.address, 120))}</dd>` : "",
@@ -537,16 +635,19 @@ function opportunityPage(
     a("/clinical-hours-tracker", "Track your hours free"),
   ].filter(Boolean);
 
+  const statusLead = status ? statusSentence(o.name, status) : "";
   return {
     path,
     title: withBrand(`${o.name} — Clinical Volunteering & Shadowing in ${label}`),
-    description: truncate(desc || fallback, 158),
-    jsonLd: [org, crumbs],
+    description: truncate(status ? `${statusLead} ${desc || fallback}` : desc || fallback, 158),
+    jsonLd: [org, crumbs, ...(faqs.length ? [faqJsonLd(faqs)] : [])],
     body: `<nav aria-label="Breadcrumb">${a("/", "Home")} › ${st ? a(`/clinical-volunteering/${st.slug}`, st.name) : a("/opportunities", "Opportunities")} › ${esc(o.name)}</nav>
 <h1>${esc(o.name)}</h1>
 <p>${esc(desc ? truncate(desc, 400) : `${typeLabel} in ${label} listed on ClinicalHours as a place pre-med, pre-PA and pre-nursing students can look for clinical volunteering, shadowing or clinical hours.`)}</p>
+${statusLead ? `<p><strong>${esc(statusLead)}</strong></p>` : ""}
 <dl>${facts}</dl>
 ${reqs.length ? `<h2>Requirements</h2><ul>${reqs.map((r) => `<li>${esc(truncate(String(r), 100))}</li>`).join("")}</ul>` : ""}
+${faqsHtml(faqs)}
 ${neighbors.length ? `<h2>Nearby</h2><ul>${neighbors.map((n) => `<li>${a(`/opportunities/${n.slug}`, n.name)}</li>`).join("")}</ul>` : ""}
 <p>${links.join(" · ")}</p>`,
   };
@@ -674,6 +775,170 @@ function dataPage(s: DatasetSummary): PageSpec {
   };
 }
 
+/* ── Volunteer openings (live statuses) ───────────────────────────── */
+
+const OPENINGS_PATH = "/volunteer-openings";
+const OPENINGS_TITLE = "Hospitals Accepting Volunteers Now";
+
+interface OpeningItem {
+  slug: string;
+  name: string;
+  place: string;
+  stateSlug: string | null;
+  stateName: string | null;
+  status: DirStatus["status"];
+  program: string;
+  opens_on?: string;
+  closes_on?: string;
+  checked_on?: string;
+}
+interface OpeningsSnapshot {
+  generatedAt: string;
+  counts: Record<DirStatus["status"], number>;
+  items: OpeningItem[]; // accepting + opening_soon only
+}
+
+function buildOpenings(data: Data): OpeningsSnapshot {
+  const counts = { accepting: 0, rolling: 0, opening_soon: 0, closed: 0 };
+  const items: OpeningItem[] = [];
+  for (const o of data.opps) {
+    const st = o.slug ? data.statuses.get(o.slug) : undefined;
+    if (!st || !o.slug) continue;
+    counts[st.status]++;
+    if (st.status !== "accepting" && st.status !== "opening_soon") continue;
+    const pl = data.agg.placeById.get(o.id);
+    items.push({
+      slug: o.slug,
+      name: o.name,
+      place: (pl && placeLabel(pl)) || (o.location ?? "").trim(),
+      stateSlug: pl?.state?.slug ?? null,
+      stateName: pl?.state?.name ?? null,
+      status: st.status,
+      program: st.program,
+      opens_on: st.opens_on,
+      closes_on: st.closes_on,
+      checked_on: st.checked_on,
+    });
+  }
+  items.sort(
+    (x, y) =>
+      (x.status === y.status ? 0 : x.status === "accepting" ? -1 : 1) ||
+      (x.stateName ?? "~").localeCompare(y.stateName ?? "~") ||
+      x.name.localeCompare(y.name),
+  );
+  return { generatedAt: new Date().toISOString(), counts, items };
+}
+
+function openingsDescription(s: OpeningsSnapshot): string {
+  return `${fmt(s.counts.accepting)} hospitals and clinics accepting volunteer applications now, ${fmt(s.counts.opening_soon)} opening soon and ${fmt(
+    s.counts.rolling,
+  )} with rolling applications, checked automatically against each hospital's own website. Updated ${s.generatedAt.slice(0, 10)}.`;
+}
+
+function openingsPage(s: OpeningsSnapshot): PageSpec {
+  const crumbs = [
+    { name: "Home", path: "/" },
+    { name: OPENINGS_TITLE, path: OPENINGS_PATH },
+  ];
+  const description = openingsDescription(s);
+  const row = (i: OpeningItem) => {
+    const when =
+      i.status === "accepting"
+        ? i.closes_on
+          ? `deadline ${longDate(i.closes_on)}`
+          : "open now"
+        : i.opens_on
+          ? `opens ${longDate(i.opens_on)}`
+          : "opening soon";
+    return `<li>${a(`/opportunities/${i.slug}`, i.name)}, ${esc(i.place)}: ${esc(programLabel(i.program))}, ${esc(when)}${
+      i.checked_on ? ` (checked ${esc(longDate(i.checked_on))})` : ""
+    }</li>`;
+  };
+  const accepting = s.items.filter((i) => i.status === "accepting");
+  const soon = s.items.filter((i) => i.status === "opening_soon");
+  const faqs: Faq[] = [
+    {
+      q: "Which hospitals are accepting volunteers right now?",
+      a: `As of ${longDate(s.generatedAt)}, ClinicalHours lists ${fmt(s.counts.accepting)} hospitals and clinics whose volunteer programs are accepting applications, and ${fmt(
+        s.counts.rolling,
+      )} more that accept applications year-round. The full list is on this page, grouped by status.`,
+    },
+    {
+      q: "How does ClinicalHours know a volunteer program is open?",
+      a: "A crawler reads each hospital's own volunteer page and records whether it is accepting applications, opening soon, rolling or closed, with the date it was checked. Partner hospitals can also report their status directly. Always confirm on the hospital's page before applying.",
+    },
+    {
+      q: "Can I ask ChatGPT or Claude about these openings?",
+      a: `Yes. ClinicalHours has a free, read-only connector for Claude and ChatGPT that searches this directory, including application status. Setup: ${SITE_URL}/connect`,
+    },
+  ];
+  return {
+    path: OPENINGS_PATH,
+    title: withBrand(`${OPENINGS_TITLE}: Clinical Volunteering Openings`),
+    description,
+    jsonLd: [
+      collectionPageJsonLd({ name: OPENINGS_TITLE, description, path: OPENINGS_PATH }),
+      breadcrumbJsonLd(crumbs),
+      itemListJsonLd(accepting.slice(0, 100).map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })), "Hospitals accepting volunteers"),
+      faqJsonLd(faqs),
+    ],
+    body: `${crumbsHtml(crumbs)}<h1>Hospitals accepting volunteers now</h1>
+<p>${esc(description)}</p>
+<p>Updated <time datetime="${esc(s.generatedAt.slice(0, 10))}">${esc(longDate(s.generatedAt))}</time>. Status comes from each hospital's own volunteer page; confirm there before you apply.</p>
+<h2>Accepting applications (${fmt(accepting.length)})</h2><ul>${accepting.map(row).join("")}</ul>
+<h2>Opening soon (${fmt(soon.length)})</h2><ul>${soon.map(row).join("")}</ul>
+<p>${fmt(s.counts.rolling)} more programs accept applications on a rolling basis; ${a("/opportunities", "search all opportunities")} or ${a("/clinical-volunteering", "browse by state")}.</p>
+${faqsHtml(faqs)}
+<p>${a("/connect", "Ask Claude or ChatGPT about openings")} · ${a("/clinical-hours-tracker", "Track your hours free")}</p>`,
+  };
+}
+
+/** Short static pages for app routes that otherwise serve an empty shell to crawlers. */
+function shellPages(): PageSpec[] {
+  const p = (path: string, title: string, description: string, extra = ""): PageSpec => ({
+    path,
+    title: withBrand(title),
+    description,
+    body: `<h1>${esc(title)}</h1><p>${esc(description)}</p>${extra}<p>${a("/", "Home")} · ${a("/opportunities", "Search opportunities")} · ${a(OPENINGS_PATH, "Hospitals accepting volunteers now")}</p>`,
+  });
+  return [
+    p(
+      "/hours",
+      "Free Clinical Hours Tracker",
+      "Log clinical volunteering, shadowing and patient-care hours for free. See your progress on a calendar heatmap and export an AMCAS-ready activity summary or CSV.",
+      `<p>${a("/clinical-hours-tracker", "How the tracker works")}</p>`,
+    ),
+    p(
+      "/map",
+      "Map of clinical volunteering & shadowing opportunities",
+      "Explore hospitals, clinics, hospices and EMT programs that accept pre-health volunteers on an interactive map. Filter by type and distance. Free.",
+    ),
+    p(
+      "/costs",
+      "Medical school application cost calculator (AMCAS, AACOMAS, TMDSAS)",
+      "Free calculator for the full cost of applying to medical school: AMCAS, AACOMAS and TMDSAS fees, secondaries, MCAT, CASPer, interviews and AAMC Fee Assistance savings.",
+    ),
+    p(
+      "/connect",
+      "Connect Claude or ChatGPT to ClinicalHours",
+      "Connect Claude or ChatGPT to the ClinicalHours directory and ask where to volunteer, shadow or get clinical hours near you, with each site's application status and when it was last checked.",
+      `<p>Server URL: ${esc(`${SITE_URL}/mcp`)} (public, read-only, no sign-in). Example: "Which hospitals near 77030 are taking volunteer applications right now?"</p>`,
+    ),
+    p(
+      "/contact",
+      "Contact ClinicalHours",
+      "Contact the ClinicalHours team for support, listing corrections, partnerships or questions about clinical volunteering opportunities. We reply within 24 to 48 hours.",
+    ),
+    p(
+      "/enterprise",
+      "ClinicalHours for hospitals",
+      "Volunteer management for hospitals: post positions, review applications, schedule interviews, verify credentials and onboard volunteers in one place.",
+    ),
+    p("/privacy", "Privacy Policy", "How ClinicalHours collects, uses and protects student and hospital data."),
+    p("/terms", "Terms of Service", "The terms that govern use of ClinicalHours by students, hospitals and visitors."),
+  ];
+}
+
 /* ── Sitemaps + llms-full ──────────────────────────────────────────── */
 
 interface SitemapUrl {
@@ -687,7 +952,7 @@ function urlset(urls: SitemapUrl[]): string {
     .join("\n")}\n</urlset>\n`;
 }
 
-function llmsFull(s: DatasetSummary | null, guides: Guide[]): string {
+function llmsFull(s: DatasetSummary | null, guides: Guide[], openings: OpeningsSnapshot | null): string {
   const lines: string[] = [];
   lines.push(`# ${SITE_NAME} (full reference)`, "");
   lines.push(
@@ -712,6 +977,20 @@ function llmsFull(s: DatasetSummary | null, guides: Guide[]): string {
     }
     lines.push("");
   }
+  if (openings) {
+    lines.push(`## Volunteer programs accepting applications (checked ${openings.generatedAt.slice(0, 10)})`, "");
+    lines.push(
+      `${fmt(openings.counts.accepting)} accepting, ${fmt(openings.counts.opening_soon)} opening soon, ${fmt(openings.counts.rolling)} rolling, ${fmt(
+        openings.counts.closed,
+      )} closed. Full list: ${SITE_URL}${OPENINGS_PATH}. Status is read from each hospital's own website; check dates are per listing.`,
+      "",
+    );
+    for (const i of openings.items) {
+      const when = i.status === "accepting" ? (i.closes_on ? `accepting, deadline ${i.closes_on}` : "accepting") : `opening soon${i.opens_on ? ` (${i.opens_on})` : ""}`;
+      lines.push(`- [${i.name}](${SITE_URL}/opportunities/${i.slug}), ${i.place}: ${programLabel(i.program)}, ${when}${i.checked_on ? `, checked ${i.checked_on}` : ""}`);
+    }
+    lines.push("");
+  }
   lines.push("## Guides", "");
   for (const g of guides) {
     lines.push(`### [${g.title}](${SITE_URL}/guides/${g.slug})`, "", g.summary || g.description, "");
@@ -719,6 +998,8 @@ function llmsFull(s: DatasetSummary | null, guides: Guide[]): string {
     if (g.faqs.length) lines.push("");
   }
   lines.push("## Tools (free)", "");
+  lines.push(`- [Hospitals accepting volunteers now](${SITE_URL}${OPENINGS_PATH}): live application status`);
+  lines.push(`- [Claude / ChatGPT connector](${SITE_URL}/connect): MCP server at ${SITE_URL}/mcp, read-only, no sign-in`);
   lines.push(`- [Opportunity search](${SITE_URL}/opportunities): filter by type, state and distance`);
   lines.push(`- [Opportunity map](${SITE_URL}/map)`);
   lines.push(`- [Clinical hours tracker](${SITE_URL}/clinical-hours-tracker): log hours, export for AMCAS/AACOMAS/CASPA`);
@@ -787,11 +1068,19 @@ async function main(): Promise<void> {
   safe("tracker", () => emit("clinical-hours-tracker.html", trackerPage(), pages, today));
   safe("guides index", () => emit("guides.html", guidesIndexPage(guides), pages, today));
   for (const g of guides) safe(`guide ${g.slug}`, () => emit(`guides/${g.slug}.html`, guidePage(g, guides), pages, g.updated || today));
-  for (const p of ["/hours", "/map", "/costs", "/contact", "/privacy", "/terms", "/enterprise", "/connect"]) pages.push({ loc: p });
+  for (const sp of shellPages()) safe(`shell ${sp.path}`, () => emit(`${sp.path.slice(1)}.html`, sp, pages, today));
+  let openings: OpeningsSnapshot | null = null;
 
   if (data && summary) {
-    const { agg, opps, ratings, confirmed } = data;
+    const { agg, opps, ratings, statuses, confirmed } = data;
     safe("data page", () => emit("data.html", dataPage(summary), pages, today));
+    if (statuses.size) {
+      safe("openings", () => {
+        openings = buildOpenings(data);
+        write("seo-data/openings.json", JSON.stringify(openings));
+        emit("volunteer-openings.html", openingsPage(openings), pages, today);
+      });
+    }
     safe("states index", () => emit("clinical-volunteering.html", statesIndexPage(summary), locations, today));
     let cityPages = 0;
     for (const d of agg.details.values()) {
@@ -831,7 +1120,7 @@ async function main(): Promise<void> {
     }
     const hasSite = (o: FullOpportunity) => Boolean(o.website && /^https?:\/\//i.test(o.website));
     const tier = (o: FullOpportunity): number => {
-      if (!o.import_batch) return 0;
+      if (!o.import_batch || (o.slug && statuses.has(o.slug))) return 0; // live status = unique content, always prerender
       if (hasSite(o)) return 1;
       const k = cityKey(o.id);
       return k && (cityCount.get(k) ?? 0) >= NEW_ROW_MIN_CITY ? 2 : 3;
@@ -855,7 +1144,7 @@ async function main(): Promise<void> {
       }
       try {
         const place = agg.placeById.get(o.id) ?? { city: null, citySlug: null, state: null };
-        const spec = opportunityPage(o, place, agg, ratings.get(o.id));
+        const spec = opportunityPage(o, place, agg, ratings.get(o.id), o.slug ? statuses.get(o.slug) : undefined);
         if (!spec) continue;
         spec.noindex =
           confirmed !== null &&
@@ -873,7 +1162,11 @@ async function main(): Promise<void> {
         budget -= size;
         write(`opportunities/${o.slug}.html`, html);
         if (spec.noindex) noindexed++;
-        else oppUrls.push({ loc: spec.path, lastmod: o.updated_at ? o.updated_at.slice(0, 10) : undefined });
+        else {
+          const checked = o.slug ? statuses.get(o.slug)?.checked_on : undefined;
+          const lm = [o.updated_at?.slice(0, 10), checked].filter(Boolean).sort().pop();
+          oppUrls.push({ loc: spec.path, lastmod: lm });
+        }
         written++;
         tierWritten[t]++;
       } catch (e) {
@@ -915,7 +1208,7 @@ async function main(): Promise<void> {
     );
   });
 
-  safe("llms-full.txt", () => write("llms-full.txt", llmsFull(summary, guides)));
+  safe("llms-full.txt", () => write("llms-full.txt", llmsFull(summary, guides, openings)));
 
   const totalMb = (dirSize(OUT) / 1024 / 1024).toFixed(1);
   log(

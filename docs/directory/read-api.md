@@ -15,7 +15,7 @@ The only surface the MCP server (and later the site) uses to read the directory.
 | `directory.meta` | `refreshed_at`, `last_crawl_run_id`. |
 | `directory.refresh_entries()` | `REFRESH ... CONCURRENTLY` plus meta update. `service_role` only. pg_cron job `directory_refresh_entries` runs it at minute 10 every 6 hours. |
 | `public.mcp_search_opportunities`, `mcp_get_opportunity`, `mcp_list_upcoming_openings`, `mcp_directory_stats` | The 4 RPCs. `SECURITY DEFINER`, `STABLE`, `search_path` pinned to empty, EXECUTE revoked from PUBLIC and granted to `anon` and `authenticated` only. |
-| `public.seo_indexable_slugs()` | Fifth anon RPC, not used by MCP. Returns one `text[]` of slugs whose listing pages may be indexed (confirmed effective status, or crawler-extracted requirements; suppressions excluded). Read once per production build by `scripts/prerender-seo.ts`. Same hygiene as the four above. Migration `20261207000100`. |
+| `public.seo_directory_statuses()`, `public.seo_requirement_slugs()` | Build-time SEO RPCs, not used by MCP. Statuses: one `jsonb` of confirmed statuses keyed by slug (migration `20261206000300`). Requirement slugs: one `text[]` of slugs with crawler-extracted requirements, suppressions excluded (migration `20261207000100`). Both read once per production build by `scripts/prerender-seo.ts`. |
 
 `anon` and `authenticated` have no USAGE on schema `directory` and no privilege on any object in it; the schema is not exposed by PostgREST (verified: `Accept-Profile: directory` returns PGRST106, direct table reads return 406).
 
