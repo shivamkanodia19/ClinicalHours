@@ -23,9 +23,10 @@
   li:first-child { border-top:0; }
   a { color:var(--fg); text-decoration:none; }
   a:hover, a:focus-visible { text-decoration:underline; }
+  .item { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
   .name { font-weight:600; }
-  .meta { color:var(--muted); font-size:12px; white-space:nowrap; }
-  .badge { font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; white-space:nowrap; }
+  .meta { color:var(--muted); font-size:12px; }
+  .badge { font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; white-space:nowrap; flex:none; }
   .accepting { color:#fff; background:var(--accent); }
   .opening_soon { color:var(--soon); border:1px solid currentColor; }
   .foot { display:flex; justify-content:space-between; gap:8px; margin-top:10px; font-size:12px; color:var(--muted); }
@@ -93,7 +94,7 @@
       ul.replaceChildren();
       items.slice(0, limit).forEach(function (i) {
         var li = el("li");
-        var left = el("span");
+        var left = el("span", "item");
         var a = el("a", "name", i.name);
         a.href = SITE + "/opportunities/" + encodeURIComponent(i.slug);
         a.target = "_blank";
