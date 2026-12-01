@@ -1,0 +1,33 @@
+# Weekly production rebuild so the crawl's results reach the site: listing statuses, which listing pages are
+# indexable (src/lib/seo/indexable.ts), sitemaps, and the IndexNow ping (scripts/indexnow.ts) all only change on a
+# production build.
+#
+# Timing: crawl.yml starts 06:17 UTC Mondays (120 min timeout). Its writes reach directory.entries_mv at the next
+# pg_cron refresh_entries run (every 6 h at :10, so 12:10 UTC). This runs at 12:40 UTC.
+#
+# Needs, set by the repo owner: secrets.VERCEL_DEPLOY_HOOK_URL, a Vercel deploy hook for the production branch
+# (Vercel → Project → Settings → Git → Deploy Hooks, branch main). Without it the job skips with a notice.
+name: Rebuild after crawl
+
+on:
+  schedule:
+    - cron: "40 12 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger production deploy
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice::VERCEL_DEPLOY_HOOK_URL is not set; skipping rebuild."
+            exit 0
+          fi
+          curl -fsS -X POST --retry 3 --retry-delay 10 "$HOOK" -o /dev/null
+          echo "Production deploy triggered." >> "$GITHUB_STEP_SUMMARY"
