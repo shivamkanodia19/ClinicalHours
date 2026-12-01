@@ -9,7 +9,6 @@ Disallow: /analytics
 Disallow: /dashboard
 Disallow: /settings
 Disallow: /profile
-Disallow: /auth
 Disallow: /check-email
 Disallow: /verify
 Disallow: /reset-password
@@ -44,7 +43,6 @@ Disallow: /analytics
 Disallow: /dashboard
 Disallow: /settings
 Disallow: /profile
-Disallow: /auth
 Disallow: /check-email
 Disallow: /verify
 Disallow: /reset-password
@@ -71,7 +69,6 @@ Crawl-delay: 10
 Allow: /
 Disallow: /admin
 Disallow: /dashboard
-Disallow: /auth
 Disallow: /*?*
 
 User-agent: Bytespider
