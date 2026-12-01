@@ -13,13 +13,13 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | null => (typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : null);
 const isoDate = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
-const INJECTION = /ignore (all|previous|prior)|system prompt|you are (an|the|a) |\bas an ai\b|<\||\bassistant\b\s*:/i;
+const INJECTION = /\b(ignore|disregard|forget|override)\b.{0,40}\b(instructions?|prompts?|rules|above|previous|prior)\b|system prompt|you are (an|the|a) |\bas an ai\b|<\||\b(assistant|system|user)\b\s*:|\b(call|invoke|use) the \w+ tool\b|\bnew instructions?\b|\bdo not (tell|mention|reveal)\b/i;
 // eslint-disable-next-line no-control-regex
 const CONTROL = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069]", "g");
 
 export function cleanEvidence(v: unknown): string | null {
   if (typeof v !== "string") return null;
-  const t = v.replace(CONTROL, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  const t = v.replace(CONTROL, " ").replace(/[<>`]/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim().slice(0, 200);
   if (!t || INJECTION.test(t)) return null;
   return t;
 }
