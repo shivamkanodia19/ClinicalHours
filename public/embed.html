@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, follow" />
+<title>Clinical volunteering near you | ClinicalHours</title>
+<!--
+  Embeddable widget, framed by other sites (advising offices, clubs, blogs). Snippets come from /widget.
+  /embed?state=<state-slug>&city=<city-slug optional>&limit=<1-25, default 8>
+  Reads the build's static snapshots (/seo-data/states/<slug>.json, /seo-data/openings.json): no database calls,
+  refreshed on every production build. All data goes in via textContent. vercel.json allows framing for /embed only.
+-->
+<style>
+  :root { color-scheme: light; --fg:#1c1b19; --muted:#6b6862; --line:#e4e1da; --bg:#fffdf9; --accent:#1f5f4a; --soon:#8a5a00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--fg); background:var(--bg); }
+  .w { border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  h1 { font-size:16px; margin:0 0 2px; }
+  .sub { color:var(--muted); font-size:12px; margin:0 0 10px; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; gap:8px; align-items:baseline; justify-content:space-between; padding:7px 0; border-top:1px solid var(--line); }
+  li:first-child { border-top:0; }
+  a { color:var(--fg); text-decoration:none; }
+  a:hover, a:focus-visible { text-decoration:underline; }
+  .name { font-weight:600; }
+  .meta { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .badge { font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; white-space:nowrap; }
+  .accepting { color:#fff; background:var(--accent); }
+  .opening_soon { color:var(--soon); border:1px solid currentColor; }
+  .foot { display:flex; justify-content:space-between; gap:8px; margin-top:10px; font-size:12px; color:var(--muted); }
+  .foot a { color:var(--accent); font-weight:600; }
+  .msg { color:var(--muted); padding:8px 0; }
+</style>
+</head>
+<body>
+<div class="w" id="w" aria-live="polite">
+  <h1 id="title">Clinical volunteering near you</h1>
+  <p class="sub" id="sub">Loading…</p>
+  <ul id="list"></ul>
+  <div class="foot">
+    <a id="all" href="https://www.clinicalhours.org/" target="_blank" rel="noopener">See all on ClinicalHours</a>
+    <span>Free for students</span>
+  </div>
+</div>
+<script>
+(function () {
+  var SITE = "https://www.clinicalhours.org";
+  var TYPE = { hospital: "Hospital", clinic: "Clinic", hospice: "Hospice", emt: "EMT program", volunteer: "Volunteer program" };
+  var TYPE_RANK = { hospital: 0, clinic: 1, emt: 2, volunteer: 3, hospice: 4 };
+  var STATUS = { accepting: "Accepting", opening_soon: "Opening soon" };
+  var CITY_MIN_LISTINGS = 5; // keep in sync with src/lib/seo/aggregate.ts (city hub pages exist from this count)
+  var slugRe = /^[a-z0-9-]{1,80}$/;
+
+  var q = new URLSearchParams(location.search);
+  var state = (q.get("state") || "").toLowerCase();
+  var city = (q.get("city") || "").toLowerCase();
+  var limit = Math.min(25, Math.max(1, parseInt(q.get("limit") || "8", 10) || 8));
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function fail(msg) { $("sub").textContent = ""; $("list").replaceChildren(el("li", "msg", msg)); }
+  function getJson(path) {
+    return fetch(path, { headers: { Accept: "application/json" } }).then(function (r) {
+      if (!r.ok || (r.headers.get("content-type") || "").indexOf("json") < 0) throw new Error(path);
+      return r.json();
+    });
+  }
+
+  if (!slugRe.test(state) || (city && !slugRe.test(city))) return fail("Pick a state on clinicalhours.org/widget to set up this widget.");
+
+  Promise.all([getJson("/seo-data/states/" + state + ".json"), getJson("/seo-data/openings.json").catch(function () { return { items: [] }; })])
+    .then(function (res) {
+      var d = res[0], open = {};
+      (res[1].items || []).forEach(function (i) { if (STATUS[i.status]) open[i.slug] = i.status; });
+      var c = city ? (d.cities || []).filter(function (x) { return x.slug === city; })[0] : null;
+      if (city && !c) return fail("No listings found for that city yet.");
+      var place = c ? c.name + ", " + d.abbr : d.name;
+      var hub = SITE + "/clinical-volunteering/" + d.slug + (c && c.count >= CITY_MIN_LISTINGS ? "/" + c.slug : "");
+      var items = (d.items || []).filter(function (i) { return !c || i.citySlug === c.slug; });
+      items.sort(function (a, b) {
+        var sa = open[a.slug] === "accepting" ? 0 : open[a.slug] ? 1 : 2, sb = open[b.slug] === "accepting" ? 0 : open[b.slug] ? 1 : 2;
+        return sa - sb || (TYPE_RANK[a.type] ?? 9) - (TYPE_RANK[b.type] ?? 9) || a.name.localeCompare(b.name);
+      });
+      var total = c ? c.count : d.count;
+      document.title = "Clinical volunteering in " + place + " | ClinicalHours";
+      $("title").textContent = "Clinical volunteering in " + place;
+      var nOpen = items.filter(function (i) { return open[i.slug]; }).length;
+      $("sub").textContent = total.toLocaleString("en-US") + " hospitals, clinics and programs" + (nOpen ? " · " + nOpen + " accepting or opening soon" : "");
+      $("all").href = hub;
+      $("all").textContent = "See all " + total.toLocaleString("en-US") + " in " + place;
+      var ul = $("list");
+      ul.replaceChildren();
+      items.slice(0, limit).forEach(function (i) {
+        var li = el("li");
+        var left = el("span");
+        var a = el("a", "name", i.name);
+        a.href = SITE + "/opportunities/" + encodeURIComponent(i.slug);
+        a.target = "_blank";
+        a.rel = "noopener";
+        left.appendChild(a);
+        left.appendChild(el("span", "meta", " · " + (TYPE[i.type] || "Clinical site") + (!c && i.city ? ", " + i.city : "")));
+        li.appendChild(left);
+        if (open[i.slug]) li.appendChild(el("span", "badge " + open[i.slug], STATUS[open[i.slug]]));
+        ul.appendChild(li);
+      });
+      if (!items.length) fail("No listings found here yet.");
+    })
+    .catch(function () { fail("Couldn't load listings. Try clinicalhours.org directly."); });
+})();
+</script>
+</body>
+</html>
