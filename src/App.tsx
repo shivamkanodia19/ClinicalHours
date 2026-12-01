@@ -142,6 +142,7 @@ const Guide = lazyRetry(() => import("./pages/Guide"));
 const StateHub = lazyRetry(() => import("./pages/StateHub"));
 const CityHub = lazyRetry(() => import("./pages/CityHub"));
 const DataPage = lazyRetry(() => import("./pages/DataPage"));
+const VolunteerOpenings = lazyRetry(() => import("./pages/VolunteerOpenings"));
 
 // Route-level loading fallback: a skeleton of the page frame (no spinner, no layout jump)
 const PageLoader = () => <PageSkeleton />;
@@ -324,6 +325,7 @@ function AppContent() {
               <Route path="/clinical-volunteering/:state" element={<StateHub />} />
               <Route path="/clinical-volunteering/:state/:city" element={<CityHub />} />
               <Route path="/data" element={<DataPage />} />
+              <Route path="/volunteer-openings" element={<VolunteerOpenings />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </ErrorBoundary>
