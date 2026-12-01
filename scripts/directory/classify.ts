@@ -4,6 +4,8 @@ export const TAXONOMY_VERSION = "2026-12-02.1";
 export type Category =
   | "hospital" | "clinic" | "community_health_center" | "free_clinic" | "hospice" | "ems" | "other";
 export type Tag = "va" | "pediatric" | "behavioral" | "rehab_ltc" | "academic" | "critical_access" | "rural";
+/** Tags that only the expansion import assigns (never produced by classifyTags). */
+export type ImportTag = Tag | "medicare_volunteer_program";
 export const TAG_ORDER: Tag[] = ["va", "pediatric", "behavioral", "rehab_ltc", "academic", "critical_access", "rural"];
 
 export interface Signals {

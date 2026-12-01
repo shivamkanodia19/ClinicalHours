@@ -78,6 +78,8 @@ const OFFLINE = argv.includes("--offline");
 const MAX_OUTPUT_BYTES = 150 * 1024 * 1024;
 const SITEMAP_CHUNK = 40_000;
 const STATE_LIST_LIMIT = 60;
+const CITY_LIST_LIMIT = 100; // city pages list at most this many sites (the rest stay one click away in search)
+const SIZE_RESERVE_BYTES = 5 * 1024 * 1024; // headroom for sitemaps, llms-full.txt and seo-data written after the opportunity pages
 const fmt = (n: number) => n.toLocaleString("en-US");
 const today = new Date().toISOString().slice(0, 10);
 
@@ -122,6 +124,8 @@ function loadTemplate(): Template | null {
   }
   // Drop authoring comments (they would be repeated in ~10k files).
   html = html.replace(/<!--(?!SEO-->)[\s\S]*?-->\s*/g, "");
+  // Collapse indentation and blank lines (repeated in every page).
+  html = html.replace(/\n[ \t]+/g, "\n").replace(/\n{2,}/g, "\n");
   const rootMatch = html.match(/<div id="root"([^>]*)><\/div>/);
   if (!rootMatch || rootMatch.index === undefined) return null;
   const seoIdx = html.indexOf("<!--SEO-->");
@@ -134,7 +138,11 @@ function loadTemplate(): Template | null {
 }
 
 /** Minimal styling for the static fallback (visible only until React mounts or without JS). */
-const STATIC_CSS = `<style>body{background:#faf8f5}.pr{max-width:46rem;margin:0 auto;padding:6rem 1rem 4rem;color:#1b202c;font:16px/1.6 "Hanken Grotesk Variable",system-ui,Arial,sans-serif}.pr h1{color:#1b202c;font:500 2.25rem/1.1 "Fraunces Variable",Georgia,serif;margin:0 0 1rem;letter-spacing:-.022em}.pr h2{color:#1b202c;font:500 1.75rem/1.15 "Fraunces Variable",Georgia,serif;margin:2rem 0 .5rem;letter-spacing:-.02em}.pr h3{font-size:1.0625rem;font-weight:600;margin:1.5rem 0 .25rem}.pr a{color:#8d3d35;text-decoration:underline;text-underline-offset:.16em}.pr ul{padding-left:1.25rem}.pr dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem}.pr dt{color:#5c6270;font-weight:600}.pr dd{margin:0}.pr nav{font-size:.8125rem;color:#5c6270;margin-bottom:1rem}.pr table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.pr td,.pr th{border-bottom:1px solid #e3ded9;padding:.4rem;text-align:left}.pr th{background:#f3f0ec;color:#5c6270;font-weight:500}@media (prefers-color-scheme:dark){body{background:#13151b}.pr,.pr h1,.pr h2{color:#f1eee9}.pr a{color:#e1968e}.pr dt,.pr nav{color:#a0a5b1}.pr td,.pr th{border-color:#2d3139}.pr th{background:#0f1115;color:#a0a5b1}}.js .pr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>`;
+const STATIC_CSS_FILE = "static-fallback.css";
+const STATIC_CSS_TEXT = `body{background:#faf8f5}.pr{max-width:46rem;margin:0 auto;padding:6rem 1rem 4rem;color:#1b202c;font:16px/1.6 "Hanken Grotesk Variable",system-ui,Arial,sans-serif}.pr h1{color:#1b202c;font:500 2.25rem/1.1 "Fraunces Variable",Georgia,serif;margin:0 0 1rem;letter-spacing:-.022em}.pr h2{color:#1b202c;font:500 1.75rem/1.15 "Fraunces Variable",Georgia,serif;margin:2rem 0 .5rem;letter-spacing:-.02em}.pr h3{font-size:1.0625rem;font-weight:600;margin:1.5rem 0 .25rem}.pr a{color:#8d3d35;text-decoration:underline;text-underline-offset:.16em}.pr ul{padding-left:1.25rem}.pr dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem}.pr dt{color:#5c6270;font-weight:600}.pr dd{margin:0}.pr nav{font-size:.8125rem;color:#5c6270;margin-bottom:1rem}.pr table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.pr td,.pr th{border-bottom:1px solid #e3ded9;padding:.4rem;text-align:left}.pr th{background:#f3f0ec;color:#5c6270;font-weight:500}@media (prefers-color-scheme:dark){body{background:#13151b}.pr,.pr h1,.pr h2{color:#f1eee9}.pr a{color:#e1968e}.pr dt,.pr nav{color:#a0a5b1}.pr td,.pr th{border-color:#2d3139}.pr th{background:#0f1115;color:#a0a5b1}}`;
+// The fallback stylesheet is one shared file (it was inlined into every page, ~1.5 KB x ~25k pages). Only the rule that hides
+// the static copy when JS runs stays inline so it never flashes before React mounts.
+const STATIC_CSS = `<link rel="stylesheet" href="/${STATIC_CSS_FILE}" /><style>.js .pr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}</style>`;
 // When JS runs, hide the static fallback immediately so users never see it flash before React mounts;
 // crawlers that do not execute JS still get the full HTML.
 const JS_FLAG = `<script>document.documentElement.classList.add("js")</script>`;
@@ -163,10 +171,8 @@ function renderPage(t: Template, p: PageSpec): string {
     `<meta property="og:description" content="${esc(desc)}" ${rh} />`,
     `<meta property="og:url" content="${esc(canonical)}" ${rh} />`,
     `<meta property="og:image" content="${DEFAULT_OG_IMAGE}" ${rh} />`,
+    // twitter:title/description/image are omitted on purpose: X falls back to the og:* tags, and they cost ~0.5 KB x ~25k pages.
     `<meta name="twitter:card" content="summary_large_image" ${rh} />`,
-    `<meta name="twitter:title" content="${esc(p.title)}" ${rh} />`,
-    `<meta name="twitter:description" content="${esc(desc)}" ${rh} />`,
-    `<meta name="twitter:image" content="${DEFAULT_OG_IMAGE}" ${rh} />`,
     ...(p.jsonLd ?? []).map((o) => `<script type="application/ld+json" ${rh}>${jsonForScript(o)}</script>`),
     JS_FLAG,
     STATIC_CSS,
@@ -189,10 +195,11 @@ interface FullOpportunity extends LiteOpportunity {
   hours_required: string | null;
   requirements: string[] | null;
   updated_at: string | null;
+  import_batch?: string | null;
 }
 
 const OPP_SELECT =
-  "id,slug,name,type,location,address,latitude,longitude,website,phone,description,hours_required,requirements,updated_at";
+  "id,slug,name,type,location,address,latitude,longitude,website,phone,description,hours_required,requirements,updated_at,import_batch";
 
 async function fetchAll<T>(base: string, key: string, table: string, select: string, cap?: number): Promise<T[]> {
   const out: T[] = [];
@@ -420,13 +427,13 @@ function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
       collectionPageJsonLd({ name: title, description, path }),
       breadcrumbJsonLd(crumbs),
       itemListJsonLd(
-        items.map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })),
+        items.slice(0, CITY_LIST_LIMIT).map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })),
         `Clinical sites in ${c.name}, ${d.abbr}`,
       ),
       faqJsonLd(faqs),
     ],
     body: `${crumbsHtml(crumbs)}<h1>${esc(title)}</h1><p>${esc(cityIntro(c.name, d.name, items))}</p>
-<ul>${items.map((i) => `<li>${a(`/opportunities/${i.slug}`, i.name)} (${esc(OPPORTUNITY_TYPE_LABEL[i.type] ?? i.type)})</li>`).join("")}</ul>
+<ul>${items.slice(0, CITY_LIST_LIMIT).map((i) => `<li>${a(`/opportunities/${i.slug}`, i.name)} (${esc(OPPORTUNITY_TYPE_LABEL[i.type] ?? i.type)})</li>`).join("")}</ul>${items.length > CITY_LIST_LIMIT ? `<p>${a(`/opportunities?state=${d.abbr}`, `Search all ${fmt(items.length)} listings in ${c.name}, ${d.abbr}`)}</p>` : ""}
 ${nearby.length ? `<h2>Nearby cities</h2><ul>${nearby.map((n) => `<li>${a(`/clinical-volunteering/${d.slug}/${n.slug}`, n.name)} (${fmt(n.count)})</li>`).join("")}</ul>` : ""}
 ${faqsHtml(faqs)}`,
   };
@@ -733,6 +740,7 @@ async function main(): Promise<void> {
     warn(`no usable index.html template found (looked in ${OUT}); skipping prerender.`);
     return;
   }
+  write(STATIC_CSS_FILE, STATIC_CSS_TEXT);
   const guides = loadGuides();
   const data = await loadData();
   const summary = data?.agg.summary ?? null;
@@ -760,7 +768,7 @@ async function main(): Promise<void> {
   safe("tracker", () => emit("clinical-hours-tracker.html", trackerPage(), pages, today));
   safe("guides index", () => emit("guides.html", guidesIndexPage(guides), pages, today));
   for (const g of guides) safe(`guide ${g.slug}`, () => emit(`guides/${g.slug}.html`, guidePage(g, guides), pages, g.updated || today));
-  for (const p of ["/hours", "/map", "/costs", "/contact", "/privacy", "/terms", "/enterprise"]) pages.push({ loc: p });
+  for (const p of ["/hours", "/map", "/costs", "/contact", "/privacy", "/terms", "/enterprise", "/connect"]) pages.push({ loc: p });
 
   if (data && summary) {
     const { agg, opps, ratings } = data;
@@ -788,12 +796,43 @@ async function main(): Promise<void> {
       for (const d of agg.details.values()) write(`seo-data/states/${d.slug}.json`, JSON.stringify(d));
     });
 
-    // Opportunity pages, with a size budget.
-    const budgetLeft = () => MAX_OUTPUT_BYTES - dirSize(OUT);
+    // Opportunity pages, with a size budget and a priority order. Rows added by the directory expansion (import_batch set) are
+    // only prerendered when they have a website or sit in a city with >= NEW_ROW_MIN_CITY listings; the SPA still serves every
+    // listing client-side. Order: existing rows, new rows with a website, new rows in larger cities. The 150 MB guard then
+    // drops the tail of the last tier, never an existing page.
+    const NEW_ROW_MIN_CITY = 3;
+    const cityCount = new Map<string, number>();
+    const cityKey = (id: string) => {
+      const pl = agg.placeById.get(id);
+      return pl?.state && pl.citySlug ? `${pl.state.abbr}|${pl.citySlug}` : null;
+    };
+    for (const o of opps) {
+      const k = cityKey(o.id);
+      if (k) cityCount.set(k, (cityCount.get(k) ?? 0) + 1);
+    }
+    const hasSite = (o: FullOpportunity) => Boolean(o.website && /^https?:\/\//i.test(o.website));
+    const tier = (o: FullOpportunity): number => {
+      if (!o.import_batch) return 0;
+      if (hasSite(o)) return 1;
+      const k = cityKey(o.id);
+      return k && (cityCount.get(k) ?? 0) >= NEW_ROW_MIN_CITY ? 2 : 3;
+    };
+    const ordered = opps
+      .map((o) => ({ o, t: tier(o), c: (cityKey(o.id) ? cityCount.get(cityKey(o.id)!) : 0) ?? 0 }))
+      .sort((x, y) => x.t - y.t || (x.t === 2 ? y.c - x.c : 0));
+    const tierCount = [0, 0, 0, 0];
+    const tierWritten = [0, 0, 0, 0];
+    for (const x of ordered) tierCount[x.t]++;
+    const budgetLeft = () => MAX_OUTPUT_BYTES - SIZE_RESERVE_BYTES - dirSize(OUT);
     let skipped = 0;
+    let skippedByPolicy = 0;
     let written = 0;
     let budget = budgetLeft();
-    for (const o of opps) {
+    for (const { o, t } of ordered) {
+      if (t === 3) {
+        skippedByPolicy++;
+        continue;
+      }
       try {
         const place = agg.placeById.get(o.id) ?? { city: null, citySlug: null, state: null };
         const spec = opportunityPage(o, place, agg, ratings.get(o.id));
@@ -808,11 +847,16 @@ async function main(): Promise<void> {
         write(`opportunities/${o.slug}.html`, html);
         oppUrls.push({ loc: spec.path, lastmod: o.updated_at ? o.updated_at.slice(0, 10) : undefined });
         written++;
+        tierWritten[t]++;
       } catch (e) {
         skipped++;
         if (skipped < 5) warn(`opportunity ${o.slug} failed:`, (e as Error).message);
       }
     }
+    log(
+      `opportunity tiers (existing / new+website / new in cities>=${NEW_ROW_MIN_CITY} / new other): candidates ${tierCount.join(" / ")}, written ${tierWritten.join(" / ")}; ` +
+        `${fmt(skippedByPolicy)} new rows not prerendered by policy (SPA still serves them), ${fmt(skipped)} dropped by the size budget`,
+    );
     log(`opportunity pages: ${fmt(written)} written, ${fmt(skipped)} skipped`);
   } else {
     // No data: still list known hub entry points in the sitemap so they get discovered.

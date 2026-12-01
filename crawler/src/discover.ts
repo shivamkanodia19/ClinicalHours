@@ -114,7 +114,8 @@ export async function discoverSystem(fetcher: Fetcher, systemKey: string, homeUr
   if (homeOk && found.length < 3) {
     try {
       const declared = await fetcher.sitemapsFor(origin);
-      const queue = (declared.length ? declared : [`${origin}/sitemap.xml`]).filter((s) => !/\.gz$/i.test(s)).slice(0, 2);
+      const sameSiteUrl = (s: string) => { try { return sameSite(new URL(s).hostname, systemKey, baseHost); } catch { return false; } };
+      const queue = (declared.length ? declared : [`${origin}/sitemap.xml`]).filter((s) => !/\.gz$/i.test(s) && sameSiteUrl(s)).slice(0, 2);
       let fetched = 0;
       while (queue.length && fetched < 4) {
         const url = queue.shift()!;
@@ -123,7 +124,7 @@ export async function discoverSystem(fetcher: Fetcher, systemKey: string, homeUr
         if (r.outcome !== "ok" || !r.body) continue;
         const { locs, isIndex } = parseSitemapLocs(r.body);
         if (isIndex) {
-          const kids = locs.filter((l) => !/\.gz$/i.test(l));
+          const kids = locs.filter((l) => !/\.gz$/i.test(l) && sameSiteUrl(l));
           const pref = kids.filter((l) => /page|volunteer|program|general|main|content/i.test(l));
           queue.push(...(pref.length ? pref : kids).slice(0, 2));
         } else found.push(...pickSitemapUrls(locs, systemKey, baseHost));

@@ -30,7 +30,7 @@ const html = (res: http.ServerResponse, body = "<html><body>hi</body></html>", h
 describe("politeness", () => {
   it("sends the exact UA and keeps >= 1 s between requests with one in flight per host", async () => {
     const s = await start((req, res) => (req.url === "/robots.txt" ? (res.writeHead(404), res.end()) : html(res)));
-    const f = new Fetcher();
+    const f = new Fetcher({ allowPrivateHosts: true });
     const results = await Promise.all(["/a", "/b", "/c"].map((p) => f.get(s.base + p)));
     expect(results.every((r) => r.outcome === "ok")).toBe(true);
     expect(s.hits.every((h) => h.ua === USER_AGENT)).toBe(true);
@@ -46,7 +46,7 @@ describe("politeness", () => {
       if (req.url === "/go") { res.writeHead(302, { location: "/private/page" }); return void res.end(); }
       html(res);
     });
-    const f = new Fetcher({ minGapMs: 10 });
+    const f = new Fetcher({ minGapMs: 10, allowPrivateHosts: true });
     expect((await f.get(s.base + "/private/x")).outcome).toBe("robots");
     expect((await f.get(s.base + "/go")).outcome).toBe("robots");
     expect((await f.get(s.base + "/open")).outcome).toBe("ok");
@@ -58,7 +58,7 @@ describe("politeness", () => {
       if (req.url === "/robots.txt") { res.writeHead(200, { "content-type": "text/plain" }); return void res.end("User-agent: *\nCrawl-delay: 2\n"); }
       html(res);
     });
-    const f = new Fetcher({ minGapMs: 10 });
+    const f = new Fetcher({ minGapMs: 10, allowPrivateHosts: true });
     await f.get(s.base + "/a"); await f.get(s.base + "/b");
     const [, a, b] = s.hits;                               // [robots, a, b]
     expect(b.at - a.at).toBeGreaterThanOrEqual(1900);
@@ -66,7 +66,7 @@ describe("politeness", () => {
 
   it("opens the circuit breaker after 3 consecutive 403s and stops hitting the host", async () => {
     const s = await start((req, res) => (req.url === "/robots.txt" ? (res.writeHead(404), res.end()) : (res.writeHead(403), res.end("no"))));
-    const f = new Fetcher({ minGapMs: 1 });
+    const f = new Fetcher({ minGapMs: 1, allowPrivateHosts: true });
     const out = [];
     for (let i = 0; i < 3; i++) out.push(await f.get(s.base + "/x" + i));
     expect(out.every((r) => r.outcome === "http_error" && r.status === 403)).toBe(true);
@@ -85,7 +85,7 @@ describe("politeness", () => {
       if (req.headers["if-none-match"] === '"v1"') { res.writeHead(304); return void res.end(); }
       html(res, "<html>x</html>", { etag: '"v1"' });
     });
-    const f = new Fetcher({ minGapMs: 1 });
+    const f = new Fetcher({ minGapMs: 1, allowPrivateHosts: true });
     const first = await f.get(s.base + "/p");
     expect(first.etag).toBe('"v1"');
     const second = await f.get(s.base + "/p", { etag: first.etag });
@@ -95,14 +95,14 @@ describe("politeness", () => {
 
   it("caps the body at maxBytes", async () => {
     const s = await start((req, res) => (req.url === "/robots.txt" ? (res.writeHead(404), res.end()) : html(res, "a".repeat(3 * 1024 * 1024))));
-    const r = await new Fetcher({ minGapMs: 1 }).get(s.base + "/big");
+    const r = await new Fetcher({ minGapMs: 1, allowPrivateHosts: true }).get(s.base + "/big");
     expect(r.outcome).toBe("ok");
     expect(r.body!.length).toBeLessThanOrEqual(2 * 1024 * 1024);
   });
 
   it("treats a 403 robots.txt as disallow-all (does not fetch pages)", async () => {
     const s = await start((req, res) => { res.writeHead(403); res.end(); });
-    const r = await new Fetcher({ minGapMs: 1 }).get(s.base + "/p");
+    const r = await new Fetcher({ minGapMs: 1, allowPrivateHosts: true }).get(s.base + "/p");
     expect(r.outcome).toBe("robots");
     expect(s.hits.map((h) => h.path)).toEqual(["/robots.txt"]);
   });
@@ -143,5 +143,30 @@ describe("robots parsing", () => {
       expect(r.allowed("https://x.org/a")).toBe(false);
       expect(r.ttlMs).toBeLessThan(86_400_000);
     }
+  });
+});
+
+import { isNonPublicHostname, isPrivateAddress } from "../src/fetch.ts";
+describe("SSRF guard", () => {
+  it("classifies non-public hosts and addresses", () => {
+    for (const h of ["localhost", "127.0.0.1", "10.0.0.5", "169.254.169.254", "192.168.1.1", "172.20.0.1", "[::1]", "foo.internal", "2130706433"]) {
+      expect(isNonPublicHostname(h)).toBe(true);
+    }
+    for (const h of ["example.org", "8.8.8.8", "kaiserpermanente.org"]) expect(isNonPublicHostname(h)).toBe(false);
+    expect(isPrivateAddress("::ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateAddress("fd00::1")).toBe(true);
+    expect(isPrivateAddress("93.184.216.34")).toBe(false);
+  });
+  it("blocks a redirect into loopback without requesting it", async () => {
+    const seen: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      seen.push(url);
+      if (url.endsWith("/robots.txt")) return new Response("", { status: 404 });
+      return new Response("", { status: 302, headers: { location: "http://127.0.0.1:8080/admin" } });
+    }) as unknown as typeof fetch;
+    const f = new Fetcher({ minGapMs: 0, fetchImpl });
+    const r = await f.get("https://example.org/volunteer");
+    expect(r.outcome).not.toBe("ok");
+    expect(seen.some((u) => u.includes("127.0.0.1"))).toBe(false);
   });
 });

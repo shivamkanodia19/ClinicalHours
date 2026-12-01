@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -70,6 +71,11 @@ const Privacy = () => {
               </ul>
               <p>
                 This helps us maintain system security, analyze usage patterns, and improve performance.
+              </p>
+
+              <h3>2.6 AI Assistant Connector</h3>
+              <p>
+                The public connector at clinicalhours.org/mcp lets AI assistants such as Claude and ChatGPT search our directory of facilities. It needs no account and cannot change anything. For each request we record the tool used, the filters sent, the first 80 characters of any search text, the number of results, the response time, and the name and version of the calling app. This record does not include IP addresses, account details, or other user identifiers. Your conversation with the assistant is not shared with us; we receive only the search the assistant sends. Our hosting provider processes ordinary request data, such as IP addresses, under the terms described in section 5. See <Link to="/connect" className="link">how to connect</Link>.
               </p>
             </section>
 

@@ -4,6 +4,7 @@ import { createMcpHandler } from "mcp-handler";
 import { CLIENT_INFO_META_KEY, type McpServer, type ServerContext } from "@modelcontextprotocol/server";
 import { LruCache, cacheKey } from "./cache.js";
 import { RateLimiter, clientIp } from "./ratelimit.js";
+import { callLogLine } from "./log.js";
 import { DirectoryError, type Repo } from "./repo.js";
 import {
   DetailOutput, GetOpportunityInput, SearchInput, SearchOutput, StatsInput, StatsOutput, UpcomingInput, UpcomingOutput,
@@ -18,12 +19,18 @@ export const SERVER_INSTRUCTIONS =
   "Application status is checked automatically from facility websites or reported by partner hospitals; each result includes the date it was last checked and a confidence level. " +
   "Status 'unknown' means it has not been confirmed.";
 
-export const SERVER_INFO = { name: "clinicalhours-directory", version: "1.0.0" };
+export const SERVER_INFO = {
+  name: "clinicalhours-directory", version: "1.0.0", title: "ClinicalHours",
+  websiteUrl: "https://www.clinicalhours.org/connect",
+  icons: [{ src: "https://www.clinicalhours.org/icons/clinicalhours-512.png", mimeType: "image/png", sizes: ["512x512"] }],
+};
 
 export interface CallEvent {
   tool: string; ok: boolean; error_kind?: "validation" | "kill_switch" | "unavailable" | "not_found" | "internal";
-  duration_ms: number; cache_hit: boolean; medium: Medium; client_name: string | null; result_count: number | null;
+  duration_ms: number; cache_hit: boolean; medium: Medium; client_name: string | null; client_version?: string | null;
+  result_count: number | null;
   query?: string; // capped at 80 chars (spec decision 6); never a user identifier
+  filters?: Record<string, unknown>; // normalized tool arguments, without the free-text query
 }
 
 export interface Deps {
@@ -34,6 +41,8 @@ export interface Deps {
   killSwitch?: () => boolean;
   /** Fire-and-forget telemetry sink. Must not throw; errors are swallowed. */
   onCall?: (e: CallEvent) => void | Promise<void>;
+  /** One structured JSON line per tool call. Defaults to stdout (Vercel runtime logs); pass null to disable. MCP_LOG=off also disables it. */
+  log?: ((line: string) => void) | null;
   /** e.g. Vercel's waitUntil, so telemetry never blocks the response. */
   waitUntil?: (p: Promise<unknown>) => void;
 }
@@ -45,6 +54,7 @@ export interface ToolResult {
   isError?: boolean;
 }
 
+type Meta = { hit: boolean; count: number | null; filters?: Record<string, unknown>; kind?: NonNullable<CallEvent["error_kind"]> };
 const MS_DAY = 86_400_000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const fail = (text: string): ToolResult => ({ isError: true, content: [{ type: "text", text }] });
@@ -87,38 +97,41 @@ export function createDirectoryHandler(deps: Deps) {
   let repoInst: Repo | undefined;
   const getRepo = (): Repo => (repoInst ??= typeof deps.repo === "function" ? deps.repo() : deps.repo);
 
+  const sink = deps.log === undefined ? (/^(off|0|false)$/i.test(process.env.MCP_LOG ?? "") ? null : (l: string) => console.log(l)) : deps.log;
   const emit = (e: CallEvent) => {
+    if (sink) { try { sink(callLogLine(e)); } catch { /* logging must never break a call */ } }
     if (!deps.onCall) return;
     const p = Promise.resolve().then(() => deps.onCall!(e)).catch(() => undefined);
     try { deps.waitUntil?.(p); } catch { /* ignore */ }
   };
 
-  function mediumOf(ctx: ServerContext): { medium: Medium; client: string | null } {
+  function mediumOf(ctx: ServerContext): { medium: Medium; client: string | null; version: string | null } {
     const env = ctx.mcpReq.envelope as Record<string, unknown> | undefined;
-    const info = env?.[CLIENT_INFO_META_KEY] as { name?: unknown } | undefined;
+    const info = env?.[CLIENT_INFO_META_KEY] as { name?: unknown; version?: unknown } | undefined;
     const client = typeof info?.name === "string" ? info.name.slice(0, 60) : null;
-    return { medium: mediumFromClient(client, ctx.http?.req?.headers.get("user-agent")), client };
+    const version = typeof info?.version === "string" ? info.version.slice(0, 30) : null;
+    return { medium: mediumFromClient(client, ctx.http?.req?.headers.get("user-agent")), client, version };
   }
 
   async function guarded<A>(
     tool: string, args: A, ctx: ServerContext, queryText: string | undefined,
-    body: (a: A, medium: Medium, meta: { hit: boolean; count: number | null }) => Promise<ToolResult>,
+    body: (a: A, medium: Medium, meta: Meta) => Promise<ToolResult>,
   ): Promise<ToolResult> {
     const t0 = now();
-    const { medium, client } = mediumOf(ctx);
-    const meta = { hit: false, count: null as number | null };
-    const base = { tool, medium, client_name: client, query: queryText?.slice(0, 80) };
+    const { medium, client, version } = mediumOf(ctx);
+    const meta: Meta = { hit: false, count: null };
+    const base = { tool, medium, client_name: client, client_version: version, query: queryText?.slice(0, 80) };
     try {
       if (killed()) {
         emit({ ...base, ok: false, error_kind: "kill_switch", duration_ms: now() - t0, cache_hit: false, result_count: null });
         return fail(KILL_SWITCH_MESSAGE);
       }
       const res = await body(args, medium, meta);
-      emit({ ...base, ok: !res.isError, ...(res.isError ? { error_kind: "not_found" as const } : {}), duration_ms: now() - t0, cache_hit: meta.hit, result_count: meta.count });
+      emit({ ...base, ok: !res.isError, ...(res.isError ? { error_kind: meta.kind ?? (tool === "get_opportunity" ? "not_found" as const : "validation" as const) } : {}), duration_ms: now() - t0, cache_hit: meta.hit, result_count: meta.count, filters: meta.filters });
       return res;
     } catch (e) {
       const kind = e instanceof DirectoryError ? e.kind : "internal";
-      emit({ ...base, ok: false, error_kind: kind, duration_ms: now() - t0, cache_hit: meta.hit, result_count: null });
+      emit({ ...base, ok: false, error_kind: kind, duration_ms: now() - t0, cache_hit: meta.hit, result_count: null, filters: meta.filters });
       if (e instanceof DirectoryError) return fail(e.message);
       return fail("The directory hit an unexpected problem. Try again in a moment.");
     }
@@ -137,7 +150,7 @@ export function createDirectoryHandler(deps: Deps) {
     server.registerTool("search_opportunities", {
       ...TOOL_DEFS.search_opportunities, inputSchema: SearchInput, outputSchema: SearchOutput, annotations: ann(TOOL_DEFS.search_opportunities.title),
     }, async (a, ctx) =>
-      guarded("search_opportunities", a, ctx, a.query ?? a.city, async (args, medium, meta) => {
+      guarded("search_opportunities", a, ctx, a.query, async (args, medium, meta) => {
         const query = args.query?.trim() || undefined;
         const city = args.city?.trim() || undefined;
         if (!query && !args.state && !args.zip) return fail("Provide a location: 'state' (e.g. 'TX') or a 5-digit 'zip', or a facility name in 'query'.");
@@ -148,6 +161,8 @@ export function createDirectoryHandler(deps: Deps) {
           categories: args.categories && [...args.categories].sort(), statuses: args.statuses && [...args.statuses].sort(), programs: args.programs && [...args.programs].sort(),
           max_min_age: args.max_min_age, limit: args.limit, offset: off ?? 0 };
         const today = isoDay(now());
+        const { query: _q, ...filters } = norm;
+        meta.filters = filters;
         const raw = await cached(cacheKey("search", norm), today, meta, () => getRepo().search({ ...norm, query, city }));
         const out = searchOutput(raw, medium, today);
         meta.count = out.results.length;
@@ -163,6 +178,7 @@ export function createDirectoryHandler(deps: Deps) {
     }, async (a, ctx) =>
       guarded("get_opportunity", a, ctx, undefined, async (args, medium, meta) => {
         const today = isoDay(now());
+        meta.filters = { slug: args.slug };
         const raw = await cached(cacheKey("get", { slug: args.slug }), today, meta, () => getRepo().getOpportunity(args.slug));
         const out = detailOutput(raw, medium, today);
         if (!out) return fail(`No opportunity found for slug '${args.slug}'. Use search_opportunities to find valid slugs.`);
@@ -183,6 +199,7 @@ export function createDirectoryHandler(deps: Deps) {
         const off = decodeCursor(args.cursor);
         if (off === "invalid") return fail("'cursor' is not valid. Pass the 'next_cursor' value from the previous response unchanged, or omit it for the first page.");
         const norm = { state: args.state, from, to, categories: args.categories && [...args.categories].sort(), limit: args.limit, offset: off ?? 0 };
+        meta.filters = norm;
         const raw = await cached(cacheKey("upcoming", norm), today, meta, () => getRepo().upcoming(norm));
         const out = upcomingOutput(raw, medium, today);
         meta.count = out.results.length;
@@ -194,6 +211,7 @@ export function createDirectoryHandler(deps: Deps) {
     }, async (a, ctx) =>
       guarded("get_directory_stats", a, ctx, undefined, async (args, _m, meta) => {
         const today = isoDay(now());
+        meta.filters = { state: args.state };
         const raw = await cached(cacheKey("stats", { state: args.state }), today, meta, () => getRepo().stats(args.state));
         const out = statsOutput(raw, today);
         meta.count = 1;
@@ -226,6 +244,16 @@ export function createDirectoryHandler(deps: Deps) {
         const message = `Rate limit reached; retry in ${r.retryAfterSeconds} seconds.`;
         return withCors(new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32029, message } }), {
           status: 429, headers: { "content-type": "application/json", "retry-after": String(r.retryAfterSeconds) },
+        }));
+      }
+    }
+    // JSON-RPC batches would let one request carry many tool calls past the per-request limiter. Not needed by MCP clients.
+    if (req.method === "POST") {
+      let first = "";
+      try { first = (await req.clone().text()).trimStart().slice(0, 1); } catch { /* handled by mcp() */ }
+      if (first === "[") {
+        return withCors(new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "JSON-RPC batch requests are not supported. Send one request per POST." } }), {
+          status: 400, headers: { "content-type": "application/json" },
         }));
       }
     }

@@ -1,0 +1,66 @@
+# Nightly freshness crawl (spec 2.2). Needs, set by the repo owner:
+#   secrets.CRAWLER_DATABASE_URL  Postgres URL of the crawler_writer role (DML on crawl.* only; never service_role)
+#   vars.CRAWLER_CONTACT          contact address appended to the ClinicalHoursBot User-Agent
+name: Crawl
+
+on:
+  schedule:
+    - cron: "17 6 * * *"        # 06:17 UTC daily
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Max systems discovered and max due pages fetched this run"
+        default: "2500"
+      dry_run:
+        description: "Dry run: read only, write nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: crawl
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CRAWLER_DATABASE_URL: ${{ secrets.CRAWLER_DATABASE_URL }}
+      CRAWLER_CONTACT: ${{ vars.CRAWLER_CONTACT }}
+      CRAWLER_SUPABASE_URL: https://txtzthvqbmcfciujrbpk.supabase.co
+      CRAWLER_SUPABASE_ANON_KEY: sb_publishable_XkfhqysMkjJOWNI1f7Q5vw_OTJoffNv   # public anon key, same as ci.yml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Crawl
+        run: |
+          set -o pipefail
+          mkdir -p out
+          ARGS="--limit ${{ inputs.limit || '2500' }}"
+          if [ "${{ inputs.dry_run }}" = "true" ] || [ -z "$CRAWLER_DATABASE_URL" ]; then ARGS="$ARGS --dry-run"; fi
+          echo "args: $ARGS"
+          npm run crawl -- $ARGS 2>&1 | tee out/crawl.log
+      - name: Run summary
+        if: always()
+        run: |
+          {
+            echo "## Crawl run summary"
+            echo "- commit: $GITHUB_SHA"
+            echo "- limit: ${{ inputs.limit || '2500' }}"
+            echo '```'
+            grep -E "^(User-Agent|\[dry-run|done in|warning|note)" out/crawl.log | sed -E 's/\(\+[^)]*\)/(+bot-page)/' || true
+            echo '```'
+          } | tee out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crawl-summary-${{ github.run_id }}
+          path: out/summary.md
+          retention-days: 30

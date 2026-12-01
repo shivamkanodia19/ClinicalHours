@@ -27,14 +27,22 @@ const drop = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o
 export function createSupabaseRepo(cfg: SupabaseRepoConfig): Repo {
   const base = cfg.url.replace(/\/+$/, "");
   const doFetch = cfg.fetchImpl ?? fetch;
+  // Concurrency cap: past this many in-flight RPCs per instance, fail fast instead of piling on the database.
+  const MAX_INFLIGHT = 16;
+  let inflight = 0;
   async function rpc(name: string, body: Record<string, unknown>): Promise<Json> {
+    if (inflight >= MAX_INFLIGHT) throw new DirectoryError("unavailable", "The directory is busy. Try again in a moment.");
+    inflight++;
+    try { return await rpcInner(name, body); } finally { inflight--; }
+  }
+  async function rpcInner(name: string, body: Record<string, unknown>): Promise<Json> {
     let res: Response;
     try {
       res = await doFetch(`${base}/rest/v1/rpc/${name}`, {
         method: "POST",
         headers: { "content-type": "application/json", apikey: cfg.anonKey, authorization: `Bearer ${cfg.anonKey}` },
         body: JSON.stringify(drop(body)),
-        signal: AbortSignal.timeout(cfg.timeoutMs ?? 8000),
+        signal: AbortSignal.timeout(cfg.timeoutMs ?? 3200),
       });
     } catch {
       throw new DirectoryError("unavailable", "The directory is temporarily unavailable. Try again in a moment.");

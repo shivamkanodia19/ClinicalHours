@@ -4,6 +4,41 @@ import {
   BLOCK_DAYS, FETCH_TIMEOUT_MS, MAX_BODY_BYTES, MAX_CONCURRENCY, MIN_GAP_MS, USER_AGENT,
 } from "./types.ts";
 import { RobotsCache, type RobotsRules } from "./robots.ts";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+
+/** True for loopback, private, link-local, CGNAT, multicast, metadata and other non-public addresses. */
+export function isPrivateAddress(addr: string): boolean {
+  let a = addr.toLowerCase().replace(/^\[|\]$/g, "");
+  const mapped = a.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) a = mapped[1];
+  if (isIP(a) === 4) {
+    const [p, q] = a.split(".").map(Number);
+    return p === 0 || p === 10 || p === 127 || p >= 224 || (p === 100 && q >= 64 && q <= 127) ||
+      (p === 169 && q === 254) || (p === 172 && q >= 16 && q <= 31) || (p === 192 && (q === 168 || q === 0)) ||
+      (p === 198 && (q === 18 || q === 19));
+  }
+  if (isIP(a) === 6) return a === "::" || a === "::1" || /^f[cd]/.test(a) || /^fe[89ab]/.test(a) || a.startsWith("ff");
+  return false;
+}
+
+/** Static check on the hostname alone (no DNS). */
+export function isNonPublicHostname(host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  if (!h || h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".lan")) return true;
+  if (isIP(h.replace(/^\[|\]$/g, "")) !== 0) return isPrivateAddress(h);
+  // Numeric/hex shorthand like 2130706433 or 0x7f.1 that URL() may keep.
+  if (/^[0-9x.]+$/i.test(h) && /\d/.test(h)) return true;
+  return false;
+}
+
+async function resolvesToPrivate(host: string): Promise<boolean> {
+  if (isIP(host.replace(/^\[|\]$/g, "")) !== 0) return false; // already judged statically
+  try {
+    const addrs = await lookup(host, { all: true });
+    return addrs.some((x) => isPrivateAddress(x.address));
+  } catch { return false; } // unresolvable: the fetch itself will fail
+}
 
 export interface FetcherOpts {
   userAgent?: string;
@@ -15,6 +50,8 @@ export interface FetcherOpts {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
   fetchImpl?: typeof fetch;
+  /** Tests only: allow loopback/private hosts (local fixture servers). Never set in production. */
+  allowPrivateHosts?: boolean;
 }
 
 export type Outcome = "ok" | "not_modified" | "robots" | "blocked" | "error" | "http_error" | "not_html";
@@ -76,6 +113,8 @@ export class Fetcher {
   private now: () => number;
   private sleep: (ms: number) => Promise<void>;
   private fetchImpl: typeof fetch;
+  private checkDns: boolean;
+  private allowPrivate: boolean;
   private sem: Semaphore;
   private chain = new Map<string, Promise<void>>();
   private nextAt = new Map<string, number>();
@@ -93,10 +132,12 @@ export class Fetcher {
     this.now = o.now ?? Date.now;
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.fetchImpl = o.fetchImpl ?? fetch;
+    this.allowPrivate = o.allowPrivateHosts === true;
+    this.checkDns = !o.fetchImpl; // injected fetchers (tests) never touch DNS
     this.sem = new Semaphore(o.maxConcurrency ?? MAX_CONCURRENCY);
     this.robots = new RobotsCache(async (url) => {
       let cur = url;
-      for (let hop = 0; hop < 3; hop++) {
+      for (let hop = 0; hop < 5; hop++) {   // RFC 9309: follow at least 5 redirects for robots.txt
         const r = await this.request(cur, { accept: "xml" }, true);
         if (r.error === "redirect" && r.status !== null) { cur = new URL(r.finalUrl, cur).toString(); continue; }
         return { status: r.outcome === "blocked" ? null : r.status, body: r.body };
@@ -192,6 +233,10 @@ export class Fetcher {
       durationMs: this.now() - started, ...extra,
     });
     if (this.isBlocked(host)) return blank("blocked", { error: this.state.get(host)?.blockReason ?? "blocked" });
+    // SSRF guard: applies to pages, robots.txt, sitemaps and every redirect hop (all go through request()).
+    if (!this.allowPrivate && (isNonPublicHostname(host) || (this.checkDns && await resolvesToPrivate(host)))) {
+      return blank("blocked", { error: "non_public_host" });
+    }
 
     return this.withHost(host, async () => {
       this.requestCount++;

@@ -1,7 +1,7 @@
 // Deterministic phrase rules. Pure: (text, fetchedOn) -> signals. No I/O, no clock, no LLM.
 // A phrase only counts when it sits within 200 chars of a program noun, is not negated or hypothetical,
 // and does not describe an old cycle (a sentence whose newest year is before the fetch year).
-import { dateAtStart, isFutureWindow, parseDates } from "./dates.ts";
+import { dateAtStart, daysBetween, isFutureWindow, parseDates } from "./dates.ts";
 
 export type SignalKind = "CLOSED" | "OPEN" | "FUTURE" | "ROLLING";
 export type Subtype = "closed" | "hold" | "not_offered" | "phrase" | "deadline" | "period" | "platform";
@@ -146,6 +146,22 @@ function sentencePrefix(text: string, spans: Span[], pos: number, max = 40): str
   return text.slice(Math.max(s.start, pos - max), pos);
 }
 
+/** "Applications are open March 26-April 1" says nothing about today when that dated window does not contain it
+ *  (for a yearless window, its previous occurrence is checked too). Such a sentence is not an open signal. */
+function datedWindowExcludesToday(text: string, spans: Span[], pos: number, fetchedOn: string): boolean {
+  const sp = sentenceAt(spans, pos);
+  const sent = text.slice(sp.start, sp.end);
+  const ranges = parseDates(sent, fetchedOn).filter((d) => d.end);
+  if (!ranges.length) return false;
+  return ranges.every((d) => {
+    const yearless = !/\b(?:19|20)\d{2}\b/.test(d.text);
+    const inside = (a: string, b: string) => a <= fetchedOn && fetchedOn <= b;
+    if (inside(d.iso, d.end!)) return false;
+    if (yearless && inside(shiftYear(d.iso, -1), shiftYear(d.end!, -1))) return false;
+    return true;
+  });
+}
+
 // ---------------------------------------------------------------- main
 export function findSignals(text: string, fetchedOn: string): Signal[] {
   const spans = sentenceSpans(text);
@@ -169,6 +185,7 @@ export function findSignals(text: string, fetchedOn: string): Signal[] {
     for (const m of text.matchAll(rule.re)) {
       const prefix = sentencePrefix(text, spans, m.index!);
       if (NEGATOR.test(prefix) || HYPOTHETICAL.test(prefix) || FUTURE_TENSE.test(prefix)) continue;
+      if (datedWindowExcludesToday(text, spans, m.index!, fetchedOn)) continue;
       push({ kind: "OPEN", subtype: "phrase", start: m.index!, end: m.index! + m[0].length, phrase: m[0] });
     }
   }
@@ -213,6 +230,11 @@ export function findSignals(text: string, fetchedOn: string): Signal[] {
       const end = after + d.index + d.text.length;
       const phrase = text.slice(m.index!, end);
       if (d.end < d.iso) continue;
+      // An explicitly dated period that has already ended (within the past year) is a closed cycle.
+      if (/\b(?:19|20)\d{2}\b/.test(d.text) && d.end < fetchedOn && daysBetween(d.end, fetchedOn) <= 365) {
+        push({ kind: "CLOSED", subtype: "closed", start: m.index!, end, phrase });
+        continue;
+      }
       if (!/\b(?:19|20)\d{2}\b/.test(d.text)) {
         // yearless range: forwardDate pushed it to its NEXT occurrence; check whether the previous one is running now
         const ps = shiftYear(d.iso, -1), pe = shiftYear(d.end, -1);

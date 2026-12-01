@@ -11,6 +11,7 @@ const PRODUCT: FooterLink[] = [
   { label: "Hour tracker", to: "/clinical-hours-tracker" },
   { label: "Tools", to: "/tools" },
   { label: "Guides", to: "/guides" },
+  { label: "Connect Claude or ChatGPT", to: "/connect" },
 ];
 
 const COMPANY: FooterLink[] = [

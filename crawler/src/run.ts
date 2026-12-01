@@ -1,14 +1,16 @@
 // Crawl orchestrator + CLI:  npm run crawl -- --limit 20 --dry-run
 //   A. discovery for systems that have no pages yet   B. fetch + classify pages that are due
 // --dry-run reads (public anon REST) but never writes: no DB, no files.
+import "./env.ts";                       // must stay first: loads .env.local before types.ts reads CRAWLER_CONTACT
 import { pathToFileURL } from "node:url";
 import { CLASSIFIER_VERSION, classify } from "./classify/index.ts";
-import { DryStore, emptyStats, pgDb, PgStore, type PageCheck, type PagePatch, type PageRow, type RunStats, type Store } from "./db.ts";
+import { DryStore, emptyStats, pgDb, PgStore, type PageCheck, type PagePatch, type PageRow, type Db, type RunStats, type Store, type SystemRow } from "./db.ts";
 import { discoverSystem } from "./discover.ts";
 import { extract } from "./extract.ts";
 import { hostChanged } from "./fanout.ts";
 import { Fetcher } from "./fetch.ts";
 import { parseRobots } from "./robots.ts";
+import { CliDb, CliStore } from "./store-cli.ts";
 import { computeTier, errorBackoff, nextCheckAt } from "./scheduler.ts";
 import { CONTACT, MAX_CONCURRENCY, type AppStatus } from "./types.ts";
 
@@ -198,12 +200,13 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
 }
 
 // ---------------------------------------------------------------- CLI
-export function parseArgs(argv: string[]): { limit: number; offset: number; dryRun: boolean; verbose: boolean } {
-  const out = { limit: 2500, offset: 0, dryRun: false, verbose: false };
+export function parseArgs(argv: string[]): { limit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean } {
+  const out = { limit: 2500, offset: 0, dryRun: false, verbose: false, viaCli: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dry-run") out.dryRun = true;
     else if (a === "--verbose") out.verbose = true;
+    else if (a === "--via-cli") out.viaCli = true;
     else if (a === "--limit") out.limit = Math.max(1, Number(argv[++i]));
     else if (a === "--offset") out.offset = Math.max(0, Number(argv[++i]));
     else if (a.startsWith("--limit=")) out.limit = Math.max(1, Number(a.slice(8)));
@@ -221,16 +224,32 @@ async function main(): Promise<void> {
     log("warning: CRAWLER_CONTACT not set; the User-Agent has no contact address (dry-run only)");
   }
   const fetcher = new Fetcher();
-  log(`User-Agent: ${fetcher.userAgent}`);
+  log(`User-Agent: ${CONTACT ? fetcher.userAgent.split(CONTACT).join("<contact>") : fetcher.userAgent}`);   // logs may be public
   let store: Store;
-  let db: ReturnType<typeof pgDb> | null = null;
-  if (args.dryRun) store = new DryStore();
-  else {
-    const url = process.env.CRAWLER_DATABASE_URL;
-    if (!url) throw new Error("CRAWLER_DATABASE_URL is required (the crawler_writer role, not service_role)");
+  let db: Db | null = null;
+  const url = process.env.CRAWLER_DATABASE_URL;
+  const cliRef = process.env.CRAWLER_SUPABASE_PROJECT_REF ?? process.env.VITE_SUPABASE_PROJECT_ID;
+  const useCli = args.viaCli && !url;
+  if (args.viaCli && url) log("note: CRAWLER_DATABASE_URL is set, ignoring --via-cli");
+  if (useCli && !cliRef) throw new Error("--via-cli needs CRAWLER_SUPABASE_PROJECT_REF (or VITE_SUPABASE_PROJECT_ID) and a logged-in supabase CLI");
+  if (args.dryRun) {
+    // --via-cli --dry-run: read the system list through the CLI (read-only), still write nothing anywhere.
+    let systems: SystemRow[] | undefined;
+    if (useCli) {
+      const cli = new CliDb({ projectRef: cliRef!, log });
+      systems = await cli.query<SystemRow>(`
+        SELECT system_key, 'https://' || mode() WITHIN GROUP (ORDER BY website_host) AS home_url, count(*)::int AS member_count
+          FROM crawl.opportunity_sites GROUP BY system_key ORDER BY member_count DESC, system_key`);
+    }
+    store = new DryStore(systems);
+  } else if (url) {
     db = pgDb(url);
     store = new PgStore(db);
-  }
+  } else if (useCli) {
+    const cli = new CliDb({ projectRef: cliRef!, log });
+    db = cli;
+    store = new CliStore(cli);
+  } else throw new Error("CRAWLER_DATABASE_URL is required (the crawler_writer role, not service_role); or pass --via-cli with a logged-in supabase CLI");
   const started = Date.now();
   const stats = await runCrawl(store, fetcher, { limit: args.limit, offset: args.offset, verbose: args.verbose, log });
   log(`${args.dryRun ? "[dry-run, nothing written] " : ""}done in ${((Date.now() - started) / 1000).toFixed(0)}s, ${fetcher.requestCount} requests: ${JSON.stringify(stats)}`);

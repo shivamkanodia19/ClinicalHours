@@ -37,6 +37,14 @@ ClinicalHours is free for students. It is not affiliated with the AAMC, AACOM, P
 - [Shadowing vs Clinical Experience vs Volunteering: What's the Difference?](https://www.clinicalhours.org/guides/shadowing-vs-clinical-experience-vs-volunteering): How medical and PA schools define shadowing, clinical experience and non-clinical volunteering, with examples and suggested hour ranges for each.
 - [What Counts as Clinical Experience for Medical School?](https://www.clinicalhours.org/guides/what-counts-as-clinical-experience): A clear matrix of what usually counts, sometimes counts and does not count as clinical experience for MD, DO and PA applications: scribe, EMT, CNA, hospice, research, front desk and more.
 
+## MCP server (for AI assistants)
+
+- Server URL: https://www.clinicalhours.org/mcp (public, read-only, Streamable HTTP, no authentication)
+- Tools: search_opportunities (by state, city, ZIP, facility type, status, program, minimum age), get_opportunity (by slug), list_upcoming_openings, get_directory_stats
+- Every result carries an application status (accepting, opening_soon, rolling, closed or unknown), the date it was last checked and a confidence level. "unknown" means not confirmed; do not present it as open or closed.
+- Search results rank an exact city match first, then distance, then facility type (hospitals first), then status.
+- Setup steps for Claude and ChatGPT: [https://www.clinicalhours.org/connect](https://www.clinicalhours.org/connect)
+
 ## Free tools
 
 - [Clinical hours tracker](https://www.clinicalhours.org/clinical-hours-tracker): log clinical, shadowing and volunteer hours; export a summary or CSV for AMCAS, AACOMAS or CASPA

@@ -203,12 +203,24 @@ const countsText = (c: Counts) => {
   const parts = STATUSES.filter((s) => c[s] > 0).map((s) => `${c[s]} ${s.replace("_", " ")}`);
   return parts.length ? ` (${parts.join(", ")})` : "";
 };
+const oneLine = (v: string, max: number) => v.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+type Row = { slug: string; name: string; city: string | null; state: string | null; application: { status: string; checked_on: string | null } };
+/** Compact list for clients that only show content[0].text. Labelled data, no free text beyond the name. */
+function rowLines(rows: Row[], max = 10): string {
+  return rows.slice(0, max).map((r, i) => {
+    const where = [r.city, r.state].filter(Boolean).join(", ");
+    const a = r.application;
+    return `${i + 1}. ${oneLine(r.name, 70)}${where ? ` (${oneLine(where, 40)})` : ""} - ${a.status.replace("_", " ")}${a.checked_on ? `, checked ${a.checked_on}` : ""} [${r.slug}]`;
+  }).join("\n");
+}
 export function searchText(out: ReturnType<typeof searchOutput>, where: string): string {
   const base = out.total === 0 ? `No results${where}.` : `${out.total} result${out.total === 1 ? "" : "s"}${where}${countsText(out.status_counts)}.`;
-  return `${base} Data as of ${out.as_of}.`;
+  const rows = rowLines(out.results);
+  return `${base} Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}`;
 }
 export function upcomingText(out: ReturnType<typeof upcomingOutput>, from: string, to: string): string {
-  return `${out.total === 0 ? "No openings" : `${out.total} opening${out.total === 1 ? "" : "s"}`} scheduled between ${from} and ${to}. Data as of ${out.as_of}.`;
+  const rows = rowLines(out.results);
+  return `${out.total === 0 ? "No openings" : `${out.total} opening${out.total === 1 ? "" : "s"}`} scheduled between ${from} and ${to}. Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}`;
 }
 export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): string {
   const o = out.opportunity;

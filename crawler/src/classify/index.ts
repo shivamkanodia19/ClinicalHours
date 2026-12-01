@@ -109,6 +109,26 @@ export function classify(text: string, url: string, links: Link[], fetchedOn: st
 
   // 1. a window that is not open yet
   if (future.length) {
+    // Precision guards (tuned on the golden tune split):
+    //  a) a yearless period range ("Application period: March 1 to April 30") on a page that also has a standing
+    //     application portal only counts when the page names the resolved year or says "next/upcoming": otherwise it is
+    //     probably one cohort's recurring window beside an always-open path, not the entry gate.
+    //  b) when the program is also closed, only an explicit open/reopen promise or a dated end-of-pause (same sentence
+    //     as the closure) is an opening; a bare "will be accepted from <range>" next to "<year> is closed" is ambiguous.
+    const yearOf = (iso: string) => iso.slice(0, 4);
+    const around = (s: Signal) => text.slice(Math.max(0, s.start - 300), Math.min(text.length, s.end + 300));
+    const sameSentence = (a: Signal, b: Signal) => { const sa = spans.find((x) => a.start >= x.start && a.start < x.end); return !!sa && b.start >= sa.start && b.start < sa.end; };
+    const sound = future.filter((s) => {
+      if (s.subtype === "period" && hits.length && !/\b(?:19|20)\d{2}\b/.test(s.phrase)) {
+        if (!new RegExp(`\\b${yearOf(s.opens_on!)}\\b|\\bnext\\b|\\bupcoming\\b`, "i").test(around(s))) return false;
+      }
+      if (closed.length && !/\b(?:re)?open/i.test(s.phrase) && !closed.some((c) => sameSentence(c, s))) return false;
+      return true;
+    });
+    if (sound.length < future.length) {
+      if (!sound.length) { res.conflict = closed.length > 0; reasons.push("future:ambiguous"); return finish(); }
+      future.splice(0, future.length, ...sound);
+    }
     if (phraseOpen.length) { res.conflict = true; reasons.push("conflict:future+open"); return finish(); }
     const dates = uniq(future.map((s) => s.opens_on!));
     const first = future.filter((s) => s.opens_on === min(dates))[0];
@@ -154,7 +174,13 @@ export function classify(text: string, url: string, links: Link[], fetchedOn: st
   }
   if (hits.length) {
     const h = hits[0];
-    res.evidence = `Links to ${h.platform.id} application portal: "${h.link.text.trim().slice(0, 80)}"`.slice(0, 200);
+    // A bare "Login" link is a portal for existing volunteers, not evidence of an open application path.
+    if (/^(?:log\s?in|sign\s?in|member login|volunteer login)$/i.test(h.link.text.trim())) {
+      reasons.push(`platform_link_login_only:${h.platform.id}`);
+      return finish();
+    }
+    const label = /[A-Za-z0-9]/.test(h.link.text) ? `: "${h.link.text.trim().slice(0, 80)}"` : "";
+    res.evidence = `Links to ${h.platform.id} application portal${label}`.slice(0, 200);
     if (isInjection(res.evidence)) res.evidence = `Links to ${h.platform.id} application portal`;
     res.status = "rolling"; res.confidence = "medium"; reasons.push(`rolling:platform:${h.platform.id}`);
     return finish();

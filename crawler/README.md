@@ -6,6 +6,8 @@ student-program page (spec 2.2). No LLM calls, no paid APIs, no service-role key
 ```
 npm run crawl -- --limit 20 --offset 50 --dry-run   # reads public data, writes nothing (DB or files)
 npm run crawl -- --limit 2500                       # real run: needs CRAWLER_DATABASE_URL + CRAWLER_CONTACT
+npm run crawl -- --limit 10 --via-cli --dry-run     # same, listing systems through the owner's logged-in supabase CLI
+npm run crawl -- --limit 200 --via-cli              # real run without CRAWLER_DATABASE_URL (see "Running via the CLI")
 npm run crawl:test                                  # vitest (unit + politeness); pg integration test is opt-in
 ```
 
@@ -17,7 +19,11 @@ npm run crawl:test                                  # vitest (unit + politeness)
 |---|---|
 | `CRAWLER_CONTACT` | contact address appended to the User-Agent. Required for a real run; set it in the shell or the GitHub Actions variable. It is deliberately not hardcoded. |
 | `CRAWLER_DATABASE_URL` | Postgres URL for the `crawler_writer` role (DML on `crawl.*` only). Not service_role. |
+| `CRAWLER_SUPABASE_PROJECT_REF` | project ref for `--via-cli` (falls back to `VITE_SUPABASE_PROJECT_ID`). |
 | `CRAWLER_TEST_PG_URL` | local Postgres with the crawl migration applied; enables `test/pg.integration.test.ts` (it truncates `crawl.*`, so localhost only). |
+
+`../.env.local` is loaded at startup (`src/env.ts`, imported first) without overriding variables already in the environment,
+so `CRAWLER_CONTACT` works locally. The run log prints the User-Agent with the contact replaced by `<contact>`.
 
 User-Agent: `ClinicalHoursBot/1.0 (+https://www.clinicalhours.org/bot; <contact>)`.
 
@@ -44,7 +50,34 @@ User-Agent: `ClinicalHoursBot/1.0 (+https://www.clinicalhours.org/bot; <contact>
 apply `directory.effective_status()` on top). The schema is unexposed (anon/authenticated revoked). The `crawler_writer`
 role is created NOLOGIN: the owner must give it a password / LOGIN out of band.
 
+## Running via the CLI (`--via-cli`, `src/store-cli.ts`)
+
+Used only when `CRAWLER_DATABASE_URL` is absent. `CliStore` is `PgStore` over `supabase db query --linked -f <file>`
+(the owner's logged-in CLI; it creates no roles, passwords or keys). Reads run immediately. Writes are buffered and sent
+as one `BEGIN; ... COMMIT;` file per batch (40 page writes); if a batch fails it is retried item by item. Only `crawl.*`
+is written. Parameters are inlined as dollar-quoted literals with a random tag that cannot occur in the value (NUL bytes
+stripped, numbers must be finite), so page text cannot break out of a literal. `--via-cli --dry-run` reads the system list
+through the CLI and writes nothing.
+
+## Status views and the directory API
+
+`20261203000010_status_views.sql` replaces `directory.program_status_v` (one row per facility and program kind: best
+checked page, facility scope first, then confidence, then recency; never-checked pages are left out) and
+`directory.status_history_v` (checks whose status differs from the previous known one, dates only) with views over
+`crawl.*`, same columns and types as before. `directory.entries_mv` reads them when `directory.refresh_entries()` runs
+(pg_cron every 6 h), and the RPCs apply `directory.effective_status()` on top at call time. `crawler_writer` cannot call
+`refresh_entries()`; the schedule (or `service_role`) does.
+
+## Nightly workflow (`.github/workflows/crawl.yml`)
+
+Daily 06:17 UTC and manual dispatch (`limit`, `dry_run` inputs). Concurrency group `crawl` (no overlap), 120 min timeout,
+uploads `summary.md` (run counters, no contact address) as an artifact. The owner must add:
+
+- repository secret `CRAWLER_DATABASE_URL`: URL of the `crawler_writer` role (give the role LOGIN and a password first);
+- repository variable `CRAWLER_CONTACT`: the contact address for the User-Agent.
+
+Until the secret exists the workflow falls back to `--dry-run`, so it is safe to enable now.
+
 ## Not in scope here
 
-Golden-set fixtures and `golden.test.ts` (separate module), the GitHub Actions workflow, partner-position sync and the
-`directory.entries_mv` refresh (owned by the API and observability modules).
+Golden-set fixtures and `golden.test.ts` (separate module) and partner-position sync.

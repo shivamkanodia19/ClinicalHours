@@ -42,6 +42,12 @@ export function parseDates(rawText: string, fetchedOn: string): ParsedDate[] {
     const end = r.end && r.end.isCertain("day")
       ? iso(r.end.get("year") ?? r.start.get("year")!, r.end.get("month")!, r.end.get("day")!)
       : undefined;
+    // "Monday, March 2nd" with no year: if the resolved date is not that weekday, the text is a stale past-year page.
+    const wd = r.text.match(/\b(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?\b/i);
+    if (wd && !/\b(?:19|20)\d{2}\b/.test(r.text)) {
+      const want = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"].indexOf(wd[1].slice(0, 3).toLowerCase());
+      if (new Date(`${start}T12:00:00Z`).getUTCDay() !== want) continue;
+    }
     const from = back(r.index), to = back(r.index + r.text.length);
     out.push({ iso: start, index: from, text: rawText.slice(from, to), end });
   }

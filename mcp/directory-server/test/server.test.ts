@@ -113,3 +113,15 @@ describe("helpers", () => {
     expect(cleanUrl("https://a.org/x")).toBe("https://a.org/x");
   });
 });
+
+describe("batch rejection", () => {
+  it("rejects JSON-RPC array bodies with 400 before any tool runs", async () => {
+    let calls = 0;
+    const repo = { search: async () => { calls++; return {}; }, getOpportunity: async () => ({}), upcoming: async () => ({}), stats: async () => { calls++; return {}; } };
+    const h = createDirectoryHandler({ repo: repo as never, limiter: null });
+    const body = JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_directory_stats", arguments: {} } }]);
+    const res = await h(new Request("https://x.test/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body }));
+    expect(res.status).toBe(400);
+    expect(calls).toBe(0);
+  });
+});

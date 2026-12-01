@@ -80,6 +80,7 @@ const Dashboard = lazyRetry(() => import("./pages/Dashboard"));
 const MapView = lazyRetry(() => import("./pages/MapView"));
 const Terms = lazyRetry(() => import("./pages/Terms"));
 const Privacy = lazyRetry(() => import("./pages/Privacy"));
+const Connect = lazyRetry(() => import("./pages/Connect"));
 const CheckEmail = lazyRetry(() => import("./pages/CheckEmail"));
 const VerifyEmail = lazyRetry(() => import("./pages/VerifyEmail"));
 const ResetPassword = lazyRetry(() => import("./pages/ResetPassword"));
@@ -186,6 +187,7 @@ function AppContent() {
               <Route path="/map" element={<MapView />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
+              <Route path="/connect" element={<Connect />} />
               <Route path="/check-email" element={<CheckEmail />} />
               <Route path="/verify-email" element={<VerifyEmail />} />
               <Route path="/verify" element={<VerifyEmail />} />
