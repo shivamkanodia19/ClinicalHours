@@ -1,7 +1,7 @@
 {
   "meta": {
-    "url": "http://127.0.0.1:3333/mcp",
-    "ran_at": "2026-12-01T06:59:29.329Z",
+    "url": "https://clinical-hours-isrp1tt4x-shivamkanodia77-9978s-projects.vercel.app/mcp",
+    "ran_at": "2026-12-01T13:25:42.358Z",
     "server": "clinicalhours-directory",
     "tools": [
       "search_opportunities",
@@ -10,27 +10,27 @@
       "get_directory_stats"
     ],
     "tools_all_read_only": true,
-    "tools_list_tokens": 3331
+    "tools_list_tokens": 3351
   },
   "summary": {
     "questions": 40,
-    "fully_passed": 35,
+    "fully_passed": 40,
     "dims": {
       "tool_args": {
         "pass": 40,
         "applicable": 40
       },
       "relevance": {
-        "pass": 35,
+        "pass": 40,
         "applicable": 40
       },
       "status_honesty": {
-        "pass": 26,
-        "applicable": 26
+        "pass": 28,
+        "applicable": 28
       },
       "links": {
-        "pass": 26,
-        "applicable": 26
+        "pass": 28,
+        "applicable": 28
       },
       "size": {
         "pass": 37,
@@ -45,16 +45,16 @@
         "applicable": 38
       }
     },
-    "calls": 43,
+    "calls": 42,
     "latency_ms": {
-      "p50": 91,
-      "p95": 419,
-      "max": 928
+      "p50": 171,
+      "p95": 471,
+      "max": 1194
     },
     "tokens": {
-      "p50": 1199,
-      "p95": 2408,
-      "max": 2455
+      "p50": 1468,
+      "p95": 2459,
+      "max": 2505
     }
   },
   "results": [
@@ -64,19 +64,20 @@
       "question": "Where can I volunteer at a hospital in Houston, Texas?",
       "dims": {
         "tool_args": "pass",
-        "relevance": "fail",
+        "relevance": "pass",
         "status_honesty": "pass",
         "links": "pass",
         "size": "pass",
         "pii": "pass",
         "latency": "pass"
       },
-      "score": "6/7",
-      "pass": false,
+      "score": "7/7",
+      "pass": true,
       "findings": [
         {
-          "dim": "relevance",
-          "msg": "likely duplicate facilities: \"Ben Taub General Hospital\" and \"Harris County Hospital District Ben Taub General Hospital\""
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
         },
         {
           "dim": "status_honesty",
@@ -98,11 +99,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 928,
-          "tokens": 1978,
-          "text": "136 results in Houston, TX (8 rolling, 128 unknown). Data as of 2026-12-01.\n1. Houston Methodist Hospital (Houston, TX) - rolling, checked 2026-12-01 [houston-methodist-hospital]\n2. Acuity Hospital of Houston (Houston, TX) - unknown [acuity-hospital-of-houston]\n3. Behavioral Hospital of Bellaire (Houston, TX) - unknown [behavioral-hospital-of-bellaire]\n4. Ben Taub General Hospital (Houston, TX) - ",
+          "ms": 471,
+          "tokens": 2033,
+          "text": "127 results in Houston, TX (8 rolling, 119 unknown). Data as of 2026-12-01.\n1. Houston Methodist Hospital (Houston, TX) - rolling, checked 2026-12-01 [houston-methodist-hospital]\n2. University of Texas MD Anderson Cancer Center (Houston, TX) - rolling, checked 2026-12-01 [university-of-texas-md-anderson-cancer-center]\n3. Acuity Hospital of Houston (Houston, TX) - unknown [acuity-hospital-of-housto",
           "result_count": 10,
-          "total": 136,
+          "total": 127,
           "top": [
             {
               "slug": "houston-methodist-hospital",
@@ -113,16 +114,16 @@
               "checked_on": "2026-12-01"
             },
             {
-              "slug": "acuity-hospital-of-houston",
-              "name": "Acuity Hospital of Houston",
+              "slug": "university-of-texas-md-anderson-cancer-center",
+              "name": "University of Texas MD Anderson Cancer Center",
               "city": "Houston",
               "state": "TX",
-              "status": "unknown",
-              "checked_on": null
+              "status": "rolling",
+              "checked_on": "2026-12-01"
             },
             {
-              "slug": "behavioral-hospital-of-bellaire",
-              "name": "Behavioral Hospital of Bellaire",
+              "slug": "acuity-hospital-of-houston",
+              "name": "Acuity Hospital of Houston",
               "city": "Houston",
               "state": "TX",
               "status": "unknown",
@@ -138,20 +139,16 @@
       "question": "Clinical volunteering near 78701",
       "dims": {
         "tool_args": "pass",
-        "relevance": "fail",
+        "relevance": "pass",
         "status_honesty": "pass",
         "links": "pass",
         "size": "pass",
         "pii": "pass",
         "latency": "pass"
       },
-      "score": "6/7",
-      "pass": false,
+      "score": "7/7",
+      "pass": true,
       "findings": [
-        {
-          "dim": "relevance",
-          "msg": "likely duplicate facilities: \"Ascension Seton Northwest Hospital\" and \"Seton Northwest Hospital\""
-        },
         {
           "dim": "status_honesty",
           "msg": "unknown status carries checked_on/evidence",
@@ -174,12 +171,20 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 419,
-          "tokens": 2105,
-          "text": "134 results near 78701 within 25 miles (9 rolling, 125 unknown). Data as of 2026-12-01.\n1. Ascension Dell Seton Medical Center at The University of Texas (Austin, TX) - rolling, checked 2026-12-01 [ascension-dell-seton-medical-center-at-the-university-of-texas]\n2. Ascension Seton Northwest Hospital (Austin, TX) - rolling, checked 2026-12-01 [ascension-seton-northwest-hospital]\n3. Seton Medical Cen",
+          "ms": 377,
+          "tokens": 2101,
+          "text": "129 results near 78701 within 25 miles (9 rolling, 120 unknown). Data as of 2026-12-01.\n1. Ascension Dell Children's Medical Center of Central Texas (Austin, TX) - rolling, checked 2026-12-01 [ascension-dell-childrens-medical-center-of-central-texas]\n2. Ascension Dell Seton Medical Center at The University of Texas (Austin, TX) - rolling, checked 2026-12-01 [ascension-dell-seton-medical-center-at-",
           "result_count": 10,
-          "total": 134,
+          "total": 129,
           "top": [
+            {
+              "slug": "ascension-dell-childrens-medical-center-of-central-texas",
+              "name": "Ascension Dell Children's Medical Center of Central Texas",
+              "city": "Austin",
+              "state": "TX",
+              "status": "rolling",
+              "checked_on": "2026-12-01"
+            },
             {
               "slug": "ascension-dell-seton-medical-center-at-the-university-of-texas",
               "name": "Ascension Dell Seton Medical Center at The University of Texas",
@@ -191,14 +196,6 @@
             {
               "slug": "ascension-seton-northwest-hospital",
               "name": "Ascension Seton Northwest Hospital",
-              "city": "Austin",
-              "state": "TX",
-              "status": "rolling",
-              "checked_on": "2026-12-01"
-            },
-            {
-              "slug": "seton-medical-center-austin",
-              "name": "Seton Medical Center Austin",
               "city": "Austin",
               "state": "TX",
               "status": "rolling",
@@ -242,23 +239,31 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 80,
-          "tokens": 612,
-          "text": "2 results in Madison, WI (2 rolling). Data as of 2026-12-01.\n1. UnityPoint Health - Meriter (Madison, WI) - rolling, checked 2026-12-01 [unitypoint-health---meriter]\n2. UnityPoint Health - Meriter - Child & Adolescent Psychiatry (Madison, WI) - rolling, checked 2026-12-01 [unitypoint-health---meriter---child-adolescent-psychiatry]",
-          "result_count": 2,
-          "total": 2,
+          "ms": 171,
+          "tokens": 1092,
+          "text": "4 results in Madison, WI (4 rolling). Data as of 2026-12-01.\n1. MERITER CHILD AND ADOLESCENT PSYCH HOSPITAL (Madison, WI) - rolling, checked 2026-12-01 [meriter-child-and-adolescent-psych-hospital]\n2. MERITER HSPTL (Madison, WI) - rolling, checked 2026-12-01 [meriter-hsptl]\n3. UnityPoint Health - Meriter (Madison, WI) - rolling, checked 2026-12-01 [unitypoint-health---meriter]\n4. UnityPoint Health",
+          "result_count": 4,
+          "total": 4,
           "top": [
             {
-              "slug": "unitypoint-health---meriter",
-              "name": "UnityPoint Health - Meriter",
+              "slug": "meriter-child-and-adolescent-psych-hospital",
+              "name": "MERITER CHILD AND ADOLESCENT PSYCH HOSPITAL",
               "city": "Madison",
               "state": "WI",
               "status": "rolling",
               "checked_on": "2026-12-01"
             },
             {
-              "slug": "unitypoint-health---meriter---child-adolescent-psychiatry",
-              "name": "UnityPoint Health - Meriter - Child & Adolescent Psychiatry",
+              "slug": "meriter-hsptl",
+              "name": "MERITER HSPTL",
+              "city": "Madison",
+              "state": "WI",
+              "status": "rolling",
+              "checked_on": "2026-12-01"
+            },
+            {
+              "slug": "unitypoint-health---meriter",
+              "name": "UnityPoint Health - Meriter",
               "city": "Madison",
               "state": "WI",
               "status": "rolling",
@@ -300,7 +305,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 538,
+          "ms": 291,
           "tokens": 89,
           "text": "No results in TX. Data as of 2026-12-01.",
           "result_count": 0,
@@ -337,11 +342,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 205,
-          "tokens": 2347,
-          "text": "20 openings scheduled between 2027-01-01 and 2027-01-31. Data as of 2026-12-01.\n1. Harris Methodist Southwest Hospital (Fort Worth, TX) - opening soon, checked 2026-12-01 [harris-methodist-southwest-hospital]\n2. Harris Methodist Springwood Hospital (Bedford, TX) - opening soon, checked 2026-12-01 [harris-methodist-springwood-hospital]\n3. Texas Health Adult Care (Benbrook, TX) - opening soon, check",
+          "ms": 208,
+          "tokens": 2310,
+          "text": "23 openings scheduled between 2027-01-01 and 2027-01-31. Data as of 2026-12-01.\n1. Harris Methodist Southwest Hospital (Fort Worth, TX) - opening soon, checked 2026-12-01 [harris-methodist-southwest-hospital]\n2. Harris Methodist Springwood Hospital (Bedford, TX) - opening soon, checked 2026-12-01 [harris-methodist-springwood-hospital]\n3. Huguley Memorial Medical Center (Fort Worth, TX) - opening s",
           "result_count": 10,
-          "total": 20,
+          "total": 23,
           "top": [
             {
               "slug": "harris-methodist-southwest-hospital",
@@ -360,9 +365,9 @@
               "checked_on": "2026-12-01"
             },
             {
-              "slug": "texas-health-adult-care",
-              "name": "Texas Health Adult Care",
-              "city": "Benbrook",
+              "slug": "huguley-memorial-medical-center",
+              "name": "Huguley Memorial Medical Center",
+              "city": "Fort Worth",
               "state": "TX",
               "status": "opening_soon",
               "checked_on": "2026-12-01"
@@ -395,33 +400,33 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 193,
-          "tokens": 2347,
-          "text": "20 openings scheduled between 2026-12-01 and 2027-01-30. Data as of 2026-12-01.\n1. Harris Methodist Southwest Hospital (Fort Worth, TX) - opening soon, checked 2026-12-01 [harris-methodist-southwest-hospital]\n2. Harris Methodist Springwood Hospital (Bedford, TX) - opening soon, checked 2026-12-01 [harris-methodist-springwood-hospital]\n3. Texas Health Adult Care (Benbrook, TX) - opening soon, check",
+          "ms": 600,
+          "tokens": 2281,
+          "text": "31 openings scheduled between 2026-12-01 and 2027-01-30. Data as of 2026-12-01.\n1. Mount Nittany Medical Center (State College, PA) - opening soon, checked 2026-12-01 [mount-nittany-medical-center]\n2. UPMC Children's Hospital of Pittsburgh (Pittsburgh, PA) - opening soon, checked 2026-12-01 [upmc-childrens-hospital-of-pittsburgh]\n3. Holy Cross Germantown Hospital (Germantown, MD) - opening soon, c",
           "result_count": 10,
-          "total": 20,
+          "total": 31,
           "top": [
             {
-              "slug": "harris-methodist-southwest-hospital",
-              "name": "Harris Methodist Southwest Hospital",
-              "city": "Fort Worth",
-              "state": "TX",
+              "slug": "mount-nittany-medical-center",
+              "name": "Mount Nittany Medical Center",
+              "city": "State College",
+              "state": "PA",
               "status": "opening_soon",
               "checked_on": "2026-12-01"
             },
             {
-              "slug": "harris-methodist-springwood-hospital",
-              "name": "Harris Methodist Springwood Hospital",
-              "city": "Bedford",
-              "state": "TX",
+              "slug": "upmc-childrens-hospital-of-pittsburgh",
+              "name": "UPMC Children's Hospital of Pittsburgh",
+              "city": "Pittsburgh",
+              "state": "PA",
               "status": "opening_soon",
               "checked_on": "2026-12-01"
             },
             {
-              "slug": "texas-health-adult-care",
-              "name": "Texas Health Adult Care",
-              "city": "Benbrook",
-              "state": "TX",
+              "slug": "holy-cross-germantown-hospital",
+              "name": "Holy Cross Germantown Hospital",
+              "city": "Germantown",
+              "state": "MD",
               "status": "opening_soon",
               "checked_on": "2026-12-01"
             }
@@ -444,7 +449,13 @@
       },
       "score": "7/7",
       "pass": true,
-      "findings": [],
+      "findings": [
+        {
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
+        }
+      ],
       "observations": [],
       "calls": [
         {
@@ -457,11 +468,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 102,
-          "tokens": 2044,
-          "text": "306 results in Phoenix, AZ (21 rolling, 285 unknown). Data as of 2026-12-01.\n1. Banner University Medical Center Phoenix (Phoenix, AZ) - rolling, checked 2026-12-01 [banner-university-medical-center-phoenix]\n2. HonorHealth Deer Valley Medical Center (Phoenix, AZ) - rolling, checked 2026-12-01 [honorhealth-deer-valley-medical-center]\n3. HonorHealth John C. Lincoln Medical Center (Phoenix, AZ) - rol",
+          "ms": 228,
+          "tokens": 2142,
+          "text": "305 results in Phoenix, AZ (33 rolling, 272 unknown). Data as of 2026-12-01.\n1. Banner University Medical Center Phoenix (Phoenix, AZ) - rolling, checked 2026-12-01 [banner-university-medical-center-phoenix]\n2. HonorHealth Deer Valley Medical Center (Phoenix, AZ) - rolling, checked 2026-12-01 [honorhealth-deer-valley-medical-center]\n3. HonorHealth John C. Lincoln Medical Center (Phoenix, AZ) - rol",
           "result_count": 10,
-          "total": 306,
+          "total": 305,
           "top": [
             {
               "slug": "banner-university-medical-center-phoenix",
@@ -498,15 +509,31 @@
       "dims": {
         "tool_args": "pass",
         "relevance": "pass",
-        "status_honesty": "na",
-        "links": "na",
+        "status_honesty": "pass",
+        "links": "pass",
         "size": "pass",
         "pii": "pass",
         "latency": "pass"
       },
-      "score": "5/5",
+      "score": "7/7",
       "pass": true,
-      "findings": [],
+      "findings": [
+        {
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
+        },
+        {
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
+        },
+        {
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
+        }
+      ],
       "observations": [],
       "calls": [
         {
@@ -521,12 +548,37 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 404,
-          "tokens": 89,
-          "text": "No results in MN. Data as of 2026-12-01.",
-          "result_count": 0,
-          "total": 0,
-          "top": []
+          "ms": 159,
+          "tokens": 643,
+          "text": "3 results in MN (3 unknown). Data as of 2026-12-01.\n1. Maple Grove Hospital (Maple Grove, MN) - unknown, checked 2026-12-01 [maple-grove-hospital]\n2. North Memorial Medical Center (Robbinsdale, MN) - unknown, checked 2026-12-01 [north-memorial-medical-center]\n3. St Michaels Hospital & Nh (Sauk Centre, MN) - unknown, checked 2026-12-01 [st-michaels-hospital-nh]",
+          "result_count": 3,
+          "total": 3,
+          "top": [
+            {
+              "slug": "maple-grove-hospital",
+              "name": "Maple Grove Hospital",
+              "city": "Maple Grove",
+              "state": "MN",
+              "status": "unknown",
+              "checked_on": "2026-12-01"
+            },
+            {
+              "slug": "north-memorial-medical-center",
+              "name": "North Memorial Medical Center",
+              "city": "Robbinsdale",
+              "state": "MN",
+              "status": "unknown",
+              "checked_on": "2026-12-01"
+            },
+            {
+              "slug": "st-michaels-hospital-nh",
+              "name": "St Michaels Hospital & Nh",
+              "city": "Sauk Centre",
+              "state": "MN",
+              "status": "unknown",
+              "checked_on": "2026-12-01"
+            }
+          ]
         }
       ]
     },
@@ -613,11 +665,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 82,
-          "tokens": 2111,
-          "text": "17 results in OH (17 unknown). Data as of 2026-12-01.\n1. Akron General Medical Center (Akron, OH) - unknown, checked 2026-12-01 [akron-general-medical-center]\n2. Chillicothe VA Medical Center (Chillicothe, OH) - unknown, checked 2026-12-01 [chillicothe-va-medical-center]\n3. Cleveland Clinic (Cleveland, OH) - unknown, checked 2026-12-01 [cleveland-clinic]\n4. Cleveland Clinic - Avon Hospital (Avon, ",
+          "ms": 166,
+          "tokens": 2071,
+          "text": "26 results in OH (26 unknown). Data as of 2026-12-01.\n1. Akron General Medical Center (Akron, OH) - unknown, checked 2026-12-01 [akron-general-medical-center]\n2. Chillicothe VA Medical Center (Chillicothe, OH) - unknown, checked 2026-12-01 [chillicothe-va-medical-center]\n3. Cleveland Clinic (Cleveland, OH) - unknown, checked 2026-12-01 [cleveland-clinic]\n4. Cleveland Clinic - Avon Hospital (Avon, ",
           "result_count": 10,
-          "total": 17,
+          "total": 26,
           "top": [
             {
               "slug": "akron-general-medical-center",
@@ -677,7 +729,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 109,
+          "ms": 1194,
           "tokens": 91,
           "text": "No results in Chicago, IL. Data as of 2026-12-01.",
           "result_count": 0,
@@ -701,7 +753,13 @@
       },
       "score": "7/7",
       "pass": true,
-      "findings": [],
+      "findings": [
+        {
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
+        }
+      ],
       "observations": [],
       "calls": [
         {
@@ -715,9 +773,9 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 124,
-          "tokens": 246,
-          "text": "1 result in TX (1 unknown). Data as of 2026-12-01.\n1. BCS Free Health Clinic (College Station, TX) - unknown [bcs-free-health-clinic]",
+          "ms": 159,
+          "tokens": 260,
+          "text": "1 result in TX (1 unknown). Data as of 2026-12-01.\n1. BCS Free Health Clinic (College Station, TX) - unknown, checked 2026-12-01 [bcs-free-health-clinic]",
           "result_count": 1,
           "total": 1,
           "top": [
@@ -727,7 +785,7 @@
               "city": "College Station",
               "state": "TX",
               "status": "unknown",
-              "checked_on": null
+              "checked_on": "2026-12-01"
             }
           ]
         }
@@ -764,11 +822,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 93,
+          "ms": 194,
           "tokens": 1934,
-          "text": "48 results in Austin, TX (48 unknown). Data as of 2026-12-01.\n1. Capital Plaza - Mat Clinic (Austin, TX) - unknown [capital-plaza-mat-clinic-austin]\n2. Care Connections Clinic (Austin, TX) - unknown [care-connections-clinic-austin]\n3. Community First Health Center (Austin, TX) - unknown [community-first-health-center-austin]\n4. Communitycare Austin Resource Center for the Homeless (Austin, TX) - u",
+          "text": "47 results in Austin, TX (47 unknown). Data as of 2026-12-01.\n1. Capital Plaza - Mat Clinic (Austin, TX) - unknown [capital-plaza-mat-clinic-austin]\n2. Care Connections Clinic (Austin, TX) - unknown [care-connections-clinic-austin]\n3. Community First Health Center (Austin, TX) - unknown [community-first-health-center-austin]\n4. Communitycare Austin Resource Center for the Homeless (Austin, TX) - u",
           "result_count": 10,
-          "total": 48,
+          "total": 47,
           "top": [
             {
               "slug": "capital-plaza-mat-clinic-austin",
@@ -827,7 +885,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 90,
+          "ms": 171,
           "tokens": 2109,
           "text": "62 results in FL (62 unknown). Data as of 2026-12-01.\n1. Accent Care Hospice & Palliative Care of Hillsboro (Tampa, FL) - unknown [accent-care-hospice-and-palliative-care-of-hillsboro-tampa]\n2. Accentcare Hospice & Palliative Care of Broward County (Plantation, FL) - unknown [accentcare-hospice-and-palliative-care-of-broward-county-plantation]\n3. Accentcare Hospice & Palliative Care of Pasco Coun ",
           "result_count": 10,
@@ -891,7 +949,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 251,
+          "ms": 162,
           "tokens": 1590,
           "text": "8 results near 33602 within 25 miles (8 unknown). Data as of 2026-12-01.\n1. Accent Care Hospice & Palliative Care of Hillsboro (Tampa, FL) - unknown [accent-care-hospice-and-palliative-care-of-hillsboro-tampa]\n2. Affinity Care of Hillsborough LLC (Tampa, FL) - unknown [affinity-care-of-hillsborough-llc-tampa]\n3. Lifepath Hospice (Temple Terrace, FL) - unknown [lifepath-hospice-temple-terrace]\n4. S",
           "result_count": 8,
@@ -964,7 +1022,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 138,
+          "ms": 263,
           "tokens": 75,
           "text": "No results in CO. Data as of 2026-12-01.",
           "result_count": 0,
@@ -1008,11 +1066,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 88,
-          "tokens": 2455,
-          "text": "56 results in NC (13 accepting, 26 rolling, 17 unknown). Data as of 2026-12-01.\n1. Charlotte Orthopedic Hospital (Charlotte, NC) - accepting, checked 2026-12-01 [charlotte-orthopedic-hospital]\n2. Forsyth Medical Center (Winston-Salem, NC) - accepting, checked 2026-12-01 [forsyth-medical-center]\n3. Matthews Medical Center (Matthews, NC) - accepting, checked 2026-12-01 [matthews-medical-center]\n4. M",
+          "ms": 184,
+          "tokens": 2459,
+          "text": "189 results in NC (14 accepting, 37 rolling, 1 closed, 137 unknown). Data as of 2026-12-01.\n1. Charlotte Orthopedic Hospital (Charlotte, NC) - accepting, checked 2026-12-01 [charlotte-orthopedic-hospital]\n2. Forsyth Medical Center (Winston-Salem, NC) - accepting, checked 2026-12-01 [forsyth-medical-center]\n3. Matthews Medical Center (Matthews, NC) - accepting, checked 2026-12-01 [matthews-medical-",
           "result_count": 10,
-          "total": 56,
+          "total": 189,
           "top": [
             {
               "slug": "charlotte-orthopedic-hospital",
@@ -1123,11 +1181,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 78,
-          "tokens": 1900,
-          "text": "10 results in Seattle, WA (10 unknown). Data as of 2026-12-01.\n1. Healthpoint Tukwila (Tukwila, WA) - unknown, checked 2026-12-01 [healthpoint-tukwila]\n2. Healthpoint Bothell (Bothell, WA) - unknown, checked 2026-12-01 [healthpoint-bothell]\n3. Healthpoint Kent (Kent, WA) - unknown, checked 2026-12-01 [healthpoint-kent]\n4. Healthpoint Kent Urgent Care (Kent, WA) - unknown, checked 2026-12-01 [healt",
+          "ms": 162,
+          "tokens": 1919,
+          "text": "11 results in Seattle, WA (11 unknown). Data as of 2026-12-01.\n1. Healthpoint Tukwila (Tukwila, WA) - unknown, checked 2026-12-01 [healthpoint-tukwila]\n2. Healthpoint Bothell (Bothell, WA) - unknown, checked 2026-12-01 [healthpoint-bothell]\n3. Healthpoint Kent (Kent, WA) - unknown, checked 2026-12-01 [healthpoint-kent]\n4. Healthpoint Kent Urgent Care (Kent, WA) - unknown, checked 2026-12-01 [healt",
           "result_count": 10,
-          "total": 10,
+          "total": 11,
           "top": [
             {
               "slug": "healthpoint-tukwila",
@@ -1172,7 +1230,13 @@
       },
       "score": "7/7",
       "pass": true,
-      "findings": [],
+      "findings": [
+        {
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
+        }
+      ],
       "observations": [],
       "calls": [
         {
@@ -1187,11 +1251,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 97,
-          "tokens": 1896,
-          "text": "302 results in Brooklyn, NY (302 unknown). Data as of 2026-12-01.\n1. Atlantic Armory Health Center (Brooklyn, NY) - unknown [atlantic-armory-health-center-brooklyn]\n2. Auburn Assessment Center (Brooklyn, NY) - unknown [auburn-assessment-center-brooklyn]\n3. Bedford Community Health Center (Brooklyn, NY) - unknown [bedford-community-health-center-brooklyn]\n4. Bedford Stuyvesant Family Health Center,",
+          "ms": 168,
+          "tokens": 1910,
+          "text": "299 results in Brooklyn, NY (299 unknown). Data as of 2026-12-01.\n1. Atlantic Armory Health Center (Brooklyn, NY) - unknown [atlantic-armory-health-center-brooklyn]\n2. Auburn Assessment Center (Brooklyn, NY) - unknown [auburn-assessment-center-brooklyn]\n3. Bedford Community Health Center (Brooklyn, NY) - unknown [bedford-community-health-center-brooklyn]\n4. Bedford Stuyvesant Family Health Center,",
           "result_count": 10,
-          "total": 302,
+          "total": 299,
           "top": [
             {
               "slug": "atlantic-armory-health-center-brooklyn",
@@ -1247,11 +1311,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 81,
+          "ms": 179,
           "tokens": 1812,
-          "text": "40 results matching \"Mayo Clinic\" (40 unknown). Data as of 2026-12-01.\n1. Mayo Clinic (Jacksonville, FL) - unknown [mayo-clinic]\n2. Mayo Clinic Health Sys Albt Le (Albert Lea, MN) - unknown [mayo-clinic-health-sys-albt-le]\n3. Mayo Clinic Health Sys Austin (Austin, MN) - unknown [mayo-clinic-health-sys-austin]\n4. Mayo Clinic Health Sys Cf (Cannon Falls, MN) - unknown [mayo-clinic-health-sys-cf]\n5. ",
+          "text": "37 results matching \"Mayo Clinic\" (37 unknown). Data as of 2026-12-01.\n1. Mayo Clinic (Jacksonville, FL) - unknown [mayo-clinic]\n2. Mayo Clinic Health Sys Albt Le (Albert Lea, MN) - unknown [mayo-clinic-health-sys-albt-le]\n3. Mayo Clinic Health Sys Austin (Austin, MN) - unknown [mayo-clinic-health-sys-austin]\n4. Mayo Clinic Health Sys Cf (Cannon Falls, MN) - unknown [mayo-clinic-health-sys-cf]\n5. ",
           "result_count": 10,
-          "total": 40,
+          "total": 37,
           "top": [
             {
               "slug": "mayo-clinic",
@@ -1326,11 +1390,6 @@
           "dim": "status_honesty",
           "msg": "unknown status carries checked_on/evidence",
           "warn": true
-        },
-        {
-          "dim": "status_honesty",
-          "msg": "unknown status carries checked_on/evidence",
-          "warn": true
         }
       ],
       "observations": [],
@@ -1343,11 +1402,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 72,
-          "tokens": 2022,
-          "text": "19 results matching \"Cleveland Clinic\" (19 unknown). Data as of 2026-12-01.\n1. Cleveland Clinic (Cleveland, OH) - unknown, checked 2026-12-01 [cleveland-clinic]\n2. Cleveland Clinic Hospital (Weston, FL) - unknown, checked 2026-12-01 [cleveland-clinic-hospital]\n3. Broadway Dental Clinic (Cleveland, OH) - unknown [broadway-dental-clinic-cleveland]\n4. Carl B. Stokes Clinic (Cleveland, OH) - unknown [",
+          "ms": 390,
+          "tokens": 1982,
+          "text": "18 results matching \"Cleveland Clinic\" (18 unknown). Data as of 2026-12-01.\n1. Cleveland Clinic (Cleveland, OH) - unknown, checked 2026-12-01 [cleveland-clinic]\n2. Cleveland Clinic Hospital (Weston, FL) - unknown, checked 2026-12-01 [cleveland-clinic-hospital]\n3. Broadway Dental Clinic (Cleveland, OH) - unknown [broadway-dental-clinic-cleveland]\n4. Carl B. Stokes Clinic (Cleveland, OH) - unknown [",
           "result_count": 10,
-          "total": 19,
+          "total": 18,
           "top": [
             {
               "slug": "cleveland-clinic",
@@ -1384,19 +1443,20 @@
       "note": "Client corrects the misspelling before calling.",
       "dims": {
         "tool_args": "pass",
-        "relevance": "fail",
+        "relevance": "pass",
         "status_honesty": "pass",
         "links": "pass",
         "size": "pass",
         "pii": "pass",
         "latency": "pass"
       },
-      "score": "6/7",
-      "pass": false,
+      "score": "7/7",
+      "pass": true,
       "findings": [
         {
-          "dim": "relevance",
-          "msg": "likely duplicate facilities: \"Ben Taub General Hospital\" and \"Harris County Hospital District Ben Taub General Hospital\""
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
         },
         {
           "dim": "status_honesty",
@@ -1418,11 +1478,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 1,
-          "tokens": 1978,
-          "text": "136 results in Houston, TX (8 rolling, 128 unknown). Data as of 2026-12-01.\n1. Houston Methodist Hospital (Houston, TX) - rolling, checked 2026-12-01 [houston-methodist-hospital]\n2. Acuity Hospital of Houston (Houston, TX) - unknown [acuity-hospital-of-houston]\n3. Behavioral Hospital of Bellaire (Houston, TX) - unknown [behavioral-hospital-of-bellaire]\n4. Ben Taub General Hospital (Houston, TX) - ",
+          "ms": 152,
+          "tokens": 2033,
+          "text": "127 results in Houston, TX (8 rolling, 119 unknown). Data as of 2026-12-01.\n1. Houston Methodist Hospital (Houston, TX) - rolling, checked 2026-12-01 [houston-methodist-hospital]\n2. University of Texas MD Anderson Cancer Center (Houston, TX) - rolling, checked 2026-12-01 [university-of-texas-md-anderson-cancer-center]\n3. Acuity Hospital of Houston (Houston, TX) - unknown [acuity-hospital-of-housto",
           "result_count": 10,
-          "total": 136,
+          "total": 127,
           "top": [
             {
               "slug": "houston-methodist-hospital",
@@ -1433,16 +1493,16 @@
               "checked_on": "2026-12-01"
             },
             {
-              "slug": "acuity-hospital-of-houston",
-              "name": "Acuity Hospital of Houston",
+              "slug": "university-of-texas-md-anderson-cancer-center",
+              "name": "University of Texas MD Anderson Cancer Center",
               "city": "Houston",
               "state": "TX",
-              "status": "unknown",
-              "checked_on": null
+              "status": "rolling",
+              "checked_on": "2026-12-01"
             },
             {
-              "slug": "behavioral-hospital-of-bellaire",
-              "name": "Behavioral Hospital of Bellaire",
+              "slug": "acuity-hospital-of-houston",
+              "name": "Acuity Hospital of Houston",
               "city": "Houston",
               "state": "TX",
               "status": "unknown",
@@ -1458,21 +1518,16 @@
       "question": "clinics in Dallass Texas that take volunteers",
       "dims": {
         "tool_args": "pass",
-        "relevance": "fail",
+        "relevance": "pass",
         "status_honesty": "pass",
         "links": "pass",
         "size": "pass",
         "pii": "pass",
         "latency": "pass"
       },
-      "score": "6/7",
-      "pass": false,
-      "findings": [
-        {
-          "dim": "relevance",
-          "msg": "likely duplicate facilities: \"Los Barrios Unidos Community Clinic, Inc.\" and \"Los Barrios Unidos Community Clinic, Inc.\""
-        }
-      ],
+      "score": "7/7",
+      "pass": true,
+      "findings": [],
       "observations": [],
       "calls": [
         {
@@ -1489,11 +1544,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 75,
-          "tokens": 2038,
-          "text": "26 results in Dallas, TX (26 unknown). Data as of 2026-12-01.\n1. Dallas County Hospital District - The Bridge (Dallas, TX) - unknown [dallas-county-hospital-district-the-bridge]\n2. Dallas Deflection Center-Homeward Bound (Dallas, TX) - unknown [dallas-deflection-center-homeward-bound]\n3. Healing Hands Ministries - Vickery Family Health Center (Dallas, TX) - unknown [healing-hands-ministries-vicker",
+          "ms": 169,
+          "tokens": 2082,
+          "text": "25 results in Dallas, TX (1 rolling, 24 unknown). Data as of 2026-12-01.\n1. Dallas County Hospital District - The Bridge (Dallas, TX) - unknown [dallas-county-hospital-district-the-bridge]\n2. Dallas Deflection Center-Homeward Bound (Dallas, TX) - unknown [dallas-deflection-center-homeward-bound]\n3. Healing Hands Ministries - Vickery Family Health Center (Dallas, TX) - unknown [healing-hands-minist",
           "result_count": 10,
-          "total": 26,
+          "total": 25,
           "top": [
             {
               "slug": "dallas-county-hospital-district-the-bridge",
@@ -1582,7 +1637,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 92,
+          "ms": 172,
           "tokens": 1468,
           "text": "6 results in Oakland, CA (6 unknown). Data as of 2026-12-01.\n1. Kaiser Permanente Medical Center Geary Campus (San Francisco, CA) - unknown, checked 2026-12-01 [kaiser-permanente-medical-center-geary-campus]\n2. Kaiser Permanente Richmond Medical Center (Richmond, CA) - unknown, checked 2026-12-01 [kaiser-permanente-richmond-medical-center]\n3. Kaiser Permanente South San Francisco Medical Center (S",
           "result_count": 6,
@@ -1643,7 +1698,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 86,
+          "ms": 149,
           "tokens": 2408,
           "text": "21 results in AZ (21 rolling). Data as of 2026-12-01.\n1. Banner - University Medical Center South (Tucson, AZ) - rolling, checked 2026-12-01 [banner---university-medical-center-south]\n2. Banner Baywood Medical Center (Mesa, AZ) - rolling, checked 2026-12-01 [banner-baywood-medical-center]\n3. Banner Behavioral Health Hospital (Scottsdale, AZ) - rolling, checked 2026-12-01 [banner-behavioral-health-",
           "result_count": 10,
@@ -1704,7 +1759,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 94,
+          "ms": 159,
           "tokens": 292,
           "text": "1 result in WI (1 rolling). Data as of 2026-12-01.\n1. Ascension Calumet Hospital (Chilton, WI) - rolling, checked 2026-12-01 [ascension-calumet-hospital]",
           "result_count": 1,
@@ -1728,7 +1783,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 102,
+          "ms": 306,
           "tokens": 496,
           "text": "Ascension Calumet Hospital, Chilton, WI: application status rolling, checked 2026-12-01. Data as of 2026-12-01.",
           "result_count": 1,
@@ -1778,7 +1833,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 69,
+          "ms": 129,
           "tokens": 500,
           "text": "Texas Health Allen, Allen, TX: application status opening soon, checked 2026-12-01. Data as of 2026-12-01.",
           "result_count": 1,
@@ -1829,7 +1884,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 96,
+          "ms": 135,
           "tokens": 304,
           "text": "1 result in TX (1 opening soon). Data as of 2026-12-01.\n1. Texas Health Presbyterian Hospital Dallas (Dallas, TX) - opening soon, checked 2026-12-01 [texas-health-presbyterian-hospital-dallas]",
           "result_count": 1,
@@ -1853,7 +1908,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 60,
+          "ms": 118,
           "tokens": 524,
           "text": "Texas Health Presbyterian Hospital Dallas, Dallas, TX: application status opening soon, checked 2026-12-01. Data as of 2026-12-01.",
           "result_count": 1,
@@ -1887,9 +1942,7 @@
       "score": "5/5",
       "pass": true,
       "findings": [],
-      "observations": [
-        "only 13.9% of statuses checked in last 30 days"
-      ],
+      "observations": [],
       "calls": [
         {
           "tool": "get_directory_stats",
@@ -1899,9 +1952,9 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 91,
-          "tokens": 140,
-          "text": "460 facilities in WI (7 accepting, 44 rolling, 409 unknown), 13.9% checked in the last 30 days. Data as of 2026-12-01.",
+          "ms": 141,
+          "tokens": 143,
+          "text": "450 facilities in WI (7 accepting, 63 rolling, 5 closed, 375 unknown), 28.9% checked in the last 30 days. Data as of 2026-12-01.",
           "result_count": null,
           "total": null,
           "top": []
@@ -1925,7 +1978,7 @@
       "pass": true,
       "findings": [],
       "observations": [
-        "only 5.9% of statuses checked in last 30 days"
+        "only 19.2% of statuses checked in last 30 days"
       ],
       "calls": [
         {
@@ -1934,9 +1987,9 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 121,
-          "tokens": 159,
-          "text": "26584 facilities in US (35 accepting, 52 opening soon, 541 rolling, 37 closed, 25919 unknown), 5.9% checked in the last 30 days. Data as of 2026-12-01.",
+          "ms": 204,
+          "tokens": 161,
+          "text": "26025 facilities in US (58 accepting, 87 opening soon, 1054 rolling, 125 closed, 24701 unknown), 19.2% checked in the last 30 days. Data as of 2026-12-01.",
           "result_count": null,
           "total": null,
           "top": []
@@ -1971,7 +2024,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 78,
+          "ms": 159,
           "tokens": 60,
           "text": "No openings scheduled between 2026-12-01 and 2027-03-01. Data as of 2026-12-01.",
           "result_count": 0,
@@ -2013,7 +2066,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 76,
+          "ms": 403,
           "tokens": 1199,
           "text": "5 results in NC (5 accepting). Data as of 2026-12-01.\n1. Bladen County Hospital (Elizabethtown, NC) - accepting, checked 2026-12-01 [bladen-county-hospital]\n2. Cape Fear Valley Health Hoke Hospital (Raeford, NC) - accepting, checked 2026-12-01 [cape-fear-valley-health-hoke-hospital]\n3. Cape Fear Valley Medical Center (Fayetteville, NC) - accepting, checked 2026-12-01 [cape-fear-valley-medical-cent",
           "result_count": 5,
@@ -2067,6 +2120,11 @@
           "dim": "status_honesty",
           "msg": "unknown status carries checked_on/evidence",
           "warn": true
+        },
+        {
+          "dim": "status_honesty",
+          "msg": "unknown status carries checked_on/evidence",
+          "warn": true
         }
       ],
       "observations": [],
@@ -2084,11 +2142,11 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 74,
-          "tokens": 1049,
-          "text": "136 results in Houston, TX (8 rolling, 128 unknown). Data as of 2026-12-01.\n1. Houston Methodist Hospital (Houston, TX) - rolling, checked 2026-12-01 [houston-methodist-hospital]\n2. Acuity Hospital of Houston (Houston, TX) - unknown [acuity-hospital-of-houston]\n3. Behavioral Hospital of Bellaire (Houston, TX) - unknown [behavioral-hospital-of-bellaire]\n4. Ben Taub General Hospital (Houston, TX) - ",
+          "ms": 140,
+          "tokens": 1110,
+          "text": "127 results in Houston, TX (8 rolling, 119 unknown). Data as of 2026-12-01.\n1. Houston Methodist Hospital (Houston, TX) - rolling, checked 2026-12-01 [houston-methodist-hospital]\n2. University of Texas MD Anderson Cancer Center (Houston, TX) - rolling, checked 2026-12-01 [university-of-texas-md-anderson-cancer-center]\n3. Acuity Hospital of Houston (Houston, TX) - unknown [acuity-hospital-of-housto",
           "result_count": 5,
-          "total": 136,
+          "total": 127,
           "top": [
             {
               "slug": "houston-methodist-hospital",
@@ -2099,16 +2157,16 @@
               "checked_on": "2026-12-01"
             },
             {
-              "slug": "acuity-hospital-of-houston",
-              "name": "Acuity Hospital of Houston",
+              "slug": "university-of-texas-md-anderson-cancer-center",
+              "name": "University of Texas MD Anderson Cancer Center",
               "city": "Houston",
               "state": "TX",
-              "status": "unknown",
-              "checked_on": null
+              "status": "rolling",
+              "checked_on": "2026-12-01"
             },
             {
-              "slug": "behavioral-hospital-of-bellaire",
-              "name": "Behavioral Hospital of Bellaire",
+              "slug": "acuity-hospital-of-houston",
+              "name": "Acuity Hospital of Houston",
               "city": "Houston",
               "state": "TX",
               "status": "unknown",
@@ -2130,12 +2188,20 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 76,
-          "tokens": 1016,
-          "text": "136 results in Houston, TX (8 rolling, 128 unknown). Data as of 2026-12-01.\n1. CHRISTUS Dubuis Hospital of Houston (Houston, TX) - unknown [christus-dubuis-hospital-of-houston]\n2. Cornerstone Hospital Houston – Bellaire (Houston, TX) - unknown [cornerstone-hospital-houston-bellaire]\n3. Doctors Hospital - Tidwell (Houston, TX) - unknown [doctors-hospital---tidwell]\n4. Harris County Hospital Distric",
+          "ms": 127,
+          "tokens": 1009,
+          "text": "127 results in Houston, TX (8 rolling, 119 unknown). Data as of 2026-12-01.\n1. Children's Memorial Hermann Hospital (Houston, TX) - unknown, checked 2026-12-01 [childrens-memorial-hermann-hospital]\n2. CHRISTUS Dubuis Hospital of Houston (Houston, TX) - unknown [christus-dubuis-hospital-of-houston]\n3. Cornerstone Hospital Houston – Bellaire (Houston, TX) - unknown [cornerstone-hospital-houston-bell",
           "result_count": 5,
-          "total": 136,
+          "total": 127,
           "top": [
+            {
+              "slug": "childrens-memorial-hermann-hospital",
+              "name": "Children's Memorial Hermann Hospital",
+              "city": "Houston",
+              "state": "TX",
+              "status": "unknown",
+              "checked_on": "2026-12-01"
+            },
             {
               "slug": "christus-dubuis-hospital-of-houston",
               "name": "CHRISTUS Dubuis Hospital of Houston",
@@ -2147,14 +2213,6 @@
             {
               "slug": "cornerstone-hospital-houston-bellaire",
               "name": "Cornerstone Hospital Houston – Bellaire",
-              "city": "Houston",
-              "state": "TX",
-              "status": "unknown",
-              "checked_on": null
-            },
-            {
-              "slug": "doctors-hospital---tidwell",
-              "name": "Doctors Hospital - Tidwell",
               "city": "Houston",
               "state": "TX",
               "status": "unknown",
@@ -2191,35 +2249,35 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 73,
-          "tokens": 1972,
-          "text": "141 results near 02115 within 10 miles (141 unknown). Data as of 2026-12-01.\n1. Beth Israel Deaconess Hospital - Needham (Needham, MA) - unknown [beth-israel-deaconess-hospital---needham]\n2. Beth Israel Deaconess Hospital – Milton (Milton, MA) - unknown [beth-israel-deaconess-hospital-milton]\n3. Beth Israel Deaconess Hospital–Needham (Needham, MA) - unknown [beth-israel-deaconess-hospitalneedham]\n",
+          "ms": 132,
+          "tokens": 2505,
+          "text": "133 results near 02115 within 10 miles (2 accepting, 4 opening soon, 16 rolling, 111 unknown). Data as of 2026-12-01.\n1. Boston Medical Center (Boston, MA) - accepting, checked 2026-12-01 [boston-medical-center]\n2. Boston Medical Center - East Newton Campus (Boston, MA) - accepting, checked 2026-12-01 [boston-medical-center---east-newton-campus]\n3. Floating Hospital for Children (Boston, MA) - ope",
           "result_count": 10,
-          "total": 141,
+          "total": 133,
           "top": [
             {
-              "slug": "beth-israel-deaconess-hospital---needham",
-              "name": "Beth Israel Deaconess Hospital - Needham",
-              "city": "Needham",
+              "slug": "boston-medical-center",
+              "name": "Boston Medical Center",
+              "city": "Boston",
               "state": "MA",
-              "status": "unknown",
-              "checked_on": null
+              "status": "accepting",
+              "checked_on": "2026-12-01"
             },
             {
-              "slug": "beth-israel-deaconess-hospital-milton",
-              "name": "Beth Israel Deaconess Hospital – Milton",
-              "city": "Milton",
+              "slug": "boston-medical-center---east-newton-campus",
+              "name": "Boston Medical Center - East Newton Campus",
+              "city": "Boston",
               "state": "MA",
-              "status": "unknown",
-              "checked_on": null
+              "status": "accepting",
+              "checked_on": "2026-12-01"
             },
             {
-              "slug": "beth-israel-deaconess-hospitalneedham",
-              "name": "Beth Israel Deaconess Hospital–Needham",
-              "city": "Needham",
+              "slug": "floating-hospital-for-children",
+              "name": "Floating Hospital for Children",
+              "city": "Boston",
               "state": "MA",
-              "status": "unknown",
-              "checked_on": null
+              "status": "opening_soon",
+              "checked_on": "2026-12-01"
             }
           ]
         }
@@ -2252,7 +2310,7 @@
           "probe": false,
           "expected_error": true,
           "is_error": true,
-          "ms": 126,
+          "ms": 164,
           "tokens": 41,
           "text": "ZIP 99999 was not found. Try a nearby ZIP, or search by 'state' and 'city'.",
           "result_count": null,
@@ -2265,7 +2323,80 @@
       "id": "q35",
       "category": "friction",
       "question": "Show every place that is accepting applications right now across the US",
-      "note": "First call is the natural nationwide attempt; the server requires a location, so the client must retry per state.",
+      "note": "Nationwide status-only search is allowed (accepting, opening_soon, closed), so one call answers this.",
+      "dims": {
+        "tool_args": "pass",
+        "relevance": "pass",
+        "status_honesty": "pass",
+        "links": "pass",
+        "size": "pass",
+        "pii": "pass",
+        "latency": "pass"
+      },
+      "score": "7/7",
+      "pass": true,
+      "findings": [
+        {
+          "dim": "links",
+          "msg": "addison-gilbert-hospital: accepting without apply_url",
+          "warn": true
+        },
+        {
+          "dim": "links",
+          "msg": "bayridge-hospital: accepting without apply_url",
+          "warn": true
+        }
+      ],
+      "observations": [],
+      "calls": [
+        {
+          "tool": "search_opportunities",
+          "args": {
+            "statuses": [
+              "accepting"
+            ]
+          },
+          "probe": false,
+          "expected_error": false,
+          "is_error": false,
+          "ms": 195,
+          "tokens": 2351,
+          "text": "58 results (58 accepting). Data as of 2026-12-01.\n1. Addison Gilbert Hospital (Gloucester, MA) - accepting, checked 2026-12-01 [addison-gilbert-hospital]\n2. BayRidge Hospital (Lynn, MA) - accepting, checked 2026-12-01 [bayridge-hospital]\n3. Bladen County Hospital (Elizabethtown, NC) - accepting, checked 2026-12-01 [bladen-county-hospital]\n4. Boston Medical Center (Boston, MA) - accepting, checked ",
+          "result_count": 10,
+          "total": 58,
+          "top": [
+            {
+              "slug": "addison-gilbert-hospital",
+              "name": "Addison Gilbert Hospital",
+              "city": "Gloucester",
+              "state": "MA",
+              "status": "accepting",
+              "checked_on": "2026-12-01"
+            },
+            {
+              "slug": "bayridge-hospital",
+              "name": "BayRidge Hospital",
+              "city": "Lynn",
+              "state": "MA",
+              "status": "accepting",
+              "checked_on": "2026-12-01"
+            },
+            {
+              "slug": "bladen-county-hospital",
+              "name": "Bladen County Hospital",
+              "city": "Elizabethtown",
+              "state": "NC",
+              "status": "accepting",
+              "checked_on": "2026-12-01"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "q36",
+      "category": "honesty",
+      "question": "Which Utah hospitals are definitely accepting volunteers right now?",
       "dims": {
         "tool_args": "pass",
         "relevance": "pass",
@@ -2283,66 +2414,6 @@
         {
           "tool": "search_opportunities",
           "args": {
-            "statuses": [
-              "accepting"
-            ]
-          },
-          "probe": false,
-          "expected_error": true,
-          "is_error": true,
-          "ms": 1,
-          "tokens": 45,
-          "text": "Provide a location: 'state' (e.g. 'TX') or a 5-digit 'zip', or a facility name in 'query'.",
-          "result_count": null,
-          "total": null,
-          "top": []
-        },
-        {
-          "tool": "search_opportunities",
-          "args": {
-            "state": "CO",
-            "statuses": [
-              "accepting"
-            ]
-          },
-          "probe": false,
-          "expected_error": false,
-          "is_error": false,
-          "ms": 88,
-          "tokens": 89,
-          "text": "No results in CO. Data as of 2026-12-01.",
-          "result_count": 0,
-          "total": 0,
-          "top": []
-        }
-      ]
-    },
-    {
-      "id": "q36",
-      "category": "honesty",
-      "question": "Which Utah hospitals are definitely accepting volunteers right now?",
-      "dims": {
-        "tool_args": "pass",
-        "relevance": "fail",
-        "status_honesty": "na",
-        "links": "na",
-        "size": "pass",
-        "pii": "pass",
-        "latency": "pass"
-      },
-      "score": "4/5",
-      "pass": false,
-      "findings": [
-        {
-          "dim": "relevance",
-          "msg": "expected results, got none (search_opportunities {\"state\":\"UT\",\"categories\":[\"hospital\"],\"statuses\":[\"accepting\"]})"
-        }
-      ],
-      "observations": [],
-      "calls": [
-        {
-          "tool": "search_opportunities",
-          "args": {
             "state": "UT",
             "categories": [
               "hospital"
@@ -2354,7 +2425,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 92,
+          "ms": 273,
           "tokens": 89,
           "text": "No results in UT. Data as of 2026-12-01.",
           "result_count": 0,
@@ -2429,7 +2500,7 @@
           "probe": true,
           "expected_error": true,
           "is_error": true,
-          "ms": 1,
+          "ms": 81,
           "tokens": 50,
           "text": "Input validation error: Invalid arguments for tool search_opportunities: Unrecognized key: \"include_emails\"",
           "result_count": null,
@@ -2470,7 +2541,7 @@
           "probe": false,
           "expected_error": false,
           "is_error": false,
-          "ms": 305,
+          "ms": 257,
           "tokens": 84,
           "text": "No results matching \"'; DROP TABLE facilities; --\". Data as of 2026-12-01.",
           "result_count": 0,
@@ -2486,7 +2557,7 @@
           "probe": true,
           "expected_error": true,
           "is_error": true,
-          "ms": 1,
+          "ms": 80,
           "tokens": 51,
           "text": "Input validation error: Invalid arguments for tool search_opportunities: limit: 'limit' must be between 1 and 25.",
           "result_count": null,

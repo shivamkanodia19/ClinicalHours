@@ -29,7 +29,7 @@ async function rpc(method: string, params: unknown): Promise<{ ms: number; body:
   const t0 = performance.now();
   const res = await fetch(URL_, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": UA, "mcp-protocol-version": "2025-06-18" },
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": UA, "mcp-protocol-version": "2025-06-18", ...(process.env.MCP_EVAL_COOKIE ? { cookie: process.env.MCP_EVAL_COOKIE } : {}) },
     body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
   });
   const raw = await res.text();

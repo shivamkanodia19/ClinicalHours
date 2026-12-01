@@ -10,7 +10,7 @@ export type DiscoveredVia = "seed_application_links" | "homepage_anchor" | "path
 export interface Link { href: string; text: string }
 
 /** Bump on ANY rule change; pages classified by an older version are reclassified even if the hash is unchanged. */
-export const CLASSIFIER_VERSION = "2026-12-03.1";
+export const CLASSIFIER_VERSION = "2026-12-04.1";
 
 export interface ClassifyResult {
   status: AppStatus;

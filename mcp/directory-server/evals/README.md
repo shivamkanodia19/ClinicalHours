@@ -30,6 +30,14 @@ The "decision" step (which tool, which arguments) is fixed in `prompts.jsonl`, w
 
 Warnings (printed in `results/latest.json`, not scored): empty search without a suggestion, `rolling` rows with weak evidence, `unknown` rows that carry `checked_on`, `opening_soon` without a date.
 
+## Latest run (2026-12-01, Vercel preview of feat/directory-mcp)
+
+40/40 questions fully pass; p50 171 ms, p95 471 ms. Fixed since the run below: duplicates suppressed
+(`scripts/directory/dedupe-suppressions.sql`, `scope-suppressions.sql`), nationwide status-only search allowed (q35 now
+expects one call to succeed), and the classifier no longer marks board-member recruiting, sheriff or vaccinator calls,
+past-season cycles ("Fall 2026" in December) or "applications are open <future date>" as accepting. The run below is
+kept for history. A protected preview needs `MCP_EVAL_COOKIE="_vercel_jwt=..."`.
+
 ## Results (run 2026-12-01, local server, live Supabase data, cold cache)
 
 40 questions, 32 pass every applicable dimension, 8 fail at least one. 43 tool calls.

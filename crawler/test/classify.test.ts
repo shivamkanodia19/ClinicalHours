@@ -172,3 +172,32 @@ describe("determinism", () => {
     for (let i = 0; i < 3; i++) expect(JSON.stringify(page(html))).toBe(a);
   });
 });
+
+describe("classify: accepting false positives (Dec 2026 audit)", () => {
+  const status = (t: string) => run(t).status;
+  it("ignores board-member recruiting", () => {
+    expect(status("Our Board of Trustees is currently accepting applications for new Board Members. Volunteer with us.")).not.toBe("accepting");
+    expect(status("Ravenswood is accepting applications to join its Board of Directors. Volunteer opportunities vary.")).not.toBe("accepting");
+  });
+  it("ignores a sheriff's office volunteer call", () => {
+    expect(status("The County Sheriff's Office is currently accepting applications for people interested in volunteering.")).not.toBe("accepting");
+  });
+  it("ignores pandemic vaccinator calls", () => {
+    expect(status("The health system began accepting applications from licensed clinicians to administer vaccine and volunteer clerical support.")).not.toBe("accepting");
+  });
+  it("treats a season of the fetch year that has already started as stale", () => {
+    expect(status("Fall 2026 applications are now open for student volunteers.")).not.toBe("accepting");
+    expect(status("Spring 2027 applications are now open for student volunteers.")).toBe("accepting");
+  });
+  it("treats a fetch-year cycle as stale late in the year", () => {
+    expect(status("Applications are now open for the 2026 Junior Volunteer program!")).not.toBe("accepting");
+    expect(status("We are now accepting applications for the 2027 Summer program!")).toBe("accepting");
+  });
+  it("keeps an explicitly dated window of the fetch year that contains today", () => {
+    expect(status("Volunteer application period: November 1 - December 31, 2026.")).toBe("accepting");
+  });
+  it("reads 'applications are open <future date>' as an opening date", () => {
+    const r = run("Junior volunteer applications are open March 1st.");
+    expect(r.status).toBe("opening_soon");
+  });
+});

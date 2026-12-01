@@ -79,7 +79,7 @@ const UNTIL_LEADS: RegExp[] = [
   /\b(?:paused|on hold|suspended|closed|unavailable)\b[^.\n]{0,80}?\buntil\s+/gi,
 ];
 /** Scholarships, awards, councils and fundraisers carry dates that are not program windows. */
-const OFF_TOPIC = /scholarship|\baward|\bgrant\b|fundrais|\bgala\b|\bcouncil\b|donat|\braffle|\bfellowship\b/i;
+const OFF_TOPIC = /scholarship|\baward|\bgrant\b|fundrais|\bgala\b|\bcouncil\b|donat|\braffle|\bfellowship\b|\bboard\s+(?:of\s+)?(?:directors|trustees|members?)\b|\bboard\s+members?\b|sheriff|\bpolice\b|law enforcement|licensed clinicians|\bvaccin/i;
 /** A "will open/reopen <time>" promise. The date is checked separately (hasUndatedFuture). */
 const UNDATED_FUTURE_RE = /\b(?:will|to)\s+(?:be\s+)?(?:re)?open(?:ed)?\s+(?:for\s+[\w\s]{0,30}?)?(?:in|by|on|mid|early|late|around|beginning|starting|this|next|spring|summer|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december)\b|\bopens?\s+(?:in|by|mid|early|late|around)\s+\w+/gi;
 
@@ -140,6 +140,21 @@ function staleSentence(text: string, spans: Span[], pos: number, fetchedOn: stri
   return years.length > 0 && Math.max(...years) < Number(fetchedOn.slice(0, 4));
 }
 
+const SEASON_START: Record<string, string> = { spring: "01-01", summer: "06-01", fall: "09-01", autumn: "09-01" };
+/** An "open" sentence about a cycle of the fetch year that is already under way: "Fall 2026 applications are now open"
+ *  fetched in December 2026, or "the 2026 Junior Volunteer program" fetched from October on (a new cycle would name 2027). */
+function pastCycleSentence(text: string, spans: Span[], pos: number, fetchedOn: string): boolean {
+  const sp = sentenceAt(spans, pos);
+  const sent = text.slice(sp.start, sp.end);
+  const year = Number(fetchedOn.slice(0, 4));
+  const years = [...sent.matchAll(/\b(20\d{2})\b/g)].map((m) => Number(m[1]));
+  if (!years.length || Math.max(...years) !== year) return false;
+  for (const m of sent.matchAll(/\b(spring|summer|fall|autumn)\s+(20\d{2})\b/gi)) {
+    if (Number(m[2]) === year && `${year}-${SEASON_START[m[1].toLowerCase()]}` <= fetchedOn) return true;
+  }
+  return !/\b(?:spring|summer|fall|autumn|winter)\b/i.test(sent) && Number(fetchedOn.slice(5, 7)) >= 10;
+}
+
 /** Text of the current sentence before `pos` (for negation checks that must not cross sentences). */
 function sentencePrefix(text: string, spans: Span[], pos: number, max = 40): string {
   const s = sentenceAt(spans, pos);
@@ -171,6 +186,7 @@ export function findSignals(text: string, fetchedOn: string): Signal[] {
     if (staleSentence(text, spans, s.start, fetchedOn)) return;
     const sent = text.slice(sentenceAt(spans, s.start).start, sentenceAt(spans, s.start).end);
     if ((s.kind === "OPEN" || s.kind === "FUTURE") && OFF_TOPIC.test(sent)) return;
+    if ((s.kind === "OPEN" || s.kind === "FUTURE") && s.subtype === "phrase" && pastCycleSentence(text, spans, s.start, fetchedOn)) return;
     if ((s.kind === "OPEN" || s.kind === "CLOSED") && CONDITIONAL_SENTENCE.test(sent)) return;
     out.push(s);
   };
@@ -186,6 +202,15 @@ export function findSignals(text: string, fetchedOn: string): Signal[] {
       const prefix = sentencePrefix(text, spans, m.index!);
       if (NEGATOR.test(prefix) || HYPOTHETICAL.test(prefix) || FUTURE_TENSE.test(prefix)) continue;
       if (datedWindowExcludesToday(text, spans, m.index!, fetchedOn)) continue;
+      // "Applications are open March 1st": a future date right after the phrase is an opening date, not "open now".
+      const after = m.index! + m[0].length;
+      const sentEnd = sentenceAt(spans, m.index!).end;
+      const next = dateAtStart(text.slice(after, Math.max(after, sentEnd)).replace(/^\s*(?:on|starting|beginning|from)\b/i, (x) => " ".repeat(x.length)), fetchedOn, 12);
+      if (next && !next.end && next.iso > fetchedOn) {
+        if (isFutureWindow(next.iso, fetchedOn)) push({ kind: "FUTURE", subtype: "phrase", start: m.index!, end: after + next.index + next.text.length,
+          phrase: text.slice(m.index!, after + next.index + next.text.length), opens_on: next.iso });
+        continue;
+      }
       push({ kind: "OPEN", subtype: "phrase", start: m.index!, end: m.index! + m[0].length, phrase: m[0] });
     }
   }
