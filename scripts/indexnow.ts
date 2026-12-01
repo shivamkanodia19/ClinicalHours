@@ -1,116 +1,73 @@
 /**
- * Submit URLs to IndexNow (Bing, Copilot/ChatGPT search, Yandex and others) after a deploy.
+ * IndexNow: tell Bing (and Yandex, Seznam, Naver) which URLs exist so they recrawl fast.
+ * Bing's index also feeds ChatGPT search and Copilot answers.
  *
- *   npm run indexnow                  every <loc> in dist/sitemap*.xml
- *   npm run indexnow -- --changed     only hubs and listings whose status was checked today (dist/seo-data/openings.json)
- *   npm run indexnow -- --dry-run     print counts and a sample, send nothing
+ * Runs at the end of `npm run build`, but only submits on Vercel production builds
+ * (VERCEL_ENV=production) so preview deploys never announce URLs. Never fails the build.
  *
- * Run it only after the deploy is live: the engine fetches the key file at keyLocation to verify ownership.
+ * Default: URLs from dist/sitemap-pages.xml + sitemap-locations.xml (~1.2k, changes every build).
+ * --all also submits every sitemap-opportunities-N.xml (~19k) — run once by hand after big imports.
+ * --dry prints the count without submitting.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { slugify } from "../src/lib/seo/location";
+import { SITE_URL } from "../src/lib/site";
+import { fetchWithRetry } from "./lib/http";
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DIST = join(ROOT, "dist");
-const HOST = "www.clinicalhours.org";
-const SITE = `https://${HOST}`;
-const KEY = "6389222ee6be817cf090a092c3030083"; // must match public/<key>.txt
-const KEY_LOCATION = `${SITE}/${KEY}.txt`;
-const ENDPOINT = "https://api.indexnow.org/indexnow";
-const BATCH = 10_000;
+// Public by design: IndexNow verifies ownership by fetching /<key>.txt from the site.
+export const INDEXNOW_KEY = "ec778c2694438d7ad64d76f0e76abf57";
+const BATCH = 10_000; // IndexNow max URLs per request
 
-const args = new Set(process.argv.slice(2));
-const DRY = args.has("--dry-run");
-const CHANGED = args.has("--changed");
-
-const log = (...m: unknown[]) => console.log("[indexnow]", ...m);
-
-function sitemapLocs(): string[] {
-  if (!existsSync(DIST)) throw new Error("dist/ not found. Run the build first.");
-  const files = readdirSync(DIST).filter((f) => /^sitemap.*\.xml$/.test(f));
-  if (!files.length) throw new Error("No dist/sitemap*.xml found.");
-  const out: string[] = [];
-  for (const f of files) {
-    const xml = readFileSync(join(DIST, f), "utf8");
-    for (const m of xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)) {
-      const u = m[1].replace(/&amp;/g, "&");
-      if (u.endsWith(".xml")) continue; // sitemap index entries
-      out.push(u);
-    }
-  }
-  return out;
+export function locsFromSitemap(xml: string): string[] {
+  return [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
 }
 
-interface OpeningRow {
-  slug: string;
-  place?: string;
-  stateSlug?: string | null;
-  checked_on?: string;
-}
-
-function changedUrls(): string[] {
-  const file = join(DIST, "seo-data", "openings.json");
-  if (!existsSync(file)) throw new Error("dist/seo-data/openings.json not found. Run the build first.");
-  const snap = JSON.parse(readFileSync(file, "utf8")) as { items?: OpeningRow[] };
-  const today = new Date().toISOString().slice(0, 10);
-  const rows = (snap.items ?? []).filter((i) => i.checked_on?.slice(0, 10) === today);
-  const urls = new Set<string>([`${SITE}/`, `${SITE}/volunteer-openings`, `${SITE}/data`]);
-  for (const r of rows) {
-    urls.add(`${SITE}/opportunities/${r.slug}`);
-    if (!r.stateSlug) continue;
-    urls.add(`${SITE}/clinical-volunteering/${r.stateSlug}`);
-    const city = r.place?.split(",")[0]?.trim();
-    const citySlug = city && r.place?.includes(",") ? slugify(city) : null;
-    if (citySlug && existsSync(join(DIST, "clinical-volunteering", r.stateSlug, `${citySlug}.html`))) {
-      urls.add(`${SITE}/clinical-volunteering/${r.stateSlug}/${citySlug}`);
-    }
-  }
-  log(`${rows.length} listings checked today`);
-  return [...urls];
-}
-
-async function submit(urlList: string[]): Promise<boolean> {
-  const res = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ host: HOST, key: KEY, keyLocation: KEY_LOCATION, urlList }),
-  });
-  const body = (await res.text()).slice(0, 300);
-  if (res.status === 200) log(`200 OK: ${urlList.length} URLs accepted`);
-  else if (res.status === 202) log(`202 Accepted: ${urlList.length} URLs received, key validation pending`);
-  else if (res.status === 429) log(`429 Too many requests: slow down and retry later. ${body}`);
-  else if (res.status === 400) log(`400 Bad request: check the payload. ${body}`);
-  else if (res.status === 403) log(`403 Forbidden: the key file at ${KEY_LOCATION} is not live or does not match. ${body}`);
-  else if (res.status === 422) log(`422 Unprocessable: a URL does not belong to ${HOST}, or the key is wrong. ${body}`);
-  else log(`${res.status} unexpected response. ${body}`);
-  return res.status === 200 || res.status === 202;
-}
-
-async function main(): Promise<void> {
-  const all = CHANGED ? changedUrls() : sitemapLocs();
-  const urls = [...new Set(all)].filter((u) => u.startsWith(`${SITE}/`) || u === SITE);
-  log(`${urls.length} URLs (${CHANGED ? "changed mode" : "full sitemap"})`);
-  const batches = Math.ceil(urls.length / BATCH);
-  if (DRY) {
-    log(`dry run: ${batches} batch(es) of up to ${BATCH}; nothing sent`);
-    for (const u of urls.slice(0, 5)) log("  ", u);
+async function main() {
+  const argv = process.argv.slice(2);
+  const dry = argv.includes("--dry");
+  const all = argv.includes("--all");
+  if (!dry && process.env.VERCEL_ENV !== "production" && !argv.includes("--force")) {
+    console.log("[indexnow] skipped (not a Vercel production build)");
     return;
   }
-  let failed = 0;
+
+  const dist = resolve(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+  const files = ["sitemap-pages.xml", "sitemap-locations.xml"];
+  if (all && existsSync(dist)) files.push(...readdirSync(dist).filter((f) => /^sitemap-opportunities-\d+\.xml$/.test(f)));
+
+  const host = new URL(SITE_URL).host;
+  const urls = [
+    ...new Set(
+      files
+        .filter((f) => existsSync(join(dist, f)))
+        .flatMap((f) => locsFromSitemap(readFileSync(join(dist, f), "utf8")))
+        .filter((u) => new URL(u).host === host),
+    ),
+  ];
+  console.log(`[indexnow] ${urls.length} URLs from ${files.join(", ")}`);
+  if (dry || !urls.length) return;
+
   for (let i = 0; i < urls.length; i += BATCH) {
-    const ok = await submit(urls.slice(i, i + BATCH));
-    if (!ok) failed++;
-  }
-  if (failed) {
-    log(`${failed} of ${batches} batch(es) failed`);
-    process.exitCode = 1;
+    const res = await fetchWithRetry(
+      "https://api.indexnow.org/indexnow",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({
+          host,
+          key: INDEXNOW_KEY,
+          keyLocation: `${SITE_URL}/${INDEXNOW_KEY}.txt`,
+          urlList: urls.slice(i, i + BATCH),
+        }),
+      },
+      { retries: 2, timeoutMs: 30_000 },
+    );
+    console.log(`[indexnow] batch ${i / BATCH + 1}: HTTP ${res.status}`);
   }
 }
 
-main().catch((e) => {
-  console.error("[indexnow] failed:", (e as Error).message);
-  process.exit(1);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => console.warn(`[indexnow] failed (build continues): ${e instanceof Error ? e.message : e}`));
+}

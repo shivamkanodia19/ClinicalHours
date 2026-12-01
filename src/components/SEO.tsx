@@ -11,8 +11,8 @@ export interface SEOProps {
   image?: string;
   /** JSON-LD objects; each is rendered in its own <script type="application/ld+json">. */
   jsonLd?: Array<Record<string, unknown>>;
-  /** Adds robots noindex,nofollow (auth, dashboards, tools behind login). */
-  noindex?: boolean;
+  /** true: robots noindex,nofollow (auth, dashboards, tools behind login). "follow": noindex,follow (thin public pages). */
+  noindex?: boolean | "follow";
   /** og:type (default "website"; use "article" for guides). */
   type?: "website" | "article" | "profile";
   /** Set to false to keep the title exactly as given (no " | ClinicalHours"). */
@@ -43,7 +43,10 @@ export function SEO({
       <title>{fullTitle}</title>
       {description && <meta name="description" content={description} />}
       {canonical && <link rel="canonical" href={canonical} />}
-      <meta name="robots" content={noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large"} />
+      <meta
+        name="robots"
+        content={noindex === "follow" ? "noindex, follow" : noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large"}
+      />
 
       <meta property="og:site_name" content={SITE_NAME} />
       <meta property="og:type" content={type} />

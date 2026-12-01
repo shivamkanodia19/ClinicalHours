@@ -7,7 +7,7 @@
     "dev": "vite",
     "test": "vitest",
     "test:run": "vitest run",
-    "build": "vite build && tsx scripts/prerender-seo.ts",
+    "build": "vite build && tsx scripts/prerender-seo.ts && tsx scripts/indexnow.ts",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -26,8 +26,7 @@
     "crawl:test": "vitest run -c crawler/vitest.config.ts",
     "mcp:dev": "tsx mcp/directory-server/dev.ts",
     "mcp:test": "vitest run -c mcp/directory-server/vitest.config.ts",
-    "mcp:typecheck": "tsc --noEmit -p mcp/directory-server/tsconfig.json",
-    "indexnow": "tsx scripts/indexnow.ts"
+    "mcp:typecheck": "tsc --noEmit -p mcp/directory-server/tsconfig.json"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

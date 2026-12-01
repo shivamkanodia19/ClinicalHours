@@ -64,6 +64,7 @@ import {
 import { parseGuide, formatGuideDate, type Guide } from "../src/lib/seo/guides";
 import { renderGuideMarkdown } from "../src/lib/seo/markdown";
 import { placeLabel } from "../src/lib/seo/location";
+import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -154,6 +155,8 @@ interface PageSpec {
   jsonLd?: Array<Record<string, unknown>>;
   type?: "website" | "article";
   body: string;
+  /** noindex, follow: page renders and passes links but stays out of the index (and the sitemap). */
+  noindex?: boolean;
 }
 
 function renderPage(t: Template, p: PageSpec): string {
@@ -164,7 +167,7 @@ function renderPage(t: Template, p: PageSpec): string {
     `<title>${esc(p.title)}</title>`,
     `<meta name="description" content="${esc(desc)}" ${rh} />`,
     `<link rel="canonical" href="${esc(canonical)}" ${rh} />`,
-    `<meta name="robots" content="index, follow, max-image-preview:large" ${rh} />`,
+    `<meta name="robots" content="${p.noindex ? "noindex, follow" : "index, follow, max-image-preview:large"}" ${rh} />`,
     `<meta property="og:site_name" content="${SITE_NAME}" ${rh} />`,
     `<meta property="og:type" content="${p.type ?? "website"}" ${rh} />`,
     `<meta property="og:title" content="${esc(p.title)}" ${rh} />`,
@@ -233,6 +236,8 @@ interface Data {
   agg: Aggregated;
   ratings: Map<string, { count: number; avg: number }>;
   statuses: Map<string, DirStatus>;
+  /** Slugs whose listing pages may be indexed (src/lib/seo/indexable.ts). null = status fetch failed: index every listing. */
+  confirmed: Set<string> | null;
 }
 
 async function loadData(): Promise<Data | null> {
@@ -277,6 +282,7 @@ async function loadData(): Promise<Data | null> {
       warn("reviews fetch failed (continuing without ratings):", (e as Error).message);
     }
     const statuses = new Map<string, DirStatus>();
+    let statusesOk = false;
     try {
       const res = await fetchWithRetry(`${url}/rest/v1/rpc/seo_directory_statuses`, {
         method: "POST",
@@ -285,11 +291,30 @@ async function loadData(): Promise<Data | null> {
       });
       const obj = (await res.json()) as Record<string, DirStatus>;
       for (const [slug, v] of Object.entries(obj ?? {})) if (v && STATUS_LABEL[v.status]) statuses.set(slug, v);
+      statusesOk = true;
       log(`fetched ${fmt(statuses.size)} application statuses`);
     } catch (e) {
-      warn("status fetch failed (continuing without statuses):", (e as Error).message);
+      warn("status fetch failed (continuing without statuses; every listing stays indexable):", (e as Error).message);
     }
-    return { opps, agg: aggregate(opps), ratings, statuses };
+    // Indexable = confirmed status (same set the page shows) + crawler-extracted requirements.
+    let confirmed: Set<string> | null = null;
+    if (statusesOk) {
+      confirmed = new Set(statuses.keys());
+      try {
+        const res = await fetchWithRetry(`${url}/rest/v1/rpc/seo_requirement_slugs`, {
+          method: "POST",
+          headers: { apikey: key!, Authorization: `Bearer ${key}`, Accept: "application/json", "Content-Type": "application/json" },
+          body: "{}",
+        });
+        const body: unknown = await res.json();
+        if (!Array.isArray(body)) throw new Error("expected a JSON array");
+        for (const slug of body as string[]) confirmed.add(slug);
+        log(`fetched ${fmt(body.length)} listings with crawler requirements; ${fmt(confirmed.size)} indexable by status or requirements`);
+      } catch (e) {
+        warn("seo_requirement_slugs failed (indexing by status only):", (e as Error).message);
+      }
+    }
+    return { opps, agg: aggregate(opps), ratings, statuses, confirmed };
   } catch (e) {
     warn("opportunity fetch failed; only data-free pages are written:", (e as Error).message);
     return null;
@@ -1024,6 +1049,11 @@ function shellPages(): PageSpec[] {
       `<p>Server URL: ${esc(`${SITE_URL}/mcp`)} (public, read-only, no sign-in). Example: "Which hospitals near 77030 are taking volunteer applications right now?"</p>`,
     ),
     p(
+      "/widget",
+      "Free clinical volunteering widget for advising pages",
+      "Add a free, always-current list of clinical volunteering sites for your city to your advising page, club site or blog. Copy one snippet; it updates itself every week.",
+    ),
+    p(
       "/contact",
       "Contact ClinicalHours",
       "Contact the ClinicalHours team for support, listing corrections, partnerships or questions about clinical volunteering opportunities. We reply within 24 to 48 hours.",
@@ -1174,7 +1204,7 @@ async function main(): Promise<void> {
   let openings: OpeningsSnapshot | null = null;
 
   if (data && summary) {
-    const { agg, opps, ratings, statuses } = data;
+    const { agg, opps, ratings, statuses, confirmed } = data;
     safe("data page", () => emit("data.html", dataPage(summary), pages, today));
     if (statuses.size) {
       safe("openings", () => {
@@ -1237,6 +1267,7 @@ async function main(): Promise<void> {
     let skipped = 0;
     let skippedByPolicy = 0;
     let written = 0;
+    let noindexed = 0;
     let budget = budgetLeft();
     for (const { o, t } of ordered) {
       if (t === 3) {
@@ -1247,6 +1278,13 @@ async function main(): Promise<void> {
         const place = agg.placeById.get(o.id) ?? { city: null, citySlug: null, state: null };
         const spec = opportunityPage(o, place, agg, ratings.get(o.id), o.slug ? statuses.get(o.slug) : undefined);
         if (!spec) continue;
+        spec.noindex =
+          confirmed !== null &&
+          !isIndexableListing({
+            confirmedStatus: confirmed.has(o.slug!),
+            reviewCount: ratings.get(o.id)?.count,
+            requirements: o.requirements,
+          });
         const html = renderPage(tpl, spec);
         const size = Buffer.byteLength(html);
         if (size > budget) {
@@ -1255,9 +1293,12 @@ async function main(): Promise<void> {
         }
         budget -= size;
         write(`opportunities/${o.slug}.html`, html);
-        const checked = o.slug ? statuses.get(o.slug)?.checked_on : undefined;
-        const lm = [o.updated_at?.slice(0, 10), checked].filter(Boolean).sort().pop();
-        oppUrls.push({ loc: spec.path, lastmod: lm });
+        if (spec.noindex) noindexed++;
+        else {
+          const checked = o.slug ? statuses.get(o.slug)?.checked_on : undefined;
+          const lm = [o.updated_at?.slice(0, 10), checked].filter(Boolean).sort().pop();
+          oppUrls.push({ loc: spec.path, lastmod: lm });
+        }
         written++;
         tierWritten[t]++;
       } catch (e) {
@@ -1269,7 +1310,9 @@ async function main(): Promise<void> {
       `opportunity tiers (existing / new+website / new in cities>=${NEW_ROW_MIN_CITY} / new other): candidates ${tierCount.join(" / ")}, written ${tierWritten.join(" / ")}; ` +
         `${fmt(skippedByPolicy)} new rows not prerendered by policy (SPA still serves them), ${fmt(skipped)} dropped by the size budget`,
     );
-    log(`opportunity pages: ${fmt(written)} written, ${fmt(skipped)} skipped`);
+    log(`opportunity pages: ${fmt(written)} written (${fmt(noindexed)} noindex), ${fmt(skipped)} skipped`);
+    // Client copy of the rule's confirmed set. Only written when the RPC answered, so a missing file means "index all".
+    if (confirmed) safe("indexable listings", () => write(INDEXABLE_LISTINGS_PATH.slice(1), JSON.stringify([...confirmed].sort())));
   } else {
     // No data: still list known hub entry points in the sitemap so they get discovered.
     locations.push({ loc: "/clinical-volunteering" }, { loc: "/data" });

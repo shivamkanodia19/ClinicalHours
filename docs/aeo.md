@@ -9,27 +9,18 @@ AEO covers ChatGPT search (Bing index), Copilot, Claude (Brave index), Perplexit
 - `/volunteer-openings`: every program with a confirmed status.
 - `/connect`: server URL, Claude and ChatGPT setup, example prompts, what data comes back, how to cite.
 - MCP server at `https://www.clinicalhours.org/mcp` (read-only, no auth). `server.json` is ready for the MCP Registry.
-- IndexNow: key file `public/6389222ee6be817cf090a092c3030083.txt`, submit script `scripts/indexnow.ts`.
+- IndexNow: owned by the SEO workstream. `scripts/indexnow.ts` runs at the end of every Vercel production build (key file `public/ec778c2694438d7ad64d76f0e76abf57.txt`).
 - `/.well-known/openai-apps-challenge` is rewritten to `api/openai-apps-challenge.ts` (needs `OPENAI_APPS_CHALLENGE_TOKEN` in Vercel env).
 - Soft-404 routes render `noindex` (NotFound page).
 
-## IndexNow after each deploy
+## IndexNow
 
-Only after the deploy is live (the engine fetches the key file first):
-
-```
-npm run build                      # produces dist/ with sitemaps and seo-data/openings.json
-npm run indexnow -- --dry-run      # counts only
-npm run indexnow -- --changed      # hubs plus listings whose status was checked today
-npm run indexnow                   # every URL in dist/sitemap*.xml (do this after big changes, not daily)
-```
-
-Batches are 10,000 URLs. 200 and 202 are success. 403 or 422 means the key file is not live or the host is wrong. 429 means wait and retry later. Verify the key file: `curl https://www.clinicalhours.org/6389222ee6be817cf090a092c3030083.txt`.
+Automatic on production builds (pages and location hubs). After a big import, submit every listing once: `npx tsx scripts/indexnow.ts --all --force`. `--dry` prints the count only.
 
 ## Publish to the MCP Registry
 
 1. Install the CLI: `brew install mcp-publisher`.
-2. From the repo root: `mcp-publisher login github` (log in as the account that owns `shivamkanodia19`; the name `io.github.shivamkanodia19/clinicalhours` requires it).
+2. From the repo root: `mcp-publisher login dns --domain clinicalhours.org` (the name `org.clinicalhours/directory` needs a DNS TXT record on clinicalhours.org; follow the CLI prompt).
 3. `mcp-publisher validate`, then `mcp-publisher publish`.
 4. Check it: `curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=clinicalhours"`.
 

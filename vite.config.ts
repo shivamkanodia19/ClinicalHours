@@ -115,12 +115,19 @@ const generatePermissionsPolicy = (): string => {
   ].join(", ");
 };
 
+const EMBED_PATH = /^\/embed(\.html)?$/;
+
 // Plugin to add security headers including CSP
 const securityHeadersPlugin = (isDev: boolean, supabaseUrl: string) => ({
   name: "security-headers",
   configureServer(server: ViteDevServer) {
     server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
       const pathname = req.url?.split("?")[0] || "/";
+      // The embeddable widget is framed by other sites: no framing headers (mirrors the /embed rule in vercel.json).
+      if (EMBED_PATH.test(pathname)) {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        return next();
+      }
       
       // Always set basic security headers
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -146,6 +153,11 @@ const securityHeadersPlugin = (isDev: boolean, supabaseUrl: string) => ({
     // Also apply headers in preview mode (production build testing)
     server.middlewares.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
       const pathname = req.url?.split("?")[0] || "/";
+      // The embeddable widget is framed by other sites: no framing headers (mirrors the /embed rule in vercel.json).
+      if (EMBED_PATH.test(pathname)) {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        return next();
+      }
       
       // Always set basic security headers
       res.setHeader("X-Content-Type-Options", "nosniff");
@@ -271,7 +283,7 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: './src/test-setup.ts',
-      include: ['src/**/*.{test,spec}.{ts,tsx}'],
+      include: ['src/**/*.{test,spec}.{ts,tsx}', 'scripts/*.test.ts'],
     },
   };
 });
