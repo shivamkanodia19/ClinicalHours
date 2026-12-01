@@ -1,4 +1,5 @@
 // classify(text, url, links, fetchedOn) -> ClassifyResult. Pure and deterministic. Prefers 'unknown' over guessing.
+import { extractRequirements } from "./requirements.ts";
 import type { ClassifyResult, ClosedReason, Confidence, Link, ProgramKind } from "../types.ts";
 import { extractAge } from "./age.ts";
 import { bestApplyLink, detectPlatforms, PLATFORM_SIGNALS, platformOfUrl } from "./platforms.ts";
@@ -85,7 +86,7 @@ export function classify(text: string, url: string, links: Link[], fetchedOn: st
 
   const res: ClassifyResult = {
     status: "unknown", program: inferProgram(url, title, text), opens_on: null, closes_on: null,
-    min_age: age.min_age, apply_url: pickApplyUrl(url, links, bestApplyLink(hits)), platform,
+    min_age: age.min_age, requirements: extractRequirements(text), apply_url: pickApplyUrl(url, links, bestApplyLink(hits)), platform,
     evidence: null, confidence: "low", closed_reason: null, conflict: false, reasons,
   };
   const set = (status: ClassifyResult["status"], confidence: Confidence, ev: Signal | null, why: string): ClassifyResult => {
