@@ -443,6 +443,11 @@ const handler = async (req: Request): Promise<Response> => {
       return json({ success: false, error: "No valid events", rejected }, 400, cors);
     }
 
+    // Bot traffic is not stored: on the free database it cost two writes per crawled page and helped overload it (2026-12-01).
+    if (rows.every((r) => r.is_bot)) {
+      return json({ success: true, accepted: 0, rejected, dropped_bot: rows.length }, 200, cors);
+    }
+
     // DB-backed rate limit (works across isolates). Fails open if the RPC errors.
     const rateKey = `track:${(rows[0].session_id as string)}`;
     const { data: rl, error: rlErr } = await admin.rpc("reserve_edge_rate_limit", {

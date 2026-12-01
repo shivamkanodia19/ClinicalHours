@@ -58,4 +58,23 @@ Disallow: /opportunities/*/admin
 Disallow: /premium/purchase
 Disallow: /*?*redirect=
 
+# SEO-tool and bulk crawlers: slowed down. They render pages that query the database, and on 2026-12-01
+# their traffic helped overload it. They still get every public page, just one request per 10 seconds.
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: MJ12bot
+User-agent: DotBot
+User-agent: PetalBot
+User-agent: BLEXBot
+User-agent: DataForSeoBot
+Crawl-delay: 10
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /auth
+Disallow: /*?*
+
+User-agent: Bytespider
+Disallow: /
+
 Sitemap: https://www.clinicalhours.org/sitemap.xml
