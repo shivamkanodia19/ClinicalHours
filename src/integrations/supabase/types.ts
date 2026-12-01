@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.18"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -22,6 +22,7 @@ export type Database = {
           reason: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           deleted_at?: string
           email?: string | null
@@ -48,6 +49,7 @@ export type Database = {
           metadata: Json | null
           target_type: string | null
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           actor_email: string
@@ -76,6 +78,49 @@ export type Database = {
           },
         ]
       }
+      admin_email_sends: {
+        Row: {
+          audience: NonNullable<Json>
+          body: string
+          created_at: string
+          failed_count: number
+          id: string
+          is_test: boolean
+          recipient_count: number
+          sent_by: string | null
+          sent_count: number
+          status: string
+          subject: string
+        }
+        ComputedFields: never
+        Insert: {
+          audience?: NonNullable<Json>
+          body: string
+          created_at?: string
+          failed_count?: number
+          id?: string
+          is_test?: boolean
+          recipient_count?: number
+          sent_by?: string | null
+          sent_count?: number
+          status?: string
+          subject: string
+        }
+        Update: {
+          audience?: NonNullable<Json>
+          body?: string
+          created_at?: string
+          failed_count?: number
+          id?: string
+          is_test?: boolean
+          recipient_count?: number
+          sent_by?: string | null
+          sent_count?: number
+          status?: string
+          subject?: string
+        }
+        Relationships: []
+      }
       admin_notification_log: {
         Row: {
           admin_email: string
@@ -88,6 +133,7 @@ export type Database = {
           sent_at: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           admin_email: string
           applicant_email?: string | null
@@ -138,6 +184,7 @@ export type Database = {
           status: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           accepted_by?: string | null
@@ -185,6 +232,7 @@ export type Database = {
           task_id: string
           tokens_used: number | null
         }
+        ComputedFields: never
         Insert: {
           agent_name: string
           created_at?: string
@@ -234,6 +282,7 @@ export type Database = {
           task_type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agent_name: string
           assigned_to?: string | null
@@ -277,17 +326,18 @@ export type Database = {
           created_at: string
           created_by: string | null
           description: string | null
-          filter_json: Json
+          filter_json: NonNullable<Json>
           id: string
           is_template: boolean
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
           description?: string | null
-          filter_json?: Json
+          filter_json?: NonNullable<Json>
           id?: string
           is_template?: boolean
           name: string
@@ -297,11 +347,49 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
-          filter_json?: Json
+          filter_json?: NonNullable<Json>
           id?: string
           is_template?: boolean
           name?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      analytics_excluded_users: {
+        Row: {
+          created_at: string
+          reason: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          reason?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          reason?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      analytics_internal_devices: {
+        Row: {
+          anon_id: string
+          created_at: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          anon_id: string
+          created_at?: string
+          reason?: string
+        }
+        Update: {
+          anon_id?: string
+          created_at?: string
+          reason?: string
         }
         Relationships: []
       }
@@ -315,6 +403,7 @@ export type Database = {
           id: string
           question_id: string
         }
+        ComputedFields: never
         Insert: {
           answer_file_url?: string | null
           answer_options?: Json | null
@@ -361,6 +450,7 @@ export type Database = {
           id: string
           student_id: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           created_at?: string
@@ -391,41 +481,6 @@ export type Database = {
           },
         ]
       }
-      application_interview_slots: {
-        Row: {
-          application_id: string
-          created_at: string
-          id: string
-          preference_rank: number
-          slot_end: string
-          slot_start: string
-        }
-        Insert: {
-          application_id: string
-          created_at?: string
-          id?: string
-          preference_rank?: number
-          slot_end: string
-          slot_start: string
-        }
-        Update: {
-          application_id?: string
-          created_at?: string
-          id?: string
-          preference_rank?: number
-          slot_end?: string
-          slot_start?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "application_interview_slots_application_id_fkey"
-            columns: ["application_id"]
-            isOneToOne: false
-            referencedRelation: "applications"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       application_links: {
         Row: {
           application_url: string | null
@@ -440,6 +495,7 @@ export type Database = {
           updated_at: string | null
           verified: boolean | null
         }
+        ComputedFields: never
         Insert: {
           application_url?: string | null
           confidence?: string | null
@@ -478,6 +534,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           application_id: string
           body: string
@@ -511,8 +568,6 @@ export type Database = {
           created_at: string
           essay_responses: Json | null
           id: string
-          interview_confirmed_at: string | null
-          interview_requested_at: string | null
           opportunity_id: string
           resume_url: string | null
           status: string
@@ -521,12 +576,11 @@ export type Database = {
           student_name: string
           student_phone: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           essay_responses?: Json | null
           id?: string
-          interview_confirmed_at?: string | null
-          interview_requested_at?: string | null
           opportunity_id: string
           resume_url?: string | null
           status?: string
@@ -539,8 +593,6 @@ export type Database = {
           created_at?: string
           essay_responses?: Json | null
           id?: string
-          interview_confirmed_at?: string | null
-          interview_requested_at?: string | null
           opportunity_id?: string
           resume_url?: string | null
           status?: string
@@ -586,6 +638,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approval_type: string
           approved_at?: string | null
@@ -635,6 +688,7 @@ export type Database = {
           sender_email: string
           subject: string | null
         }
+        ComputedFields: never
         Insert: {
           category: string
           gmail_message_id: string
@@ -675,6 +729,7 @@ export type Database = {
           template_ref: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -741,6 +796,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -781,6 +837,7 @@ export type Database = {
           mime_type: string | null
           uploaded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           created_at?: string
@@ -839,6 +896,7 @@ export type Database = {
           urgency_score: number | null
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string
@@ -918,6 +976,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           application_id?: string | null
           clinic_id: string
@@ -994,6 +1053,7 @@ export type Database = {
           role_name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           color?: string
@@ -1033,6 +1093,7 @@ export type Database = {
           question_type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           created_at?: string
@@ -1090,6 +1151,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1131,6 +1193,7 @@ export type Database = {
           votable_id: string
           votable_type: Database["public"]["Enums"]["votable_type"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1156,6 +1219,7 @@ export type Database = {
           key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           bucket: number
           count?: number
@@ -1184,6 +1248,7 @@ export type Database = {
           template_id: string | null
           template_name: string | null
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           created_at?: string
@@ -1238,6 +1303,7 @@ export type Database = {
           subject: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           category: string
@@ -1278,6 +1344,7 @@ export type Database = {
           user_id: string
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           email: string
@@ -1313,6 +1380,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           activity_type?: string | null
           amcas_description?: string | null
@@ -1369,6 +1437,7 @@ export type Database = {
           metadata: Json | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           clinic_id?: string | null
           created_at?: string
@@ -1407,6 +1476,7 @@ export type Database = {
           session_id: string
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           converted_to_user_id?: string | null
           created_at?: string | null
@@ -1437,6 +1507,7 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
         }
+        ComputedFields: never
         Insert: {
           account_status?: string
           admin_note?: string | null
@@ -1482,6 +1553,7 @@ export type Database = {
           id: string
           question_id: string
         }
+        ComputedFields: never
         Insert: {
           answer_options?: Json | null
           answer_text?: string | null
@@ -1527,6 +1599,7 @@ export type Database = {
           type: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string
@@ -1574,6 +1647,7 @@ export type Database = {
           submitted_at: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           applicant_email?: string | null
@@ -1636,6 +1710,7 @@ export type Database = {
           id: string
           kept_hospital_id: string
         }
+        ComputedFields: never
         Insert: {
           deleted_at?: string
           deleted_by?: string | null
@@ -1664,6 +1739,7 @@ export type Database = {
           role: Database["public"]["Enums"]["hospital_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           account_id: string
           created_at?: string
@@ -1707,6 +1783,7 @@ export type Database = {
           is_showcase: boolean
           page_status: string
         }
+        ComputedFields: never
         Insert: {
           admin_email: string
           claimed_at?: string | null
@@ -1787,6 +1864,7 @@ export type Database = {
           title: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           application_deadline?: string | null
           ask_for_availability?: boolean
@@ -1855,6 +1933,7 @@ export type Database = {
           updated_at: string
           website: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           city?: string | null
@@ -1897,48 +1976,123 @@ export type Database = {
       }
       import_jobs: {
         Row: {
-          checkpoint: Json
+          checkpoint: NonNullable<Json>
           completed_at: string | null
           created_at: string
           error: string | null
           id: string
           job_type: string
           locked_at: string | null
-          params: Json
+          params: NonNullable<Json>
           started_at: string | null
           status: string
-          summary: Json
+          summary: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          checkpoint?: Json
+          checkpoint?: NonNullable<Json>
           completed_at?: string | null
           created_at?: string
           error?: string | null
           id?: string
           job_type: string
           locked_at?: string | null
-          params?: Json
+          params?: NonNullable<Json>
           started_at?: string | null
           status?: string
-          summary?: Json
+          summary?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
-          checkpoint?: Json
+          checkpoint?: NonNullable<Json>
           completed_at?: string | null
           created_at?: string
           error?: string | null
           id?: string
           job_type?: string
           locked_at?: string | null
-          params?: Json
+          params?: NonNullable<Json>
           started_at?: string | null
           status?: string
-          summary?: Json
+          summary?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
+      }
+      journal_entries: {
+        Row: {
+          body: string
+          created_at: string
+          entry_date: string
+          experience_label: string | null
+          hours: number | null
+          id: string
+          is_most_meaningful: boolean
+          opportunity_id: string | null
+          source: string
+          tags: string[]
+          title: string | null
+          tracker_item_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          created_at?: string
+          entry_date?: string
+          experience_label?: string | null
+          hours?: number | null
+          id?: string
+          is_most_meaningful?: boolean
+          opportunity_id?: string | null
+          source?: string
+          tags?: string[]
+          title?: string | null
+          tracker_item_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          entry_date?: string
+          experience_label?: string | null
+          hours?: number | null
+          id?: string
+          is_most_meaningful?: boolean
+          opportunity_id?: string | null
+          source?: string
+          tags?: string[]
+          title?: string | null
+          tracker_item_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "journal_entries_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "journal_entries_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities_with_ratings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "journal_entries_tracker_item_id_fkey"
+            columns: ["tracker_item_id"]
+            isOneToOne: false
+            referencedRelation: "tracker_items"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lead_contacts: {
         Row: {
@@ -1955,6 +2109,7 @@ export type Database = {
           title: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -2003,6 +2158,7 @@ export type Database = {
           note: string | null
           to_stage: string
         }
+        ComputedFields: never
         Insert: {
           changed_by?: string | null
           created_at?: string
@@ -2041,6 +2197,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           campaign_id?: string | null
           created_at?: string
@@ -2082,6 +2239,7 @@ export type Database = {
           source_table: string | null
           unit: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -2116,6 +2274,7 @@ export type Database = {
           snapshot_at: string
           value: number
         }
+        ComputedFields: never
         Insert: {
           computed_by?: string
           id?: string
@@ -2146,6 +2305,7 @@ export type Database = {
           state: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           state: string
@@ -2168,6 +2328,7 @@ export type Database = {
           step_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           id?: string
@@ -2212,6 +2373,7 @@ export type Database = {
           sort_order: number
           step_name: string
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           created_at?: string
@@ -2243,6 +2405,10 @@ export type Database = {
           acceptance_likelihood: Database["public"]["Enums"]["acceptance_likelihood"]
           address: string | null
           application_method: string | null
+          category: Database["public"]["Enums"]["facility_category"] | null
+          category_source: string | null
+          ccn: string | null
+          city: string | null
           country_code: string | null
           created_at: string
           created_by: string | null
@@ -2251,28 +2417,50 @@ export type Database = {
           external_id: string | null
           hospital_id: string | null
           hours_required: string
+          hrsa_site_id: string | null
           id: string
+          import_batch: string | null
+          imported_at: string | null
           last_verified_at: string | null
           latitude: number | null
+          link_attempts: number
+          link_cross_domain: boolean | null
+          link_error: string | null
+          link_final_host: string | null
+          link_final_url: string | null
+          link_http_status: number | null
+          link_parked_reason: string | null
           link_status: string
           location: string
           logo_url: string | null
           longitude: number | null
+          min_age: number | null
           name: string
           phone: string | null
           requirements: string[] | null
           seasonality: string | null
           slug: string | null
           source: string | null
+          state_code: string | null
+          suggested_website: string | null
+          system_key: string | null
+          tags: string[] | null
+          taxonomy_version: string | null
           type: Database["public"]["Enums"]["opportunity_type"]
           updated_at: string
           verification_source: string | null
           website: string | null
+          website_host: string | null
         }
+        ComputedFields: never
         Insert: {
           acceptance_likelihood: Database["public"]["Enums"]["acceptance_likelihood"]
           address?: string | null
           application_method?: string | null
+          category?: Database["public"]["Enums"]["facility_category"] | null
+          category_source?: string | null
+          ccn?: string | null
+          city?: string | null
           country_code?: string | null
           created_at?: string
           created_by?: string | null
@@ -2281,28 +2469,49 @@ export type Database = {
           external_id?: string | null
           hospital_id?: string | null
           hours_required: string
+          hrsa_site_id?: string | null
           id?: string
+          import_batch?: string | null
+          imported_at?: string | null
           last_verified_at?: string | null
           latitude?: number | null
+          link_attempts?: number
+          link_cross_domain?: boolean | null
+          link_error?: string | null
+          link_final_host?: string | null
+          link_final_url?: string | null
+          link_http_status?: number | null
+          link_parked_reason?: string | null
           link_status?: string
           location: string
           logo_url?: string | null
           longitude?: number | null
+          min_age?: number | null
           name: string
           phone?: string | null
           requirements?: string[] | null
           seasonality?: string | null
           slug?: string | null
           source?: string | null
+          state_code?: string | null
+          suggested_website?: string | null
+          system_key?: string | null
+          tags?: string[] | null
+          taxonomy_version?: string | null
           type: Database["public"]["Enums"]["opportunity_type"]
           updated_at?: string
           verification_source?: string | null
           website?: string | null
+          website_host?: string | null
         }
         Update: {
           acceptance_likelihood?: Database["public"]["Enums"]["acceptance_likelihood"]
           address?: string | null
           application_method?: string | null
+          category?: Database["public"]["Enums"]["facility_category"] | null
+          category_source?: string | null
+          ccn?: string | null
+          city?: string | null
           country_code?: string | null
           created_at?: string
           created_by?: string | null
@@ -2311,23 +2520,40 @@ export type Database = {
           external_id?: string | null
           hospital_id?: string | null
           hours_required?: string
+          hrsa_site_id?: string | null
           id?: string
+          import_batch?: string | null
+          imported_at?: string | null
           last_verified_at?: string | null
           latitude?: number | null
+          link_attempts?: number
+          link_cross_domain?: boolean | null
+          link_error?: string | null
+          link_final_host?: string | null
+          link_final_url?: string | null
+          link_http_status?: number | null
+          link_parked_reason?: string | null
           link_status?: string
           location?: string
           logo_url?: string | null
           longitude?: number | null
+          min_age?: number | null
           name?: string
           phone?: string | null
           requirements?: string[] | null
           seasonality?: string | null
           slug?: string | null
           source?: string | null
+          state_code?: string | null
+          suggested_website?: string | null
+          system_key?: string | null
+          tags?: string[] | null
+          taxonomy_version?: string | null
           type?: Database["public"]["Enums"]["opportunity_type"]
           updated_at?: string
           verification_source?: string | null
           website?: string | null
+          website_host?: string | null
         }
         Relationships: [
           {
@@ -2335,6 +2561,13 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "admin_student_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "analytics_students"
             referencedColumns: ["id"]
           },
           {
@@ -2370,6 +2603,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -2415,6 +2649,7 @@ export type Database = {
           used: boolean | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           email: string
@@ -2446,6 +2681,7 @@ export type Database = {
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           clinic_id: string
@@ -2485,9 +2721,10 @@ export type Database = {
           entity_type: string | null
           event_type: string
           id: string
-          metadata: Json
+          metadata: NonNullable<Json>
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           actor_type?: string
           clinic_id?: string | null
@@ -2496,7 +2733,7 @@ export type Database = {
           entity_type?: string | null
           event_type: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           user_id?: string | null
         }
         Update: {
@@ -2507,7 +2744,7 @@ export type Database = {
           entity_type?: string | null
           event_type?: string
           id?: string
-          metadata?: Json
+          metadata?: NonNullable<Json>
           user_id?: string | null
         }
         Relationships: []
@@ -2521,9 +2758,10 @@ export type Database = {
           is_active: boolean
           name: string
           playbook_type: string
-          steps: Json
+          steps: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -2532,7 +2770,7 @@ export type Database = {
           is_active?: boolean
           name: string
           playbook_type: string
-          steps?: Json
+          steps?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
@@ -2543,7 +2781,7 @@ export type Database = {
           is_active?: boolean
           name?: string
           playbook_type?: string
-          steps?: Json
+          steps?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
@@ -2560,6 +2798,7 @@ export type Database = {
           question_text: string
           question_type: string
         }
+        ComputedFields: never
         Insert: {
           char_limit?: number | null
           created_at?: string | null
@@ -2594,6 +2833,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          application_cycle: number | null
           avatar_url: string | null
           bio: string | null
           career_goals: string | null
@@ -2603,12 +2843,14 @@ export type Database = {
           created_at: string
           dashboard_tutorial_complete: boolean
           email_opt_in: boolean | null
+          email_unsubscribe_token: string
           email_verified: boolean | null
           full_name: string
           gpa: number | null
           graduation_year: number | null
           id: string
           is_premium: boolean
+          journey_stage: string | null
           linkedin_url: string | null
           major: string | null
           onboarding_complete: boolean | null
@@ -2624,7 +2866,9 @@ export type Database = {
           university: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
+          application_cycle?: number | null
           avatar_url?: string | null
           bio?: string | null
           career_goals?: string | null
@@ -2634,12 +2878,14 @@ export type Database = {
           created_at?: string
           dashboard_tutorial_complete?: boolean
           email_opt_in?: boolean | null
+          email_unsubscribe_token?: string
           email_verified?: boolean | null
           full_name: string
           gpa?: number | null
           graduation_year?: number | null
           id: string
           is_premium?: boolean
+          journey_stage?: string | null
           linkedin_url?: string | null
           major?: string | null
           onboarding_complete?: boolean | null
@@ -2656,6 +2902,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          application_cycle?: number | null
           avatar_url?: string | null
           bio?: string | null
           career_goals?: string | null
@@ -2665,12 +2912,14 @@ export type Database = {
           created_at?: string
           dashboard_tutorial_complete?: boolean
           email_opt_in?: boolean | null
+          email_unsubscribe_token?: string
           email_verified?: boolean | null
           full_name?: string
           gpa?: number | null
           graduation_year?: number | null
           id?: string
           is_premium?: boolean
+          journey_stage?: string | null
           linkedin_url?: string | null
           major?: string | null
           onboarding_complete?: boolean | null
@@ -2698,6 +2947,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -2742,6 +2992,7 @@ export type Database = {
           sent: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2789,6 +3040,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           acceptance_difficulty?: number | null
           comment?: string | null
@@ -2841,6 +3093,13 @@ export type Database = {
             foreignKeyName: "reviews_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
+            referencedRelation: "analytics_students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reviews_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -2856,6 +3115,9 @@ export type Database = {
       saved_opportunities: {
         Row: {
           applied: boolean | null
+          applied_on: string | null
+          contact_email: string | null
+          contact_name: string | null
           contacted: boolean | null
           created_at: string
           deadline: string | null
@@ -2866,13 +3128,18 @@ export type Database = {
           notes: string | null
           opportunity_id: string
           reminder_date: string | null
+          role_title: string | null
           scheduled_interview: boolean | null
           status: string
           updated_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           applied?: boolean | null
+          applied_on?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
           contacted?: boolean | null
           created_at?: string
           deadline?: string | null
@@ -2883,6 +3150,7 @@ export type Database = {
           notes?: string | null
           opportunity_id: string
           reminder_date?: string | null
+          role_title?: string | null
           scheduled_interview?: boolean | null
           status?: string
           updated_at?: string | null
@@ -2890,6 +3158,9 @@ export type Database = {
         }
         Update: {
           applied?: boolean | null
+          applied_on?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
           contacted?: boolean | null
           created_at?: string
           deadline?: string | null
@@ -2900,6 +3171,7 @@ export type Database = {
           notes?: string | null
           opportunity_id?: string
           reminder_date?: string | null
+          role_title?: string | null
           scheduled_interview?: boolean | null
           status?: string
           updated_at?: string | null
@@ -2931,6 +3203,7 @@ export type Database = {
           id: string
           question_id: string
         }
+        ComputedFields: never
         Insert: {
           answer_options?: Json | null
           answer_text?: string | null
@@ -2975,6 +3248,7 @@ export type Database = {
           subject_template: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body_template: string
           created_at?: string
@@ -3024,6 +3298,7 @@ export type Database = {
           student_id: string
           submitted_at: string | null
         }
+        ComputedFields: never
         Insert: {
           applicant_email?: string | null
           applicant_name?: string | null
@@ -3084,6 +3359,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cancel_at_period_end?: boolean
           created_at?: string
@@ -3112,48 +3388,158 @@ export type Database = {
         }
         Relationships: []
       }
+      tracker_items: {
+        Row: {
+          applied_on: string | null
+          contact_email: string | null
+          contact_name: string | null
+          created_at: string
+          deadline: string | null
+          follow_up_on: string | null
+          hours: number | null
+          id: string
+          location: string | null
+          notes: string | null
+          organization_name: string
+          role_title: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          website: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          applied_on?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
+          created_at?: string
+          deadline?: string | null
+          follow_up_on?: string | null
+          hours?: number | null
+          id?: string
+          location?: string | null
+          notes?: string | null
+          organization_name: string
+          role_title?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          website?: string | null
+        }
+        Update: {
+          applied_on?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
+          created_at?: string
+          deadline?: string | null
+          follow_up_on?: string | null
+          hours?: number | null
+          id?: string
+          location?: string | null
+          notes?: string | null
+          organization_name?: string
+          role_title?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          website?: string | null
+        }
+        Relationships: []
+      }
       tracking_events: {
         Row: {
+          anon_id: string | null
+          browser: string | null
+          country: string | null
           created_at: string
+          device_type: string | null
+          event_id: string | null
           event_type: string
+          first_referrer_host: string | null
+          host: string | null
           id: string
+          is_bot: boolean
+          is_dup: boolean
+          is_internal: boolean
+          landing_path: string | null
           metadata: Json | null
+          os: string | null
           page_url: string
           referrer_url: string | null
           screen_height: number | null
           screen_width: number | null
           session_id: string
+          session_key: string | null
+          source_channel: string | null
           timezone: string | null
           user_agent: string | null
           user_id: string | null
+          utm_campaign: string | null
+          utm_medium: string | null
+          utm_source: string | null
         }
+        ComputedFields: never
         Insert: {
+          anon_id?: string | null
+          browser?: string | null
+          country?: string | null
           created_at?: string
+          device_type?: string | null
+          event_id?: string | null
           event_type: string
+          first_referrer_host?: string | null
+          host?: string | null
           id?: string
+          is_bot?: boolean
+          is_dup?: boolean
+          is_internal?: boolean
+          landing_path?: string | null
           metadata?: Json | null
+          os?: string | null
           page_url: string
           referrer_url?: string | null
           screen_height?: number | null
           screen_width?: number | null
           session_id: string
+          session_key?: string | null
+          source_channel?: string | null
           timezone?: string | null
           user_agent?: string | null
           user_id?: string | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
         }
         Update: {
+          anon_id?: string | null
+          browser?: string | null
+          country?: string | null
           created_at?: string
+          device_type?: string | null
+          event_id?: string | null
           event_type?: string
+          first_referrer_host?: string | null
+          host?: string | null
           id?: string
+          is_bot?: boolean
+          is_dup?: boolean
+          is_internal?: boolean
+          landing_path?: string | null
           metadata?: Json | null
+          os?: string | null
           page_url?: string
           referrer_url?: string | null
           screen_height?: number | null
           screen_width?: number | null
           session_id?: string
+          session_key?: string | null
+          source_channel?: string | null
           timezone?: string | null
           user_agent?: string | null
           user_id?: string | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
         }
         Relationships: []
       }
@@ -3169,6 +3555,7 @@ export type Database = {
           user_id: string
           year: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -3200,6 +3587,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -3223,6 +3611,7 @@ export type Database = {
           name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           color?: string
@@ -3258,6 +3647,7 @@ export type Database = {
           name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           column_type?: Database["public"]["Enums"]["volunteer_tracker_column_type"]
@@ -3294,6 +3684,7 @@ export type Database = {
           volunteer_name: string
           volunteer_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           category_id: string
           clinic_id: string
@@ -3336,6 +3727,7 @@ export type Database = {
           id: string
           value: string | null
         }
+        ComputedFields: never
         Insert: {
           column_id: string
           entry_id: string
@@ -3375,6 +3767,7 @@ export type Database = {
           updated_at: string
           welcome_message: string | null
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           created_at?: string
@@ -3422,6 +3815,7 @@ export type Database = {
           university: string | null
           waitlist_id: string | null
         }
+        ComputedFields: never
         Insert: {
           availability_json?: Json | null
           clinic_id: string
@@ -3493,6 +3887,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           clinic_id: string
           created_at?: string
@@ -3565,6 +3960,7 @@ export type Database = {
           upcoming_interviews: number | null
           volunteer_hours: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       admin_unified_activity: {
@@ -3583,6 +3979,126 @@ export type Database = {
           source: string | null
           user_id: string | null
         }
+        ComputedFields: never
+        Relationships: []
+      }
+      analytics_clean_events: {
+        Row: {
+          anon_id: string | null
+          browser: string | null
+          country: string | null
+          created_at: string | null
+          device_type: string | null
+          event_id: string | null
+          event_type: string | null
+          first_referrer_host: string | null
+          host: string | null
+          id: string | null
+          is_bot: boolean | null
+          is_dup: boolean | null
+          is_internal: boolean | null
+          landing_path: string | null
+          metadata: Json | null
+          os: string | null
+          page_url: string | null
+          referrer_url: string | null
+          screen_height: number | null
+          screen_width: number | null
+          session_id: string | null
+          session_key: string | null
+          source_channel: string | null
+          timezone: string | null
+          user_agent: string | null
+          user_id: string | null
+          utm_campaign: string | null
+          utm_medium: string | null
+          utm_source: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          anon_id?: string | null
+          browser?: string | null
+          country?: string | null
+          created_at?: string | null
+          device_type?: string | null
+          event_id?: string | null
+          event_type?: string | null
+          first_referrer_host?: string | null
+          host?: string | null
+          id?: string | null
+          is_bot?: boolean | null
+          is_dup?: boolean | null
+          is_internal?: boolean | null
+          landing_path?: string | null
+          metadata?: Json | null
+          os?: string | null
+          page_url?: string | null
+          referrer_url?: string | null
+          screen_height?: number | null
+          screen_width?: number | null
+          session_id?: string | null
+          session_key?: string | null
+          source_channel?: string | null
+          timezone?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Update: {
+          anon_id?: string | null
+          browser?: string | null
+          country?: string | null
+          created_at?: string | null
+          device_type?: string | null
+          event_id?: string | null
+          event_type?: string | null
+          first_referrer_host?: string | null
+          host?: string | null
+          id?: string | null
+          is_bot?: boolean | null
+          is_dup?: boolean | null
+          is_internal?: boolean | null
+          landing_path?: string | null
+          metadata?: Json | null
+          os?: string | null
+          page_url?: string | null
+          referrer_url?: string | null
+          screen_height?: number | null
+          screen_width?: number | null
+          session_id?: string | null
+          session_key?: string | null
+          source_channel?: string | null
+          timezone?: string | null
+          user_agent?: string | null
+          user_id?: string | null
+          utm_campaign?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
+        }
+        Relationships: []
+      }
+      analytics_students: {
+        Row: {
+          city: string | null
+          clinical_hours: number | null
+          created_at: string | null
+          email: string | null
+          email_confirmed_at: string | null
+          full_name: string | null
+          graduation_year: number | null
+          id: string | null
+          is_premium: boolean | null
+          last_sign_in_at: string | null
+          major: string | null
+          onboarding_complete: boolean | null
+          pre_med_track: string | null
+          premium_source: string | null
+          state: string | null
+          university: string | null
+        }
+        ComputedFields: never
         Relationships: []
       }
       answers_with_votes: {
@@ -3601,6 +4117,7 @@ export type Database = {
           user_id: string | null
           vote_count: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "question_answers_question_id_fkey"
@@ -3646,12 +4163,20 @@ export type Database = {
           updated_at: string | null
           website: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "opportunities_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "admin_student_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "opportunities_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "analytics_students"
             referencedColumns: ["id"]
           },
           {
@@ -3686,6 +4211,7 @@ export type Database = {
           major: string | null
           university: string | null
         }
+        ComputedFields: never
         Insert: {
           clinical_hours?: number | null
           full_name?: string | null
@@ -3721,6 +4247,7 @@ export type Database = {
           user_id: string | null
           vote_count: number | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "opportunity_questions_opportunity_id_fkey"
@@ -3740,21 +4267,117 @@ export type Database = {
       }
     }
     Functions: {
+      _analytics_first_touch: {
+        Args: { p_signed_up_at: string; p_user_id: string }
+        Returns: {
+          ai_assistant: string
+          country: string
+          device_type: string
+          first_referrer_host: string
+          first_seen_at: string
+          landing_path: string
+          source_channel: string
+          stitched: boolean
+          utm_campaign: string
+          utm_medium: string
+          utm_source: string
+        }[]
+      }
+      _analytics_period_metrics: {
+        Args: { p_since: string; p_until: string }
+        Returns: Json
+      }
+      _analytics_signup_touch: {
+        Args: { p_since: string; p_until: string }
+        Returns: {
+          ai_assistant: string
+          country: string
+          device_type: string
+          first_referrer_host: string
+          landing_path: string
+          signed_up_at: string
+          source_channel: string
+          stitched: boolean
+          user_id: string
+          utm_campaign: string
+          utm_medium: string
+          utm_source: string
+        }[]
+      }
       add_admin_by_email: { Args: { admin_email: string }; Returns: boolean }
-      assert_admin: { Args: never; Returns: undefined }
+      admin_get_student_workspace: {
+        Args: { p_user_id: string }
+        Returns: Json
+      }
+      analytics_ai_assistant: {
+        Args: { p_host: string; p_utm_source: string }
+        Returns: string
+      }
+      analytics_assert_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      analytics_backfill_events: { Args: { p_since?: string }; Returns: Json }
+      analytics_classify_channel: {
+        Args: { p_ref_host: string; p_utm_medium: string; p_utm_source: string }
+        Returns: string
+      }
+      analytics_clean_referrer_host: {
+        Args: { p_host: string }
+        Returns: string
+      }
+      analytics_is_admin_ctx: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      analytics_is_bot_ua: { Args: { p_ua: string }; Returns: boolean }
+      analytics_is_internal_email: {
+        Args: { p_email: string }
+        Returns: boolean
+      }
+      analytics_is_internal_path: { Args: { p_path: string }; Returns: boolean }
+      analytics_is_production_host: {
+        Args: { p_host: string }
+        Returns: boolean
+      }
+      analytics_path: { Args: { p_url: string }; Returns: string }
+      analytics_query_param: {
+        Args: { p_key: string; p_url: string }
+        Returns: string
+      }
+      analytics_try_uuid: { Args: { p: string }; Returns: string }
+      analytics_ua_browser: { Args: { p_ua: string }; Returns: string }
+      analytics_ua_device: {
+        Args: { p_screen_width?: number; p_ua: string }
+        Returns: string
+      }
+      analytics_ua_os: { Args: { p_ua: string }; Returns: string }
+      analytics_url_host: { Args: { p_url: string }; Returns: string }
+      assert_admin: { Args: Record<PropertyKey, never>; Returns: undefined }
       calculate_distance_miles: {
         Args: { lat1: number; lat2: number; lon1: number; lon2: number }
         Returns: number
       }
-      cleanup_unverified_accounts: { Args: never; Returns: undefined }
+      cleanup_unverified_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       count_opportunities: {
         Args: { filter_type?: string; search_term?: string }
         Returns: number
       }
-      delete_user_account: { Args: never; Returns: undefined }
+      delete_user_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       deploy_hospital_opportunity: {
         Args: { p_hospital_id: string }
         Returns: string
+      }
+      email_unsubscribe: { Args: { p_token: string }; Returns: boolean }
+      get_acquisition: {
+        Args: { p_since?: string; p_until?: string }
+        Returns: Json
       }
       get_admin_dashboard_kpis: {
         Args: { p_clinic_id?: string; p_since?: string; p_until?: string }
@@ -3773,6 +4396,11 @@ export type Database = {
           value: number
         }[]
       }
+      get_content_engagement: {
+        Args: { p_since?: string; p_until?: string }
+        Returns: Json
+      }
+      get_data_health: { Args: Record<PropertyKey, never>; Returns: Json }
       get_opportunities_by_distance: {
         Args: {
           filter_type?: string
@@ -3808,9 +4436,67 @@ export type Database = {
         Args: { p_since?: string; p_until?: string }
         Returns: Json
       }
+      get_retention_cohorts: {
+        Args: { p_weeks?: number }
+        Returns: {
+          active_users: number
+          cohort_size: number
+          cohort_week: string
+          retention: number
+          week_offset: number
+        }[]
+      }
+      get_signup_funnel: {
+        Args: { p_since?: string; p_until?: string }
+        Returns: Json
+      }
       get_student_analytics_bundle: {
         Args: { p_user_id: string }
         Returns: Json
+      }
+      get_student_detail: { Args: { p_user_id: string }; Returns: Json }
+      get_student_list: {
+        Args: {
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+          p_segment?: string
+          p_sort?: string
+        }
+        Returns: {
+          applications: number
+          apply_clicks: number
+          email: string
+          full_name: string
+          graduation_year: number
+          hours_logged: number
+          is_premium: boolean
+          joined_at: string
+          last_seen_at: string
+          saves: number
+          segment: string
+          sessions_30d: number
+          state: string
+          total_count: number
+          university: string
+          user_id: string
+        }[]
+      }
+      get_student_overview: {
+        Args: { p_since?: string; p_until?: string }
+        Returns: Json
+      }
+      get_student_timeseries: {
+        Args: {
+          p_granularity?: string
+          p_metric: string
+          p_since?: string
+          p_until?: string
+        }
+        Returns: {
+          bucket: string
+          value: number
+        }[]
       }
       get_user_hospital_account_ids: {
         Args: { _user_id: string }
@@ -3822,10 +4508,6 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
-      }
-      hospital_confirm_interview: {
-        Args: { p_application_id: string; p_confirmed_at: string }
-        Returns: undefined
       }
       hospital_confirm_interview_ha: {
         Args: { p_application_id: string; p_slot: string }
@@ -3847,21 +4529,18 @@ export type Database = {
           student_phone: string
         }[]
       }
-      hospital_request_interview: {
-        Args: { p_application_id: string }
-        Returns: undefined
-      }
       hospital_request_interview_ha: {
         Args: { p_application_id: string }
         Returns: undefined
       }
-      is_super_admin: { Args: never; Returns: boolean }
+      is_internal_user: { Args: { p_user_id: string }; Returns: boolean }
+      is_super_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       link_opportunity_to_hospital: {
         Args: { p_hospital_id: string; p_opportunity_id: string }
         Returns: undefined
       }
       list_public_tables: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           table_name: string
         }[]
@@ -3877,6 +4556,35 @@ export type Database = {
           p_user_id: string
         }
         Returns: string
+      }
+      mcp_directory_stats: { Args: { p_state?: string }; Returns: Json }
+      mcp_get_opportunity: { Args: { p_slug: string }; Returns: Json }
+      mcp_list_upcoming_openings: {
+        Args: {
+          p_categories?: Database["public"]["Enums"]["facility_category"][]
+          p_from?: string
+          p_limit?: number
+          p_offset?: number
+          p_state?: string
+          p_to?: string
+        }
+        Returns: Json
+      }
+      mcp_search_opportunities: {
+        Args: {
+          p_categories?: Database["public"]["Enums"]["facility_category"][]
+          p_city?: string
+          p_limit?: number
+          p_max_min_age?: number
+          p_offset?: number
+          p_programs?: Database["public"]["Enums"]["program_kind"][]
+          p_query?: string
+          p_radius_miles?: number
+          p_state?: string
+          p_statuses?: Database["public"]["Enums"]["application_status"][]
+          p_zip?: string
+        }
+        Returns: Json
       }
       reserve_edge_rate_limit: {
         Args: {
@@ -3928,6 +4636,10 @@ export type Database = {
         Args: { p_clinic_id: string }
         Returns: undefined
       }
+      student_hours_benchmark: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       submit_guest_hospital_application: {
         Args: {
           p_account_id: string
@@ -3953,9 +4665,37 @@ export type Database = {
     Enums: {
       acceptance_likelihood: "high" | "medium" | "low"
       app_role: "admin" | "moderator" | "user"
+      application_status:
+        | "accepting"
+        | "opening_soon"
+        | "rolling"
+        | "closed"
+        | "unknown"
+      facility_category:
+        | "hospital"
+        | "clinic"
+        | "community_health_center"
+        | "free_clinic"
+        | "hospice"
+        | "ems"
+        | "other"
       hospital_role: "owner" | "admin" | "viewer"
       opportunity_type: "hospital" | "clinic" | "hospice" | "emt" | "volunteer"
       premium_source: "paid" | "promo_code" | "directly_added"
+      program_kind:
+        | "general_volunteer"
+        | "student_volunteer"
+        | "teen_volunteer"
+        | "shadowing"
+        | "ems_ride_along"
+        | "other"
+      status_confidence:
+        | "verified_partner"
+        | "verified_manual"
+        | "high"
+        | "medium"
+        | "low"
+      status_source: "hospital_partner" | "manual_review" | "facility_website"
       volunteer_tracker_column_type:
         | "number"
         | "percentage"
@@ -4092,9 +4832,41 @@ export const Constants = {
     Enums: {
       acceptance_likelihood: ["high", "medium", "low"],
       app_role: ["admin", "moderator", "user"],
+      application_status: [
+        "accepting",
+        "opening_soon",
+        "rolling",
+        "closed",
+        "unknown",
+      ],
+      facility_category: [
+        "hospital",
+        "clinic",
+        "community_health_center",
+        "free_clinic",
+        "hospice",
+        "ems",
+        "other",
+      ],
       hospital_role: ["owner", "admin", "viewer"],
       opportunity_type: ["hospital", "clinic", "hospice", "emt", "volunteer"],
       premium_source: ["paid", "promo_code", "directly_added"],
+      program_kind: [
+        "general_volunteer",
+        "student_volunteer",
+        "teen_volunteer",
+        "shadowing",
+        "ems_ride_along",
+        "other",
+      ],
+      status_confidence: [
+        "verified_partner",
+        "verified_manual",
+        "high",
+        "medium",
+        "low",
+      ],
+      status_source: ["hospital_partner", "manual_review", "facility_website"],
       volunteer_tracker_column_type: [
         "number",
         "percentage",
