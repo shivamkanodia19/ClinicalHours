@@ -7,7 +7,7 @@
     "dev": "vite",
     "test": "vitest",
     "test:run": "vitest run",
-    "build": "vite build && tsx scripts/prerender-seo.ts",
+    "build": "vite build && tsx scripts/prerender-seo.ts && tsx scripts/indexnow.ts",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "preview": "vite preview",

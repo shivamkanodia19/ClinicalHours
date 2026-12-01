@@ -1,0 +1,13 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "org.clinicalhours/directory",
+  "title": "ClinicalHours",
+  "description": "Find US clinical volunteering and shadowing sites by location, with live application status.",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.clinicalhours.org/mcp"
+    }
+  ]
+}

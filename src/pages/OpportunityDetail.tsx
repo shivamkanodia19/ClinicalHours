@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SEO } from "@/components/SEO";
+import { isIndexableListing, loadConfirmedListings } from "@/lib/seo/indexable";
 import HospitalLogo from "@/components/HospitalLogo";
 import { FindApplicationButton } from "@/components/FindApplicationButton";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
@@ -202,6 +203,15 @@ const OpportunityDetail = () => {
   const [loadError, setLoadError] = useState(false);
   const [nearby, setNearby] = useState<NearbyOpportunity[] | null>(null);
   const [reviewRefresh, setReviewRefresh] = useState(0);
+  // undefined = still loading (keep the prerendered head), null = unknown (index), Set = apply the thin-listing rule.
+  const [confirmed, setConfirmed] = useState<Set<string> | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    void loadConfirmedListings().then((s) => live && setConfirmed(s));
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // ── Load ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -538,7 +548,24 @@ const OpportunityDetail = () => {
 
   return (
     <PageShell mainClassName="pb-40 sm:pb-24 md:pb-16">
-      {seo && <SEO title={seo.title} description={seo.description} path={canonicalPath} jsonLd={seo.jsonLd} />}
+      {seo && confirmed !== undefined && (
+        <SEO
+          title={seo.title}
+          description={seo.description}
+          path={canonicalPath}
+          jsonLd={seo.jsonLd}
+          noindex={
+            confirmed !== null &&
+            !isIndexableListing({
+              confirmedStatus: confirmed.has(opportunity.slug ?? ""),
+              reviewCount: opportunity.review_count,
+              requirements: opportunity.requirements,
+            })
+              ? "follow"
+              : false
+          }
+        />
+      )}
 
       <div className="mx-auto max-w-page">
         {/* Breadcrumbs */}
