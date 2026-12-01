@@ -1,4 +1,5 @@
 // Crawl orchestrator + CLI:  npm run crawl -- --limit 20 --dry-run
+//   (--discover-limit N caps systems discovered; default = --limit)
 //   A. discovery for systems that have no pages yet   B. fetch + classify pages that are due
 // --dry-run reads (public anon REST) but never writes: no DB, no files.
 import "./env.ts";                       // must stay first: loads .env.local before types.ts reads CRAWLER_CONTACT
@@ -16,6 +17,8 @@ import { CONTACT, MAX_CONCURRENCY, type AppStatus } from "./types.ts";
 
 export interface RunOpts {
   limit: number;
+  /** Cap on systems discovered this run; defaults to `limit`. */
+  discoverLimit?: number;
   offset?: number;
   verbose?: boolean;
   now?: () => Date;
@@ -41,7 +44,7 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: RunOpts): P
   const runId = await store.startRun(process.env.GITHUB_SHA ?? null);
 
   // ------------------------------------------------------------ A. discovery
-  const systems = await store.systemsToDiscover(opts.limit, opts.offset ?? 0, nowFn());
+  const systems = await store.systemsToDiscover(opts.discoverLimit ?? opts.limit, opts.offset ?? 0, nowFn());
   await pool(systems, MAX_CONCURRENCY, async (system) => {
     const now = nowFn();
     try {
@@ -202,20 +205,23 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
 }
 
 // ---------------------------------------------------------------- CLI
-export function parseArgs(argv: string[]): { limit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean } {
-  const out = { limit: 2500, offset: 0, dryRun: false, verbose: false, viaCli: false };
+export function parseArgs(argv: string[]): { limit: number; discoverLimit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean } {
+  const out = { limit: 2500, discoverLimit: undefined as number | undefined, offset: 0, dryRun: false, verbose: false, viaCli: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dry-run") out.dryRun = true;
     else if (a === "--verbose") out.verbose = true;
     else if (a === "--via-cli") out.viaCli = true;
     else if (a === "--limit") out.limit = Math.max(1, Number(argv[++i]));
+    else if (a === "--discover-limit") out.discoverLimit = Math.max(1, Number(argv[++i]));
+    else if (a.startsWith("--discover-limit=")) out.discoverLimit = Math.max(1, Number(a.slice(17)));
     else if (a === "--offset") out.offset = Math.max(0, Number(argv[++i]));
     else if (a.startsWith("--limit=")) out.limit = Math.max(1, Number(a.slice(8)));
     else if (a.startsWith("--offset=")) out.offset = Math.max(0, Number(a.slice(9)));
   }
-  if (!Number.isFinite(out.limit) || !Number.isFinite(out.offset)) throw new Error("bad --limit/--offset");
-  return out;
+  if (out.discoverLimit === undefined) out.discoverLimit = out.limit;
+  if (!Number.isFinite(out.limit) || !Number.isFinite(out.offset) || !Number.isFinite(out.discoverLimit)) throw new Error("bad --limit/--offset/--discover-limit");
+  return out as { limit: number; discoverLimit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean };
 }
 
 async function main(): Promise<void> {
@@ -253,7 +259,7 @@ async function main(): Promise<void> {
     store = new CliStore(cli);
   } else throw new Error("CRAWLER_DATABASE_URL is required (the crawler_writer role, not service_role); or pass --via-cli with a logged-in supabase CLI");
   const started = Date.now();
-  const stats = await runCrawl(store, fetcher, { limit: args.limit, offset: args.offset, verbose: args.verbose, log });
+  const stats = await runCrawl(store, fetcher, { limit: args.limit, discoverLimit: args.discoverLimit, offset: args.offset, verbose: args.verbose, log });
   log(`${args.dryRun ? "[dry-run, nothing written] " : ""}done in ${((Date.now() - started) / 1000).toFixed(0)}s, ${fetcher.requestCount} requests: ${JSON.stringify(stats)}`);
   await db?.end();
 }

@@ -21,6 +21,8 @@ import { trackLogout } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { HelpMenu } from "@/components/tour/HelpMenu";
+import { useProductTour } from "@/components/tour/useProductTour";
 import logo from "@/assets/logo.png";
 
 interface NavItem {
@@ -56,6 +58,10 @@ const BOTTOM_TABS: NavItem[] = [
   { name: "Tracker", path: "/tracker", icon: Table2 },
 ];
 
+// Product tour anchors (see components/tour/tourSteps.ts).
+const DESKTOP_TOUR_ATTR: Record<string, string> = { "/opportunities": "nav-explore", "/hours": "nav-hours" };
+const TAB_TOUR_ATTR: Record<string, string> = { "/opportunities": "tab-explore", "/tracker": "tab-tracker" };
+
 function isActivePath(pathname: string, path: string) {
   if (path === "/") return pathname === "/";
   return pathname === path || pathname.startsWith(`${path}/`);
@@ -74,6 +80,7 @@ const Navigation = () => {
   const { member: hospitalMember } = useHospitalMember();
   const { isAdmin } = useAdminCheck();
   const { isPremium } = usePremiumStatus();
+  const { startTour } = useProductTour();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -142,6 +149,7 @@ const Navigation = () => {
                 <li key={l.path} className="flex">
                   <Link
                     to={l.path}
+                    data-tour={DESKTOP_TOUR_ATTR[l.path]}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "-mb-px flex items-center whitespace-nowrap border-b-2 text-ui font-medium transition-[color,border-color] duration-150",
@@ -166,6 +174,7 @@ const Navigation = () => {
                   onClick={() => setPaletteOpen(true)}
                   className="hidden h-9 w-56 items-center gap-2 rounded-md border border-input bg-surface px-3 text-ui text-muted-foreground transition-[border-color] duration-150 hover:border-foreground/60 md:flex lg:hidden xl:flex xl:w-64"
                   aria-label="Search hospitals, cities and pages"
+                  data-tour="nav-search"
                 >
                   <Search className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden />
                   <span className="flex-1 truncate text-left">Search hospitals, cities…</span>
@@ -179,11 +188,14 @@ const Navigation = () => {
                   className="h-9 w-9 md:hidden lg:inline-flex xl:hidden"
                   onClick={() => setPaletteOpen(true)}
                   aria-label="Search"
+                  data-tour="nav-search"
                 >
                   <Search strokeWidth={1.75} />
                 </Button>
               </>
             )}
+
+            <HelpMenu signedIn={signedIn} hidden={isHospitalContext} />
 
             <ThemeToggle className="hidden sm:inline-flex" />
 
@@ -213,6 +225,11 @@ const Navigation = () => {
                   <DropdownMenuItem asChild>
                     <Link to="/settings">Settings</Link>
                   </DropdownMenuItem>
+                  {!isHospitalContext && (
+                    <DropdownMenuItem onSelect={() => window.setTimeout(() => void startTour("account_menu"), 150)}>
+                      Take the tour
+                    </DropdownMenuItem>
+                  )}
                   {inStudentApp && (
                     <DropdownMenuItem asChild>
                       <Link to="/premium">{isPremium ? "Premium" : "Upgrade to Premium"}</Link>
@@ -310,6 +327,18 @@ const Navigation = () => {
           </nav>
           <div className="space-y-2 border-t border-border p-6">
             <ThemeToggle variant="menu" className="mb-2 px-0" />
+            {!isHospitalContext && (
+              <Button
+                variant="secondary"
+                className="w-full"
+                onClick={() => {
+                  setMenuOpen(false);
+                  window.setTimeout(() => void startTour("account_menu"), 250);
+                }}
+              >
+                Take the tour
+              </Button>
+            )}
             {signedIn ? (
               <>
                 <Button asChild variant="secondary" className="w-full">
@@ -348,6 +377,7 @@ const Navigation = () => {
                 <li key={t.path}>
                   <Link
                     to={t.path}
+                    data-tour={TAB_TOUR_ATTR[t.path]}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex min-h-[56px] flex-col items-center justify-center gap-1 border-t-2 text-[11px] font-medium transition-colors duration-150",

@@ -114,8 +114,10 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 export function searchOutput(raw: unknown, medium: Medium, today: string) {
   const r = isObj(raw) ? raw : {};
+  const rows = list(r.results).slice(0, 25).map((o) => summary(o, medium, "search_opportunities"));
   return {
-    results: list(r.results).slice(0, 25).map((o) => summary(o, medium, "search_opportunities")),
+    // Stable partition: rows with a confirmed status first, the database's order otherwise.
+    results: [...rows.filter((x) => x.application.status !== "unknown"), ...rows.filter((x) => x.application.status === "unknown")],
     total: num(r.total) ?? 0,
     next_cursor: encodeCursor(num(r.next_offset)),
     as_of: asOf(r.as_of, today),
@@ -229,35 +231,93 @@ export const asOfOf = (raw: unknown): string => (isObj(raw) ? (isoDate(raw.as_of
 
 // ---- one-line summaries for content[0].text ----
 type Counts = Record<(typeof STATUSES)[number], number>;
-const countsText = (c: Counts) => {
-  const parts = STATUSES.filter((s) => c[s] > 0).map((s) => `${c[s]} ${s.replace("_", " ")}`);
-  return parts.length ? ` (${parts.join(", ")})` : "";
-};
+const statusWord = (s: string) => (s === "unknown" ? "not confirmed" : s.replace("_", " "));
 const oneLine = (v: string, max: number) => v.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-type Row = { slug: string; name: string; city: string | null; state: string | null; application: { status: string; checked_on: string | null } };
+type AppRow = {
+  status: string; program?: string | null; opens_on?: string | null; closes_on?: string | null; checked_on: string | null;
+  confidence?: string | null; apply_url?: string | null;
+};
+type Row = { slug: string; name: string; city: string | null; state: string | null; distance_miles?: number | null; application: AppRow; links?: { facility_website: string | null } };
+
+/** What the student needs from one application: status, dates, when it was checked, how sure we are. */
+function appBits(a: AppRow): string[] {
+  if (a.status === "unknown") {
+    return [`status not confirmed - check the site (${a.checked_on ? `checked ${a.checked_on}, no status found` : "not checked yet"})`];
+  }
+  const label = a.status === "rolling" ? "rolling (year-round)" : statusWord(a.status);
+  const bits = [a.program ? `${label} (${oneLine(a.program.replace(/_/g, " "), 30)})` : label];
+  if (a.opens_on) bits.push(`opens ${a.opens_on}`);
+  if (a.closes_on) bits.push(`closes ${a.closes_on}`);
+  bits.push(`${a.checked_on ? `checked ${a.checked_on}` : "check date unknown"}${a.confidence ? `, ${a.confidence.replace(/_/g, " ")} confidence` : ""}`);
+  return bits;
+}
 /** Compact list for clients that only show content[0].text. Labelled data, no free text beyond the name. */
 function rowLines(rows: Row[], max = 10): string {
   return rows.slice(0, max).map((r, i) => {
     const where = [r.city, r.state].filter(Boolean).join(", ");
     const a = r.application;
-    return `${i + 1}. ${oneLine(r.name, 70)}${where ? ` (${oneLine(where, 40)})` : ""} - ${a.status.replace("_", " ")}${a.checked_on ? `, checked ${a.checked_on}` : ""} [${r.slug}]`;
+    const bits = appBits(a);
+    const link = a.apply_url ? `apply: ${a.apply_url}` : r.links?.facility_website ? `site: ${r.links.facility_website}` : "";
+    if (link) bits.push(link);
+    const dist = typeof r.distance_miles === "number" ? `, ${Math.round(r.distance_miles)} mi` : "";
+    return `${i + 1}. ${oneLine(r.name, 70)}${where ? ` (${oneLine(where, 40)}${dist})` : ""} - ${bits.join("; ")} [${r.slug}]`;
   }).join("\n");
 }
-export function searchText(out: ReturnType<typeof searchOutput>, where: string): string {
-  const base = out.total === 0 ? `No results${where}.` : `${out.total} result${out.total === 1 ? "" : "s"}${where}${countsText(out.status_counts)}.`;
+const countsLine = (c: Counts) => {
+  const parts = [`${c.accepting} accepting`, `${c.opening_soon} opening soon`];
+  if (c.rolling) parts.push(`${c.rolling} rolling`);
+  if (c.closed) parts.push(`${c.closed} closed`);
+  if (c.unknown) parts.push(`${c.unknown} not confirmed`);
+  return parts.join(", ");
+};
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+export interface SearchHints { programs?: boolean; city?: boolean; zip?: boolean; filters?: string[] }
+/** `where` is a short place label such as "Dallas, TX" or "ZIP 75201 (25 mi)". */
+export function searchText(out: ReturnType<typeof searchOutput>, where: string, hints: SearchHints = {}): string {
+  const cursor = out.next_cursor ? `, next_cursor ${out.next_cursor}` : "";
+  if (out.total === 0) {
+    const tips: string[] = out.suggestions.map((s) => s.type === "widen_radius" ? `widen radius_miles to ${s.radius_miles} (${s.total} results)` : `drop '${s.filter}' (${s.total} results)`);
+    if (!tips.length) {
+      if (hints.city) tips.push("drop 'city' and search the whole state or use a ZIP");
+      if (hints.filters?.length) tips.push(`remove filters (${hints.filters.join(", ")})`);
+      if (hints.zip) tips.push("widen radius_miles (max 100)");
+      if (!tips.length) tips.push("check the spelling, or try a nearby state or ZIP");
+    }
+    tips.push("or call list_upcoming_openings for dated openings");
+    return `${where}: no results. Next: ${tips.join("; ")}. Data as of ${out.as_of}.`;
+  }
+  let note = "";
+  if (hints.programs && out.status_counts.unknown * 2 > out.total) {
+    note = ` Most of these (${out.status_counts.unknown} of ${out.total}) have no confirmed status for this program; check each site.`;
+  }
   const rows = rowLines(out.results);
-  return `${base} Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}`;
+  return `${where}: ${countsLine(out.status_counts)} (showing ${out.results.length} of ${out.total}${cursor}). Data as of ${out.as_of}.${note}${rows ? `\n${rows}` : ""}`;
 }
-export function upcomingText(out: ReturnType<typeof upcomingOutput>, from: string, to: string): string {
+export function upcomingText(out: ReturnType<typeof upcomingOutput>, from: string, to: string, hints: { state?: boolean; categories?: boolean } = {}): string {
   const rows = rowLines(out.results);
-  return `${out.total === 0 ? "No openings" : `${out.total} opening${out.total === 1 ? "" : "s"}`} scheduled between ${from} and ${to}. Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}${out.total ? `\nCalendar with reminders for these openings: ${out.calendar_url}` : ""}`;
+  if (out.total === 0) {
+    const tips: string[] = [];
+    const span = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+    if (span < 90) tips.push(`retry list_upcoming_openings with to=${addDays(from, 90)} (90 days; the maximum is 180)`);
+    else if (span < 180) tips.push(`retry with to=${addDays(from, 180)} (180 days, the maximum)`);
+    if (hints.state) tips.push("remove 'state' to search nationwide");
+    if (hints.categories) tips.push("remove 'categories'");
+    tips.push("use search_opportunities with statuses accepting and rolling for sites open now");
+    return `No openings scheduled between ${from} and ${to}. Next: ${tips.join("; ")}. Data as of ${out.as_of}.`;
+  }
+  const cursor = out.next_cursor ? `, next_cursor ${out.next_cursor}` : "";
+  return `${out.total} opening${out.total === 1 ? "" : "s"} scheduled between ${from} and ${to} (showing ${out.results.length} of ${out.total}${cursor}), soonest first. Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}\nCalendar with reminders for these openings: ${out.calendar_url}`;
 }
 export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): string {
   const o = out.opportunity;
   const a = o.application;
-  const bits = [`${o.name}${o.city && o.state ? `, ${o.city}, ${o.state}` : ""}: application status ${a.status.replace("_", " ")}`];
-  if (a.checked_on) bits.push(`checked ${a.checked_on}${a.stale ? " (stale)" : ""}`);
-  else bits.push("never checked");
+  const head = `${o.name}${o.city && o.state ? `, ${o.city}, ${o.state}` : ""}: ${appBits(a).join("; ")}${a.stale ? " (stale)" : ""}.`;
+  const progs = o.programs.length
+    ? ` Programs: ${o.programs.map((p) => `${oneLine(p.program.replace(/_/g, " "), 30)} - ${appBits({ ...p, program: null }).join("; ")}${p.apply_url ? `; apply: ${p.apply_url}` : ""}`).join(" | ")}.`
+    : "";
+  const applyUrl = a.apply_url ?? o.programs.find((p) => p.apply_url)?.apply_url ?? null;
+  const link = applyUrl ? ` Apply: ${applyUrl}.` : o.links.facility_website ? ` No direct apply link found; facility website: ${o.links.facility_website}.` : "";
   const q = o.requirements;
   let req = "";
   if (q) {
@@ -272,9 +332,9 @@ export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): s
     req = ` Requirements stated on its page${q.checked_on ? ` (checked ${q.checked_on})` : ""}: ${parts.join("; ")}.`;
   }
   const cal = out.calendar_url ? ` Calendar with reminders for its dates: ${out.calendar_url}` : "";
-  return `${bits.join(", ")}.${req} Data as of ${out.as_of}.${cal}`;
+  return `${head}${progs}${link}${req} Data as of ${out.as_of}.${cal}`;
 }
 export function statsText(out: ReturnType<typeof statsOutput>): string {
   const pct = out.checked_last_30_days_pct === null ? "" : `, ${out.checked_last_30_days_pct}% checked in the last 30 days`;
-  return `${out.facilities} facilities in ${out.scope}${countsText(out.by_status)}${pct}. Data as of ${out.data_as_of}.`;
+  return `${out.facilities} facilities in ${out.scope}: ${countsLine(out.by_status)}${pct}. Data as of ${out.data_as_of}.`;
 }

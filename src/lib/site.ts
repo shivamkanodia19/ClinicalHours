@@ -17,3 +17,6 @@ export function absoluteUrl(path = "/"): string {
   const normalized = noQuery.length > 1 ? noQuery.replace(/\/+$/, "") : noQuery;
   return `${SITE_URL}${normalized === "/" ? "/" : normalized}`;
 }
+
+/** Shown as "Last updated" on the home page FAQ. Bump it when the home copy or FAQ answers change. */
+export const HOME_LAST_UPDATED = "December 2026";

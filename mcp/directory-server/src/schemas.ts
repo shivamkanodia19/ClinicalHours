@@ -40,7 +40,7 @@ const categories = z
 
 export const SearchInput = z
   .object({
-    query: z.string().trim().max(80, "'query' must be 80 characters or fewer.").optional().describe("Facility name or keyword."),
+    query: z.string().trim().max(80, "'query' must be 80 characters or fewer.").optional().describe("Facility name only (e.g. \"Methodist\"). Put places in state/city/zip and program/status words in programs/statuses."),
     state: stateCode.optional(),
     city: z.string().trim().max(60, "'city' must be 60 characters or fewer.").optional().describe("City name. Requires 'state'."),
     zip: z.string().regex(/^\d{5}$/, "'zip' must be exactly 5 digits, e.g. '78701'.").optional().describe("5-digit US ZIP code."),
@@ -53,7 +53,7 @@ export const SearchInput = z
       .describe("Search radius in miles, used with 'zip' or 'city'. Default 25."),
     categories: categories.optional(),
     statuses: z.array(z.enum(STATUSES, { error: `Each status must be one of: ${STATUSES.join(", ")}.` })).max(5).optional()
-      .describe("Application statuses to include."),
+      .describe("Application statuses to include. accepting = taking applications now; opening_soon = has a future opening date; rolling = accepted year-round, no fixed deadline; closed = not taking applications; unknown = not confirmed."),
     programs: z.array(z.enum(PROGRAMS, { error: `Each program must be one of: ${PROGRAMS.join(", ")}.` })).max(5).optional()
       .describe("Program types to include."),
     max_min_age: z
@@ -92,6 +92,13 @@ export const UpcomingInput = z
     cursor: z.string().max(64, "'cursor' is not valid; pass the 'next_cursor' value from the previous response unchanged.").optional()
       .describe("Opaque cursor from a previous response's next_cursor."),
   })
+  .strict();
+
+export const DeepSearchInput = z
+  .object({ query: z.string().trim().min(1, "'query' is required.").max(200, "'query' must be 200 characters or fewer.").describe("Free text, e.g. 'teen volunteer programs accepting now in Dallas, TX' or 'shadowing near 78701'.") })
+  .strict();
+export const DeepFetchInput = z
+  .object({ id: GetOpportunityInput.shape.slug.describe("Facility slug (id) returned by search.") })
   .strict();
 
 export const StatsInput = z.object({ state: stateCode.optional() }).strict();

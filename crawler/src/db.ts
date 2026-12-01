@@ -206,6 +206,7 @@ export class PgStore implements Store {
   }
 
   async startRun(gitSha: string | null): Promise<number | null> {
+    await this.db.query(STALE_RUNS_SQL);
     const [r] = await this.db.query<{ id: number }>(`INSERT INTO crawl.runs (git_sha) VALUES ($1) RETURNING id`, [gitSha]);
     return r.id;
   }
@@ -219,6 +220,13 @@ export class PgStore implements Store {
        s.blocked_hosts, s.systems_discovered, s.pages_discovered]);
   }
 }
+
+/**
+ * Runs that started over 6 h ago and never finished (killed runner, timeout) are closed at the start of the next run
+ * so dashboards show no ghosts. crawl.runs has no note column, so `errors` is bumped by one to mark the run as failed.
+ */
+export const STALE_RUNS_SQL = `UPDATE crawl.runs SET finished_at = now(), errors = errors + 1
+  WHERE finished_at IS NULL AND started_at < now() - interval '6 hours'`;
 
 /** Status-bearing columns: manual_lock pages never get these written by the crawler. */
 const STATUS_COLS: (keyof PagePatch)[] = [

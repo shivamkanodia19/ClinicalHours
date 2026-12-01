@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { SummaryList } from "@/components/layout/SummaryList";
 import { tagBase } from "@/components/dashboard/types";
 import { cn } from "@/lib/utils";
+import { useProductTour } from "@/components/tour/useProductTour";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -33,6 +34,7 @@ import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 
 const Settings = () => {
+  const { startTour } = useProductTour();
   const navigate = useNavigate();
   const location = useLocation();
   const { user, loading: authLoading, isReady, signOut, isGuest } = useAuth();
@@ -216,7 +218,15 @@ const Settings = () => {
     <PageShell>
       <SEO title="Settings" path="/settings" noindex />
       <div className="max-w-5xl">
-        <PageHeader title="Settings" description="Your profile, emails and plan." />
+        <PageHeader
+          title="Settings"
+          description="Your profile, emails and plan."
+          actions={
+            <Button type="button" variant="link" className="h-auto p-0" onClick={() => void startTour("settings")}>
+              Replay the site tour
+            </Button>
+          }
+        />
 
         <Tabs
           value={tab}

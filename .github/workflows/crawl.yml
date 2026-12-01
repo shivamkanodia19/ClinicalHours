@@ -5,12 +5,15 @@ name: Crawl
 
 on:
   schedule:
-    - cron: "17 6 * * 1"        # 06:17 UTC Mondays (weekly keeps Supabase free-plan logs under 1 GB/month)
+    - cron: "17 7 * * *"        # 07:17 UTC daily, off-peak minute (tiers need about 570 fetches a day)
   workflow_dispatch:
     inputs:
       limit:
-        description: "Max systems discovered and max due pages fetched this run"
-        default: "2500"
+        description: "Max due pages fetched this run (scheduled runs use 700)"
+        default: "700"
+      discover_limit:
+        description: "Max systems discovered this run"
+        default: "100"
       dry_run:
         description: "Dry run: read only, write nothing"
         type: boolean
@@ -26,7 +29,7 @@ permissions:
 jobs:
   crawl:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     env:
       CRAWLER_DATABASE_URL: ${{ secrets.CRAWLER_DATABASE_URL }}
       CRAWLER_CONTACT: ${{ vars.CRAWLER_CONTACT }}
@@ -39,21 +42,42 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check database host
+        run: |
+          # Print only the host pattern, never the URL. GitHub runners are IPv4-only and the direct host is IPv6-only.
+          host=$(printf '%s' "$CRAWLER_DATABASE_URL" | sed -E 's#^[a-z]+://[^@]*@([^:/?]+).*#\1#')
+          case "$host" in
+            db.*.supabase.co)
+              echo "::error::CRAWLER_DATABASE_URL uses the direct host (db.<ref>.supabase.co), which is IPv6-only and unreachable from GitHub runners. Use the Supavisor pooler URL: host aws-0-<region>.pooler.supabase.com, user crawler_writer.<ref>. See crawler/README.md."
+              exit 1 ;;
+          esac
       - name: Crawl
+        env:
+          LIMIT: ${{ inputs.limit || '700' }}
+          DISCOVER_LIMIT: ${{ inputs.discover_limit || '100' }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -o pipefail
           mkdir -p out
-          ARGS="--limit ${{ inputs.limit || '1500' }}"
-          if [ "${{ inputs.dry_run }}" = "true" ] || [ -z "$CRAWLER_DATABASE_URL" ]; then ARGS="$ARGS --dry-run"; fi
-          echo "args: $ARGS"
-          npm run crawl -- $ARGS 2>&1 | tee out/crawl.log
+          for v in LIMIT DISCOVER_LIMIT; do
+            case "${!v}" in
+              ''|*[!0-9]*|0) echo "::error::$v must be a positive integer"; exit 1 ;;
+            esac
+          done
+          EXTRA=""
+          if [ "$DRY_RUN" = "true" ] || [ -z "$CRAWLER_DATABASE_URL" ]; then EXTRA="--dry-run"; fi
+          echo "limit: $LIMIT, discover limit: $DISCOVER_LIMIT, extra: $EXTRA"
+          npm run crawl -- --limit "$LIMIT" --discover-limit "$DISCOVER_LIMIT" $EXTRA 2>&1 | tee out/crawl.log
       - name: Run summary
         if: always()
+        env:
+          LIMIT: ${{ inputs.limit || '700' }}
+          DISCOVER_LIMIT: ${{ inputs.discover_limit || '100' }}
         run: |
           {
             echo "## Crawl run summary"
             echo "- commit: $GITHUB_SHA"
-            echo "- limit: ${{ inputs.limit || '1500' }}"
+            echo "- limit: $LIMIT, discover limit: $DISCOVER_LIMIT"
             echo '```'
             grep -E "^(User-Agent|\[dry-run|done in|warning|note)" out/crawl.log | sed -E 's/\(\+[^)]*\)/(+bot-page)/' || true
             echo '```'

@@ -11,13 +11,17 @@ export class LruCache<T> {
   get(key: string, now: number, today: string): T | undefined {
     const e = this.map.get(key);
     if (!e) return undefined;
-    if (e.expires <= now || e.asOf !== today || (this.latestVersion && e.version !== this.latestVersion)) {
-      this.map.delete(key);
-      return undefined;
-    }
+    // Invalid entries stay (the size cap evicts them) so getStale() can serve them if the database is down.
+    if (e.expires <= now || e.asOf !== today || (this.latestVersion && e.version !== this.latestVersion)) return undefined;
     this.map.delete(key); // refresh recency
     this.map.set(key, e);
     return e.value;
+  }
+
+  /** An entry past its TTL or day, for use only when a fresh load failed. Gives up after maxAgeMs past expiry. */
+  getStale(key: string, now: number, maxAgeMs = 6 * 60 * 60 * 1000): T | undefined {
+    const e = this.map.get(key);
+    return e && now - e.expires <= maxAgeMs ? e.value : undefined;
   }
 
   set(key: string, value: T, meta: { version: string; asOf: string }, now: number): void {

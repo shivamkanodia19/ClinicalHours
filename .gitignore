@@ -49,3 +49,6 @@ supabase/.temp/
 
 # Golden-set saved third-party HTML (untrusted, not committed)
 crawler/fixtures/golden/pages/
+
+# Local Claude Code settings
+.claude/settings.local.json
