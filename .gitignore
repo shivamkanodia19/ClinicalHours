@@ -43,3 +43,9 @@ scripts/.import-checkpoint.json
 # Supabase CLI local link state
 supabase/.temp/
 .media-src/
+
+# Third-party source data (untrusted, not committed)
+.data-src/
+
+# Golden-set saved third-party HTML (untrusted, not committed)
+crawler/fixtures/golden/pages/

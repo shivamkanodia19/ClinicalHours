@@ -1,0 +1,240 @@
+// Stateless Streamable HTTP MCP server for the ClinicalHours directory (spec 2.4).
+// Four read-only tools. All data comes through the 4 public RPCs (repo.ts) with the anon key.
+import { createMcpHandler } from "mcp-handler";
+import { CLIENT_INFO_META_KEY, type McpServer, type ServerContext } from "@modelcontextprotocol/server";
+import { LruCache, cacheKey } from "./cache.js";
+import { RateLimiter, clientIp } from "./ratelimit.js";
+import { DirectoryError, type Repo } from "./repo.js";
+import {
+  DetailOutput, GetOpportunityInput, SearchInput, SearchOutput, StatsInput, StatsOutput, UpcomingInput, UpcomingOutput,
+} from "./schemas.js";
+import {
+  asOfOf, decodeCursor, detailOutput, detailText, mediumFromClient, searchOutput, searchText, statsOutput, statsText,
+  upcomingOutput, upcomingText, versionOf, type Medium,
+} from "./format.js";
+
+export const SERVER_INSTRUCTIONS =
+  "Read-only directory of US hospitals, clinics, community health centers, hospices and EMS programs that offer clinical volunteering or shadowing. " +
+  "Application status is checked automatically from facility websites or reported by partner hospitals; each result includes the date it was last checked and a confidence level. " +
+  "Status 'unknown' means it has not been confirmed.";
+
+export const SERVER_INFO = { name: "clinicalhours-directory", version: "1.0.0" };
+
+export interface CallEvent {
+  tool: string; ok: boolean; error_kind?: "validation" | "kill_switch" | "unavailable" | "not_found" | "internal";
+  duration_ms: number; cache_hit: boolean; medium: Medium; client_name: string | null; result_count: number | null;
+  query?: string; // capped at 80 chars (spec decision 6); never a user identifier
+}
+
+export interface Deps {
+  repo: Repo | (() => Repo);
+  now?: () => number;
+  cache?: LruCache<unknown>;
+  limiter?: RateLimiter | null;
+  killSwitch?: () => boolean;
+  /** Fire-and-forget telemetry sink. Must not throw; errors are swallowed. */
+  onCall?: (e: CallEvent) => void | Promise<void>;
+  /** e.g. Vercel's waitUntil, so telemetry never blocks the response. */
+  waitUntil?: (p: Promise<unknown>) => void;
+}
+
+export interface ToolResult {
+  [k: string]: unknown;
+  content: { type: "text"; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+}
+
+const MS_DAY = 86_400_000;
+const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const fail = (text: string): ToolResult => ({ isError: true, content: [{ type: "text", text }] });
+const ok = (text: string, structured: Record<string, unknown>): ToolResult => ({ content: [{ type: "text", text }], structuredContent: structured });
+
+export const KILL_SWITCH_MESSAGE = "The ClinicalHours directory is temporarily offline for maintenance. Please try again later.";
+
+type Ann = { title: string; readOnlyHint: true; destructiveHint: false; idempotentHint: true; openWorldHint: false };
+const ann = (title: string): Ann => ({ title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+
+export const TOOL_DEFS = {
+  search_opportunities: {
+    title: "Search clinical opportunities",
+    description:
+      "Find clinical volunteering and shadowing sites in the US by location, facility type and application status. " +
+      "Returns up to 25 facilities with their current application status, the date it was checked, and links. " +
+      "Provide a 'state', a 5-digit 'zip', or a facility name in 'query'.",
+  },
+  get_opportunity: {
+    title: "Get opportunity details",
+    description:
+      "Get one facility's details by slug: its programs with application status, dates and evidence, recent status changes, " +
+      "and the main phone number. Use a slug returned by search_opportunities or list_upcoming_openings.",
+  },
+  list_upcoming_openings: {
+    title: "List upcoming application openings",
+    description: "List facilities whose volunteer or shadowing applications are scheduled to open within a date range, soonest first.",
+  },
+  get_directory_stats: {
+    title: "Get directory coverage",
+    description: "Summarize how many facilities the directory covers, by facility type and application status, and how recently statuses were checked. Optionally limited to one state.",
+  },
+} as const;
+
+export function createDirectoryHandler(deps: Deps) {
+  const now = deps.now ?? Date.now;
+  const cache = deps.cache ?? new LruCache<unknown>(500, 10 * 60 * 1000);
+  const limiter = deps.limiter === undefined ? new RateLimiter(120, 60_000) : deps.limiter;
+  const killed = deps.killSwitch ?? (() => /^(1|true|on|yes)$/i.test(process.env.MCP_KILL_SWITCH ?? ""));
+  let repoInst: Repo | undefined;
+  const getRepo = (): Repo => (repoInst ??= typeof deps.repo === "function" ? deps.repo() : deps.repo);
+
+  const emit = (e: CallEvent) => {
+    if (!deps.onCall) return;
+    const p = Promise.resolve().then(() => deps.onCall!(e)).catch(() => undefined);
+    try { deps.waitUntil?.(p); } catch { /* ignore */ }
+  };
+
+  function mediumOf(ctx: ServerContext): { medium: Medium; client: string | null } {
+    const env = ctx.mcpReq.envelope as Record<string, unknown> | undefined;
+    const info = env?.[CLIENT_INFO_META_KEY] as { name?: unknown } | undefined;
+    const client = typeof info?.name === "string" ? info.name.slice(0, 60) : null;
+    return { medium: mediumFromClient(client, ctx.http?.req?.headers.get("user-agent")), client };
+  }
+
+  async function guarded<A>(
+    tool: string, args: A, ctx: ServerContext, queryText: string | undefined,
+    body: (a: A, medium: Medium, meta: { hit: boolean; count: number | null }) => Promise<ToolResult>,
+  ): Promise<ToolResult> {
+    const t0 = now();
+    const { medium, client } = mediumOf(ctx);
+    const meta = { hit: false, count: null as number | null };
+    const base = { tool, medium, client_name: client, query: queryText?.slice(0, 80) };
+    try {
+      if (killed()) {
+        emit({ ...base, ok: false, error_kind: "kill_switch", duration_ms: now() - t0, cache_hit: false, result_count: null });
+        return fail(KILL_SWITCH_MESSAGE);
+      }
+      const res = await body(args, medium, meta);
+      emit({ ...base, ok: !res.isError, ...(res.isError ? { error_kind: "not_found" as const } : {}), duration_ms: now() - t0, cache_hit: meta.hit, result_count: meta.count });
+      return res;
+    } catch (e) {
+      const kind = e instanceof DirectoryError ? e.kind : "internal";
+      emit({ ...base, ok: false, error_kind: kind, duration_ms: now() - t0, cache_hit: meta.hit, result_count: null });
+      if (e instanceof DirectoryError) return fail(e.message);
+      return fail("The directory hit an unexpected problem. Try again in a moment.");
+    }
+  }
+
+  async function cached(key: string, today: string, meta: { hit: boolean }, load: () => Promise<unknown>): Promise<unknown> {
+    const t = now();
+    const hit = cache.get(key, t, today);
+    if (hit !== undefined) { meta.hit = true; return hit; }
+    const raw = await load();
+    if (raw !== null && raw !== undefined) cache.set(key, raw, { version: versionOf(raw), asOf: asOfOf(raw) || today }, now());
+    return raw;
+  }
+
+  function register(server: McpServer) {
+    server.registerTool("search_opportunities", {
+      ...TOOL_DEFS.search_opportunities, inputSchema: SearchInput, outputSchema: SearchOutput, annotations: ann(TOOL_DEFS.search_opportunities.title),
+    }, async (a, ctx) =>
+      guarded("search_opportunities", a, ctx, a.query ?? a.city, async (args, medium, meta) => {
+        const query = args.query?.trim() || undefined;
+        const city = args.city?.trim() || undefined;
+        if (!query && !args.state && !args.zip) return fail("Provide a location: 'state' (e.g. 'TX') or a 5-digit 'zip', or a facility name in 'query'.");
+        if (city && !args.state && !args.zip) return fail("'city' needs a 'state' to go with it, for example city 'Austin' with state 'TX'. Or search by 5-digit 'zip' instead.");
+        const off = decodeCursor(args.cursor);
+        if (off === "invalid") return fail("'cursor' is not valid. Pass the 'next_cursor' value from the previous response unchanged, or omit it for the first page.");
+        const norm = { query: query?.toLowerCase(), state: args.state, city: city?.toLowerCase(), zip: args.zip, radius_miles: args.radius_miles,
+          categories: args.categories && [...args.categories].sort(), statuses: args.statuses && [...args.statuses].sort(), programs: args.programs && [...args.programs].sort(),
+          max_min_age: args.max_min_age, limit: args.limit, offset: off ?? 0 };
+        const today = isoDay(now());
+        const raw = await cached(cacheKey("search", norm), today, meta, () => getRepo().search({ ...norm, query, city }));
+        const out = searchOutput(raw, medium, today);
+        meta.count = out.results.length;
+        const where = args.zip ? ` near ${args.zip} within ${args.radius_miles} miles`
+          : city ? ` in ${city}, ${args.state ?? ""}`.trimEnd()
+          : args.state ? ` in ${args.state}`
+          : query ? ` matching "${query.replace(/["\\]/g, "")}"` : "";
+        return ok(searchText(out, where), out);
+      }));
+
+    server.registerTool("get_opportunity", {
+      ...TOOL_DEFS.get_opportunity, inputSchema: GetOpportunityInput, outputSchema: DetailOutput, annotations: ann(TOOL_DEFS.get_opportunity.title),
+    }, async (a, ctx) =>
+      guarded("get_opportunity", a, ctx, undefined, async (args, medium, meta) => {
+        const today = isoDay(now());
+        const raw = await cached(cacheKey("get", { slug: args.slug }), today, meta, () => getRepo().getOpportunity(args.slug));
+        const out = detailOutput(raw, medium, today);
+        if (!out) return fail(`No opportunity found for slug '${args.slug}'. Use search_opportunities to find valid slugs.`);
+        meta.count = 1;
+        return ok(detailText(out), out);
+      }));
+
+    server.registerTool("list_upcoming_openings", {
+      ...TOOL_DEFS.list_upcoming_openings, inputSchema: UpcomingInput, outputSchema: UpcomingOutput, annotations: ann(TOOL_DEFS.list_upcoming_openings.title),
+    }, async (a, ctx) =>
+      guarded("list_upcoming_openings", a, ctx, undefined, async (args, medium, meta) => {
+        const today = isoDay(now());
+        const from = args.from ?? today;
+        const to = args.to ?? isoDay(Date.parse(`${from}T00:00:00Z`) + 60 * MS_DAY);
+        const span = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / MS_DAY;
+        if (span < 0) return fail("'to' must be on or after 'from'.");
+        if (span > 180) return fail("The date range can span at most 180 days. Shorten the range between 'from' and 'to'.");
+        const off = decodeCursor(args.cursor);
+        if (off === "invalid") return fail("'cursor' is not valid. Pass the 'next_cursor' value from the previous response unchanged, or omit it for the first page.");
+        const norm = { state: args.state, from, to, categories: args.categories && [...args.categories].sort(), limit: args.limit, offset: off ?? 0 };
+        const raw = await cached(cacheKey("upcoming", norm), today, meta, () => getRepo().upcoming(norm));
+        const out = upcomingOutput(raw, medium, today);
+        meta.count = out.results.length;
+        return ok(upcomingText(out, from, to), out);
+      }));
+
+    server.registerTool("get_directory_stats", {
+      ...TOOL_DEFS.get_directory_stats, inputSchema: StatsInput, outputSchema: StatsOutput, annotations: ann(TOOL_DEFS.get_directory_stats.title),
+    }, async (a, ctx) =>
+      guarded("get_directory_stats", a, ctx, undefined, async (args, _m, meta) => {
+        const today = isoDay(now());
+        const raw = await cached(cacheKey("stats", { state: args.state }), today, meta, () => getRepo().stats(args.state));
+        const out = statsOutput(raw, today);
+        meta.count = 1;
+        return ok(statsText(out), out);
+      }));
+  }
+
+  const mcp = createMcpHandler(register, { serverInfo: SERVER_INFO, instructions: SERVER_INSTRUCTIONS });
+
+  const CORS: Record<string, string> = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+    "access-control-allow-headers": "content-type, accept, authorization, mcp-protocol-version, mcp-session-id, last-event-id, mcp-method, mcp-name",
+    "access-control-expose-headers": "mcp-session-id, mcp-protocol-version, retry-after",
+    "access-control-max-age": "86400",
+  };
+  const withCors = (res: Response) => {
+    const h = new Headers(res.headers);
+    for (const [k, v] of Object.entries(CORS)) h.set(k, v);
+    h.set("cache-control", "no-store");
+    h.set("x-content-type-options", "nosniff");
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+  };
+
+  return async function handle(req: Request): Promise<Response> {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (limiter) {
+      const r = limiter.check(clientIp(req), now());
+      if (!r.ok) {
+        const message = `Rate limit reached; retry in ${r.retryAfterSeconds} seconds.`;
+        return withCors(new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32029, message } }), {
+          status: 429, headers: { "content-type": "application/json", "retry-after": String(r.retryAfterSeconds) },
+        }));
+      }
+    }
+    try {
+      return withCors(await mcp(req));
+    } catch {
+      return withCors(new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Internal error." } }), {
+        status: 500, headers: { "content-type": "application/json" },
+      }));
+    }
+  };
+}
