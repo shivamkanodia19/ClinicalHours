@@ -316,7 +316,11 @@ export function hasLiveApplyInstruction(text: string, fetchedOn: string, closed:
     if (staleSentence(text, spans, m.index!, fetchedOn)) continue;
     const sent = text.slice(sp.start, sp.end);
     if (CONDITIONAL_SENTENCE.test(sent) || OFF_TOPIC.test(sent)) continue;
+    // A requirements bullet ("Submit a volunteer application with two letters of reference") describes
+    // the process, not a live application path (utswmed.org, Dec 2026).
+    if (REQUIREMENT_ITEM.test(sent)) continue;
     return true;
   }
   return false;
 }
+const REQUIREMENT_ITEM = /\bwith\s+(?:two|three|four|\d)\s+(?:letters?\s+of\s+)?references?\b|\bwith\s+(?:two|three|\d)\s+reference\s+letters?\b/i;

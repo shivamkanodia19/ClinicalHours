@@ -60,6 +60,14 @@ describe("next_check_at", () => {
 });
 
 describe("extract", () => {
+  it("keeps content inside a page-wrapping ASP.NET form, still drops small forms", () => {
+    const html = `<html><body><form id="aspnetForm" action="/volunteers"><header>Site</header>
+      <main><h1>Volunteers</h1><p>At this time, we have reached capacity and are unable to accept additional Summer Volunteer applications.</p>
+      </main></form><form class="search"><input name="q"><p>Search our site</p></form></body></html>`;
+    const e = extract(html, "https://www.parklandhealth.org/volunteers");
+    expect(e.text).toContain("reached capacity");
+    expect(e.text).not.toContain("Search our site");
+  });
   it("drops chrome, keeps main text, hashes normalized text only", () => {
     const html = `<html><head><title> Volunteer </title></head><body>
       <header><a href="/x">Apply Now</a></header><nav class="main-menu">Menu</nav>
@@ -142,6 +150,26 @@ describe("discoverSystem (mock site)", () => {
       "/sitemap.xml": { type: "application/xml", body: `<urlset><url><loc>https://h.org/about/volunteer</loc></url></urlset>` },
     }) });
     expect((await discoverSystem(viaSitemap, "h.org", "https://h.org/")).pages[0]).toMatchObject({ url: "https://h.org/about/volunteer", via: "sitemap" });
+  });
+  it("retries on www when the apex host does not resolve", async () => {
+    const www = site({ "/": { body: `<a href="/volunteers">Volunteer</a>` } });
+    const f = new Fetcher({ minGapMs: 0, fetchImpl: (async (url: string, init?: RequestInit) => {
+      if (new URL(url).hostname === "h.org") throw new TypeError("fetch failed: ENOTFOUND");
+      return www(url, init);
+    }) as unknown as typeof fetch });
+    const r = await discoverSystem(f, "h.org", "https://h.org");
+    expect(r.blocked).toBe(false);
+    expect(r.pages.map((p) => p.url)).toEqual(["https://www.h.org/volunteers"]);
+  });
+  it("does not retry on www when the apex robots.txt disallows everything", async () => {
+    const seen: string[] = [];
+    const f = new Fetcher({ minGapMs: 0, fetchImpl: (async (url: string, init?: RequestInit) => {
+      seen.push(new URL(url).hostname);
+      return site({ "/robots.txt": { type: "text/plain", body: "User-agent: *\nDisallow: /\n" }, "/": { body: "x" } })(url, init);
+    }) as unknown as typeof fetch });
+    const r = await discoverSystem(f, "h.org", "https://h.org/");
+    expect(r.blocked).toBe(true);
+    expect(seen).not.toContain("www.h.org");
   });
   it("reports blocked when the homepage is disallowed by robots", async () => {
     const f = new Fetcher({ minGapMs: 0, fetchImpl: site({ "/robots.txt": { type: "text/plain", body: "User-agent: *\nDisallow: /\n" }, "/": { body: "x" } }) });

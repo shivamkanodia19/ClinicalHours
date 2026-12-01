@@ -90,8 +90,18 @@ export async function discoverSystem(fetcher: Fetcher, systemKey: string, homeUr
   const homeHost = home.hostname.toLowerCase();
   const found: Discovered[] = [];
 
-  // 1. homepage anchors
-  const h = await fetcher.get(homeUrl);
+  // 1. homepage anchors. system home_url is built from the www-stripped host, and many sites have no apex
+  // DNS record (parklandhospital.com fails, www.parklandhospital.com works). When the apex is unreachable
+  // (network error, or robots.txt unavailable because the host never answered), retry once on www.
+  // The www host goes through its own robots.txt check, so this never bypasses a real disallow.
+  let h = await fetcher.get(homeUrl);
+  const unreachable = h.outcome === "error" || (h.outcome === "robots" && /unavailable/.test(h.error ?? ""));
+  if (unreachable && !homeHost.startsWith("www.")) {
+    const alt = new URL(homeUrl);
+    alt.hostname = `www.${homeHost}`;
+    const h2 = await fetcher.get(alt.toString());
+    if (h2.outcome === "ok" && h2.body) { notes.push(`home:www_fallback`); h = h2; }
+  }
   const homeOk = h.outcome === "ok" && !!h.body;
   if (h.outcome === "blocked" || h.outcome === "robots") return { pages: [], homeOk: false, blocked: true, notes: [`home:${h.error}`] };
   let base = homeUrl;

@@ -49,6 +49,12 @@ function collectLinks($: cheerio.CheerioAPI, scope: ReturnType<cheerio.CheerioAP
 
 export function extract(html: string, baseUrl: string): Extracted {
   const $ = cheerio.load(html);
+  // ASP.NET WebForms (and some CMSs) wrap the whole page in one <form>. Dropping it would drop all content
+  // (parklandhealth.org extracted to 53 chars), so a form that holds page structure is unwrapped, not dropped.
+  $("form").each((_, el) => {
+    const f = $(el);
+    if (f.find("main, article, h1, h2, section").length || f.text().replace(/\s+/g, " ").length > 2000) f.replaceWith(f.contents());
+  });
   const title = $("title").first().text().replace(/\s+/g, " ").trim().slice(0, 200);
   const allLinks = collectLinks($, $.root(), baseUrl);
 

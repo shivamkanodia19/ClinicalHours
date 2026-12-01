@@ -175,6 +175,12 @@ describe("determinism", () => {
 
 describe("classify: accepting false positives (Dec 2026 audit)", () => {
   const status = (t: string) => run(t).status;
+  it("a requirements bullet does not contradict an explicit closure", () => {
+    const t = "Adult Volunteer Program\nQualifications\nSubmit a volunteer application with two letters of reference\nClear a background check\nAdult application: We are no longer accepting applications.";
+    expect(status(t)).toBe("closed");
+    // a real live path next to a closure still conflicts
+    expect(status("Our summer cohort is full. We are no longer accepting applications for summer. Complete the online application to join the year-round program.")).not.toBe("closed");
+  });
   it("ignores board-member recruiting", () => {
     expect(status("Our Board of Trustees is currently accepting applications for new Board Members. Volunteer with us.")).not.toBe("accepting");
     expect(status("Ravenswood is accepting applications to join its Board of Directors. Volunteer opportunities vary.")).not.toBe("accepting");
