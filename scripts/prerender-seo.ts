@@ -27,7 +27,7 @@ import { loadEnv, isPlaceholder } from "./lib/env";
 import { esc, jsonForScript, truncate, xmlEsc } from "./lib/html";
 import { fetchWithRetry } from "./lib/http";
 
-import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE, absoluteUrl } from "../src/lib/site";
+import { SITE_URL, SITE_NAME, DEFAULT_OG_IMAGE, HOME_LAST_UPDATED, absoluteUrl } from "../src/lib/site";
 import {
   aggregate,
   typeBreakdown,
@@ -325,27 +325,77 @@ function guideLinksHtml(guides: Guide[], n = 6): string {
     .join("")}</ul>`;
 }
 
+/** Mirrors the FAQ on src/pages/Home.tsx. Keep the two in sync. No numbers here: counts come from data. */
+const HOME_FAQS: Faq[] = [
+  {
+    q: "What is ClinicalHours?",
+    a: "ClinicalHours is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics, hospices and EMT programs across the United States, shows how to apply to volunteer, and lets you log clinical hours and journal entries in one place for your AMCAS or CASPA application.",
+  },
+  {
+    q: "How do I find clinical volunteering near me?",
+    a: "Search your city or ZIP on ClinicalHours. Results are sorted by distance and show whether each hospital, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
+  },
+  {
+    q: "Does ClinicalHours show if a hospital is accepting volunteers?",
+    a: "Yes, where we can find it. A crawler reads each hospital's own volunteer page and records a status such as accepting, rolling or opening soon, with the date it was last checked. Programs change often, so confirm on the hospital's own site before you apply.",
+  },
+  {
+    q: "What counts as clinical experience for pre-med, pre-PA and pre-nursing students?",
+    a: "Clinical experience is time spent in a healthcare setting where you interact with patients or watch care happen up close. That includes hospital and hospice volunteering, scribing, EMT or CNA work, medical assistant roles and physician shadowing. Admissions committees want to see that you understand what patient care involves.",
+  },
+  {
+    q: "How many clinical hours do I need?",
+    a: "There is no official minimum for most medical schools, and many successful applicants report a few hundred hours gathered steadily over time. PA programs usually set explicit patient-care hour requirements, which range from none to a couple of thousand hours. Check each program you are applying to.",
+  },
+  {
+    q: "Is ClinicalHours free?",
+    a: "Yes. Searching every listing, the map, saving opportunities, tracking applications, logging hours and exporting them for AMCAS are free. An optional Premium plan adds AI writing tools such as the AMCAS description writer.",
+  },
+  {
+    q: "Do I need an account to search?",
+    a: "No. You can search and browse every opportunity without signing up. A free account lets you save opportunities, track application status, log hours and leave reviews for other students.",
+  },
+  {
+    q: "Can I track my hours and export them for my application?",
+    a: "Yes. The hour tracker keeps each experience with dates, hours, contact and notes. It exports everything in a format that maps to the AMCAS Work & Activities section, so you are not digging through old notes when applications open.",
+  },
+  {
+    q: "Does ClinicalHours work with ChatGPT and Claude?",
+    a: "Yes. A free connector lets you ask Claude or ChatGPT questions like which hospitals near you are taking volunteers. Answers come from the same directory, with each program's application status and the date it was checked. The connect page has setup steps for both.",
+  },
+  {
+    q: "How accurate are the listings?",
+    a: "Listings are built from public information about hospitals, clinics, hospices and EMT programs, and student reviews add first-hand detail. Volunteer programs change often, so confirm details with the site before applying. If something is out of date, tell us from any listing and we will fix it.",
+  },
+];
+
 function homePage(s: DatasetSummary | null, guides: Guide[]): PageSpec {
-  const total = s ? fmt(s.total) : "9,500+";
+  const total = s ? fmt(s.total) : "thousands of";
   const states = s
     ? `<h2>Clinical volunteering by state</h2><ul>${s.states
         .slice(0, 20)
         .map((st) => `<li>${a(`/clinical-volunteering/${st.slug}`, st.name)} (${fmt(st.count)})</li>`)
         .join("")}</ul><p>${a("/clinical-volunteering", "See all states")}</p>`
     : `<p>${a("/clinical-volunteering", "Browse clinical volunteering by state")}</p>`;
+  const listings = s ? `${esc(total)} listings` : "Listings";
   return {
     path: "/",
     title: "ClinicalHours: Find clinical volunteering and shadowing near you",
     description:
       `Search ${total} hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours, with live volunteer application status. Free for pre-med, pre-PA and pre-nursing students.`,
-    jsonLd: [organizationJsonLd(), websiteJsonLd()],
-    body: `<h1>Find clinical volunteering, shadowing and clinical hours near you</h1>
-<p>ClinicalHours is a free directory of ${total} hospitals, clinics, hospices and EMT programs across the United States where pre-med, pre-PA and pre-nursing students can look for clinical experience. Save the places you like, track your hours, and export them for AMCAS, AACOMAS or CASPA.</p>
-<p>${a(OPENINGS_PATH, "Hospitals accepting volunteers now")} · ${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")}</p>
-<p>Ask Claude or ChatGPT: ClinicalHours has a free connector that answers "which hospitals near me are taking volunteers?" with each program's application status and the date it was checked. ${a("/connect", "Set it up")}.</p>
+    jsonLd: [organizationJsonLd(), websiteJsonLd(), faqJsonLd(HOME_FAQS)],
+    body: `<h1>Find clinical volunteering near you. Track every hour.</h1>
+<p>ClinicalHours is a free directory of ${esc(total)} hospitals, clinics and hospices in all 50 states, with application links and volunteer status where we can find it. Made for pre-med, pre-PA and pre-nursing students.</p>
+<p>${a(OPENINGS_PATH, "Hospitals accepting volunteers now")} · ${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")} · ${a("/connect", "Use it in Claude or ChatGPT")}</p>
+<h2>What is ClinicalHours?</h2>
+<p>${esc(HOME_FAQS[0].a)}</p>
+<p><strong>Clinical hours</strong> are time you spend in a healthcare setting around patients, such as volunteering, scribing, EMT or CNA work, or shadowing.</p>
+<ul><li>${listings} in 50 states and DC</li><li>Free to search, save and log hours</li><li>Optional Premium adds AI writing tools</li></ul>
 ${states}
 <h2>Guides</h2>${guideLinksHtml(guides, 8)}
-<h2>Free tools</h2><ul><li>${a("/clinical-hours-tracker", "Clinical hours tracker")}</li><li>${a("/opportunities", "Opportunity search")}</li><li>${a("/map", "Opportunity map")}</li><li>${a("/costs", "Application cost calculator")}</li></ul>`,
+<h2>Free tools</h2><ul><li>${a("/clinical-hours-tracker", "Clinical hours tracker")}</li><li>${a("/opportunities", "Opportunity search")}</li><li>${a("/map", "Opportunity map")}</li><li>${a("/costs", "Application cost calculator")}</li></ul>
+${faqsHtml(HOME_FAQS)}
+<p>Last updated ${esc(HOME_LAST_UPDATED)}. ${a("/connect", "Use ClinicalHours in Claude or ChatGPT")}.</p>`,
   };
 }
 
@@ -395,11 +445,12 @@ function statesIndexPage(s: DatasetSummary): PageSpec {
   };
 }
 
-function statePage(d: StateDetail): PageSpec {
+function statePage(d: StateDetail, statuses: Map<string, DirStatus> = new Map()): PageSpec {
   const path = `/clinical-volunteering/${d.slug}`;
   const title = stateTitle(d.name);
   const description = stateDescription(d);
-  const faqs = stateFaqs(d);
+  const answer = statusAnswer(`${d.name}`, d.items, statuses);
+  const faqs = [...(answer?.faqs ?? []), ...stateFaqs(d)];
   const crumbs = [
     { name: "Home", path: "/" },
     { name: "Clinical volunteering", path: "/clinical-volunteering" },
@@ -419,6 +470,7 @@ function statePage(d: StateDetail): PageSpec {
     ],
     body: `${crumbsHtml(crumbs)}<h1>${esc(title)}</h1><p>${esc(stateIntro(d))}</p>
 <p>${a(`/opportunities?state=${d.abbr}`, `Search all ${fmt(d.count)} listings in ${d.name}`)}</p>
+${answer?.html ?? ""}
 ${bigCities.length ? `<h2>Cities in ${esc(d.name)}</h2><ul>${bigCities.slice(0, 24).map((c) => `<li>${a(`${path}/${c.slug}`, c.name)} (${fmt(c.count)})</li>`).join("")}</ul>` : ""}
 <h2>Clinical sites in ${esc(d.name)}</h2><ul>${items
       .map((i) => `<li>${a(`/opportunities/${i.slug}`, i.name)}${i.city ? `, ${esc(i.city)}` : ""} (${esc(OPPORTUNITY_TYPE_LABEL[i.type] ?? i.type)})</li>`)
@@ -428,7 +480,7 @@ ${faqsHtml(faqs)}
   };
 }
 
-function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
+function cityPage(d: StateDetail, citySlug: string, statuses: Map<string, DirStatus> = new Map()): PageSpec | null {
   const c = d.cities.find((x) => x.slug === citySlug);
   if (!c) return null;
   const items = d.items.filter((i) => i.citySlug === citySlug);
@@ -437,7 +489,8 @@ function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
   const title = cityTitle(c.name, d.abbr);
   const description = cityDescription(c.name, d.name, items.length, items);
   const nearby = d.cities.filter((x) => x.slug !== citySlug && x.count >= CITY_MIN_LISTINGS).slice(0, 8);
-  const faqs = cityFaqs(c.name, d.name, items, nearby);
+  const answer = statusAnswer(`${c.name}, ${d.abbr}`, items, statuses);
+  const faqs = [...(answer?.faqs ?? []), ...cityFaqs(c.name, d.name, items, nearby)];
   const crumbs = [
     { name: "Home", path: "/" },
     { name: "Clinical volunteering", path: "/clinical-volunteering" },
@@ -458,6 +511,7 @@ function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
       faqJsonLd(faqs),
     ],
     body: `${crumbsHtml(crumbs)}<h1>${esc(title)}</h1><p>${esc(cityIntro(c.name, d.name, items))}</p>
+${answer?.html ?? ""}
 <ul>${items.slice(0, CITY_LIST_LIMIT).map((i) => `<li>${a(`/opportunities/${i.slug}`, i.name)} (${esc(OPPORTUNITY_TYPE_LABEL[i.type] ?? i.type)})</li>`).join("")}</ul>${items.length > CITY_LIST_LIMIT ? `<p>${a(`/opportunities?state=${d.abbr}`, `Search all ${fmt(items.length)} listings in ${c.name}, ${d.abbr}`)}</p>` : ""}
 ${nearby.length ? `<h2>Nearby cities</h2><ul>${nearby.map((n) => `<li>${a(`/clinical-volunteering/${d.slug}/${n.slug}`, n.name)} (${fmt(n.count)})</li>`).join("")}</ul>` : ""}
 ${faqsHtml(faqs)}`,
@@ -497,6 +551,76 @@ function statusSentence(name: string, s: DirStatus): string {
     case "closed":
       return `${name}'s ${prog} was closed to new applications${when}${s.opens_on ? `; it is expected to reopen on ${longDate(s.opens_on)}` : ""}.`;
   }
+}
+
+const STATUS_ORDER: DirStatus["status"][] = ["accepting", "opening_soon", "rolling", "closed"];
+const STATUS_ANSWER_LIST_CAP = 25;
+
+/** Answer-first block for a state or city hub, built from the confirmed statuses of its listings. Null when none are confirmed. */
+function statusAnswer(
+  place: string,
+  items: Array<{ slug: string; name: string }>,
+  statuses: Map<string, DirStatus>,
+): { html: string; faqs: Faq[] } | null {
+  const rows = items
+    .map((i) => ({ i, st: statuses.get(i.slug) }))
+    .filter((r): r is { i: { slug: string; name: string }; st: DirStatus } => Boolean(r.st))
+    .sort(
+      (x, y) =>
+        STATUS_ORDER.indexOf(x.st.status) - STATUS_ORDER.indexOf(y.st.status) || x.i.name.localeCompare(y.i.name),
+    );
+  if (!rows.length) return null;
+  const of = (s: DirStatus["status"]) => rows.filter((r) => r.st.status === s);
+  const accepting = of("accepting");
+  const soon = of("opening_soon");
+  const rolling = of("rolling");
+  const asOf = longDate(rows.map((r) => r.st.checked_on ?? "").sort().pop() || new Date().toISOString());
+  const names = accepting.slice(0, 5).map((r) => r.i.name);
+  const more = accepting.length - names.length;
+  const nameList = names.join(", ") + (more > 0 ? `, and ${fmt(more)} more` : "");
+  const lead = accepting.length
+    ? `As of ${asOf}, ${fmt(accepting.length)} ${accepting.length === 1 ? "hospital or clinic" : "hospitals and clinics"} in ${place} ${accepting.length === 1 ? "was" : "were"} accepting volunteer applications: ${nameList}.`
+    : `As of ${asOf}, ClinicalHours found no hospitals or clinics in ${place} accepting volunteer applications right now.`;
+  const tail = [
+    rolling.length ? `${fmt(rolling.length)} more accept applications year-round.` : "",
+    soon.length ? `${fmt(soon.length)} ${soon.length === 1 ? "is" : "are"} expected to open soon.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const answer = `${lead}${tail ? ` ${tail}` : ""}`;
+  const when = (st: DirStatus) =>
+    st.status === "accepting"
+      ? st.closes_on
+        ? `Deadline ${longDate(st.closes_on)}`
+        : "Open now"
+      : st.opens_on
+        ? `Opens ${longDate(st.opens_on)}`
+        : "";
+  const shown = rows.slice(0, STATUS_ANSWER_LIST_CAP);
+  const html = `<h2>Volunteer application status in ${esc(place)}</h2><p>${esc(answer)}</p>
+<table><thead><tr><th>Listing</th><th>Program</th><th>Status</th><th>Opens or deadline</th><th>Checked</th></tr></thead><tbody>${shown
+    .map(
+      (r) =>
+        `<tr><td>${a(`/opportunities/${r.i.slug}`, r.i.name)}</td><td>${esc(programLabel(r.st.program))}</td><td>${esc(STATUS_LABEL[r.st.status])}</td><td>${esc(when(r.st))}</td><td>${esc(r.st.checked_on ? longDate(r.st.checked_on) : "")}</td></tr>`,
+    )
+    .join("")}</tbody></table>${rows.length > shown.length ? `<p>${a(OPENINGS_PATH, "See every program with a confirmed status")}</p>` : ""}`;
+  const faqs: Faq[] = [
+    { q: `Which hospitals in ${place} are accepting volunteer applications?`, a: answer },
+    {
+      q: `Can I volunteer at a hospital in ${place} at any time of year?`,
+      a: rolling.length
+        ? `Some can. As of ${asOf}, ${fmt(rolling.length)} listings in ${place} accept applications on a rolling basis, including ${rolling
+            .slice(0, 3)
+            .map((r) => r.i.name)
+            .join(", ")}. Other programs open applications only in set windows.`
+        : `Most programs open applications in set windows. Check each listing's status and date, then confirm on the hospital's own volunteer page.`,
+    },
+    {
+      q: "How current is this information?",
+      a: `ClinicalHours reads each hospital's own volunteer page automatically and shows the date it was checked. The newest check on this page is ${asOf}. Confirm on the hospital's page before you apply.`,
+    },
+  ];
+  return { html, faqs };
 }
 
 function opportunityPage(
@@ -934,6 +1058,9 @@ function llmsFull(s: DatasetSummary | null, guides: Guide[], openings: OpeningsS
     `> ${SITE_NAME} (${SITE_URL}) is a free website where pre-med, pre-PA and pre-nursing students find places to get clinical experience (hospital volunteering, clinic volunteering, physician shadowing, hospice, EMT programs), save them, track their hours and export them for AMCAS, AACOMAS and CASPA.`,
     "",
   );
+  lines.push("## Frequently asked questions", "");
+  for (const f of HOME_FAQS) lines.push(`- Q: ${f.q}`, `  A: ${f.a}`);
+  lines.push("");
   if (s) {
     lines.push(`## Dataset (generated ${s.generatedAt.slice(0, 10)})`, "");
     lines.push(`- Total listings: ${fmt(s.total)}`);
@@ -1059,11 +1186,11 @@ async function main(): Promise<void> {
     safe("states index", () => emit("clinical-volunteering.html", statesIndexPage(summary), locations, today));
     let cityPages = 0;
     for (const d of agg.details.values()) {
-      safe(`state ${d.slug}`, () => emit(`clinical-volunteering/${d.slug}.html`, statePage(d), locations, today));
+      safe(`state ${d.slug}`, () => emit(`clinical-volunteering/${d.slug}.html`, statePage(d, statuses), locations, today));
       for (const c of d.cities) {
         if (c.count < CITY_MIN_LISTINGS) continue;
         safe(`city ${d.slug}/${c.slug}`, () => {
-          const spec = cityPage(d, c.slug);
+          const spec = cityPage(d, c.slug, statuses);
           if (spec) {
             emit(`clinical-volunteering/${d.slug}/${c.slug}.html`, spec, locations, today);
             cityPages++;

@@ -106,6 +106,10 @@
       "destination": "/api/mcp"
     },
     {
+      "source": "/.well-known/openai-apps-challenge",
+      "destination": "/api/openai-apps-challenge"
+    },
+    {
       "source": "/calendar.ics",
       "destination": "/api/calendar"
     },

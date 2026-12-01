@@ -5,23 +5,20 @@ import { useAuth } from "@/hooks/useAuth";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { Section, SectionHeading } from "@/components/layout/Section";
-import { Stat, StatRow } from "@/components/layout/Stat";
 import { DataLabel } from "@/components/layout/DataLabel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { FaqList } from "@/components/seo/SeoParts";
 import { ProductScreenshot } from "@/components/media/ProductScreenshot";
 import { BackgroundHeroVideo, type BackgroundClip } from "@/components/media/BackgroundHeroVideo";
 
 /** Full-bleed hero loop: hospital atrium, color-graded and dimmed at encode time (public/media/old-2.*). */
 const HERO_BACKGROUND: BackgroundClip = { name: "old-2", description: "People crossing a sunlit hospital atrium" };
 import { PRODUCT_SCREENS } from "@/components/media/screens";
-import { getHumanClip } from "@/components/media/humanClips";
-import { useSiteStats, STUDENT_COUNT_RPC as STUDENT_COUNT_ENABLED } from "@/components/marketing/useSiteStats";
+import { useSiteStats } from "@/components/marketing/useSiteStats";
 import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
 import { hasStoredSession } from "@/components/marketing/storedSession";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SUPPORT_EMAIL } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SUPPORT_EMAIL, HOME_LAST_UPDATED } from "@/lib/site";
 import { trackOpportunitySearch } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import logoMark from "@/assets/logo.png";
@@ -30,16 +27,28 @@ import logoMark from "@/assets/logo.png";
 /* Content                                                                    */
 /* ------------------------------------------------------------------------- */
 
-const POPULAR_SEARCHES = ["Houston, TX", "Los Angeles, CA", "Chicago, IL", "New York, NY", "Phoenix, AZ"];
+const POPULAR_SEARCHES = ["Houston, TX", "Los Angeles, CA", "Chicago, IL"];
 
 const FAQS: { q: string; a: string }[] = [
   {
+    q: "What is ClinicalHours?",
+    a: "ClinicalHours is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics, hospices and EMT programs across the United States, shows how to apply to volunteer, and lets you log clinical hours and journal entries in one place for your AMCAS or CASPA application.",
+  },
+  {
+    q: "How do I find clinical volunteering near me?",
+    a: "Search your city or ZIP on ClinicalHours. Results are sorted by distance and show whether each hospital, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
+  },
+  {
+    q: "Does ClinicalHours show if a hospital is accepting volunteers?",
+    a: "Yes, where we can find it. A crawler reads each hospital's own volunteer page and records a status such as accepting, rolling or opening soon, with the date it was last checked. Programs change often, so confirm on the hospital's own site before you apply.",
+  },
+  {
     q: "What counts as clinical experience for pre-med, pre-PA and pre-nursing students?",
-    a: "Clinical experience means time spent in a healthcare setting where you interact with patients or watch care happen up close: hospital and hospice volunteering, scribing, EMT or CNA work, medical assistant roles and physician shadowing. Admissions committees want to see that you understand what patient care actually involves.",
+    a: "Clinical experience is time spent in a healthcare setting where you interact with patients or watch care happen up close. That includes hospital and hospice volunteering, scribing, EMT or CNA work, medical assistant roles and physician shadowing. Admissions committees want to see that you understand what patient care involves.",
   },
   {
     q: "How many clinical hours do I need?",
-    a: "There is no single official number. Most medical schools do not publish a minimum, and many successful applicants report a few hundred hours of clinical experience gathered steadily over time. PA programs usually set explicit patient-care hour requirements, which range from none to a couple of thousand hours. Always check each program you are applying to.",
+    a: "There is no official minimum for most medical schools, and many successful applicants report a few hundred hours gathered steadily over time. PA programs usually set explicit patient-care hour requirements, which range from none to a couple of thousand hours. Check each program you are applying to.",
   },
   {
     q: "Is ClinicalHours free?",
@@ -51,7 +60,11 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "Can I track my hours and export them for my application?",
-    a: "Yes. The hour tracker keeps each experience with dates, hours, contact and notes, and exports everything in a format that maps to the AMCAS Work & Activities section.",
+    a: "Yes. The hour tracker keeps each experience with dates, hours, contact and notes. It exports everything in a format that maps to the AMCAS Work & Activities section, so you are not digging through old notes when applications open.",
+  },
+  {
+    q: "Does ClinicalHours work with ChatGPT and Claude?",
+    a: "Yes. A free connector lets you ask Claude or ChatGPT questions like which hospitals near you are taking volunteers. Answers come from the same directory, with each program's application status and the date it was checked. The connect page has setup steps for both.",
   },
   {
     q: "How accurate are the listings?",
@@ -59,33 +72,29 @@ const FAQS: { q: string; a: string }[] = [
   },
 ];
 
-const STEPS: { title: string; body: string; link?: { to: string; label: string } }[] = [
+const STEPS: {
+  title: string;
+  body: string;
+  screen?: (typeof PRODUCT_SCREENS)[keyof typeof PRODUCT_SCREENS];
+  link?: { to: string; label: string };
+}[] = [
   {
-    title: "Find a place",
-    body: "Search your city or ZIP. Before you get attached to one, check the minimum age and whether it takes students at all.",
+    title: "Search your city",
+    body: "Type a city or ZIP. Results come back closest first, with application links.",
+    screen: PRODUCT_SCREENS.search,
     link: { to: "/opportunities", label: "Search opportunities" },
   },
   {
-    title: "Call or apply",
-    body: "Follow the steps on the listing. A lot of hospitals want a TB test, a background check and an orientation first, so start a few weeks before you want to begin. Mark each place as saved, applied or accepted so you know who you're waiting on.",
+    title: "Save places and apply",
+    body: "Save the ones worth a call. Track who you contacted and what they said.",
+    screen: PRODUCT_SCREENS.detail,
+    link: { to: "/map", label: "Or browse the map" },
   },
   {
-    title: "Log your hours",
-    body: "After each shift, write down the date, the hours and one thing you saw. When AMCAS opens you export the list instead of digging through old notes.",
+    title: "Log each shift",
+    body: "Add dates, hours and a note. Export it when you fill in AMCAS.",
     link: { to: "/clinical-hours-tracker", label: "See how the hour tracker works" },
   },
-];
-
-const FEATURED_GUIDE = {
-  slug: "how-many-clinical-hours-for-medical-school",
-  title: "How many clinical hours do you need for medical school?",
-  body: "There's no official minimum for MD or DO programs. This guide collects the ranges advisors actually give for clinical, shadowing and volunteer hours, with sources.",
-};
-
-const MORE_GUIDES = [
-  { slug: "what-counts-as-clinical-experience", title: "What counts as clinical experience" },
-  { slug: "how-to-find-physician-shadowing", title: "How to find physician shadowing, with an email template" },
-  { slug: "hospice-volunteering-for-pre-meds", title: "Hospice volunteering: what you do and how to start" },
 ];
 
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -125,7 +134,7 @@ function Landing() {
       <SEO
         title="ClinicalHours: Find clinical volunteering and shadowing near you"
         brandSuffix={false}
-        description="Search 9,500+ hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours. Free for pre-med, pre-PA and pre-nursing students, with an hour tracker and AMCAS export."
+        description={`Search ${stats.opportunities ? fmt(stats.opportunities) : "thousands of"} hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours. Free for pre-med, pre-PA and pre-nursing students, with an hour tracker and AMCAS export.`}
         path="/"
         jsonLd={[
           {
@@ -157,22 +166,20 @@ function Landing() {
       />
 
       <Hero stats={stats} />
-      <ProductTour />
+      <AnswerBlock count={stats.opportunities} />
       <HowItWorks />
       <BrowseByState />
-      <Guides />
       <Faq />
-      <OurStory />
-      <ProofBand opportunities={stats.opportunities} />
+      <ClosingBand />
     </PageShell>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Search (hero and closing band)                                            */
+/* Search (hero)                                            */
 /* ------------------------------------------------------------------------- */
 
-function HomeSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
+function HomeSearch({ id }: { id: string }) {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
 
@@ -187,11 +194,9 @@ function HomeSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
     go(q, `home_${id}`);
   };
 
-  const lg = size === "lg";
-
   return (
     <form role="search" onSubmit={onSubmit} className="w-full">
-      <label htmlFor={`home-search-${id}`} className={cn("mb-2 block text-ui font-medium text-foreground", !lg && "sr-only")}>
+      <label htmlFor={`home-search-${id}`} className="mb-2 block text-ui font-medium text-foreground">
         Where are you looking?
       </label>
       <div className="flex gap-2">
@@ -210,19 +215,17 @@ function HomeSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
             onChange={(e) => setQ(e.target.value)}
             placeholder="City, state or ZIP code"
             className={cn(
-              "w-full rounded-md border border-border-strong bg-surface pl-9 pr-3 text-foreground transition-colors duration-150 ease-ledger placeholder:text-muted-foreground hover:border-foreground/60",
-              lg ? "h-12 text-body" : "h-10 text-ui",
+              "h-12 w-full rounded-md border border-border-strong bg-surface pl-9 pr-3 text-body text-foreground transition-colors duration-150 ease-ledger placeholder:text-muted-foreground hover:border-foreground/60",
             )}
           />
         </div>
-        <Button type="submit" size={lg ? "lg" : "default"} className="shrink-0">
+        <Button type="submit" size="lg" className="shrink-0">
           Search
         </Button>
       </div>
-      {lg && (
-        <p className="mt-3 text-meta leading-6 text-muted-foreground">
-          <span className="mr-1">Try</span>
-          {POPULAR_SEARCHES.map((city, i) => (
+      <p className="mt-3 text-meta leading-6 text-muted-foreground">
+        <span className="mr-1">Popular:</span>
+        {POPULAR_SEARCHES.map((city, i) => (
             <Fragment key={city}>
               {i > 0 && <span aria-hidden="true"> · </span>}
               <Link
@@ -233,9 +236,8 @@ function HomeSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
                 {city}
               </Link>
             </Fragment>
-          ))}
-        </p>
-      )}
+        ))}
+      </p>
     </form>
   );
 }
@@ -243,12 +245,6 @@ function HomeSearch({ id, size = "lg" }: { id: string; size?: "lg" | "md" }) {
 /* ------------------------------------------------------------------------- */
 /* Hero                                                                       */
 /* ------------------------------------------------------------------------- */
-
-function CountValue({ value, ready }: { value: number | null; ready: boolean }) {
-  if (value !== null) return <>{fmt(value)}</>;
-  if (!ready) return <Skeleton className="h-6 w-16" aria-label="Loading" />;
-  return <>Not available</>;
-}
 
 function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
   const count = stats.opportunities;
@@ -267,30 +263,35 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
       <div className="dark container grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-7 xl:col-span-6">
           <h1 id="hero-title" className="font-display text-display font-medium text-foreground">
-            Find clinical hours near you, then keep track of them.
+            Find clinical volunteering near you. Track every hour.
           </h1>
           <p className="mt-6 max-w-[34rem] text-body-lg text-muted-foreground">
-            A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}hospitals, clinics,
-            hospices and EMT programs in all 50 states. Search your city, see what's closest, and start calling
-            this week.
+            ClinicalHours is a free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
+            hospitals, clinics and hospices in all 50 states, with application links and volunteer status where we can
+            find it. Made for pre-med, pre-PA and pre-nursing students.
           </p>
           <div className="mt-8 max-w-[34rem]">
             <HomeSearch id="hero" />
           </div>
 
-          <StatRow className="mt-12">
-            <Stat value={<CountValue value={stats.hospitals} ready={stats.ready} />} label="Hospitals" />
-            <Stat value={<CountValue value={stats.clinics} ready={stats.ready} />} label="Clinics" />
-            {STUDENT_COUNT_ENABLED && (
-              <Stat value={<CountValue value={stats.students} ready={stats.ready} />} label="Students signed up" />
-            )}
-            <Stat value="50 + DC" label="States covered" />
-          </StatRow>
+          <p className="mt-8 text-ui text-muted-foreground">
+            Free. No account needed to search.
+            {stats.hospitals && stats.clinics ? (
+              <>
+                {" "}
+                <span className="tabular-nums">{fmt(stats.hospitals)}</span> hospitals,{" "}
+                <span className="tabular-nums">{fmt(stats.clinics)}</span> clinics.
+              </>
+            ) : null}
+          </p>
 
-          <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
             <Button asChild variant="secondary">
               <Link to="/auth?mode=signup">Create a free account</Link>
             </Button>
+            <Link to="/opportunities?tour=1" className="link text-ui">
+              Take a 30-second tour
+            </Link>
             <Link to="/map" className="link text-ui">
               Or browse the map
             </Link>
@@ -302,49 +303,35 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Product tour: editorial, alternating text + real recordings                */
+/* Answer block: a short, quotable definition for readers and answer engines  */
 /* ------------------------------------------------------------------------- */
 
-function ProductTour() {
-  const rows = [
-    {
-      screen: PRODUCT_SCREENS.search,
-      title: "Results come back sorted by distance",
-      body: "Type a city or ZIP and every hospital, clinic, hospice and EMT program comes back closest first. Save the ones worth a call. You don't need an account to look around.",
-      link: { to: "/opportunities", label: "Search opportunities" },
-    },
-    {
-      screen: PRODUCT_SCREENS.detail,
-      title: "Or zoom in on the map",
-      body: "Every listing is pinned. Zoom into your town, or the one you'll be in for the summer, and click a pin to open the listing.",
-      link: { to: "/map", label: "Browse the map" },
-    },
-  ];
-
+function AnswerBlock({ count }: { count: number | null }) {
   return (
-    <Section spacing="md" contained divider aria-labelledby="tour-title">
-      <SectionHeading
-        id="tour-title"
-        title="This is what searching looks like"
-        description="Screenshots of the actual site."
-      />
-      <div className="space-y-16 md:space-y-24">
-        {rows.map((row, i) => (
-          <div key={row.screen.name} className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12">
-            <div className={cn("lg:col-span-4", i % 2 === 1 && "lg:order-2 lg:col-start-9")}>
-              <h3 className="text-h3 font-semibold text-foreground">{row.title}</h3>
-              <p className="mt-3 text-body text-muted-foreground">{row.body}</p>
-              <p className="mt-4 text-ui">
-                <Link to={row.link.to} className="link">
-                  {row.link.label}
-                </Link>
-              </p>
-            </div>
-            <div className={cn("lg:col-span-8", i % 2 === 1 && "lg:order-1 lg:col-start-1 lg:row-start-1")}>
-              <ProductScreenshot screen={row.screen} />
-            </div>
-          </div>
-        ))}
+    <Section spacing="md" contained aria-labelledby="what-title">
+      <div className="max-w-[44rem]">
+        <h2
+          id="what-title"
+          className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2"
+        >
+          What is ClinicalHours?
+        </h2>
+        <p className="mt-4 text-body-lg text-foreground">
+          ClinicalHours is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics,
+          hospices and EMT programs across the United States, shows how to apply to volunteer, and lets you log your
+          clinical hours and journal entries in one place for your AMCAS or CASPA application.
+        </p>
+        <p className="mt-4 text-body text-muted-foreground">
+          <strong className="font-semibold text-foreground">Clinical hours</strong> are time you spend in a healthcare
+          setting around patients, such as volunteering, scribing, EMT or CNA work, or shadowing.
+        </p>
+        <ul className="mt-6 list-disc space-y-1 pl-5 text-body text-foreground marker:text-muted-foreground">
+          <li>
+            {count ? <span className="tabular-nums">{fmt(count)} listings</span> : "Listings"} in 50 states and DC
+          </li>
+          <li>Free to search, save and log hours</li>
+          <li>Optional Premium adds AI writing tools</li>
+        </ul>
       </div>
     </Section>
   );
@@ -355,45 +342,23 @@ function ProductTour() {
 /* ------------------------------------------------------------------------- */
 
 function HowItWorks() {
-  const frontDesk = getHumanClip("human-3");
   return (
     <Section spacing="md" contained divider aria-labelledby="how-title">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-12">
-        <div className="lg:col-span-5">
-          <SectionHeading
-            id="how-title"
-            className="mb-0 lg:mb-8"
-            title="How most students get their first shift"
-            description="Three steps. Expect to wait a while for the volunteer office to call you back."
-          />
-          {frontDesk && (
-            <figure className="hidden lg:block">
-              <img
-                src={frontDesk.poster}
-                alt={frontDesk.alt}
-                width={1920}
-                height={1080}
-                loading="lazy"
-                decoding="async"
-                className="aspect-[4/3] w-full rounded-lg border border-border object-cover"
-              />
-            </figure>
-          )}
-        </div>
-
-        <ol className="lg:col-span-6 lg:col-start-7">
-          {STEPS.map((step, i) => (
-            <li key={step.title} className="relative pb-10 pl-14 last:pb-0">
-              {i < STEPS.length - 1 && (
-                <span aria-hidden="true" className="absolute bottom-0 left-4 top-9 w-px bg-border-strong" />
-              )}
+      <SectionHeading id="how-title" title="How it works" description="Three steps from searching to your first logged shift." />
+      <ol className="space-y-16 md:space-y-24">
+        {STEPS.map((step, i) => (
+          <li
+            key={step.title}
+            className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12"
+          >
+            <div className={cn("lg:col-span-4", step.screen && i % 2 === 1 && "lg:order-2 lg:col-start-9")}>
               <span
                 aria-hidden="true"
-                className="absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-primary bg-background text-ui font-semibold tabular-nums text-primary"
+                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-primary bg-background text-ui font-semibold tabular-nums text-primary"
               >
                 {i + 1}
               </span>
-              <h3 className="pt-1 text-h3 font-semibold text-foreground">
+              <h3 className="mt-3 text-h3 font-semibold text-foreground">
                 <span className="sr-only">Step {i + 1}: </span>
                 {step.title}
               </h3>
@@ -416,10 +381,15 @@ function HowItWorks() {
                   <Badge variant="premium">Premium</Badge>
                 </div>
               )}
-            </li>
-          ))}
-        </ol>
-      </div>
+            </div>
+            {step.screen && (
+              <div className={cn("lg:col-span-8", i % 2 === 1 && "lg:order-1 lg:col-start-1 lg:row-start-1")}>
+                <ProductScreenshot screen={step.screen} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
     </Section>
   );
 }
@@ -459,51 +429,6 @@ function BrowseByState() {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Guides: one featured, a few plain links                                    */
-/* ------------------------------------------------------------------------- */
-
-function Guides() {
-  return (
-    <Section spacing="md" contained divider aria-labelledby="guides-title">
-      <SectionHeading
-        id="guides-title"
-        title="Read this before you call anyone"
-        description="Short guides that start with the answer. Each one lists its sources."
-        action={
-          <Link to="/guides" className="link">
-            All guides
-          </Link>
-        }
-      />
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-12 lg:gap-12">
-        <Link
-          to={`/guides/${FEATURED_GUIDE.slug}`}
-          className="group block rounded-lg border border-border bg-surface p-6 transition-colors duration-150 ease-ledger hover:border-border-strong md:p-8 lg:col-span-7"
-        >
-          <h3 className="font-display text-h2 font-medium text-foreground decoration-1 underline-offset-[0.12em] group-hover:underline">
-            {FEATURED_GUIDE.title}
-          </h3>
-          <p className="mt-4 max-w-prose text-body-lg text-muted-foreground">{FEATURED_GUIDE.body}</p>
-          <p className="mt-6 text-ui font-medium text-primary">Read the guide</p>
-        </Link>
-        <ul className="divide-y divide-border border-y border-border lg:col-span-5 lg:self-start">
-          {MORE_GUIDES.map((g) => (
-            <li key={g.slug}>
-              <Link
-                to={`/guides/${g.slug}`}
-                className="block py-4 text-body font-medium text-foreground decoration-1 underline-offset-[0.16em] hover:underline"
-              >
-                {g.title}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Section>
-  );
-}
-
-/* ------------------------------------------------------------------------- */
 /* FAQ: plain disclosure list                                                 */
 /* ------------------------------------------------------------------------- */
 
@@ -524,52 +449,28 @@ function Faq() {
             </>
           }
         />
-        <Accordion type="single" collapsible className="w-full border-t border-border">
-          {FAQS.map((f, i) => (
-            <AccordionItem key={f.q} value={`faq-${i}`} className="border-border">
-              <AccordionTrigger className="gap-4 py-4 text-left text-body font-semibold text-foreground hover:no-underline">
-                {f.q}
-              </AccordionTrigger>
-              <AccordionContent className="max-w-prose pb-5 text-body text-muted-foreground">{f.a}</AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+        {/* Native <details>: every answer is in the DOM for crawlers and answer engines. */}
+        <FaqList faqs={FAQS} />
+        <p className="mt-6 text-ui text-muted-foreground">
+          <Link to="/guides" className="link">
+            Read the guides
+          </Link>
+          {" · "}
+          <Link to="/connect" className="link">
+            Use ClinicalHours in Claude or ChatGPT
+          </Link>
+        </p>
+        <p className="mt-2 text-meta text-muted-foreground">Last updated {HOME_LAST_UPDATED}.</p>
       </div>
     </Section>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Story + proof band                                                         */
+/* Closing band: one button, two sentences of story                           */
 /* ------------------------------------------------------------------------- */
 
-function OurStory() {
-  return (
-    <Section spacing="md" contained divider aria-labelledby="story-title">
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12 lg:gap-12">
-        <h2
-          id="story-title"
-          className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2 lg:col-span-4"
-        >
-          Why we built this
-        </h2>
-        <div className="max-w-prose space-y-4 text-body-lg text-muted-foreground lg:col-span-7 lg:col-start-6">
-          <p>
-            As a pre-med, finding clinical experience took far longer than it should have. The openings were spread
-            across hospital websites, old lists and word of mouth, and there was no easy way to tell which ones were
-            real or open to students.
-          </p>
-          <p>
-            An engineering student friend saw the same mess from the outside. Together we built ClinicalHours so the
-            next student can see every option in one place and spend their time actually volunteering.
-          </p>
-        </div>
-      </div>
-    </Section>
-  );
-}
-
-function ProofBand({ opportunities }: { opportunities: number | null }) {
+function ClosingBand() {
   return (
     <Section spacing="md" tone="sunken" aria-labelledby="proof-title" className="overflow-hidden border-t border-border">
       {/* The logo swirl, used once on this page: large, faint, cropped at the right edge. */}
@@ -589,26 +490,18 @@ function ProofBand({ opportunities }: { opportunities: number | null }) {
             id="proof-title"
             className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2"
           >
-            Search is free, and you don't need an account.
+            Ready to find your first shift?
           </h2>
           <p className="mt-3 text-body-lg text-muted-foreground">
-            {opportunities ? (
-              <>
-                <span className="tabular-nums">{fmt(opportunities)}</span> listings across all 50 states and DC.{" "}
-              </>
-            ) : (
-              <>Listings across all 50 states and DC. </>
-            )}
-            Sign up only when you want to save places, track applications or log hours.
+            We built ClinicalHours because finding clinical experience as a pre-med took far longer than it should
+            have. Now every option is in one place, so you can spend your time volunteering.
           </p>
-          <div className="mt-8">
-            <HomeSearch id="cta" size="md" />
+          <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button asChild size="lg">
+              <Link to="/auth?mode=signup">Create a free account</Link>
+            </Button>
+            <span className="text-ui text-muted-foreground">Free. Takes about a minute.</span>
           </div>
-          <p className="mt-4 text-ui">
-            <Link to="/auth?mode=signup" className="link">
-              Create a free account
-            </Link>
-          </p>
         </div>
       </div>
     </Section>

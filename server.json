@@ -1,0 +1,13 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.shivamkanodia19/clinicalhours",
+  "description": "Find US hospital and clinic volunteer and shadowing programs with status and check dates.",
+  "version": "1.0.0",
+  "websiteUrl": "https://www.clinicalhours.org/connect",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://www.clinicalhours.org/mcp"
+    }
+  ]
+}

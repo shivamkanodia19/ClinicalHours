@@ -114,9 +114,6 @@ verify_jwt = false
 [functions.student-analytics]
 verify_jwt = false
 
-[functions.mcp-server]
-verify_jwt = false
-
 # Auth is enforced inside the function via authenticateFromCookie + validateOrigin.
 # Gateway-level JWT verification rejects the CORS preflight, which surfaces to the
 # applicant as "Failed to send a request to the Edge Function" on submit.

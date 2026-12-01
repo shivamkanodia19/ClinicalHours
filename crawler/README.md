@@ -5,13 +5,14 @@ student-program page (spec 2.2). No LLM calls, no paid APIs, no service-role key
 
 ```
 npm run crawl -- --limit 20 --offset 50 --dry-run   # reads public data, writes nothing (DB or files)
-npm run crawl -- --limit 2500                       # real run: needs CRAWLER_DATABASE_URL + CRAWLER_CONTACT
+npm run crawl -- --limit 700 --discover-limit 100   # real run: needs CRAWLER_DATABASE_URL + CRAWLER_CONTACT
 npm run crawl -- --limit 10 --via-cli --dry-run     # same, listing systems through the owner's logged-in supabase CLI
 npm run crawl -- --limit 200 --via-cli              # real run without CRAWLER_DATABASE_URL (see "Running via the CLI")
 npm run crawl:test                                  # vitest (unit + politeness); pg integration test is opt-in
 ```
 
-`--limit N` caps each phase: up to N systems discovered, then up to N due pages fetched.
+`--limit N` caps due pages fetched. `--discover-limit M` caps systems discovered (defaults to N). A run also closes
+any `crawl.runs` row left unfinished for over 6 hours (`finished_at` set, `errors` +1).
 
 ## Environment
 
@@ -68,16 +69,28 @@ checked page, facility scope first, then confidence, then recency; never-checked
 (pg_cron every 6 h), and the RPCs apply `directory.effective_status()` on top at call time. `crawler_writer` cannot call
 `refresh_entries()`; the schedule (or `service_role`) does.
 
-## Nightly workflow (`.github/workflows/crawl.yml`)
+## Running in GitHub Actions (`.github/workflows/crawl.yml`)
 
-Daily 06:17 UTC and manual dispatch (`limit`, `dry_run` inputs). Concurrency group `crawl` (no overlap), 120 min timeout,
-uploads `summary.md` (run counters, no contact address) as an artifact. The owner must add:
+Daily at 07:17 UTC and on manual dispatch. Scheduled runs use `--limit 700 --discover-limit 100`. The tiers need about
+570 fetches a day (tier 1 daily, tier 2 twice weekly, tier 3 weekly, tier 4 monthly). Concurrency group `crawl` (runs
+never overlap), 90 min timeout, `summary.md` uploaded as an artifact (counters only, no contact address).
 
-- repository secret `CRAWLER_DATABASE_URL`: URL of the `crawler_writer` role (give the role LOGIN and a password first);
-- repository variable `CRAWLER_CONTACT`: the contact address for the User-Agent.
+Set these in the repository settings:
 
-Until the secret exists the workflow falls back to `--dry-run`, so it is safe to enable now.
+- secret `CRAWLER_DATABASE_URL`: URL of the `crawler_writer` role (give the role LOGIN and a password first);
+- variable `CRAWLER_CONTACT`: contact address for the User-Agent.
 
-## Not in scope here
+`CRAWLER_DATABASE_URL` must be the Supavisor pooler URL, not the direct host. GitHub runners are IPv4-only and
+`db.<ref>.supabase.co` is IPv6-only on the free tier. Use host `aws-0-<region>.pooler.supabase.com` and user
+`crawler_writer.<ref>`. An early workflow step fails with a clear message if the host looks like the direct one.
 
-Golden-set fixtures and `golden.test.ts` (separate module) and partner-position sync.
+Without the secret the workflow falls back to `--dry-run`, so it is safe to enable now.
+
+Test run:
+
+```
+gh workflow run crawl.yml -f limit=200 -f dry_run=false
+gh run list --workflow crawl.yml
+```
+
+Results reach the site on the next `directory_refresh_entries` pg_cron run (every 6 h).

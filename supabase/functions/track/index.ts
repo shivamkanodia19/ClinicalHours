@@ -444,8 +444,13 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Bot traffic is not stored: on the free database it cost two writes per crawled page and helped overload it (2026-12-01).
-    if (rows.every((r) => r.is_bot)) {
+    // Mixed batches keep their non-bot rows; only the bot rows are dropped.
+    const botCount = rows.filter((r) => r.is_bot).length;
+    if (botCount === rows.length) {
       return json({ success: true, accepted: 0, rejected, dropped_bot: rows.length }, 200, cors);
+    }
+    if (botCount > 0) {
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i].is_bot) rows.splice(i, 1);
     }
 
     // DB-backed rate limit (works across isolates). Fails open if the RPC errors.
@@ -476,7 +481,7 @@ const handler = async (req: Request): Promise<Response> => {
       return json({ success: false, error: "Failed to record event" }, 500, cors);
     }
 
-    return json({ success: true, accepted: rows.length, rejected }, 200, cors);
+    return json({ success: true, accepted: rows.length, rejected, ...(botCount > 0 ? { dropped_bot: botCount } : {}) }, 200, cors);
   } catch (error) {
     console.error("track: unexpected error", error instanceof Error ? error.message : "unknown");
     return json({ success: false, error: "Internal server error" }, 500, cors);

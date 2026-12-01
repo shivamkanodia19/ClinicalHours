@@ -4,7 +4,7 @@ This guide explains how to connect Calendly so that when students book an interv
 
 ## Overview
 
-1. Deploy the `calendly-webhook` Edge Function (see [LOVABLE_CALENDLY_WEBHOOK_PROMPT.md](./LOVABLE_CALENDLY_WEBHOOK_PROMPT.md)).
+1. Deploy the `calendly-webhook` Edge Function (see [LOVABLE_CALENDLY_WEBHOOK_PROMPT.md](./archive/LOVABLE_CALENDLY_WEBHOOK_PROMPT.md)).
 2. Register your webhook URL in Calendly.
 3. Add the signing key to Supabase secrets.
 

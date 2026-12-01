@@ -17,7 +17,7 @@ Date: 2026-11-30. Repo: `/Users/shivam/ClinicalHours`. Supabase project: `txtzth
 
 **What follows from that:** the moat is fresh, evidence-backed application status with honest `unknown`s, not the hospital list. The state model below is built to be correct first and complete later. The system says `unknown` rather than guess, and every status carries `checked_on`, `confidence`, `source` and an evidence quote.
 
-**Existing hazard:** `supabase/functions/mcp-server` uses the service-role key and is gated by one bearer token. It exposes PII tables. It is never reused, extended, proxied or submitted. The public server is a separate code path with no service-role credentials.
+**Existing hazard (removed from the repo; the old function was retired and its code deleted):** `supabase/functions/mcp-server` used the service-role key and is gated by one bearer token. It exposed PII tables. It is never reused, extended, proxied or submitted. The public server is a separate code path with no service-role credentials.
 
 ---
 
@@ -28,7 +28,7 @@ Date: 2026-11-30. Repo: `/Users/shivam/ClinicalHours`. Supabase project: `txtzth
 | 1 | `directory-taxonomy` | Categorization and state model. Normalizes facility identity (state, city, host, system key), re-derives category and tags from free federal data, defines the application-status enum, confidence levels, TTL rules and the `effective_status()` SQL function. | none | 1st (wk 1-2) |
 | 2 | `freshness-pipeline` | Polite, deterministic crawler. Discovers volunteer and student-program pages, uses conditional GET plus a hash of the main-content text, runs a rule classifier, writes status per page and fans it out to member facilities. Also runs nightly in-DB transitions and partner-position sync. | 1 | 2nd (wk 2-5). Golden set first. |
 | 3 | `public-directory-api` | The read path. Builds a materialized view in the unexposed `directory` schema plus 4 capped SECURITY DEFINER RPCs. These are the only surface the MCP (and later the site) reads. Handles ZIP/city geo, trigram search, cursor caps and suppressions. | 1 (2 for real data) | 3rd (wk 3-4). Ships before 2 finishes, with honest `unknown`s. |
-| 4 | `directory-mcp-server` | Stateless Streamable HTTP MCP at `/mcp` on Vercel. 4 read-only tools, strict zod schemas, compact structured output, actionable errors, in-instance cache, rate limit. | 3 | 4th (wk 4-5) |
+| 4 | `directory-mcp-server` | Stateless Streamable HTTP MCP at `/mcp` on Vercel. 6 read-only tools (4 directory tools plus search/fetch for ChatGPT deep research), strict zod schemas, compact structured output, actionable errors, in-instance cache, rate limit. | 3 | 4th (wk 4-5) |
 | 5 | `mcp-observability` | Call telemetry (`analytics.mcp_calls`), crawler run health (`crawl.runs`), freshness SLO views, UTM attribution to signups and saves, alerting. | 2, 4 | Built alongside 4 (wk 4-6) |
 | 6 | `store-submission` | Docs page, privacy and terms updates, domain challenge route, listing copy, icon, test cases, video, OpenAI plugin package, Claude directory form, launch gate. | 4, 5 (gate needs 2 coverage) | Last (wk 6-8) |
 
@@ -601,7 +601,7 @@ Owner input: hero = old-2; support/publisher email **shivamkanodia77@gmail.com**
 | 4 | Golden set labeling | Agents pre-label 250 pages with evidence quotes; owner spot-checks 50 (≈1-2 h). Precision is reported on the owner-checked subset. |
 | 5 | Publisher | Individual verification for now, support email shivamkanodia77@gmail.com; switch to business verification when a legal entity exists. |
 | 6 | Telemetry free text | Store the `query` string capped at 80 chars for 90 days, no user identifiers, for zero-result analysis. |
-| 7 | Old service-role MCP | Retired: `supabase/functions/mcp-server` now returns 410 (commit 74118f4). |
+| 7 | Old service-role MCP | Retired: `supabase/functions/mcp-server` returned 410 (commit 74118f4); the code and its `config.toml` entry are now deleted. Undeploy the live function with `supabase functions delete mcp-server`. |
 | 8 | Anon SELECT on `public.opportunities` | Kept: the directory is public content (already in prerendered HTML). New status/evidence columns live in the unexposed `directory` schema and are served only through capped RPCs and the MCP. |
 | 9 | New data sources | V1: CMS Hospital General Information, CMS Hospice (Medicare hospices must use volunteers, 42 CFR 418.78), HRSA health center sites, VA facilities. NPPES only to fill gaps. NAFC free-clinic directory only with permission (no scraping). OpenStreetMap excluded (ODbL share-alike). |
 | 10 | Hospital "claim and verify" flow | V2. Schema supports it now (`status_source = 'hospital_partner'`). |

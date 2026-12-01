@@ -32,10 +32,10 @@ const call = (h: (r: Request) => Promise<Response>, name: string, args: unknown)
 describe("directory MCP server", () => {
   const mk = (extra = {}) => createDirectoryHandler({ repo: fakeRepo(), limiter: null, now: () => Date.parse("2026-12-01T12:00:00Z"), ...extra });
 
-  it("lists exactly the four read-only tools", async () => {
+  it("lists exactly the six read-only tools", async () => {
     const r = await rpc(mk(), "tools/list");
     const tools = r.body.result.tools;
-    expect(tools.map((t: { name: string }) => t.name).sort()).toEqual(["get_directory_stats", "get_opportunity", "list_upcoming_openings", "search_opportunities"]);
+    expect(tools.map((t: { name: string }) => t.name).sort()).toEqual(["fetch", "get_directory_stats", "get_opportunity", "list_upcoming_openings", "search", "search_opportunities"]);
     for (const t of tools) expect(t.annotations.readOnlyHint).toBe(true);
   });
 

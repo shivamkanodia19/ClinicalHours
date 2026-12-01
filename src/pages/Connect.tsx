@@ -125,6 +125,21 @@ export default function Connect() {
           </ul>
         </Section>
 
+        <Section spacing="sm" divider aria-labelledby="returns">
+          <SectionHeading id="returns" title="What comes back" />
+          <ul className="prose-ledger max-w-[65ch] text-body">
+            <li>The application status: accepting, opening soon, rolling, closed or unknown.</li>
+            <li>The date we last checked it, and how confident we are.</li>
+            <li>The program (general, student, teen or shadowing), plus the opening date or deadline when the site gives one.</li>
+            <li>The facility's address and a link to its own application page.</li>
+          </ul>
+          <p className="prose-ledger mt-6 max-w-[65ch] text-body">
+            <strong>How to cite:</strong> name ClinicalHours, give the status with its check date, and link the listing at
+            clinicalhours.org/opportunities followed by the listing's slug. For example: "Accepting applications as of
+            December 1, 2026, per ClinicalHours."
+          </p>
+        </Section>
+
         <Section spacing="sm" divider aria-labelledby="statuses">
           <SectionHeading
             id="statuses"

@@ -24,10 +24,13 @@ export interface StudentProfile {
   application_cycle: number | null;
   journey_stage: string | null;
   email_opt_in: boolean | null;
+  pre_med_track: string | null;
+  onboarding_complete: boolean | null;
+  dashboard_tutorial_complete: boolean | null;
 }
 
 const COLUMNS =
-  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, journey_stage, email_opt_in";
+  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, journey_stage, email_opt_in, pre_med_track, onboarding_complete, dashboard_tutorial_complete";
 
 export type ProfilePatch = TablesUpdate<"profiles">;
 
