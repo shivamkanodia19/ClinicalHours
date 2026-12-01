@@ -925,6 +925,11 @@ function shellPages(): PageSpec[] {
       `<p>Server URL: ${esc(`${SITE_URL}/mcp`)} (public, read-only, no sign-in). Example: "Which hospitals near 77030 are taking volunteer applications right now?"</p>`,
     ),
     p(
+      "/widget",
+      "Free clinical volunteering widget for advising pages",
+      "Add a free, always-current list of clinical volunteering sites for your city to your advising page, club site or blog. Copy one snippet; it updates itself every week.",
+    ),
+    p(
       "/contact",
       "Contact ClinicalHours",
       "Contact the ClinicalHours team for support, listing corrections, partnerships or questions about clinical volunteering opportunities. We reply within 24 to 48 hours.",
