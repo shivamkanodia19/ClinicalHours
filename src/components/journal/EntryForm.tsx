@@ -1,0 +1,235 @@
+import { useId, useState, type ReactNode } from "react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import {
+  AMCAS_LIMIT,
+  AMCAS_MEANINGFUL_LIMIT,
+  MAX_BODY,
+  MAX_LABEL,
+  MAX_MEANINGFUL,
+  MAX_TITLE,
+  PRESET_TAGS,
+} from "@/lib/journal/types";
+import type { JournalInput, SiteOption } from "./useJournal";
+
+interface EntryFormProps {
+  value: JournalInput;
+  onChange: (patch: Partial<JournalInput>) => void;
+  sites: SiteOption[];
+  /** Most Meaningful entries other than this one. */
+  meaningfulOthers: number;
+  /** Buttons rendered at the end of the footer row. */
+  actions?: ReactNode;
+  /** Shown above the textarea (e.g. the prompt strip). */
+  aboveBody?: ReactNode;
+  onSubmitShortcut?: () => void;
+  autoFocusBody?: boolean;
+}
+
+function Counter({ n, limit, label, active }: { n: number; limit: number; label: string; active: boolean }) {
+  const over = n > limit;
+  return (
+    <span
+      className={cn(
+        "tabular-nums text-meta",
+        over ? "font-medium text-destructive" : active ? "text-foreground" : "text-muted-foreground",
+      )}
+      aria-label={`${n} of ${limit} characters for ${label}${over ? ", over the limit" : ""}`}
+    >
+      {n.toLocaleString()} / {limit.toLocaleString()} <span className="text-muted-foreground">{label}</span>
+    </span>
+  );
+}
+
+/** The fields of one journal entry. Used by the composer and by inline edit. */
+export function EntryForm({
+  value,
+  onChange,
+  sites,
+  meaningfulOthers,
+  actions,
+  aboveBody,
+  onSubmitShortcut,
+  autoFocusBody,
+}: EntryFormProps) {
+  const uid = useId();
+  const [customTag, setCustomTag] = useState("");
+  const chars = value.body.trim().length;
+  const limitReached = !value.is_most_meaningful && meaningfulOthers >= MAX_MEANINGFUL;
+  const tagOptions = [...PRESET_TAGS, ...value.tags.filter((t) => !(PRESET_TAGS as readonly string[]).includes(t))];
+
+  const toggleTag = (tag: string) =>
+    onChange({ tags: value.tags.includes(tag) ? value.tags.filter((t) => t !== tag) : [...value.tags, tag] });
+
+  const setSite = (text: string) => {
+    const match = sites.find((s) => s.label.toLowerCase() === text.trim().toLowerCase());
+    onChange(
+      match
+        ? { experience_label: match.label, opportunity_id: match.opportunity_id, tracker_item_id: match.tracker_item_id }
+        : { experience_label: text || null, opportunity_id: null, tracker_item_id: null },
+    );
+  };
+
+  const addCustomTag = () => {
+    const t = customTag.trim().slice(0, 40);
+    if (t && !value.tags.some((x) => x.toLowerCase() === t.toLowerCase())) onChange({ tags: [...value.tags, t] });
+    setCustomTag("");
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-[9.5rem_1fr_1fr_5.5rem]">
+        <div>
+          <Label htmlFor={`${uid}-date`} className="mb-1 block text-meta text-muted-foreground">
+            Date
+          </Label>
+          <Input
+            id={`${uid}-date`}
+            type="date"
+            value={value.entry_date}
+            onChange={(e) => e.target.value && onChange({ entry_date: e.target.value })}
+            className="h-9"
+          />
+        </div>
+        <div className="col-span-2 md:col-span-1 md:order-none">
+          <Label htmlFor={`${uid}-title`} className="mb-1 block text-meta text-muted-foreground">
+            Title (optional)
+          </Label>
+          <Input
+            id={`${uid}-title`}
+            value={value.title}
+            maxLength={MAX_TITLE}
+            onChange={(e) => onChange({ title: e.target.value })}
+            placeholder="e.g. First night shift"
+            className="h-9"
+          />
+        </div>
+        <div className="col-span-2 md:col-span-1">
+          <Label htmlFor={`${uid}-site`} className="mb-1 block text-meta text-muted-foreground">
+            Site (optional)
+          </Label>
+          <Input
+            id={`${uid}-site`}
+            value={value.experience_label ?? ""}
+            maxLength={MAX_LABEL}
+            list={`${uid}-sites`}
+            onChange={(e) => setSite(e.target.value)}
+            placeholder="Pick a saved site or type one"
+            className="h-9"
+            autoComplete="off"
+          />
+          <datalist id={`${uid}-sites`}>
+            {sites.map((s) => (
+              <option key={s.label} value={s.label} />
+            ))}
+          </datalist>
+        </div>
+        <div>
+          <Label htmlFor={`${uid}-hours`} className="mb-1 block text-meta text-muted-foreground">
+            Hours
+          </Label>
+          <Input
+            id={`${uid}-hours`}
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={24}
+            step={0.25}
+            value={value.hours ?? ""}
+            onChange={(e) => {
+              const n = e.target.value === "" ? null : Number(e.target.value);
+              onChange({ hours: n != null && Number.isFinite(n) && n >= 0 && n <= 24 ? n : null });
+            }}
+            placeholder="0"
+            className="h-9"
+          />
+        </div>
+      </div>
+
+      <div>
+        <Label htmlFor={`${uid}-body`} className="sr-only">
+          Journal entry
+        </Label>
+        {aboveBody}
+        <Textarea
+          id={`${uid}-body`}
+          value={value.body}
+          maxLength={MAX_BODY}
+          rows={4}
+          autoFocus={autoFocusBody}
+          onChange={(e) => onChange({ body: e.target.value })}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && onSubmitShortcut) {
+              e.preventDefault();
+              onSubmitShortcut();
+            }
+          }}
+          placeholder="What happened? What did you see, do, feel, learn?"
+          className="min-h-[7rem] resize-y"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tags">
+        {tagOptions.map((tag) => {
+          const on = value.tags.includes(tag);
+          return (
+            <button
+              key={tag}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleTag(tag)}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-meta transition-colors",
+                on
+                  ? "border-primary bg-primary/10 text-foreground"
+                  : "border-border bg-surface text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
+            >
+              {tag}
+            </button>
+          );
+        })}
+        <Input
+          value={customTag}
+          onChange={(e) => setCustomTag(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              addCustomTag();
+            }
+          }}
+          onBlur={addCustomTag}
+          placeholder="+ tag"
+          aria-label="Add a custom tag"
+          maxLength={40}
+          className="h-7 w-24 px-2 text-meta"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Counter n={chars} limit={AMCAS_LIMIT} label="description" active={!value.is_most_meaningful} />
+          <Counter n={chars} limit={AMCAS_MEANINGFUL_LIMIT} label="Most Meaningful" active={value.is_most_meaningful} />
+          <div className="flex items-center gap-2">
+            <Switch
+              id={`${uid}-mm`}
+              checked={value.is_most_meaningful}
+              disabled={limitReached}
+              onCheckedChange={(v) => onChange({ is_most_meaningful: v })}
+            />
+            <Label htmlFor={`${uid}-mm`} className="text-meta">
+              Most Meaningful{" "}
+              <span className="text-muted-foreground">
+                ({Math.min(meaningfulOthers + (value.is_most_meaningful ? 1 : 0), MAX_MEANINGFUL)} of {MAX_MEANINGFUL})
+              </span>
+            </Label>
+          </div>
+        </div>
+        {actions && <div className="flex items-center gap-2">{actions}</div>}
+      </div>
+    </div>
+  );
+}

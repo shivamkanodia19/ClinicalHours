@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import {
+  benchmarkView, completenessPercent, dedupeContacts, googleFill, groupExperiences, journeyToProfile,
+  normalizeLinkedIn, profileUnlocks, stageForCycle, stateToCode, tallyBy, thisCycleYear, totalHours,
+  type KitEntry,
+} from "./profileLogic";
+
+describe("stateToCode", () => {
+  it("maps names and codes", () => {
+    expect(stateToCode("Texas")).toBe("TX");
+    expect(stateToCode("new york")).toBe("NY");
+    expect(stateToCode("tx")).toBe("TX");
+    expect(stateToCode("ZZ")).toBeNull();
+    expect(stateToCode("")).toBeNull();
+  });
+});
+
+describe("journey", () => {
+  const dec = new Date(2026, 11, 1);
+  const mar = new Date(2026, 2, 1);
+  it("next June", () => {
+    expect(thisCycleYear(dec)).toBe(2027);
+    expect(thisCycleYear(mar)).toBe(2026);
+  });
+  it("maps choices", () => {
+    expect(journeyToProfile("this", dec)).toEqual({ application_cycle: 2027, journey_stage: "applying" });
+    expect(journeyToProfile("next", dec)).toEqual({ application_cycle: 2028, journey_stage: "building" });
+    expect(journeyToProfile("later", dec)).toEqual({ application_cycle: 2029, journey_stage: "building" });
+    expect(journeyToProfile("exploring", dec)).toEqual({ application_cycle: null, journey_stage: "exploring" });
+    expect(journeyToProfile("accepted", dec)).toEqual({ application_cycle: null, journey_stage: "accepted" });
+  });
+  it("stage for year", () => {
+    expect(stageForCycle(2027, dec)).toBe("applying");
+    expect(stageForCycle(2029, dec)).toBe("building");
+    expect(stageForCycle(null, dec)).toBe("exploring");
+  });
+});
+
+describe("completeness", () => {
+  it("scores and unlocks", () => {
+    expect(completenessPercent({})).toBe(0);
+    const p = { full_name: "Ada L", university: "Duke University", graduation_year: 2028 };
+    expect(completenessPercent(p)).toBe(38);
+    const u = profileUnlocks(p);
+    expect(u.find((x) => x.feature === "Application kit")?.done).toBe(true);
+    expect(u.find((x) => x.feature === "Class benchmark")?.done).toBe(true);
+    expect(u.find((x) => x.feature === "Pace to your cycle")?.done).toBe(false);
+  });
+  it("treats Anonymous User as unnamed", () => {
+    expect(completenessPercent({ full_name: "Anonymous User" })).toBe(0);
+  });
+});
+
+describe("benchmarkView", () => {
+  it("needs year", () => expect(benchmarkView({ graduation_year: null }).kind).toBe("need_year"));
+  it("small cohort -> bands", () => {
+    const v = benchmarkView({ graduation_year: 2028, cohort_size: 4, my_hours: 120 });
+    expect(v).toEqual({ kind: "bands", hours: 120, nextBand: 150, reached: [100] });
+  });
+  it("large cohort -> percentile", () => {
+    const v = benchmarkView({ graduation_year: 2028, cohort_size: 30, my_hours: 90, median_hours: 60, percentile: 72.4 });
+    expect(v).toEqual({ kind: "cohort", percentile: 72, classYear: 2028, median: 60 });
+  });
+  it("all bands reached", () => {
+    const v = benchmarkView({ graduation_year: 2028, cohort_size: 0, my_hours: 300 });
+    expect(v).toEqual({ kind: "bands", hours: 300, nextBand: null, reached: [100, 150, 250] });
+  });
+});
+
+describe("kit aggregation", () => {
+  const entries: KitEntry[] = [
+    { activity_type: "clinical", hours: 10, site: "A Hospital", entry_date: "2026-01-05", supervisor_name: null },
+    { activity_type: "shadowing", hours: 4.5, site: "B Clinic", entry_date: "2026-02-01", supervisor_name: "Dr. Lee" },
+    { activity_type: "clinical", hours: 6, site: "A Hospital", entry_date: "2026-03-09", supervisor_name: "Nurse Kim" },
+  ];
+  it("tallies", () => {
+    expect(totalHours(entries)).toBe(20.5);
+    expect(tallyBy(entries, (e) => e.activity_type ?? "")).toEqual([
+      { label: "clinical", hours: 16 },
+      { label: "shadowing", hours: 4.5 },
+    ]);
+  });
+  it("groups experiences", () => {
+    const g = groupExperiences(entries);
+    expect(g[0]).toMatchObject({ site: "A Hospital", hours: 16, firstDate: "2026-01-05", lastDate: "2026-03-09", supervisor: "Nurse Kim" });
+    expect(g[1].supervisor).toBe("Dr. Lee");
+  });
+  it("dedupes contacts", () => {
+    const c = dedupeContacts([
+      { name: "Dr. Lee", email: "l@x.org", site: "A" },
+      { name: "dr. lee", email: "L@x.org", site: "B" },
+      { name: null, email: null, site: "C" },
+    ]);
+    expect(c).toHaveLength(1);
+  });
+});
+
+describe("misc", () => {
+  it("normalizes linkedin", () => {
+    expect(normalizeLinkedIn("linkedin.com/in/ada")).toBe("https://linkedin.com/in/ada");
+    expect(normalizeLinkedIn("")).toBe("");
+  });
+  it("google fill only fills blanks", () => {
+    expect(googleFill({ full_name: "Anonymous User", avatar_url: null }, { name: "Ada Lovelace", picture: "https://x/y.png" })).toEqual({
+      full_name: "Ada Lovelace",
+      avatar_url: "https://x/y.png",
+    });
+    expect(googleFill({ full_name: "Ada", avatar_url: "u" }, { name: "Other", picture: "p" })).toEqual({});
+    expect(googleFill(null, undefined)).toEqual({});
+  });
+});

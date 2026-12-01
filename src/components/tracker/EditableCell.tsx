@@ -1,0 +1,104 @@
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+
+interface EditableCellProps {
+  value: string;
+  onCommit: (value: string) => void | Promise<unknown>;
+  label: string;
+  type?: "text" | "date" | "email" | "number";
+  placeholder?: string;
+  className?: string;
+  /** Grid position for Enter-to-move-down. */
+  rowIndex?: number;
+  column?: string;
+  maxLength?: number;
+  align?: "left" | "right";
+}
+
+/**
+ * Borderless input that looks like a cell. Saves on blur or Enter (dates too: browsers fire a change per
+ * typed year digit, so committing on change would send several partial dates), Escape reverts. Enter moves focus to the same column in the next row; Tab uses the
+ * browser's natural order.
+ */
+export function EditableCell({
+  value,
+  onCommit,
+  label,
+  type = "text",
+  placeholder,
+  className,
+  rowIndex,
+  column,
+  maxLength,
+  align = "left",
+}: EditableCellProps) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  // Set by Enter/Escape so the blur that follows doesn't commit a second time (or commit a reverted edit).
+  const skipBlur = useRef(false);
+
+  useEffect(() => {
+    if (!focused.current) setDraft(value);
+  }, [value]);
+
+  const commit = (next: string) => {
+    if (next.trim() === value.trim()) {
+      setDraft(value);
+      return;
+    }
+    void onCommit(next);
+  };
+
+  return (
+    <input
+      type={type}
+      value={draft}
+      aria-label={label}
+      placeholder={placeholder}
+      maxLength={maxLength}
+      step={type === "number" ? "0.25" : undefined}
+      min={type === "number" ? 0 : undefined}
+      data-trow={rowIndex}
+      data-tcell={column}
+      onFocus={() => {
+        focused.current = true;
+        skipBlur.current = false;
+      }}
+      onChange={(e) => {
+        setDraft(e.target.value);
+      }}
+      onBlur={() => {
+        focused.current = false;
+        if (skipBlur.current) {
+          skipBlur.current = false;
+          return;
+        }
+        commit(draft);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit(draft);
+          skipBlur.current = true;
+          const next =
+            rowIndex !== undefined && column
+              ? document.querySelector<HTMLElement>(`[data-trow="${rowIndex + 1}"][data-tcell="${column}"]`)
+              : null;
+          if (next) next.focus();
+          else e.currentTarget.blur();
+        } else if (e.key === "Escape") {
+          skipBlur.current = true;
+          setDraft(value);
+          e.currentTarget.blur();
+        }
+      }}
+      className={cn(
+        "h-8 w-full rounded-sm border border-transparent bg-transparent px-2 text-ui text-foreground placeholder:text-muted-foreground/70",
+        "hover:border-border focus:border-primary focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary",
+        align === "right" && "text-right tabular-nums",
+        type === "date" && "tabular-nums",
+        className,
+      )}
+    />
+  );
+}

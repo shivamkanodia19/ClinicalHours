@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Check, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BentoCard } from "./BentoCard";
-import { formatHours, readApplyYear, recentWeeklyPace, useHoursGoal, weeksUntilCycle } from "./goals";
+import { formatHours, recentWeeklyPace, useApplyYear, useHoursGoal, weeksUntilCycle } from "./goals";
 import type { HourEntry } from "./types";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(String(goal));
   const inputRef = useRef<HTMLInputElement>(null);
-  const applyYear = useMemo(() => readApplyYear(), []);
+  const { applyYear } = useApplyYear();
 
   useEffect(() => {
     if (editing) inputRef.current?.select();

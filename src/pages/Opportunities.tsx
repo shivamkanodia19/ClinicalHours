@@ -136,30 +136,6 @@ const Opportunities = () => {
       .then(({ count }) => setCatalogTotal(count ?? null));
   }, []);
 
-  // Which results also have internal positions ("Apply on ClinicalHours").
-  const [directApplyIds, setDirectApplyIds] = useState<Set<string>>(new Set());
-  const hospitalIdsKey = results.map((o) => o.hospital_id).filter(Boolean).join(",");
-  useEffect(() => {
-    const ids = hospitalIdsKey ? hospitalIdsKey.split(",") : [];
-    if (!ids.length) {
-      setDirectApplyIds(new Set());
-      return;
-    }
-    let cancelled = false;
-    supabase
-      .from("hospital_pages")
-      .select("hospital_id, hospital_positions!inner(id)")
-      .in("hospital_id", ids)
-      .eq("hospital_positions.status", "active")
-      .then(({ data }) => {
-        if (cancelled) return;
-        setDirectApplyIds(new Set((data ?? []).map((p: { hospital_id: string | null }) => p.hospital_id).filter(Boolean) as string[]));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [hospitalIdsKey]);
-
   // ── Tracking: one search event per settled query ───────────────────
   const trackedSearchKey = useRef<string | null>(null);
   useEffect(() => {
@@ -564,7 +540,6 @@ const Opportunities = () => {
                     isSavedLoading={saved.loading}
                     isSaving={saved.pendingIds.has(opp.id)}
                     isActive={selectedId === opp.id}
-                    hasDirectApply={opp.hospital_id ? directApplyIds.has(opp.hospital_id) : false}
                     onToggleSave={handleToggleSave}
                     onHover={splitWithMap ? setHoveredId : undefined}
                   />

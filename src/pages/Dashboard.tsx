@@ -1,8 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { PageShell } from "@/components/layout/PageShell";
 import { SEO } from "@/components/SEO";
 import HeroBanner from "@/components/HeroBanner";
-import OpportunityDialog from "@/components/OpportunityDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { useDashboardData } from "@/components/dashboard/useDashboardData";
@@ -10,22 +9,23 @@ import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
 import { NextStepCard } from "@/components/dashboard/NextStepCard";
 import { HoursProgressCard } from "@/components/dashboard/HoursProgressCard";
 import { ThisWeekCard } from "@/components/dashboard/ThisWeekCard";
-import { SavedKanban } from "@/components/dashboard/SavedKanban";
-import { ReflectionsCard } from "@/components/dashboard/ReflectionsCard";
 import { RecommendedStrip } from "@/components/dashboard/RecommendedStrip";
-import { ApplicationsCard } from "@/components/dashboard/ApplicationsCard";
-import type { Opportunity } from "@/components/dashboard/types";
-
-const APP_FLOW_STATUSES = new Set(["Applied", "Waiting", "Interview", "Saved", "Researching"]);
+import { JourneyChip } from "@/components/profile/JourneyChip";
+import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
+import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
+import { JournalQuickCard } from "@/components/journal/JournalQuickCard";
+import { useJournalSummary } from "@/components/journal/useJournal";
+import { useTrackerRows } from "@/components/tracker/useTrackerData";
+import { TrackerSummaryCard } from "@/components/tracker/TrackerSummaryCard";
 
 const Dashboard = () => {
   const { user, isGuest } = useAuth();
   const { isPremium } = usePremiumStatus();
   const data = useDashboardData();
-
-  const [dialogOpp, setDialogOpp] = useState<Opportunity | null>(null);
-  const [dialogTab, setDialogTab] = useState("overview");
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const journalCount = useJournalSummary().data?.count ?? 0;
+  const { rows: trackerRows } = useTrackerRows();
+  const customTracked = trackerRows.filter((r) => r.kind === "custom").length;
+  const savedCount = data.opportunities.length + customTracked;
 
   const firstName = useMemo(() => {
     if (isGuest || !user) return undefined;
@@ -35,12 +35,6 @@ const Dashboard = () => {
   }, [user, isGuest]);
 
   const savedIds = useMemo(() => new Set(data.opportunities.map((o) => o.opportunityId)), [data.opportunities]);
-
-  const openOpportunity = (opp: Opportunity) => {
-    setDialogTab(APP_FLOW_STATUSES.has(opp.status) ? "checklist" : "overview");
-    setDialogOpp(opp);
-    setDialogOpen(true);
-  };
 
   const signedIn = data.signedIn;
 
@@ -56,50 +50,38 @@ const Dashboard = () => {
       />
 
       {!data.loading && (
-        <div className="mb-12">
+        <div className="mb-6">
           <NextStepCard
             isGuest={!signedIn}
             hasLocation={data.profile.hasLocation}
-            savedCount={data.opportunities.length}
+            savedCount={savedCount}
             totalHours={data.totalHours}
-            reflectionCount={data.reflections.length}
+            reflectionCount={data.reflections.length + journalCount}
             isPremium={isPremium}
             onDismiss={signedIn && !data.profile.dashboardTutorialComplete ? () => void data.markTutorialComplete() : undefined}
           />
         </div>
       )}
 
+      {signedIn && <JourneyChip className="mb-6" />}
+
       {data.loading ? (
         <DashboardSkeleton />
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-12 lg:gap-8">
-          <div className="min-w-0 space-y-12 lg:col-span-8">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
+          <div className="min-w-0 space-y-6 lg:col-span-8">
             <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} />
-            {signedIn && (
-              <SavedKanban
-                opportunities={data.opportunities}
-                onOpen={openOpportunity}
-                onStatusChange={data.updateStatus}
-                onRemove={data.removeSaved}
-              />
-            )}
+            <JournalQuickCard />
+            <TrackerSummaryCard />
             <RecommendedStrip savedOpportunityIds={savedIds} onSave={signedIn ? data.saveOpportunity : undefined} />
           </div>
-          <aside className="min-w-0 space-y-12 lg:col-span-4" aria-label="This week and recent activity">
+          <aside className="min-w-0 space-y-6 lg:col-span-4" aria-label="Nearby openings and this week">
+            <NearbyOpenings />
+            <BenchmarkCard />
             <ThisWeekCard entries={data.hourEntries} opportunities={data.opportunities} />
-            {signedIn && <ApplicationsCard applications={data.applications} />}
-            <ReflectionsCard reflections={data.reflections} onDelete={signedIn ? data.deleteReflection : undefined} />
           </aside>
         </div>
       )}
-
-      <OpportunityDialog
-        opportunity={dialogOpp}
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        defaultTab={dialogTab}
-        onDataChanged={data.refresh}
-      />
     </PageShell>
   );
 };

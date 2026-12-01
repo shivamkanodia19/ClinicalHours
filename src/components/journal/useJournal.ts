@@ -1,0 +1,333 @@
+import { useCallback, useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { trackFeature } from "@/lib/tracking";
+import { normalizeDraft } from "@/lib/journal/parse";
+import type { JournalDraft, JournalEntry, JournalSource } from "@/lib/journal/types";
+
+const ENTRY_COLUMNS =
+  "id, entry_date, title, body, experience_label, opportunity_id, tracker_item_id, hours, tags, is_most_meaningful, source, created_at";
+
+/** Fields the UI can write for one entry. */
+export interface JournalInput {
+  entry_date: string;
+  title: string;
+  body: string;
+  experience_label: string | null;
+  opportunity_id: string | null;
+  tracker_item_id: string | null;
+  hours: number | null;
+  tags: string[];
+  is_most_meaningful: boolean;
+}
+
+export function emptyInput(entry_date: string): JournalInput {
+  return {
+    entry_date,
+    title: "",
+    body: "",
+    experience_label: null,
+    opportunity_id: null,
+    tracker_item_id: null,
+    hours: null,
+    tags: [],
+    is_most_meaningful: false,
+  };
+}
+
+function clean(input: JournalInput) {
+  const d = normalizeDraft({
+    entry_date: input.entry_date,
+    title: input.title,
+    body: input.body,
+    experience_label: input.experience_label,
+    hours: input.hours,
+    tags: input.tags,
+  });
+  return {
+    entry_date: d.entry_date,
+    title: d.title || null,
+    body: d.body,
+    experience_label: d.experience_label,
+    hours: d.hours,
+    tags: d.tags,
+    opportunity_id: input.opportunity_id,
+    tracker_item_id: input.tracker_item_id,
+    is_most_meaningful: input.is_most_meaningful,
+  };
+}
+
+export function journalKey(userId: string | undefined, part: string) {
+  return ["journal", userId ?? "none", part] as const;
+}
+
+export function useJournalUser() {
+  const { user, isGuest, isReady } = useAuth();
+  return { userId: user && !isGuest ? user.id : undefined, isGuest: isGuest || !user, isReady };
+}
+
+/** Entry count and last entry date; shared by the dashboard quick card and next-step logic. */
+export function useJournalSummary() {
+  const { userId } = useJournalUser();
+  return useQuery({
+    queryKey: journalKey(userId, "summary"),
+    enabled: !!userId,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, count, error } = await supabase
+        .from("journal_entries")
+        .select("entry_date", { count: "exact" })
+        .eq("user_id", userId!)
+        .order("entry_date", { ascending: false })
+        .limit(1);
+      if (error) throw error;
+      return { count: count ?? 0, last: data?.[0]?.entry_date ?? null };
+    },
+  });
+}
+
+export function useJournalEntries() {
+  const { userId } = useJournalUser();
+  return useQuery({
+    queryKey: journalKey(userId, "entries"),
+    enabled: !!userId,
+    queryFn: async (): Promise<JournalEntry[]> => {
+      const { data, error } = await supabase
+        .from("journal_entries")
+        .select(ENTRY_COLUMNS)
+        .eq("user_id", userId!)
+        .order("entry_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(2000);
+      if (error) throw error;
+      return (data ?? []) as JournalEntry[];
+    },
+  });
+}
+
+export interface SiteOption {
+  label: string;
+  opportunity_id: string | null;
+  tracker_item_id: string | null;
+}
+
+/** Sites a student can link an entry to: saved ClinicalHours sites and their own tracker rows. */
+export function useJournalSites() {
+  const { userId } = useJournalUser();
+  return useQuery({
+    queryKey: journalKey(userId, "sites"),
+    enabled: !!userId,
+    staleTime: 60_000,
+    queryFn: async (): Promise<SiteOption[]> => {
+      const [saved, tracker] = await Promise.all([
+        supabase
+          .from("saved_opportunities")
+          .select("opportunity_id, opportunities (name)")
+          .eq("user_id", userId!)
+          .limit(200),
+        supabase.from("tracker_items").select("id, organization_name").eq("user_id", userId!).limit(200),
+      ]);
+      const out: SiteOption[] = [];
+      for (const row of (saved.data ?? []) as unknown as {
+        opportunity_id: string;
+        opportunities: { name: string } | { name: string }[] | null;
+      }[]) {
+        const opp = Array.isArray(row.opportunities) ? row.opportunities[0] : row.opportunities;
+        if (opp?.name) out.push({ label: opp.name, opportunity_id: row.opportunity_id, tracker_item_id: null });
+      }
+      for (const row of tracker.data ?? []) {
+        if (row.organization_name) out.push({ label: row.organization_name, opportunity_id: null, tracker_item_id: row.id });
+      }
+      const seen = new Set<string>();
+      return out.filter((o) => {
+        const k = o.label.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    },
+  });
+}
+
+export interface HoursLogMoment {
+  id: string;
+  entry_date: string;
+  moment: string;
+  site: string | null;
+}
+
+/** Reflections written in the hours log (experience_entries.moment). Read-only here. */
+export function useHoursLogMoments() {
+  const { userId } = useJournalUser();
+  return useQuery({
+    queryKey: journalKey(userId, "moments"),
+    enabled: !!userId,
+    staleTime: 60_000,
+    queryFn: async (): Promise<HoursLogMoment[]> => {
+      const { data, error } = await supabase
+        .from("experience_entries")
+        .select("id, entry_date, moment, custom_organization_name, opportunities:opportunity_id (name)")
+        .eq("user_id", userId!)
+        .not("moment", "is", null)
+        .order("entry_date", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      return (data ?? [])
+        .filter((r) => (r.moment ?? "").trim().length > 0)
+        .map((r) => {
+          const opp = r.opportunities as { name?: string } | { name?: string }[] | null;
+          const name = Array.isArray(opp) ? opp[0]?.name : opp?.name;
+          return {
+            id: r.id,
+            entry_date: r.entry_date,
+            moment: (r.moment ?? "").trim(),
+            site: name || (r as { custom_organization_name?: string | null }).custom_organization_name || null,
+          };
+        });
+    },
+  });
+}
+
+/** Mutations with optimistic updates; failures revert and toast. */
+/** Thrown by bulkInsert when a chunk fails; `inserted` rows from earlier chunks are already saved. */
+export class PartialInsertError extends Error {
+  constructor(
+    public readonly inserted: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "PartialInsertError";
+  }
+}
+
+export function useJournalMutations() {
+  const { userId } = useJournalUser();
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const key = journalKey(userId, "entries");
+
+  const fail = useCallback(
+    (title: string) => toast({ title, description: "Your change was not saved. Try again.", variant: "destructive" }),
+    [toast],
+  );
+  const refreshSummary = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: journalKey(userId, "summary") });
+  }, [qc, userId]);
+
+  const create = useMutation({
+    mutationFn: async ({ input, source = "web" }: { input: JournalInput; source?: JournalSource }) => {
+      const { data, error } = await supabase
+        .from("journal_entries")
+        .insert({ ...clean(input), user_id: userId!, source })
+        .select(ENTRY_COLUMNS)
+        .single();
+      if (error) throw error;
+      return data as JournalEntry;
+    },
+    onMutate: async ({ input }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<JournalEntry[]>(key);
+      const c = clean(input);
+      const temp: JournalEntry = { id: `tmp-${Date.now()}`, ...c };
+      qc.setQueryData<JournalEntry[]>(key, [temp, ...(prev ?? [])]);
+      return { prev, tempId: temp.id };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx) qc.setQueryData(key, ctx.prev);
+      fail("Couldn't save the entry");
+    },
+    onSuccess: (row, _v, ctx) => {
+      qc.setQueryData<JournalEntry[]>(key, (cur) => (cur ?? []).map((e) => (e.id === ctx?.tempId ? row : e)));
+      trackFeature("journal", "entry_created", {
+        chars: row.body.length,
+        has_title: !!row.title,
+        has_site: !!(row.opportunity_id || row.tracker_item_id || row.experience_label),
+        tag_count: row.tags.length,
+        most_meaningful: row.is_most_meaningful,
+      });
+      refreshSummary();
+    },
+  });
+
+  const update = useMutation({
+    mutationFn: async ({ id, input }: { id: string; input: JournalInput }) => {
+      const { error } = await supabase.from("journal_entries").update(clean(input)).eq("id", id).eq("user_id", userId!);
+      if (error) throw error;
+      return id;
+    },
+    onMutate: async ({ id, input }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<JournalEntry[]>(key);
+      const c = clean(input);
+      qc.setQueryData<JournalEntry[]>(key, (cur) => (cur ?? []).map((e) => (e.id === id ? { ...e, ...c } : e)));
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx) qc.setQueryData(key, ctx.prev);
+      fail("Couldn't update the entry");
+    },
+    onSuccess: (_id, { input }) => {
+      trackFeature("journal", "entry_updated", { chars: input.body.length, most_meaningful: input.is_most_meaningful });
+      refreshSummary();
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("journal_entries").delete().eq("id", id).eq("user_id", userId!);
+      if (error) throw error;
+      return id;
+    },
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<JournalEntry[]>(key);
+      qc.setQueryData<JournalEntry[]>(key, (cur) => (cur ?? []).filter((e) => e.id !== id));
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx) qc.setQueryData(key, ctx.prev);
+      fail("Couldn't delete the entry");
+    },
+    onSuccess: () => {
+      trackFeature("journal", "entry_deleted");
+      refreshSummary();
+    },
+  });
+
+  const bulkInsert = useCallback(
+    async (drafts: JournalDraft[], source: JournalSource): Promise<number> => {
+      if (!userId) throw new Error("Not signed in");
+      let inserted = 0;
+      for (let i = 0; i < drafts.length; i += 100) {
+        const chunk = drafts.slice(i, i + 100).map((d) => {
+          const n = normalizeDraft(d);
+          return {
+            user_id: userId,
+            entry_date: n.entry_date,
+            title: n.title || null,
+            body: n.body,
+            experience_label: n.experience_label,
+            hours: n.hours,
+            tags: n.tags,
+            source,
+          };
+        });
+        const { error } = await supabase.from("journal_entries").insert(chunk);
+        if (error) {
+          void qc.invalidateQueries({ queryKey: key });
+          refreshSummary();
+          throw new PartialInsertError(inserted, error.message);
+        }
+        inserted += chunk.length;
+      }
+      void qc.invalidateQueries({ queryKey: key });
+      refreshSummary();
+      return inserted;
+    },
+    [userId, qc, key, refreshSummary],
+  );
+
+  return useMemo(() => ({ create, update, remove, bulkInsert }), [create, update, remove, bulkInsert]);
+}

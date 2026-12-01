@@ -8,6 +8,7 @@ import {
   Crown,
   Download,
   Eye,
+  UserRoundSearch,
   FileText,
   Footprints,
   LogIn,
@@ -33,6 +34,13 @@ import { AI_LABELS, CHANNEL_LABELS } from "@/lib/analytics/definitions";
 import { exportJson } from "@/lib/analytics/exportCsv";
 import { fmtDate, fmtDateTime, fmtInt, fmtNumber, fmtRelative, humanize } from "@/lib/analytics/format";
 import { useStudentDetail } from "@/lib/analytics/hooks";
+import { useStudentWorkspace } from "@/lib/analytics/useWorkspace";
+import {
+  CompletenessSection,
+  FeatureActivitySection,
+  JournalSection,
+  TrackerSection,
+} from "@/components/analytics/StudentWorkspaceSections";
 
 const EVENT_META: Record<string, { label: string; icon: LucideIcon }> = {
   page_view: { label: "Viewed page", icon: Footprints },
@@ -226,6 +234,8 @@ function FirstTouchCard({ d }: { d: StudentDetail }) {
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const detail = useStudentDetail(id);
+  const workspace = useStudentWorkspace(id);
+  const ws = workspace.data;
   const d = detail.data;
 
   const back = (
@@ -303,6 +313,13 @@ export default function StudentDetailPage() {
           </span>
         }
         actions={
+          <>
+            <Button size="sm" className="h-9 gap-1.5" asChild>
+              <Link to={`/analytics/students/${p.id}/view`}>
+                <UserRoundSearch className="h-4 w-4" aria-hidden="true" />
+                Read-only workspace
+              </Link>
+            </Button>
           <Button
             variant="outline"
             size="sm"
@@ -312,6 +329,7 @@ export default function StudentDetailPage() {
             <Download className="h-4 w-4" aria-hidden="true" />
             Export JSON
           </Button>
+          </>
         }
       />
 
@@ -343,6 +361,19 @@ export default function StudentDetailPage() {
           <FirstTouchCard d={d} />
         </div>
       </div>
+
+      {workspace.isError ? (
+        <ReportError error={workspace.error} onRetry={() => workspace.refetch()} />
+      ) : !ws ? (
+        <Skeleton className="h-40 rounded-2xl" aria-busy="true" />
+      ) : (
+        <div className="grid gap-3">
+          <JournalSection ws={ws} />
+          <TrackerSection ws={ws} />
+          <CompletenessSection p={ws.profile} />
+          <FeatureActivitySection timeline={d.timeline} />
+        </div>
+      )}
 
       <ReportCard title="Activity" bodyClassName="pt-2">
         <Tabs defaultValue="timeline">

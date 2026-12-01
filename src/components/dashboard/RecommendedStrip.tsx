@@ -13,9 +13,6 @@ interface RecommendedStripProps {
   className?: string;
 }
 
-/** Matches `opportunities.slug`: partner clinic that accepts applications on ClinicalHours. */
-const FEATURED_SLUG = "bcs-free-health-clinic";
-
 export function RecommendedStrip({ savedOpportunityIds, onSave, className }: RecommendedStripProps) {
   const { opportunities, loading } = useOpportunities({
     userLocation: null,
@@ -51,15 +48,6 @@ export function RecommendedStrip({ savedOpportunityIds, onSave, className }: Rec
       }
     >
       <ul className="divide-y divide-border border-y border-border">
-        <li className="py-2.5">
-          <Link to={`/opportunities/${FEATURED_SLUG}`} className="text-ui font-semibold text-foreground hover:underline">
-            BCS Free Health Clinic
-          </Link>
-          <p className="text-meta text-muted-foreground">
-            <span className="text-indigo">Free clinic</span> · College Station, TX · You can apply on ClinicalHours
-          </p>
-        </li>
-
         {loading
           ? Array.from({ length: 3 }).map((_, i) => (
               <li key={i} className="space-y-1.5 py-2.5" aria-hidden="true">

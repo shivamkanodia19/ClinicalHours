@@ -3,7 +3,7 @@ import type React from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { HelmetProvider } from "react-helmet-async";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -93,8 +93,12 @@ const AnalyticsAcquisitionPage = lazyRetry(() => import("./pages/analytics/Acqui
 const AnalyticsContentPage = lazyRetry(() => import("./pages/analytics/ContentPage"));
 const AnalyticsRetentionPage = lazyRetry(() => import("./pages/analytics/RetentionPage"));
 const HospitalAdmin = lazyRetry(() => import("./pages/HospitalAdmin"));
-const MyApplications = lazyRetry(() => import("./pages/MyApplications"));
-const HospitalApplyPage = lazyRetry(() => import("./pages/HospitalApplyPage"));
+const Journal = lazyRetry(() => import("./pages/Journal"));
+const Tracker = lazyRetry(() => import("./pages/Tracker"));
+const ApplicationKit = lazyRetry(() => import("./pages/ApplicationKit"));
+const Unsubscribe = lazyRetry(() => import("./pages/Unsubscribe"));
+const AnalyticsEmailPage = lazyRetry(() => import("./pages/analytics/EmailPage"));
+const AnalyticsStudentWorkspacePage = lazyRetry(() => import("./pages/analytics/StudentWorkspacePage"));
 const PendingApproval = lazyRetry(() => import("./pages/PendingApproval"));
 const NotFound = lazyRetry(() => import("./pages/NotFound"));
 const GoogleAuthCallback = lazyRetry(() => import("./pages/GoogleAuthCallback"));
@@ -119,7 +123,6 @@ const WaitlistModule = lazyRetry(() => import("./components/clinic-dashboard/wai
 // Legacy /volunteer-tracker routes redirect to /team?tab=tracker.
 const WaitlistPage = lazyRetry(() => import("./components/waitlist/WaitlistPage"));
 const ClinicOnboard = lazyRetry(() => import("./pages/ClinicOnboard"));
-const PositionApplyPage = lazyRetry(() => import("./pages/PositionApplyPage"));
 const HospitalDashboardRedirect = lazyRetry(() => import("./components/HospitalDashboardRedirect"));
 
 // Premium feature pages
@@ -159,6 +162,11 @@ function KeyboardShortcuts() {
   return null;
 }
 
+function ApplyRedirect() {
+  const { slug } = useParams<{ slug: string }>();
+  return <Navigate to={slug ? `/opportunities/${slug}` : "/opportunities"} replace />;
+}
+
 function AppContent() {
   return (
     <>
@@ -183,7 +191,11 @@ function AppContent() {
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Settings />} />
               <Route path="/dashboard" element={<StudentOnlyRoute><Dashboard /></StudentOnlyRoute>} />
-              <Route path="/my-applications" element={<StudentOnlyRoute skeleton="list"><MyApplications /></StudentOnlyRoute>} />
+              <Route path="/journal" element={<StudentOnlyRoute skeleton="list"><Journal /></StudentOnlyRoute>} />
+              <Route path="/tracker" element={<StudentOnlyRoute skeleton="list"><Tracker /></StudentOnlyRoute>} />
+              <Route path="/kit" element={<StudentOnlyRoute skeleton="detail"><ApplicationKit /></StudentOnlyRoute>} />
+              <Route path="/my-applications" element={<Navigate to="/tracker" replace />} />
+              <Route path="/unsubscribe" element={<Unsubscribe />} />
               <Route path="/map" element={<MapView />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
@@ -213,6 +225,8 @@ function AppContent() {
                 <Route index element={<AnalyticsOverviewPage />} />
                 <Route path="students" element={<AnalyticsStudentsPage />} />
                 <Route path="students/:id" element={<AnalyticsStudentDetailPage />} />
+                <Route path="students/:id/view" element={<AnalyticsStudentWorkspacePage />} />
+                <Route path="email" element={<AnalyticsEmailPage />} />
                 <Route path="acquisition" element={<AnalyticsAcquisitionPage />} />
                 <Route path="content" element={<AnalyticsContentPage />} />
                 <Route path="retention" element={<AnalyticsRetentionPage />} />
@@ -221,7 +235,8 @@ function AppContent() {
                 <Route path="events" element={<Navigate to="/analytics/content" replace />} />
                 <Route path="cohorts" element={<Navigate to="/analytics/retention" replace />} />
               </Route>
-              <Route path="/opportunities/:slug/apply" element={<StudentOnlyRoute skeleton="detail"><HospitalApplyPage /></StudentOnlyRoute>} />
+              {/* Student-side apply pages are retired: send people to the directory listing instead. */}
+              <Route path="/opportunities/:slug/apply" element={<ApplyRedirect />} />
               <Route
                 path="/opportunities/:slug/admin"
                 element={
@@ -291,7 +306,7 @@ function AppContent() {
               {/* Existing staff onboarding link */}
               <Route path="/clinic-onboard/:clinicId" element={<ClinicOnboard />} />
               {/* Student application form for a position */}
-              <Route path="/apply/:positionId" element={<PositionApplyPage />} />
+              <Route path="/apply/:positionId" element={<Navigate to="/opportunities" replace />} />
               {/* Premium features */}
               <Route path="/premium" element={<Premium />} />
               <Route path="/premium/purchase" element={<PremiumPurchase />} />

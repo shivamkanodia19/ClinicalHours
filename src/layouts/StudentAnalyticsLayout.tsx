@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { ArrowLeft, BarChart3, LayoutDashboard, Megaphone, Repeat, Search, Users, Wrench } from "lucide-react";
+import { ArrowLeft, BarChart3, LayoutDashboard, Mail, Megaphone, Repeat, Search, Users, Wrench } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ import { DataHealthStrip } from "@/components/analytics/DataHealthStrip";
  *   /analytics/content      Content & search
  *   /analytics/students     Students (+ /:id detail)
  *   /analytics/retention    Retention
+ *   /analytics/email        Mass email composer + history
  * Legacy /analytics/reports, /events and /cohorts redirect to the above.
  */
 const NAV = [
@@ -23,6 +24,7 @@ const NAV = [
   { to: "/analytics/content", label: "Content & search", icon: Search },
   { to: "/analytics/students", label: "Students", icon: Users },
   { to: "/analytics/retention", label: "Retention", icon: Repeat },
+  { to: "/analytics/email", label: "Email", icon: Mail },
 ];
 
 export default function StudentAnalyticsLayout() {

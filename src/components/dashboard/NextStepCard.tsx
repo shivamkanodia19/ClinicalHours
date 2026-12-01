@@ -76,7 +76,7 @@ export function NextStepCard({
         steps.push({
           id: "first-save",
           title: "Save a place you'd like to call",
-          body: "Pick a hospital, clinic or hospice near you. It'll show up here so you can track where you are with it.",
+          body: "Pick a hospital, clinic or hospice near you. It goes on your tracker so you can follow up on your own schedule.",
           cta: "Browse places near you",
           href: "/opportunities",
           setup: true,
@@ -93,10 +93,10 @@ export function NextStepCard({
       if (reflectionCount === 0)
         steps.push({
           id: "first-reflection",
-          title: "Write a few lines about a recent shift",
-          body: "One patient or moment you remember. When you write your essays, these notes are what you'll draw on.",
-          cta: "Write a reflection",
-          href: "/hours",
+          title: "Start your journal with a recent shift",
+          body: "One patient or moment you remember. When you write your essays, these entries are what you'll draw on.",
+          cta: "Open your journal",
+          href: "/journal",
           setup: true,
         });
       if (!isPremium)

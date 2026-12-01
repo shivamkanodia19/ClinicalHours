@@ -19,7 +19,6 @@ interface HospitalCardProps {
   isSavedLoading?: boolean;
   isSaving?: boolean;
   isActive?: boolean;
-  hasDirectApply?: boolean;
   onToggleSave: (id: string) => void;
   onHover?: (id: string | null) => void;
 }
@@ -36,7 +35,6 @@ export const HospitalCard = memo(function HospitalCard({
   isSavedLoading = false,
   isSaving = false,
   isActive = false,
-  hasDirectApply = false,
   onToggleSave,
   onHover,
 }: HospitalCardProps) {
@@ -78,13 +76,8 @@ export const HospitalCard = memo(function HospitalCard({
           {distance && <> · <span className="tabular-nums">{distance}</span></>}
         </p>
 
-        {(hours || reqs.length > 0 || rated || checked || hasDirectApply) && (
+        {(hours || reqs.length > 0 || rated || checked) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
-            {hasDirectApply && (
-              <span className="inline-flex items-center rounded-sm bg-success-soft px-1.5 py-0.5 font-medium text-success">
-                Apply on ClinicalHours
-              </span>
-            )}
             {hours && <span className="tabular-nums">{hours}</span>}
             {reqs.map((r) => (
               <span key={r} className="max-w-[14rem] truncate">

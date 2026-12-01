@@ -1,4 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import type { HourEntry } from "./types";
 import { parseDay } from "./types";
 
@@ -37,6 +39,55 @@ export function readApplyYear(): number | null {
 
 export function writeApplyYear(year: number | null) {
   writeInt(APPLY_YEAR_KEY, year);
+}
+
+/**
+ * Application year for the signed-in student lives in profiles.application_cycle; localStorage
+ * is the guest fallback and a cache so the dashboard can read it synchronously.
+ */
+export async function fetchApplyYear(userId: string): Promise<number | null> {
+  const { data, error } = await supabase.from("profiles").select("application_cycle").eq("id", userId).maybeSingle();
+  if (error) return readApplyYear();
+  const y = data?.application_cycle && data.application_cycle >= 2024 ? data.application_cycle : null;
+  // Keep the cache in step with the account, but never wipe a guest-chosen year for a signed-in user with none.
+  if (y) writeApplyYear(y);
+  return y ?? readApplyYear();
+}
+
+/** Writes localStorage always and profiles.application_cycle when signed in. Resolves false if the DB write failed. */
+export async function saveApplyYear(userId: string | null | undefined, year: number | null): Promise<boolean> {
+  writeApplyYear(year);
+  if (!userId) return true;
+  const { error } = await supabase.from("profiles").update({ application_cycle: year }).eq("id", userId);
+  return !error;
+}
+
+/** Application year (account value when signed in, localStorage for guests), with a setter. */
+export function useApplyYear() {
+  const { user, isGuest } = useAuth();
+  const userId = !isGuest ? user?.id : undefined;
+  const [year, setYearState] = useState<number | null>(() => readApplyYear());
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    void fetchApplyYear(userId).then((y) => {
+      if (!cancelled) setYearState(y);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+  const setYear = useCallback(
+    async (y: number | null) => {
+      const prev = year;
+      setYearState(y);
+      const ok = await saveApplyYear(userId, y);
+      if (!ok) setYearState(prev);
+      return ok;
+    },
+    [userId, year],
+  );
+  return { applyYear: year, setApplyYear: setYear };
 }
 
 /** Per-browser hours goal (localStorage), with a setter. */
