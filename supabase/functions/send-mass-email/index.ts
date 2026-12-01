@@ -19,7 +19,6 @@ const FROM = "ClinicalHours <updates@clinicalhours.org>";
 const SITE = "https://clinicalhours.org";
 const BATCH_SIZE = 100;
 const PAGE = 1000;
-const MAX_EVENT_PAGES = 300;
 
 type Action = "preview" | "test" | "send";
 
@@ -119,24 +118,19 @@ async function hospitalUserIds(admin: Admin): Promise<Set<string>> {
 }
 
 async function activeUserIds(admin: Admin, days: number): Promise<Set<string>> {
-  const since = new Date(Date.now() - days * 86_400_000).toISOString();
-  const ids = new Set<string>();
-  for (let page = 0; ; page++) {
-    if (page >= MAX_EVENT_PAGES) throw new Error("Activity window too large to resolve; use a shorter window");
-    const { data, error } = await admin
-      .from("tracking_events")
-      .select("user_id")
-      .not("user_id", "is", null)
-      .eq("is_bot", false)
-      .eq("is_internal", false)
-      .gte("created_at", since)
-      .order("id")
-      .range(page * PAGE, page * PAGE + PAGE - 1);
-    if (error) throw new Error("Failed to load activity");
-    for (const r of data ?? []) ids.add(r.user_id);
-    if (!data || data.length < PAGE) break;
+  const { data, error } = await admin.rpc("admin_active_user_ids", { p_days: days });
+  if (error) throw new Error("Failed to load activity");
+  return new Set(((data ?? []) as string[]).filter(Boolean));
+}
+
+async function unsubscribeTokens(admin: Admin, ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += PAGE) {
+    const { data, error } = await admin.rpc("ensure_email_unsubscribe_tokens", { p_user_ids: ids.slice(i, i + PAGE) });
+    if (error) throw new Error("Failed to load unsubscribe tokens");
+    for (const r of (data ?? []) as Array<{ r_user_id: string; r_token: string }>) out.set(r.r_user_id, r.r_token);
   }
-  return ids;
+  return out;
 }
 
 async function resolveRecipients(admin: Admin, a: Audience): Promise<Recipient[]> {
@@ -146,9 +140,9 @@ async function resolveRecipients(admin: Admin, a: Audience): Promise<Recipient[]
     a.active_within_days ? activeUserIds(admin, a.active_within_days) : Promise.resolve(null),
   ]);
 
-  const profiles: Array<{ id: string; full_name: string | null; email_unsubscribe_token: string }> = [];
+  const profiles: Array<{ id: string; full_name: string | null }> = [];
   for (let offset = 0; ; offset += PAGE) {
-    let q = admin.from("profiles").select("id, full_name, email_unsubscribe_token").order("id");
+    let q = admin.from("profiles").select("id, full_name").order("id");
     if (a.base === "opted_in") q = q.eq("email_opt_in", true);
     if (a.graduation_years?.length) q = q.in("graduation_year", a.graduation_years);
     if (a.application_cycles?.length) q = q.in("application_cycle", a.application_cycles);
@@ -178,15 +172,17 @@ async function resolveRecipients(admin: Admin, a: Audience): Promise<Recipient[]
     if (users.length < PAGE || emails.size === wanted.size) break;
   }
 
+  const tokens = await unsubscribeTokens(admin, [...emails.keys()]);
   const seen = new Set<string>();
   const out: Recipient[] = [];
   for (const [id, p] of wanted) {
     const email = emails.get(id);
-    if (!email) continue;
+    const token = tokens.get(id);
+    if (!email || !token) continue;
     const key = email.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ id, email, firstName: firstNameOf(p.full_name), token: p.email_unsubscribe_token });
+    out.push({ id, email, firstName: firstNameOf(p.full_name), token });
   }
   return out;
 }
@@ -304,14 +300,15 @@ const handler = async (req: Request): Promise<Response> => {
       if (!user.email) return json({ success: false, error: "Your account has no email" }, 400, cors);
       const { data: prof } = await admin
         .from("profiles")
-        .select("full_name, email_unsubscribe_token")
+        .select("full_name")
         .eq("id", user.id)
         .maybeSingle();
+      const myToken = (await unsubscribeTokens(admin, [user.id])).get(user.id);
       const me: Recipient = {
         id: user.id,
         email: user.email,
         firstName: firstNameOf(prof?.full_name ?? null),
-        token: prof?.email_unsubscribe_token ?? "00000000-0000-0000-0000-000000000000",
+        token: myToken ?? "00000000-0000-0000-0000-000000000000",
       };
       const subj = `[TEST] ${subject}`;
       const result = await sendBatch([buildEmail(me, subj, body, audience.base, false)]);

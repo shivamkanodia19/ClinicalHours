@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { trackFeature } from "@/lib/tracking";
 import { normalizeDraft } from "@/lib/journal/parse";
-import type { JournalDraft, JournalEntry, JournalSource } from "@/lib/journal/types";
+import { MAX_MEANINGFUL, type JournalDraft, type JournalEntry, type JournalSource } from "@/lib/journal/types";
 
 const ENTRY_COLUMNS =
   "id, entry_date, title, body, experience_label, opportunity_id, tracker_item_id, hours, tags, is_most_meaningful, source, created_at";
@@ -300,9 +300,21 @@ export function useJournalMutations() {
     async (drafts: JournalDraft[], source: JournalSource): Promise<number> => {
       if (!userId) throw new Error("Not signed in");
       let inserted = 0;
+      // Imports of our own exports can carry Most Meaningful flags; keep the AMCAS limit.
+      let meaningfulLeft = 0;
+      if (drafts.some((d) => d.is_most_meaningful)) {
+        const { count } = await supabase
+          .from("journal_entries")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .eq("is_most_meaningful", true);
+        meaningfulLeft = Math.max(0, MAX_MEANINGFUL - (count ?? MAX_MEANINGFUL));
+      }
       for (let i = 0; i < drafts.length; i += 100) {
         const chunk = drafts.slice(i, i + 100).map((d) => {
           const n = normalizeDraft(d);
+          const meaningful = !!n.is_most_meaningful && meaningfulLeft > 0;
+          if (meaningful) meaningfulLeft--;
           return {
             user_id: userId,
             entry_date: n.entry_date,
@@ -311,6 +323,7 @@ export function useJournalMutations() {
             experience_label: n.experience_label,
             hours: n.hours,
             tags: n.tags,
+            is_most_meaningful: meaningful,
             source,
           };
         });

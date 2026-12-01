@@ -1334,6 +1334,54 @@ export type Database = {
           },
         ]
       }
+      email_unsubscribe_tokens: {
+        Row: {
+          created_at: string
+          token: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          token?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          token?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_unsubscribe_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "admin_student_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_unsubscribe_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "analytics_students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_unsubscribe_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "email_unsubscribe_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "public_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       email_verification_tokens: {
         Row: {
           created_at: string | null
@@ -2843,7 +2891,6 @@ export type Database = {
           created_at: string
           dashboard_tutorial_complete: boolean
           email_opt_in: boolean | null
-          email_unsubscribe_token: string
           email_verified: boolean | null
           full_name: string
           gpa: number | null
@@ -2878,7 +2925,6 @@ export type Database = {
           created_at?: string
           dashboard_tutorial_complete?: boolean
           email_opt_in?: boolean | null
-          email_unsubscribe_token?: string
           email_verified?: boolean | null
           full_name: string
           gpa?: number | null
@@ -2912,7 +2958,6 @@ export type Database = {
           created_at?: string
           dashboard_tutorial_complete?: boolean
           email_opt_in?: boolean | null
-          email_unsubscribe_token?: string
           email_verified?: boolean | null
           full_name?: string
           gpa?: number | null
@@ -4305,6 +4350,7 @@ export type Database = {
         }[]
       }
       add_admin_by_email: { Args: { admin_email: string }; Returns: boolean }
+      admin_active_user_ids: { Args: { p_days: number }; Returns: string[] }
       admin_get_student_workspace: {
         Args: { p_user_id: string }
         Returns: Json
@@ -4375,6 +4421,13 @@ export type Database = {
         Returns: string
       }
       email_unsubscribe: { Args: { p_token: string }; Returns: boolean }
+      ensure_email_unsubscribe_tokens: {
+        Args: { p_user_ids: string[] }
+        Returns: {
+          r_token: string
+          r_user_id: string
+        }[]
+      }
       get_acquisition: {
         Args: { p_since?: string; p_until?: string }
         Returns: Json
@@ -4661,6 +4714,7 @@ export type Database = {
         }
         Returns: string
       }
+      tracker_directory_status: { Args: { p_slugs: string[] }; Returns: Json }
     }
     Enums: {
       acceptance_likelihood: "high" | "medium" | "low"

@@ -17,7 +17,7 @@ interface LegacyItem {
   submittedAt: string;
 }
 
-// Same mapping as src/pages/MyApplications.tsx
+// Application status labels (formerly on the My Applications page)
 const LEGACY_STATUS: Record<string, ApplicationStatus> = {
   submitted: "new",
   in_review: "under_review",

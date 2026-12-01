@@ -30,6 +30,8 @@ export interface JournalDraft {
   experience_label: string | null;
   hours: number | null;
   tags: string[];
+  /** Set only by imports of our own exports (CSV column / Markdown meta line). */
+  is_most_meaningful?: boolean;
 }
 
 /** A saved entry (subset of the table row used by the UI and exports). */

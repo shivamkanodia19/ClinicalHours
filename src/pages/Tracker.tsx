@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TrackerGrid } from "@/components/tracker/TrackerGrid";
+import { DirectoryStatusProvider } from "@/components/tracker/DirectoryStatus";
 import { TrackerCards } from "@/components/tracker/TrackerCards";
 import { AddFromClinicalHours } from "@/components/tracker/AddFromClinicalHours";
 import { ImportButton } from "@/components/tracker/ImportDialog";
@@ -87,102 +88,106 @@ export default function Tracker() {
 
   const gridActions = { updateCell: actions.updateCell, deleteRow: actions.deleteRow, addCustom: actions.addCustom };
 
+  const directorySlugs = useMemo(() => rows.map((r) => (r.kind === "clinicalhours" ? r.slug : null)), [rows]);
+
   return (
-    <PageShell>
-      <SEO title="Application tracker" path="/tracker" noindex />
-      <PageHeader title="Your applications" size="app" className="mb-3 md:mb-4" />
+    <DirectoryStatusProvider slugs={directorySlugs}>
+      <PageShell>
+        <SEO title="Application tracker" path="/tracker" noindex />
+        <PageHeader title="Your applications" size="app" className="mb-3 md:mb-4" />
 
-      {!signedIn ? (
-        <EmptyState
-          variant="plain"
-          size="sm"
-          title="Sign in to keep your application tracker"
-          description="Save sites, add your own clinics and track deadlines and follow-ups."
-          action={
-            <Button asChild size="sm">
-              <Link to="/auth?redirect=/tracker">Sign in</Link>
-            </Button>
-          }
-        />
-      ) : isLoading ? (
-        <TableSkeleton />
-      ) : isError ? (
-        <EmptyState
-          variant="plain"
-          size="sm"
-          title="Couldn't load your tracker"
-          action={
-            <Button size="sm" variant="secondary" onClick={() => void refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          <p className="mb-2 overflow-x-auto whitespace-nowrap text-ui text-muted-foreground" aria-label="Summary">
-            <span className="font-medium text-foreground tabular-nums">{rows.length}</span> {rows.length === 1 ? "site" : "sites"}
-            {STATUS_LANES.map((l) => {
-              const n = l.statuses.reduce((s, k) => s + counts[k], 0);
-              return n > 0 ? (
-                <span key={l.key}>
-                  {" · "}
-                  <span className="tabular-nums">{n}</span> {l.label.toLowerCase()}
-                </span>
-              ) : null;
-            })}
-            {next && (
-              <span>
-                {" · "}Next deadline: <span className="text-foreground">{next.row.name}</span>, {formatShortDate(next.date)}
-              </span>
-            )}
-          </p>
-
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[10rem] flex-1 sm:max-w-xs">
-              <Search className="pointer-events-none absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search your tracker" className="h-8 pl-7" />
-            </div>
-            <Select value={status} onValueChange={(v) => setStatus(v as TrackerStatus | "all")}>
-              <SelectTrigger className="h-8 w-[9.5rem]" aria-label="Filter by status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                {TRACKER_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="ml-auto flex flex-wrap items-center gap-1">
-              <AddFromClinicalHours existingOpportunityIds={existingOppIds} onAdd={actions.addSaved} />
-              <ImportButton onImport={actions.importRows} />
-              <Button size="sm" variant="ghost" onClick={exportCsv} disabled={visible.length === 0}>
-                <Download className="mr-1 h-3.5 w-3.5" aria-hidden />
-                Export CSV
+        {!signedIn ? (
+          <EmptyState
+            variant="plain"
+            size="sm"
+            title="Sign in to keep your application tracker"
+            description="Save sites, add your own clinics and track deadlines and follow-ups."
+            action={
+              <Button asChild size="sm">
+                <Link to="/auth?redirect=/tracker">Sign in</Link>
               </Button>
-            </div>
-          </div>
-
-          {rows.length > 0 && visible.length === 0 && (
-            <p className="mb-2 text-ui text-muted-foreground">
-              No rows match.{" "}
-              <button type="button" className="link" onClick={() => { setQuery(""); setStatus("all"); }}>
-                Clear filters
-              </button>
+            }
+          />
+        ) : isLoading ? (
+          <TableSkeleton />
+        ) : isError ? (
+          <EmptyState
+            variant="plain"
+            size="sm"
+            title="Couldn't load your tracker"
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <p className="mb-2 overflow-x-auto whitespace-nowrap text-ui text-muted-foreground" aria-label="Summary">
+              <span className="font-medium text-foreground tabular-nums">{rows.length}</span> {rows.length === 1 ? "site" : "sites"}
+              {STATUS_LANES.map((l) => {
+                const n = l.statuses.reduce((s, k) => s + counts[k], 0);
+                return n > 0 ? (
+                  <span key={l.key}>
+                    {" · "}
+                    <span className="tabular-nums">{n}</span> {l.label.toLowerCase()}
+                  </span>
+                ) : null;
+              })}
+              {next && (
+                <span>
+                  {" · "}Next deadline: <span className="text-foreground">{next.row.name}</span>, {formatShortDate(next.date)}
+                </span>
+              )}
             </p>
-          )}
 
-          {narrow ? (
-            <TrackerCards rows={visible} actions={gridActions} today={today} />
-          ) : (
-            <TrackerGrid rows={visible} sort={sort} dir={dir} onSort={onSort} actions={gridActions} today={today} />
-          )}
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[10rem] flex-1 sm:max-w-xs">
+                <Search className="pointer-events-none absolute left-2 top-2.5 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search your tracker" className="h-8 pl-7" />
+              </div>
+              <Select value={status} onValueChange={(v) => setStatus(v as TrackerStatus | "all")}>
+                <SelectTrigger className="h-8 w-[9.5rem]" aria-label="Filter by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  {TRACKER_STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="ml-auto flex flex-wrap items-center gap-1">
+                <AddFromClinicalHours existingOpportunityIds={existingOppIds} onAdd={actions.addSaved} />
+                <ImportButton onImport={actions.importRows} />
+                <Button size="sm" variant="ghost" onClick={exportCsv} disabled={visible.length === 0}>
+                  <Download className="mr-1 h-3.5 w-3.5" aria-hidden />
+                  Export CSV
+                </Button>
+              </div>
+            </div>
 
-          <LegacyApplications />
-        </>
-      )}
-    </PageShell>
+            {rows.length > 0 && visible.length === 0 && (
+              <p className="mb-2 text-ui text-muted-foreground">
+                No rows match.{" "}
+                <button type="button" className="link" onClick={() => { setQuery(""); setStatus("all"); }}>
+                  Clear filters
+                </button>
+              </p>
+            )}
+
+            {narrow ? (
+              <TrackerCards rows={visible} actions={gridActions} today={today} />
+            ) : (
+              <TrackerGrid rows={visible} sort={sort} dir={dir} onSort={onSort} actions={gridActions} today={today} />
+            )}
+
+            <LegacyApplications />
+          </>
+        )}
+      </PageShell>
+    </DirectoryStatusProvider>
   );
 }

@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -44,19 +45,50 @@ function parse(res: unknown): DirApplication | null {
   };
 }
 
-export function useDirectoryStatus(slug: string | null) {
-  return useQuery({
-    queryKey: ["directory-status", slug],
-    enabled: !!slug,
+type StatusMap = Record<string, DirApplication | null>;
+interface BatchState {
+  map: StatusMap | undefined;
+  isFetching: boolean;
+  isError: boolean;
+}
+const SLUG_RE = /^[a-z0-9-]{3,120}$/;
+const DirectoryStatusContext = createContext<BatchState | null>(null);
+
+/** Loads directory status for every slug in one request (tracker_directory_status, max 200). */
+export function DirectoryStatusProvider({ slugs, children }: { slugs: Array<string | null>; children: ReactNode }) {
+  // Same slug rule as mcp_get_opportunity; other slugs can't have directory status.
+  const key = useMemo(() => [...new Set(slugs.filter((s): s is string => !!s && SLUG_RE.test(s)))].sort(), [slugs]);
+  const q = useQuery({
+    queryKey: ["directory-status-batch", key],
+    enabled: key.length > 0,
     staleTime: 60 * 60 * 1000,
     gcTime: 2 * 60 * 60 * 1000,
     retry: 1,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("mcp_get_opportunity", { p_slug: slug as string });
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<StatusMap> => {
+      const { data, error } = await supabase.rpc("tracker_directory_status", { p_slugs: key });
       if (error) throw error;
-      return parse(data);
+      const obj = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      return Object.fromEntries(key.map((s) => [s, parse(obj[s])]));
     },
   });
+  // A failed refetch (e.g. after adding a row) keeps the statuses that already loaded.
+  const lastGood = useRef<StatusMap | undefined>(undefined);
+  if (q.data && !q.isPlaceholderData) lastGood.current = q.data;
+  const map = q.data ?? lastGood.current;
+  const value = useMemo(() => ({ map, isFetching: q.isFetching, isError: q.isError }), [map, q.isFetching, q.isError]);
+  return <DirectoryStatusContext.Provider value={value}>{children}</DirectoryStatusContext.Provider>;
+}
+
+function useDirectoryStatus(slug: string | null) {
+  const ctx = useContext(DirectoryStatusContext);
+  if (!slug || !ctx) return { data: null, isLoading: false, isError: !ctx && !!slug };
+  const known = ctx.map && slug in ctx.map;
+  return {
+    data: known ? ctx.map![slug] : null,
+    isLoading: !known && ctx.isFetching,
+    isError: !known && !ctx.isFetching && ctx.isError,
+  };
 }
 
 export function DirectoryStatusChip({ slug }: { slug: string | null }) {

@@ -54,6 +54,7 @@ function finish(draft: Partial<JournalDraft> & { entry_date: string }): JournalD
     experience_label: draft.experience_label ?? null,
     hours: draft.hours ?? null,
     tags: draft.tags ?? [],
+    is_most_meaningful: draft.is_most_meaningful,
   });
 }
 
@@ -77,6 +78,7 @@ export function normalizeDraft(d: JournalDraft): JournalDraft {
     experience_label: label,
     hours,
     tags,
+    ...(d.is_most_meaningful ? { is_most_meaningful: true } : {}),
   };
 }
 
@@ -104,7 +106,7 @@ function finishAll(draft: Partial<JournalDraft> & { entry_date: string }): Journ
     rest = rest.slice(cut).trim();
     if (!chunk) continue;
     const title = part === 0 ? baseTitle : `${baseTitle || "Entry"} (cont.)`.slice(0, MAX_TITLE);
-    out.push(finish({ ...draft, title, body: chunk }));
+    out.push(finish({ ...draft, title, body: chunk, is_most_meaningful: part === 0 ? draft.is_most_meaningful : false }));
     part++;
   }
   return out;
@@ -114,6 +116,38 @@ interface Section {
   date: string | null;
   title: string;
   lines: string[];
+}
+
+type SectionMeta = Partial<Pick<JournalDraft, "experience_label" | "hours" | "tags" | "is_most_meaningful">>;
+
+/**
+ * Our Markdown export writes `*Site: X | Hours: 2 | Tags: a, b | Most Meaningful*` under each heading.
+ * Read it back only when every part is one we write, so a student's own italic line stays in the body.
+ */
+function takeMetaLine(lines: string[]): SectionMeta {
+  const i = lines.findIndex((l) => l.trim() !== "");
+  const m = i >= 0 ? /^\*([^*].*[^*]|[^*])\*$/.exec(lines[i].trim()) : null;
+  if (!m) return {};
+  const meta: SectionMeta = {};
+  for (const part of m[1].split(" | ")) {
+    const kv = /^(Site|Hours|Tags):\s*(.*)$/.exec(part.trim());
+    if (part.trim() === "Most Meaningful") meta.is_most_meaningful = true;
+    else if (kv?.[1] === "Site") meta.experience_label = kv[2];
+    else if (kv?.[1] === "Hours" && /^\d+(\.\d+)?$/.test(kv[2])) meta.hours = parseFloat(kv[2]);
+    else if (kv?.[1] === "Tags") meta.tags = splitTags(kv[2]);
+    else return {};
+  }
+  lines.splice(i, 1);
+  return meta;
+}
+
+function sectionDrafts(s: Section, fallback: string, isPreamble: boolean): JournalDraft[] {
+  // A preamble that is only a top-level title ("# Clinical journal") is not an entry.
+  if (isPreamble && s.lines.every((l) => !l.trim() || /^#\s+\S/.test(l.trim()))) return [];
+  const meta = takeMetaLine(s.lines);
+  const body = s.lines.join("\n").trim();
+  if (!body && !s.title) return [];
+  return finishAll({ entry_date: s.date ?? fallback, title: s.title, body, ...meta });
 }
 
 /**
@@ -132,13 +166,7 @@ export function splitByDates(text: string, opts: SplitOptions = {}): JournalDraf
     else sections[sections.length - 1].lines.push(line);
   }
 
-  const out: JournalDraft[] = [];
-  for (const s of sections) {
-    const body = s.lines.join("\n").trim();
-    if (!body && !s.title) continue;
-    out.push(...finishAll({ entry_date: s.date ?? fallback, title: s.title, body }));
-  }
-  return out;
+  return sections.flatMap((s, i) => sectionDrafts(s, fallback, i === 0 && sections.length > 1));
 }
 
 /** Number of date header lines in the text. */
@@ -168,13 +196,7 @@ export function splitByHeadings(text: string, opts: SplitOptions = {}): JournalD
     }
   }
 
-  const out: JournalDraft[] = [];
-  for (const s of sections) {
-    const body = s.lines.join("\n").trim();
-    if (!body && !s.title) continue;
-    out.push(...finishAll({ entry_date: s.date ?? fallback, title: s.title, body }));
-  }
-  return out;
+  return sections.flatMap((s, i) => sectionDrafts(s, fallback, i === 0 && sections.length > 1));
 }
 
 /**
@@ -196,7 +218,10 @@ export function splitDocument(text: string, opts: SplitOptions = {}): JournalDra
 // ---------------------------------------------------------------------------
 
 export type CsvField = "date" | "title" | "body" | "site" | "hours" | "tags";
-export type CsvMapping = Record<CsvField, string | null>;
+export type CsvMapping = Record<CsvField, string | null> & {
+  /** Our own export's most_meaningful column; detected automatically, not user-mappable. */
+  meaningful?: string | null;
+};
 
 const COLUMN_ALIASES: Record<CsvField, string[]> = {
   date: ["date", "entry date", "entry_date", "day", "when"],
@@ -222,6 +247,8 @@ export function detectCsvMapping(headers: string[]): CsvMapping {
       }
     }
   });
+  const meaningful = headers.find((h) => !used.has(h) && /^most[ _-]?meaningful$/i.test(h.trim()));
+  if (meaningful) mapping.meaningful = meaningful;
   return mapping;
 }
 
@@ -255,7 +282,9 @@ export function parseCsvRows(
 ): JournalDraft[] {
   const ref = opts.ref ?? new Date();
   const fallback = opts.defaultDate ?? todayISO(ref);
-  const get = (row: Record<string, string>, col: string | null) => (col ? String(row[col] ?? "").trim() : "");
+  // Undo the leading ' our CSV export adds to formula-looking cells (=, +, -, @).
+  const get = (row: Record<string, string>, col: string | null | undefined) =>
+    col ? String(row[col] ?? "").replace(/^'(?=[=+\-@\t\r])/, "").trim() : "";
 
   const out: JournalDraft[] = [];
   for (const row of rows) {
@@ -273,6 +302,7 @@ export function parseCsvRows(
         experience_label: get(row, mapping.site) || null,
         hours,
         tags: splitTags(get(row, mapping.tags)),
+        is_most_meaningful: /^(yes|true|1|x)$/i.test(get(row, mapping.meaningful)),
       }),
     );
   }
