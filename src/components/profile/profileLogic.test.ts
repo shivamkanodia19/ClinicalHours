@@ -61,6 +61,14 @@ describe("benchmarkView", () => {
     const v = benchmarkView({ graduation_year: 2028, cohort_size: 30, my_hours: 90, median_hours: 60, percentile: 72.4 });
     expect(v).toEqual({ kind: "cohort", percentile: 72, classYear: 2028, median: 60 });
   });
+  it("no hours logged -> bands, never 'ahead of 0%'", () => {
+    const v = benchmarkView({ graduation_year: 2028, cohort_size: 44, my_hours: 0, median_hours: 0, percentile: 0 });
+    expect(v).toEqual({ kind: "bands", hours: 0, nextBand: 100, reached: [] });
+  });
+  it("median 0 cohort -> bands", () => {
+    const v = benchmarkView({ graduation_year: 2028, cohort_size: 44, my_hours: 12, median_hours: 0, percentile: 90 });
+    expect(v.kind).toBe("bands");
+  });
   it("all bands reached", () => {
     const v = benchmarkView({ graduation_year: 2028, cohort_size: 0, my_hours: 300 });
     expect(v).toEqual({ kind: "bands", hours: 300, nextBand: null, reached: [100, 150, 250] });

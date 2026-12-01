@@ -169,7 +169,8 @@ export function benchmarkView(b: BenchmarkData | null | undefined, myHoursFallba
   if (!b || !b.graduation_year) return { kind: "need_year" };
   const cohort = b.cohort_size ?? 0;
   const hours = Number(b.my_hours ?? myHoursFallback) || 0;
-  if (cohort < MIN_COHORT || b.percentile == null) {
+  // Zero data (no hours yet, or a cohort median of 0) would read as "ahead of 0%": show goal bands instead.
+  if (cohort < MIN_COHORT || b.percentile == null || hours <= 0 || !(Number(b.median_hours) > 0)) {
     const reached = ADVISOR_BANDS.filter((x) => hours >= x);
     const next = ADVISOR_BANDS.find((x) => hours < x) ?? null;
     return { kind: "bands", hours, nextBand: next, reached: [...reached] };

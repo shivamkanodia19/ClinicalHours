@@ -9,7 +9,6 @@ import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
 import { NextStepCard } from "@/components/dashboard/NextStepCard";
 import { HoursProgressCard } from "@/components/dashboard/HoursProgressCard";
 import { ThisWeekCard } from "@/components/dashboard/ThisWeekCard";
-import { RecommendedStrip } from "@/components/dashboard/RecommendedStrip";
 import { JourneyChip } from "@/components/profile/JourneyChip";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
@@ -34,7 +33,6 @@ const Dashboard = () => {
     return undefined;
   }, [user, isGuest]);
 
-  const savedIds = useMemo(() => new Set(data.opportunities.map((o) => o.opportunityId)), [data.opportunities]);
 
   const signedIn = data.signedIn;
 
@@ -49,7 +47,8 @@ const Dashboard = () => {
         savedCount={data.opportunities.length}
       />
 
-      {!data.loading && (
+      {/* Guests already get the hero CTA; the next-step card is for signed-in students. */}
+      {!data.loading && signedIn && (
         <div className="mb-6">
           <NextStepCard
             isGuest={!signedIn}
@@ -73,7 +72,6 @@ const Dashboard = () => {
             <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} />
             <JournalQuickCard />
             <TrackerSummaryCard />
-            <RecommendedStrip savedOpportunityIds={savedIds} onSave={signedIn ? data.saveOpportunity : undefined} />
           </div>
           <aside className="min-w-0 space-y-6 lg:col-span-4" aria-label="Nearby openings and this week">
             <NearbyOpenings />
