@@ -36,25 +36,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { logger } from "@/lib/logger";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
-import { isPositionDeadlinePassed } from "@/lib/positionAvailability";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
-import { POSITION_TYPE_LABELS } from "@/types/positions";
-import type { PositionType } from "@/types/positions";
 
 const ReviewsList = lazy(() => import("@/components/ReviewsList"));
 const ReviewForm = lazy(() => import("@/components/ReviewForm"));
 const ReminderDialog = lazy(() => import("@/components/ReminderDialog").then((m) => ({ default: m.ReminderDialog })));
 const QASection = lazy(() => import("@/components/QASection").then((m) => ({ default: m.QASection })));
-
-interface ActivePosition {
-  id: string;
-  title: string;
-  position_type: PositionType;
-  hours_per_week: number | null;
-  application_deadline: string | null;
-  spots_available: number | null;
-}
 
 interface DetailOpportunity {
   id: string;
@@ -213,7 +201,6 @@ const OpportunityDetail = () => {
   const [opportunity, setOpportunity] = useState<DetailOpportunity | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [activePositions, setActivePositions] = useState<ActivePosition[]>([]);
   const [nearby, setNearby] = useState<NearbyOpportunity[] | null>(null);
   const [reviewRefresh, setReviewRefresh] = useState(0);
   // undefined = still loading (keep the prerendered head), null = unknown (index), Set = apply the thin-listing rule.
@@ -284,28 +271,6 @@ const OpportunityDetail = () => {
       ...(typeof state.position === "number" ? { position: state.position } : {}),
     });
   }, [oppId, opportunity?.slug, location.state]);
-
-  // Internal positions ("Apply on ClinicalHours").
-  useEffect(() => {
-    setActivePositions([]);
-    if (!oppId) return;
-    let cancelled = false;
-    (async () => {
-      const { data: pages } = await supabase.from("hospital_pages").select("id").eq("hospital_id", oppId).limit(1);
-      if (!pages?.length) return;
-      const { data: positions } = await supabase
-        .from("hospital_positions")
-        .select("id, title, position_type, hours_per_week, application_deadline, spots_available")
-        .eq("hospital_page_id", pages[0].id)
-        .eq("status", "active")
-        .order("created_at", { ascending: false });
-      if (cancelled) return;
-      setActivePositions(((positions as ActivePosition[]) ?? []).filter((p) => !isPositionDeadlinePassed(p.application_deadline)));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [oppId]);
 
   // Nearby opportunities.
   useEffect(() => {
@@ -381,10 +346,6 @@ const OpportunityDetail = () => {
     if (oppId) trackOutboundApplyClick(oppId, url, { source: "detail", label });
   };
 
-  const applyInternally = (positionId: string) => {
-    if (!ensure("apply to this position")) return;
-    navigate(`/apply/${positionId}`);
-  };
 
   // ── SEO ────────────────────────────────────────────────────────────
   const canonicalPath = opportunity ? opportunityPath(opportunity) : `/opportunities/${slug}`;
@@ -716,38 +677,6 @@ const OpportunityDetail = () => {
               )}
             </DetailSection>
 
-            {activePositions.length > 0 && (
-              <DetailSection id="positions" title="Open positions on ClinicalHours">
-                <RowList aria-label="Open positions">
-                  {activePositions.map((pos) => (
-                    <Row
-                      key={pos.id}
-                      title={pos.title}
-                      description={POSITION_TYPE_LABELS[pos.position_type]}
-                      meta={
-                        <>
-                          {pos.hours_per_week != null && <span className="tabular-nums">{pos.hours_per_week} hrs/week</span>}
-                          {pos.application_deadline && (
-                            <span className="tabular-nums">Due {new Date(pos.application_deadline).toLocaleDateString()}</span>
-                          )}
-                          {pos.spots_available != null && (
-                            <span className="tabular-nums">
-                              {pos.spots_available} spot{pos.spots_available === 1 ? "" : "s"} left
-                            </span>
-                          )}
-                        </>
-                      }
-                      trailing={
-                        <Button variant="outline" size="sm" onClick={() => applyInternally(pos.id)}>
-                          Apply
-                        </Button>
-                      }
-                    />
-                  ))}
-                </RowList>
-              </DetailSection>
-            )}
-
             <DetailSection id="how-to-apply" title="How to apply">
               <ol className="max-w-prose space-y-4">
                 {[
@@ -876,8 +805,7 @@ const OpportunityDetail = () => {
                 {websiteHost ? `Applications happen on ${websiteHost}, not here.` : "You apply by contacting them directly."}
               </p>
               <div className="mt-4 flex flex-col gap-2">
-                {activePositions.length === 0 && (
-                  <FindApplicationButton
+                <FindApplicationButton
                     key={opportunity.id}
                     opportunityId={opportunity.id}
                     opportunityName={opportunity.name}
@@ -886,7 +814,6 @@ const OpportunityDetail = () => {
                     onRequireAuth={() => ensure("find the application link")}
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
-                )}
                 {user && (
                   <Suspense fallback={<Skeleton className="h-10 w-full" />}>
                     <ReminderDialog

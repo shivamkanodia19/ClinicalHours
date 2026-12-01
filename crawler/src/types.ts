@@ -1,3 +1,4 @@
+import type { Requirements } from "./classify/requirements.ts";
 // Shared types and constants for the freshness pipeline. Enum values mirror the public.* enums.
 export type AppStatus = "accepting" | "opening_soon" | "rolling" | "closed" | "unknown";
 export type Confidence = "verified_partner" | "verified_manual" | "high" | "medium" | "low";
@@ -10,7 +11,7 @@ export type DiscoveredVia = "seed_application_links" | "homepage_anchor" | "path
 export interface Link { href: string; text: string }
 
 /** Bump on ANY rule change; pages classified by an older version are reclassified even if the hash is unchanged. */
-export const CLASSIFIER_VERSION = "2026-12-04.2";
+export const CLASSIFIER_VERSION = "2026-12-05.1";
 
 export interface ClassifyResult {
   status: AppStatus;
@@ -18,6 +19,8 @@ export interface ClassifyResult {
   opens_on: string | null;   // YYYY-MM-DD
   closes_on: string | null;
   min_age: number | null;
+  /** What the page asks of applicants (age, hours, references, screening). Null when it states none. */
+  requirements: Requirements | null;
   apply_url: string | null;
   platform: string | null;
   evidence: string | null;   // <= 200 chars

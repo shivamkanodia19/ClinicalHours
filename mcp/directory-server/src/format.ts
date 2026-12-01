@@ -1,7 +1,7 @@
 // Output shaping. The RPC layer already returns an allowlisted shape; this layer rebuilds every
 // object key by key (defense in depth, so a future RPC change cannot leak a new field), adds the
 // UTM deep link, turns offsets into opaque cursors and drops internal fields (data_version).
-import { CATEGORIES, STATUSES, SOURCES, CONFIDENCES, CLOSED_REASONS } from "./schemas.js";
+import { CATEGORIES, STATUSES, SOURCES, CONFIDENCES, CLOSED_REASONS, SCREENINGS, IMMUNIZATIONS } from "./schemas.js";
 
 export const SITE_ORIGIN = "https://www.clinicalhours.org";
 export type Medium = "chatgpt" | "claude" | "other";
@@ -134,9 +134,10 @@ export function searchOutput(raw: unknown, medium: Medium, today: string) {
   };
 }
 
-export function upcomingOutput(raw: unknown, medium: Medium, today: string) {
+export function upcomingOutput(raw: unknown, medium: Medium, today: string, state?: string) {
   const r = isObj(raw) ? raw : {};
   return {
+    calendar_url: calendarUrl({ state }),
     results: list(r.results).slice(0, 25).map((o) => summary(o, medium, "list_upcoming_openings")),
     total: num(r.total) ?? 0,
     next_cursor: encodeCursor(num(r.next_offset)),
@@ -147,6 +148,10 @@ export function upcomingOutput(raw: unknown, medium: Medium, today: string) {
 const PHONE = /^[+\d][\d\s().-]{6,24}$/;
 
 /** Returns null when the RPC found no such facility. */
+export function calendarUrl(q: { state?: string; slug?: string }): string {
+  return `${SITE_ORIGIN}/calendar.ics${q.slug ? `?slug=${encodeURIComponent(q.slug)}` : q.state ? `?state=${encodeURIComponent(q.state)}` : ""}`;
+}
+
 export function detailOutput(raw: unknown, medium: Medium, today: string) {
   const r = isObj(raw) ? raw : null;
   const o = r && isObj(r.opportunity) ? r.opportunity : null;
@@ -176,7 +181,32 @@ export function detailOutput(raw: unknown, medium: Medium, today: string) {
     return date && status ? [{ date, status }] : [];
   });
   const phone = typeof o.phone === "string" && PHONE.test(o.phone.trim()) ? o.phone.trim() : null;
-  return { opportunity: { ...base, programs, status_history: history, phone }, as_of: asOf(r.as_of, today) };
+  const dated = programs.some((p) => (p.status === "opening_soon" && p.opens_on && p.opens_on >= today)
+    || ((p.status === "accepting" || p.status === "opening_soon") && p.closes_on && p.closes_on >= today));
+  return {
+    opportunity: { ...base, programs, status_history: history, phone, requirements: requirements(o.requirements) },
+    as_of: asOf(r.as_of, today),
+    calendar_url: dated && base.slug ? calendarUrl({ slug: base.slug }) : null,
+  };
+}
+
+function requirements(v: unknown) {
+  if (!isObj(v)) return null;
+  const ints = (x: unknown, lo: number, hi: number) => (typeof x === "number" && Number.isInteger(x) && x >= lo && x <= hi ? x : null);
+  const enums = <T extends string>(x: unknown, allowed: readonly T[]) => [...new Set(list(x).flatMap((e) => oneOf(e, allowed) ?? []))];
+  const out = {
+    ages: [...new Set(list(v.ages).flatMap((a) => ints(a, 10, 25) ?? []))].sort((a, b) => a - b),
+    hours: cleanEvidence(v.hours),
+    shift: cleanEvidence(v.shift),
+    references: ints(v.references, 1, 9),
+    screening: enums(v.screening, SCREENINGS),
+    immunizations: enums(v.immunizations, IMMUNIZATIONS),
+    fee: cleanEvidence(v.fee),
+    checked_on: isoDate(v.checked_on),
+    source_url: cleanUrl(v.source_url),
+  };
+  const empty = !out.ages.length && !out.hours && !out.shift && out.references === null && !out.screening.length && !out.immunizations.length && !out.fee;
+  return empty ? null : out;
 }
 
 export function statsOutput(raw: unknown, today: string) {
@@ -220,7 +250,7 @@ export function searchText(out: ReturnType<typeof searchOutput>, where: string):
 }
 export function upcomingText(out: ReturnType<typeof upcomingOutput>, from: string, to: string): string {
   const rows = rowLines(out.results);
-  return `${out.total === 0 ? "No openings" : `${out.total} opening${out.total === 1 ? "" : "s"}`} scheduled between ${from} and ${to}. Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}`;
+  return `${out.total === 0 ? "No openings" : `${out.total} opening${out.total === 1 ? "" : "s"}`} scheduled between ${from} and ${to}. Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}${out.total ? `\nCalendar with reminders for these openings: ${out.calendar_url}` : ""}`;
 }
 export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): string {
   const o = out.opportunity;
@@ -228,7 +258,21 @@ export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): s
   const bits = [`${o.name}${o.city && o.state ? `, ${o.city}, ${o.state}` : ""}: application status ${a.status.replace("_", " ")}`];
   if (a.checked_on) bits.push(`checked ${a.checked_on}${a.stale ? " (stale)" : ""}`);
   else bits.push("never checked");
-  return `${bits.join(", ")}. Data as of ${out.as_of}.`;
+  const q = o.requirements;
+  let req = "";
+  if (q) {
+    const parts = [
+      q.ages.length ? `age ${q.ages.join(" or ")}+` : "",
+      q.hours ?? "", q.shift ?? "",
+      q.references ? `${q.references} reference${q.references > 1 ? "s" : ""}` : "",
+      ...q.screening.map((s) => s.replace(/_/g, " ")),
+      q.immunizations.length ? `immunizations: ${q.immunizations.map((s) => s.replace(/_/g, " ")).join(", ")}` : "",
+      q.fee ?? "",
+    ].filter(Boolean);
+    req = ` Requirements stated on its page${q.checked_on ? ` (checked ${q.checked_on})` : ""}: ${parts.join("; ")}.`;
+  }
+  const cal = out.calendar_url ? ` Calendar with reminders for its dates: ${out.calendar_url}` : "";
+  return `${bits.join(", ")}.${req} Data as of ${out.as_of}.${cal}`;
 }
 export function statsText(out: ReturnType<typeof statsOutput>): string {
   const pct = out.checked_last_30_days_pct === null ? "" : `, ${out.checked_last_30_days_pct}% checked in the last 30 days`;

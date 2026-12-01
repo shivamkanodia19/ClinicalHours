@@ -78,11 +78,11 @@ export const TOOL_DEFS = {
     title: "Get opportunity details",
     description:
       "Get one facility's details by slug: its programs with application status, dates and evidence, recent status changes, " +
-      "and the main phone number. Use a slug returned by search_opportunities or list_upcoming_openings.",
+      "the main phone number, and applicant requirements stated on its page (age, hours, references, screenings, immunizations). Use a slug returned by search_opportunities or list_upcoming_openings.",
   },
   list_upcoming_openings: {
     title: "List upcoming application openings",
-    description: "List facilities whose volunteer or shadowing applications are scheduled to open within a date range, soonest first.",
+    description: "List facilities whose volunteer or shadowing applications are scheduled to open within a date range, soonest first. Includes a calendar feed URL the student can subscribe to for reminders.",
   },
   get_directory_stats: {
     title: "Get directory coverage",
@@ -203,7 +203,7 @@ export function createDirectoryHandler(deps: Deps) {
         const norm = { state: args.state, from, to, categories: args.categories && [...args.categories].sort(), limit: args.limit, offset: off ?? 0 };
         meta.filters = norm;
         const raw = await cached(cacheKey("upcoming", norm), today, meta, () => getRepo().upcoming(norm));
-        const out = upcomingOutput(raw, medium, today);
+        const out = upcomingOutput(raw, medium, today, args.state);
         meta.count = out.results.length;
         return ok(upcomingText(out, from, to), out);
       }));
@@ -240,6 +240,12 @@ export function createDirectoryHandler(deps: Deps) {
 
   return async function handle(req: Request): Promise<Response> {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    // A person opening the URL in a browser gets the setup page instead of a JSON-RPC error.
+    // MCP clients send POST, or GET with Accept: text/event-stream, never text/html.
+    const accept = req.headers.get("accept") ?? "";
+    if (req.method === "GET" && /text\/html/i.test(accept) && !/text\/event-stream/i.test(accept)) {
+      return new Response(null, { status: 302, headers: { location: "https://www.clinicalhours.org/connect", "cache-control": "no-store" } });
+    }
     if (limiter) {
       const r = limiter.check(clientIp(req), now());
       if (!r.ok) {

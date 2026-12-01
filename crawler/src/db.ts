@@ -30,6 +30,8 @@ export interface PagePatch {
   checked_at?: Date; page_kind?: ProgramKind; raw_status?: AppStatus; closed_reason?: ClosedReason | null;
   opens_on?: string | null; closes_on?: string | null; apply_url?: string | null; platform?: string | null;
   min_age?: number | null; evidence?: string | null; confidence?: Confidence | null; classifier_version?: string;
+  /** JSON text of a Requirements object (text so both PgStore and CliStore pass it through unchanged). */
+  requirements?: string | null;
 }
 export interface RunStats {
   pages_due: number; fetched: number; not_modified: number; unchanged_hash: number; changed: number;
@@ -83,7 +85,7 @@ export function pgDb(url: string): Db {
 const PATCH_COLS: (keyof PagePatch)[] = [
   "etag", "last_modified", "content_hash", "final_url", "http_status", "tier", "next_check_at", "last_fetched_at",
   "last_changed_at", "checked_at", "page_kind", "raw_status", "closed_reason", "opens_on", "closes_on", "apply_url",
-  "platform", "min_age", "evidence", "confidence", "classifier_version",
+  "platform", "min_age", "evidence", "confidence", "classifier_version", "requirements",
 ];
 
 export class PgStore implements Store {
