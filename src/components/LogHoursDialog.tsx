@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from "react";
-import { Link } from "react-router-dom";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { cn } from "@/lib/utils";
+import { MAX_SESSION_HOURS, validateSessionDate, validateSessionHours } from "@/lib/hourLogValidation";
 
 export interface HourLogValues {
   activity_type: string;
@@ -58,6 +58,8 @@ export function LogHoursDialog({
   const [notes, setNotes] = useState("");
   const [addReflection, setAddReflection] = useState(false);
   const [touched, setTouched] = useState(false);
+  /** Fields the user has left; their errors show before Save is pressed. */
+  const [blurred, setBlurred] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
 
   // Reset the form each time the dialog opens.
@@ -73,6 +75,7 @@ export function LogHoursDialog({
     setNotes(initial?.notes ?? "");
     setAddReflection(false);
     setTouched(false);
+    setBlurred({});
     setSaving(false);
     // trackedOpportunities intentionally read only on open
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,13 +85,8 @@ export function LogHoursDialog({
   const custom = oppId === CUSTOM;
   const errors = {
     org: custom && !org.trim() ? "Add the organization name." : "",
-    hours:
-      !Number.isFinite(hoursNum) || hoursNum <= 0
-        ? "Enter hours greater than 0."
-        : hoursNum > 24
-          ? "A single session can't be more than 24 hours."
-          : "",
-    date: !date ? "Pick a date." : date > today() ? "Sessions can't be in the future." : "",
+    hours: validateSessionHours(hours),
+    date: validateSessionDate(date, today()),
   };
   const valid = !errors.org && !errors.hours && !errors.date;
 
@@ -115,10 +113,13 @@ export function LogHoursDialog({
     if (ok) onOpenChange(false);
   };
 
-  const fieldError = (msg: string, id: string) =>
-    touched && msg ? (
+  const blur = (field: string) => setBlurred((b) => (b[field] ? b : { ...b, [field]: true }));
+  const show = (field: "org" | "hours" | "date") => (touched || !!blurred[field]) && !!errors[field];
+
+  const fieldError = (field: "org" | "hours" | "date", id: string) =>
+    show(field) ? (
       <p id={id} className="mt-1.5 text-xs text-destructive" role="alert">
-        {msg}
+        {errors[field]}
       </p>
     ) : null;
 
@@ -177,10 +178,11 @@ export function LogHoursDialog({
                   value={org}
                   maxLength={150}
                   onChange={(e) => setOrg(e.target.value)}
-                  aria-invalid={touched && !!errors.org}
-                  aria-describedby={errors.org ? `${uid}-org-err` : undefined}
+                  onBlur={() => blur("org")}
+                  aria-invalid={show("org")}
+                  aria-describedby={show("org") ? `${uid}-org-err` : undefined}
                 />
-                {fieldError(errors.org, `${uid}-org-err`)}
+                {fieldError("org", `${uid}-org-err`)}
               </div>
             )}
           </div>
@@ -195,10 +197,11 @@ export function LogHoursDialog({
                 value={date}
                 max={today()}
                 onChange={(e) => setDate(e.target.value)}
-                aria-invalid={touched && !!errors.date}
-                aria-describedby={errors.date ? `${uid}-date-err` : undefined}
+                onBlur={() => blur("date")}
+                aria-invalid={show("date")}
+                aria-describedby={show("date") ? `${uid}-date-err` : undefined}
               />
-              {fieldError(errors.date, `${uid}-date-err`)}
+              {fieldError("date", `${uid}-date-err`)}
             </div>
             <div>
               <Label htmlFor={`${uid}-hours`}>Hours</Label>
@@ -208,14 +211,21 @@ export function LogHoursDialog({
                 inputMode="decimal"
                 step="0.25"
                 min="0"
-                max="24"
+                max={MAX_SESSION_HOURS}
                 className="mt-1.5 tabular-nums"
                 value={hours}
                 onChange={(e) => setHours(e.target.value)}
-                aria-invalid={touched && !!errors.hours}
-                aria-describedby={errors.hours ? `${uid}-hours-err` : undefined}
+                onBlur={() => blur("hours")}
+                aria-invalid={show("hours")}
+                aria-describedby={show("hours") ? `${uid}-hours-err` : `${uid}-hours-hint`}
               />
-              {fieldError(errors.hours, `${uid}-hours-err`)}
+              {show("hours") ? (
+                fieldError("hours", `${uid}-hours-err`)
+              ) : (
+                <p id={`${uid}-hours-hint`} className="mt-1.5 text-xs text-muted-foreground">
+                  Max {MAX_SESSION_HOURS} hours per session
+                </p>
+              )}
             </div>
           </div>
 
@@ -265,24 +275,21 @@ export function LogHoursDialog({
             />
           </div>
 
-          {!editing &&
-            (canReflect ? (
-              <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface-sunken p-3">
-                <Switch checked={addReflection} onCheckedChange={setAddReflection} />
-                <span>
-                  <span className="block text-sm font-medium text-foreground">Add a guided reflection next</span>
-                  <span className="block text-xs text-muted-foreground">Three quick prompts while it's fresh.</span>
-                </span>
-              </label>
-            ) : (
-              <p className="rounded-r-md border-l-4 border-premium bg-premium-soft px-3 py-2.5 text-meta text-foreground">
-                Guided reflections for AMCAS Most Meaningful essays are part of{" "}
-                <Link to="/premium" className="font-medium text-premium hover:underline">
-                  Premium
-                </Link>
-                .
-              </p>
-            ))}
+          {!editing && canReflect && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface-sunken p-3">
+              <Switch checked={addReflection} onCheckedChange={setAddReflection} />
+              <span>
+                <span className="block text-sm font-medium text-foreground">Add a guided reflection next</span>
+                <span className="block text-xs text-muted-foreground">Three quick prompts while it's fresh.</span>
+              </span>
+            </label>
+          )}
+
+          {touched && !valid && (
+            <p className="text-sm text-destructive" role="alert">
+              Fix the highlighted fields above, then save again.
+            </p>
+          )}
 
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

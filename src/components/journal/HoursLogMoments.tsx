@@ -20,6 +20,7 @@ export function HoursLogMoments({ moments, defaultOpen }: { moments: HoursLogMom
               <time dateTime={m.entry_date} className="tabular-nums">
                 {formatDisplayDate(m.entry_date)}
               </time>
+              {m.hours != null && <span className="tabular-nums">{m.hours} {m.hours === 1 ? "hour" : "hours"}</span>}
               {m.site && <span>{m.site}</span>}
             </div>
             <p className="mt-0.5 whitespace-pre-wrap text-sm">{m.moment}</p>
