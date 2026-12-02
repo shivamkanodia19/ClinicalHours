@@ -5,7 +5,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { Section, SectionHeading } from "@/components/layout/Section";
-import { DataLabel } from "@/components/layout/DataLabel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { FaqList } from "@/components/seo/SeoParts";
@@ -16,7 +15,10 @@ import { BackgroundHeroVideo, type BackgroundClip } from "@/components/media/Bac
 const HERO_BACKGROUND: BackgroundClip = { name: "old-2", description: "People crossing a sunlit hospital atrium" };
 import { PRODUCT_SCREENS } from "@/components/media/screens";
 import { useSiteStats } from "@/components/marketing/useSiteStats";
-import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
+import { StatusVignette } from "@/components/landing/StatusVignette";
+import { HoursVignette } from "@/components/landing/HoursVignette";
+import { StateMarquee } from "@/components/landing/StateMarquee";
+import { ScrollSteps, type ScrollStep } from "@/components/landing/ScrollSteps";
 import { hasStoredSession } from "@/components/marketing/storedSession";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SUPPORT_EMAIL, HOME_LAST_UPDATED } from "@/lib/site";
 import { trackOpportunitySearch } from "@/lib/tracking";
@@ -76,24 +78,24 @@ const STEPS: {
   title: string;
   body: string;
   screen?: (typeof PRODUCT_SCREENS)[keyof typeof PRODUCT_SCREENS];
-  link?: { to: string; label: string };
+  link: { to: string; label: string };
 }[] = [
   {
     title: "Search your city",
-    body: "Type a city or ZIP. Results come back closest first, with application links.",
+    body: "Closest first, with application links.",
     screen: PRODUCT_SCREENS.search,
     link: { to: "/opportunities", label: "Search opportunities" },
   },
   {
-    title: "Save places and apply",
-    body: "Save the ones worth a call. Track who you contacted and what they said.",
+    title: "Save and apply",
+    body: "Track who you contacted and what they said.",
     screen: PRODUCT_SCREENS.detail,
     link: { to: "/map", label: "Or browse the map" },
   },
   {
     title: "Log each shift",
-    body: "Add dates, hours and a note. Export it when you fill in AMCAS.",
-    link: { to: "/clinical-hours-tracker", label: "See how the hour tracker works" },
+    body: "Dates, hours, a note. Export for AMCAS.",
+    link: { to: "/clinical-hours-tracker", label: "See the hour tracker" },
   },
 ];
 
@@ -261,31 +263,23 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
       />
       {/* "dark" scopes the dark-theme tokens to the hero so existing components stay legible on video. */}
       <div className="dark container grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-12 lg:gap-12">
-        <div className="lg:col-span-7 xl:col-span-6">
+        <div className="lg:col-span-7">
+
           <h1 id="hero-title" className="font-display text-display font-medium text-foreground">
             Find clinical volunteering near you. Track every hour.
           </h1>
           <p className="mt-6 max-w-[34rem] text-body-lg text-muted-foreground">
-            ClinicalHours is a free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
-            hospitals, clinics and hospices in all 50 states, with application links and volunteer status where we can
-            find it. Made for pre-med, pre-PA and pre-nursing students.
+            A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
+            hospitals, clinics and hospices, with application links and live volunteer status. For pre-med, pre-PA and
+            pre-nursing students.
           </p>
           <div className="mt-8 max-w-[34rem]">
             <HomeSearch id="hero" />
           </div>
 
-          <p className="mt-8 text-ui text-muted-foreground">
-            Free. No account needed to search.
-            {stats.hospitals && stats.clinics ? (
-              <>
-                {" "}
-                <span className="tabular-nums">{fmt(stats.hospitals)}</span> hospitals,{" "}
-                <span className="tabular-nums">{fmt(stats.clinics)}</span> clinics.
-              </>
-            ) : null}
-          </p>
+          <p className="mt-8 text-ui text-muted-foreground">Free. No account needed to search.</p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
             <Button asChild variant="secondary">
               <Link to="/auth?mode=signup">Create a free account</Link>
             </Button>
@@ -296,6 +290,9 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
               Or browse the map
             </Link>
           </div>
+        </div>
+        <div className="lg:col-span-5 lg:justify-self-end">
+          <StatusVignette />
         </div>
       </div>
     </section>
@@ -342,88 +339,57 @@ function AnswerBlock({ count }: { count: number | null }) {
 /* ------------------------------------------------------------------------- */
 
 function HowItWorks() {
+  const steps: ScrollStep[] = STEPS.map((step, i) => ({
+    title: step.title,
+    body: step.body,
+    extra: (
+      <>
+        <p className="mt-3 text-ui">
+          <Link to={step.link.to} className="link">
+            {step.link.label}
+          </Link>
+        </p>
+        {i === STEPS.length - 1 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-ui text-muted-foreground">
+            <span>
+              Need a first draft of your 700-character descriptions?{" "}
+              <Link to="/amcas" className="link">
+                Try the AMCAS writer
+              </Link>
+            </span>
+            <Badge variant="premium">Premium</Badge>
+          </div>
+        )}
+      </>
+    ),
+    visual: step.screen ? <ProductScreenshot screen={step.screen} /> : <HoursVignette className="max-w-md" />,
+  }));
   return (
     <Section spacing="md" contained divider aria-labelledby="how-title">
-      <SectionHeading id="how-title" title="How it works" description="Three steps from searching to your first logged shift." />
-      <ol className="space-y-16 md:space-y-24">
-        {STEPS.map((step, i) => (
-          <li
-            key={step.title}
-            className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 lg:grid-cols-12 lg:gap-12"
-          >
-            <div className={cn("lg:col-span-4", step.screen && i % 2 === 1 && "lg:order-2 lg:col-start-9")}>
-              <span
-                aria-hidden="true"
-                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-primary bg-background text-ui font-semibold tabular-nums text-primary"
-              >
-                {i + 1}
-              </span>
-              <h3 className="mt-3 text-h3 font-semibold text-foreground">
-                <span className="sr-only">Step {i + 1}: </span>
-                {step.title}
-              </h3>
-              <p className="mt-2 text-body text-muted-foreground">{step.body}</p>
-              {step.link && (
-                <p className="mt-3 text-ui">
-                  <Link to={step.link.to} className="link">
-                    {step.link.label}
-                  </Link>
-                </p>
-              )}
-              {i === STEPS.length - 1 && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-ui text-muted-foreground">
-                  <span>
-                    Want a first draft of your 700-character descriptions?{" "}
-                    <Link to="/amcas" className="link">
-                      Try the AMCAS writer
-                    </Link>
-                  </span>
-                  <Badge variant="premium">Premium</Badge>
-                </div>
-              )}
-            </div>
-            {step.screen && (
-              <div className={cn("lg:col-span-8", i % 2 === 1 && "lg:order-1 lg:col-start-1 lg:row-start-1")}>
-                <ProductScreenshot screen={step.screen} />
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
+      <SectionHeading id="how-title" title="How it works" />
+      <ScrollSteps steps={steps} />
     </Section>
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Browse by state: plain link columns                                        */
+/* Browse by state: a slow row of links                                       */
 /* ------------------------------------------------------------------------- */
 
 function BrowseByState() {
   return (
-    <Section spacing="md" contained divider aria-labelledby="states-title">
+    <Section spacing="md" contained divider aria-labelledby="states-title" className="overflow-hidden">
       <SectionHeading
         id="states-title"
         title="Start with your state"
-        description="These 12 have the most listings. Every state and DC has at least a few."
+        description="The 12 with the most listings. Every state and DC has some."
         action={
           <Link to="/clinical-volunteering" className="link">
             See all 50 states and DC
           </Link>
         }
       />
-      <ul className="grid grid-cols-2 gap-x-8 border-t border-border sm:grid-cols-3 lg:grid-cols-4">
-        {TOP_STATES.map((s) => (
-          <li key={s.slug} className="border-b border-border">
-            <Link
-              to={stateHref(s)}
-              className="group flex items-baseline justify-between gap-3 py-3 text-ui font-medium text-foreground"
-            >
-              <span className="decoration-1 underline-offset-[0.16em] group-hover:underline">{s.name}</span>
-              <DataLabel className="text-muted-foreground">{s.abbr}</DataLabel>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <StateMarquee />
     </Section>
   );
 }
@@ -493,8 +459,7 @@ function ClosingBand() {
             Ready to find your first shift?
           </h2>
           <p className="mt-3 text-body-lg text-muted-foreground">
-            We built ClinicalHours because finding clinical experience as a pre-med took far longer than it should
-            have. Now every option is in one place, so you can spend your time volunteering.
+            Every option in one place, so you can spend your time volunteering.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
             <Button asChild size="lg">

@@ -49,7 +49,7 @@ export function FaqList({ faqs, className }: { faqs: Faq[]; className?: string }
               aria-hidden
             />
           </summary>
-          <p className="max-w-prose pb-5 text-body text-foreground">{f.a}</p>
+          <p className="max-w-prose pb-5 text-body text-foreground group-open:animate-fade-in motion-reduce:animate-none">{f.a}</p>
         </details>
       ))}
     </div>
