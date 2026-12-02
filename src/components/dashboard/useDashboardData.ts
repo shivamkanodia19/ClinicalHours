@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { localSelect, TABLES } from "@/lib/localStore";
 import {
   trackOpportunitySaved,
@@ -83,7 +84,16 @@ export function useDashboardData() {
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [dbEntries, setDbEntries] = useState<EntryRow[]>([]);
   const [applications, setApplications] = useState<DashboardApplication[]>([]);
-  const [profile, setProfile] = useState<DashboardProfile>({ dashboardTutorialComplete: true, hasLocation: false });
+  // Shared profile query: onboarding and Settings write to it, so the checklist never goes stale.
+  const { profile: sharedProfile, isLoading: profileLoading, update: updateProfile } = useStudentProfile();
+  const profile = useMemo<DashboardProfile>(
+    () => ({
+      // Until the profile loads, behave as "done" so the tutorial prompt and location nudge do not flash.
+      dashboardTutorialComplete: sharedProfile ? Boolean(sharedProfile.dashboard_tutorial_complete) : true,
+      hasLocation: !!(sharedProfile?.city?.trim() || sharedProfile?.university?.trim() || sharedProfile?.state?.trim()),
+    }),
+    [sharedProfile],
+  );
   const [tick, setTick] = useState(0);
 
   const localLogs = useMemo(() => readLocal<LocalLog>(TABLES.ACTIVITY_LOGS), []);
@@ -102,8 +112,7 @@ export function useDashboardData() {
     (async () => {
       // Skeletons show only on the first load; refreshes swap data in place.
       try {
-        const [profileRes, savedRes, entriesRes, appsRes] = await Promise.all([
-          supabase.from("profiles").select("dashboard_tutorial_complete, city, university, state").eq("id", userId).maybeSingle(),
+        const [savedRes, entriesRes, appsRes] = await Promise.all([
           supabase
             .from("saved_opportunities")
             .select(
@@ -131,12 +140,6 @@ export function useDashboardData() {
 
         if (savedRes.error) throw savedRes.error;
         if (entriesRes.error) throw entriesRes.error;
-
-        const p = profileRes.data;
-        setProfile({
-          dashboardTutorialComplete: Boolean(p?.dashboard_tutorial_complete),
-          hasLocation: !!(p?.city?.trim() || p?.university?.trim() || p?.state?.trim()),
-        });
 
         const entries = (entriesRes.data ?? []) as EntryRow[];
         setDbEntries(entries);
@@ -321,13 +324,12 @@ export function useDashboardData() {
 
   const markTutorialComplete = useCallback(async () => {
     if (!signedIn || !user) return;
-    setProfile((p) => ({ ...p, dashboardTutorialComplete: true }));
-    await supabase.from("profiles").update({ dashboard_tutorial_complete: true }).eq("id", user.id);
-  }, [signedIn, user]);
+    await updateProfile({ dashboard_tutorial_complete: true });
+  }, [signedIn, user, updateProfile]);
 
   return {
     signedIn,
-    loading,
+    loading: loading || profileLoading,
     profile,
     opportunities,
     applications,

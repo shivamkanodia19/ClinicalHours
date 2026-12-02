@@ -2,6 +2,22 @@ import * as React from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
+/** True when the typed text is non-empty and matches no suggestion, so free text is being used. */
+export function isCustomValue(value: string, options: string[]): boolean {
+  const v = value.trim().toLowerCase();
+  return v !== "" && !options.some((o) => o.toLowerCase() === v);
+}
+
+/** Tells the student their own wording is accepted when nothing in the list matches. */
+export function CustomValueHint({ value, options }: { value: string; options: string[] }) {
+  if (!isCustomValue(value, options)) return null;
+  return (
+    <p className="text-meta text-muted-foreground">
+      No match in our list. Use &quot;{value.trim()}&quot; as typed.
+    </p>
+  );
+}
+
 interface DatalistInputProps {
   value: string;
   onValueChange: (value: string) => void;
@@ -11,6 +27,8 @@ interface DatalistInputProps {
   className?: string;
   id: string;
   allowCustom?: boolean;
+  /** Show a "Use "<text>"" hint when the typed text matches no option. */
+  showCustomHint?: boolean;
 }
 
 export function DatalistInput({
@@ -22,6 +40,7 @@ export function DatalistInput({
   className,
   id,
   allowCustom = true,
+  showCustomHint = false,
 }: DatalistInputProps) {
   const listId = `${id}-list`;
 
@@ -42,6 +61,7 @@ export function DatalistInput({
           <option key={option} value={option} />
         ))}
       </datalist>
+      {showCustomHint && allowCustom && <CustomValueHint value={value} options={options} />}
     </>
   );
 }

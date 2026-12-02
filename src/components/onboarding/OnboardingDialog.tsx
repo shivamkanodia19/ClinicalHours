@@ -13,7 +13,7 @@ import { sanitizeTextInput } from "@/lib/inputValidation";
 import { trackFeature } from "@/lib/tracking";
 import { JOURNEY_CHOICES, journeyToProfile, stateToCode, type JourneyChoice } from "@/components/profile/profileLogic";
 import { useStudentProfile, type StudentProfile } from "@/components/profile/useStudentProfile";
-import { TRACK_CHOICES, trackToColumn, type OnboardingFlag, type TrackChoice } from "./onboardingLogic";
+import { TRACK_CHOICES, splitCityState, trackToColumn, type OnboardingFlag, type TrackChoice } from "./onboardingLogic";
 
 const TOTAL_STEPS = 3;
 
@@ -72,7 +72,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
   const askHeard = !profile.heard_about;
   const [heard, setHeard] = useState("");
 
-  const years = getGraduationYears().map((y) => ({ key: y, label: String(y) }));
+  const years = getGraduationYears(new Date(), profile.graduation_year).map((y) => ({ key: y, label: String(y) }));
 
   // A reopened dialog (Help menu) starts fresh and can finish again.
   useEffect(() => {
@@ -169,7 +169,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
           {step === 0 && (
             <>
               <Chips<TrackChoice> label="Career path" items={TRACK_CHOICES} selected={track} onPick={setTrack} />
-              <Chips<JourneyChoice> label="When are you applying?" items={JOURNEY_CHOICES} selected={journey} onPick={setJourney} />
+              <Chips<JourneyChoice> label="Application year: when are you applying?" items={JOURNEY_CHOICES} selected={journey} onPick={setJourney} />
               <p className="text-meta text-muted-foreground">You can change this any time in Settings.</p>
             </>
           )}
@@ -178,7 +178,16 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <p className="text-meta font-medium text-foreground">City</p>
-                <CityAutocomplete value={city} onValueChange={setCity} placeholder="Search for a city…" className="h-10" />
+                <CityAutocomplete
+                  value={city}
+                  onValueChange={(v) => {
+                    // The search returns "Austin, Texas": keep the city and fill State from it.
+                    const sp = splitCityState(v);
+                    setCity(sp.city);
+                    if (sp.state) setStateText(sp.state);
+                  }} placeholder="Search for a city…"
+                  className="h-10"
+                />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="ob-state" className="text-meta font-medium text-foreground">State</Label>
@@ -214,6 +223,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
                   options={COMMON_UNIVERSITIES}
                   placeholder="Start typing your school"
                   className="h-10"
+                  showCustomHint
                 />
               </div>
               <Chips<number> label="Graduation year" items={years} selected={gradYear} onPick={setGradYear} />

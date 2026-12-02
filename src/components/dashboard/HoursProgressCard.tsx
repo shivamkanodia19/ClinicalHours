@@ -3,7 +3,9 @@ import { Link } from "react-router-dom";
 import { Check, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BentoCard } from "./BentoCard";
-import { formatHours, recentWeeklyPace, useApplyYear, useHoursGoal, weeksUntilCycle } from "./goals";
+import { formatHours, formatPercent, hoursLabel, parseGoalInput, perWeekLabel, recentWeeklyPace, useApplyYear, useHoursGoal, weeksUntilCycle } from "./goals";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { journeyAnswered } from "@/components/profile/profileLogic";
 import type { HourEntry } from "./types";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +24,13 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(String(goal));
   const inputRef = useRef<HTMLInputElement>(null);
-  const { applyYear } = useApplyYear();
+  const [goalError, setGoalError] = useState<string | null>(null);
+  const { applyYear: storedYear } = useApplyYear();
+  const { profile } = useStudentProfile();
+  // The shared profile is fresh after onboarding or Settings; the stored year is the guest fallback.
+  const applyYear = profile?.application_cycle ?? storedYear;
+  // "Not sure yet" and "Already accepted" count as having answered, so no "Set your year" nag.
+  const yearAnswered = applyYear != null || (profile ? journeyAnswered(profile) : false);
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
@@ -34,12 +42,29 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
 
   const weeksLeft = applyYear ? weeksUntilCycle(applyYear) : null;
   const needed = weeksLeft && weeksLeft > 0 ? remaining / weeksLeft : null;
-  const onTrack = needed !== null ? pace >= needed : null;
+  // No pace verdict until something is logged: with 0 hours "behind pace" is just discouraging.
+  const onTrack = needed !== null && totalHours > 0 ? pace >= needed : null;
+  const projected = weeksLeft ? totalHours + pace * weeksLeft : null;
+
+  const draftParse = parseGoalInput(draft, totalHours);
+  const passedHint = editing && draftParse.ok && draftParse.alreadyPassed;
+
+  const cancel = () => {
+    setDraft(String(goal));
+    setGoalError(null);
+    setEditing(false);
+  };
 
   const commit = () => {
-    const n = parseInt(draft, 10);
-    if (Number.isFinite(n) && n > 0) setGoal(n);
-    else setDraft(String(goal));
+    const r = parseGoalInput(draft, totalHours);
+    if (r.ok === false) {
+      // Stay in the editor and say why, instead of quietly reverting.
+      setGoalError(r.error);
+      inputRef.current?.focus();
+      return;
+    }
+    setGoal(r.value);
+    setGoalError(null);
     setEditing(false);
   };
 
@@ -69,7 +94,7 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
             <span className="mt-1 text-meta text-muted-foreground tabular-nums">of {goal} hrs</span>
           </div>
           <span className="sr-only">
-            {formatHours(totalHours)} of {goal} hour goal logged ({Math.round(pct * 100)}%)
+            {formatHours(totalHours)} of {goal} hour goal logged ({formatPercent(totalHours, goal)})
           </span>
         </div>
 
@@ -86,16 +111,21 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                     min={1}
                     max={9999}
                     value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    onBlur={commit}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      setGoalError(null);
+                    }}
+                    onBlur={() => {
+                      // Leaving the field saves a valid goal; an invalid one keeps the editor open with its message.
+                      if (parseGoalInput(draft, totalHours).ok) commit();
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") commit();
-                      if (e.key === "Escape") {
-                        setDraft(String(goal));
-                        setEditing(false);
-                      }
+                      if (e.key === "Escape") cancel();
                     }}
                     aria-label="Hours goal"
+                    aria-invalid={!!goalError}
+                    aria-describedby="goal-msg"
                     className="h-8 w-20 rounded-md border border-border-strong bg-surface px-2 text-right text-ui tabular-nums text-foreground"
                   />
                   <Button
@@ -115,40 +145,52 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                   type="button"
                   onClick={() => {
                     setDraft(String(goal));
+                    setGoalError(null);
                     setEditing(true);
                   }}
                   className="group inline-flex items-center gap-1.5 rounded-sm font-semibold tabular-nums text-foreground"
                 >
-                  {goal} hrs
+                  {hoursLabel(goal)}
                   <Pencil className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                   <span className="sr-only">Edit goal</span>
                 </button>
               )}
             </dd>
           </div>
+          {editing && (goalError || passedHint) && (
+            <div id="goal-msg" className="py-2 text-right text-meta" role={goalError ? "alert" : "status"}>
+              {goalError ? (
+                <span className="text-destructive">{goalError}</span>
+              ) : (
+                <span className="text-muted-foreground">You&apos;ve already passed this goal.</span>
+              )}
+            </div>
+          )}
           <div className="flex items-baseline justify-between gap-4 py-2">
             <dt className="text-muted-foreground">Left to go</dt>
             <dd className="font-semibold tabular-nums text-foreground">
-              {remaining > 0 ? `${formatHours(remaining)} hrs` : "Goal reached"}
+              {remaining > 0 ? hoursLabel(remaining) : totalHours > goal ? "You've already passed this goal" : "Goal reached"}
             </dd>
           </div>
           <div className="flex items-baseline justify-between gap-4 py-2">
             <dt className="text-muted-foreground">Your pace, last 4 weeks</dt>
-            <dd className="font-semibold tabular-nums text-foreground">{formatHours(pace)} hrs/wk</dd>
+            <dd className="font-semibold tabular-nums text-foreground">{perWeekLabel(pace)}</dd>
           </div>
           <div className="flex items-baseline justify-between gap-4 py-2">
             <dt className="text-muted-foreground">{applyYear ? `Needed to hit it by June ${applyYear}` : "Application year"}</dt>
             <dd>
               {needed !== null ? (
-                <span className={cn("font-semibold tabular-nums", onTrack ? "text-success" : "text-warning")}>
-                  {formatHours(needed)} hrs/wk
-                  <span className="sr-only">{onTrack ? " (you're on pace)" : " (you're behind pace)"}</span>
+                <span className={cn("font-semibold tabular-nums", onTrack === null ? "text-foreground" : onTrack ? "text-success" : "text-warning")}>
+                  {perWeekLabel(needed)}
+                  {onTrack !== null && <span className="sr-only">{onTrack ? " (you're on pace)" : " (you're behind pace)"}</span>}
                 </span>
               ) : applyYear ? (
                 <span className="font-semibold text-foreground">{remaining > 0 ? "Cycle open" : "On track"}</span>
+              ) : yearAnswered ? (
+                <span className="font-semibold text-muted-foreground">No deadline set</span>
               ) : (
                 <Link to="/settings?tab=academic" className="link font-medium">
-                  Set your year
+                  Set application year
                 </Link>
               )}
             </dd>
@@ -156,12 +198,21 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
         </dl>
       </div>
 
+      {applyYear && (
+        <p className="mt-3 text-meta text-muted-foreground">
+          The June {applyYear} deadline comes from your application year.{" "}
+          <Link to="/settings?tab=academic" className="link">
+            Change it
+          </Link>
+        </p>
+      )}
+
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-[48ch] text-meta text-muted-foreground">
           {totalHours === 0
             ? "Log a shift the day you do it. The details are gone by Friday."
-            : onTrack === false
-              ? "You're a bit behind the pace you set. One extra shift a month closes most of the gap."
+            : onTrack === false && needed !== null && projected !== null && applyYear
+              ? `At ${perWeekLabel(pace)} you'd reach about ${formatHours(projected)} hrs by June ${applyYear}. Reaching ${goal} takes ${perWeekLabel(needed)}.`
               : "Each entry keeps the date, place and what you did, which is what AMCAS asks for later."}
         </p>
         <Button asChild className="shrink-0 self-start sm:self-auto">

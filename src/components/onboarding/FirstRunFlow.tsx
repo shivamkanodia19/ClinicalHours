@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { trackFeature } from "@/lib/tracking";
-import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { profileQueryKey, useStudentProfile } from "@/components/profile/useStudentProfile";
 import { useProductTour } from "@/components/tour/useProductTour";
 import { autoTourEligible, readTourFlag, tourStorageKey } from "@/components/tour/tourLogic";
 import { OnboardingDialog } from "./OnboardingDialog";
@@ -19,6 +20,7 @@ export function FirstRunFlow() {
   const { startTour } = useProductTour();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const decided = useRef(false);
   const timer = useRef<number | undefined>(undefined);
@@ -104,7 +106,8 @@ export function FirstRunFlow() {
   const onComplete = (status: OnboardingFlag, step: number) => {
     setOpen(false);
     if (userId) writeOnboardingFlag(userId, status);
-    void update({ onboarding_complete: true });
+    // Refetch so the dashboard checklist and Settings read what onboarding just saved.
+    void update({ onboarding_complete: true }).then(() => qc.invalidateQueries({ queryKey: profileQueryKey(userId) }));
     trackFeature("onboarding", status === "done" ? "completed" : "skipped", { step });
     if (status === "done") toast.success("You're set. Tip: the ? button at the top replays the tour.");
     scheduleAutoTour(400);

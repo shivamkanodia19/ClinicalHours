@@ -1,4 +1,4 @@
-import { journeyAnswered, type ProfileLike } from "@/components/profile/profileLogic";
+import { journeyAnswered, stateToCode, type ProfileLike } from "@/components/profile/profileLogic";
 import { isNewAccount } from "@/components/tour/tourLogic";
 
 /** Values stored in profiles.pre_med_track. */
@@ -76,6 +76,18 @@ export function onboardingEligible(input: OnboardingInput): boolean {
 /** First-run decisions wait for auth to settle; a stale canEdit/isGuest must never be acted on. */
 export function authSettled({ isReady, loading }: { isReady: boolean; loading: boolean }): boolean {
   return isReady && !loading;
+}
+
+/**
+ * City search returns "Austin, Texas". Splits a trailing ", <US state>" off the city and returns it as a
+ * state code, so the student never has to type the state twice. A city with no state suffix is returned as is.
+ */
+export function splitCityState(city: string): { city: string; state: string | null } {
+  const i = city.lastIndexOf(",");
+  if (i < 0) return { city: city.trim(), state: null };
+  const code = stateToCode(city.slice(i + 1));
+  if (!code) return { city: city.trim(), state: null };
+  return { city: city.slice(0, i).trim(), state: code };
 }
 
 /** Reads ?setup=1 from a query string. `rest` is the query string without it ("" or "?a=b"). */
