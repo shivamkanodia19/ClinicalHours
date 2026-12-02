@@ -27,6 +27,8 @@ export function HelpMenu({ signedIn, hidden }: HelpMenuProps) {
 
   // The tour points at this page's header, so end it when the route changes or this page goes away.
   useEffect(() => () => stopTour(), [pathname]);
+  // ...and when the header itself unmounts (sign-out, route group change).
+  useEffect(() => stopTour, []);
 
   // /opportunities?tour=1 (the landing page link) starts the tour once, then cleans the URL.
   useEffect(() => {

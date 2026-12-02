@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import type { HourEntry } from "./types";
@@ -7,6 +7,7 @@ import { defaultGoalForPath, normalizePath, type Path } from "@/lib/path";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 
 const GOAL_KEY = "ch_hours_goal";
+const GOAL_DIRTY_KEY = "ch_hours_goal_unsynced";
 const APPLY_YEAR_KEY = "ch_apply_year";
 export const DEFAULT_HOURS_GOAL = 150;
 
@@ -28,6 +29,16 @@ function writeInt(key: string, value: number | null) {
     // storage unavailable: keep in memory only
   }
 }
+
+// Every useHoursGoal() instance (hours card, benchmark, ...) re-reads this browser's goal when any of them changes it.
+const goalListeners = new Set<() => void>();
+const subscribeGoal = (cb: () => void) => {
+  goalListeners.add(cb);
+  return () => {
+    goalListeners.delete(cb);
+  };
+};
+const notifyGoal = () => goalListeners.forEach((cb) => cb());
 
 /** The goal the student set on this browser, or null when they never did. */
 export function readStoredGoal(): number | null {
@@ -103,6 +114,8 @@ export interface GoalInputs {
   profileGoal: number | null | undefined;
   /** The goal saved in this browser, or null. */
   storedGoal: number | null;
+  /** This browser's goal was typed but the account write has not been confirmed (reload or failure mid-save). */
+  storedUnsynced?: boolean;
   path: Path | null;
 }
 
@@ -111,7 +124,9 @@ export interface GoalInputs {
  * path default. `syncUp` is true when the account has no goal yet but this browser does, so the
  * browser's goal should be written to the account once.
  */
-export function resolveHoursGoal({ profileGoal, storedGoal, path }: GoalInputs): { goal: number; syncUp: boolean } {
+export function resolveHoursGoal({ profileGoal, storedGoal, storedUnsynced, path }: GoalInputs): { goal: number; syncUp: boolean } {
+  // A goal typed here but never confirmed by the account beats the older account value, so a reload mid-save keeps it.
+  if (storedUnsynced && storedGoal && profileGoal !== undefined && profileGoal !== storedGoal) return { goal: storedGoal, syncUp: true };
   if (profileGoal && profileGoal > 0) return { goal: profileGoal, syncUp: false };
   if (storedGoal) return { goal: storedGoal, syncUp: profileGoal === null };
   return { goal: defaultGoalForPath(path), syncUp: false };
@@ -124,25 +139,48 @@ export function resolveHoursGoal({ profileGoal, storedGoal, path }: GoalInputs):
 export function useHoursGoal() {
   const { profile, canEdit, update } = useStudentProfile();
   const path = normalizePath(profile?.pre_med_track);
-  const [stored, setStored] = useState<number | null>(() => readStoredGoal());
+  const stored = useSyncExternalStore(subscribeGoal, readStoredGoal, () => null);
+  const unsynced = useSyncExternalStore(subscribeGoal, () => readInt(GOAL_DIRTY_KEY) === 1, () => false);
   // undefined while the profile is loading or for guests; null once loaded with no goal set.
   const profileGoal = canEdit && profile ? profile.hours_goal ?? null : undefined;
-  const { goal, syncUp } = resolveHoursGoal({ profileGoal, storedGoal: stored, path });
+  const { goal, syncUp } = resolveHoursGoal({ profileGoal, storedGoal: stored, storedUnsynced: unsynced, path });
 
   const synced = useRef<string | null>(null);
   useEffect(() => {
     if (!syncUp || !profile || synced.current === profile.id) return;
     synced.current = profile.id;
-    void update({ hours_goal: goal });
+    void update({ hours_goal: goal }).then((ok) => {
+      if (ok) {
+        writeInt(GOAL_DIRTY_KEY, null);
+        notifyGoal();
+      }
+    });
   }, [syncUp, profile, goal, update]);
 
+  /**
+   * Saves the goal. Resolves true once the account write is confirmed (always true for guests). On failure the
+   * previous goal comes back and `update` has already shown the error toast.
+   */
   const setGoal = useCallback(
-    (g: number) => {
-      if (!Number.isFinite(g) || g <= 0) return;
+    async (g: number): Promise<boolean> => {
+      if (!Number.isFinite(g) || g <= 0) return false;
       const v = Math.min(Math.round(g), 9999);
-      setStored(v);
+      const prev = readStoredGoal();
       writeInt(GOAL_KEY, v);
-      if (canEdit) void update({ hours_goal: v });
+      if (!canEdit) {
+        notifyGoal();
+        return true;
+      }
+      writeInt(GOAL_DIRTY_KEY, 1);
+      notifyGoal();
+      const ok = await update({ hours_goal: v });
+      if (ok) writeInt(GOAL_DIRTY_KEY, null);
+      else {
+        writeInt(GOAL_KEY, prev);
+        writeInt(GOAL_DIRTY_KEY, null);
+      }
+      notifyGoal();
+      return ok;
     },
     [canEdit, update],
   );
@@ -265,8 +303,13 @@ export function paceStatus(args: { totalHours: number; goal: number; recentPace:
     : { kind: "on_pace", needed, weeksLeft, projected };
 }
 
+/** "Goal reached: 4.5 hours logged (goal 3)". One wording for every card that says the goal is met. */
+export function goalReachedText(totalHours: number, goal: number): string {
+  return `Goal reached: ${formatHours(totalHours)} hours logged (goal ${formatHours(goal)})`;
+}
+
 /** Status line under the ring. A goal below the logged hours reads as reached, never "5 of 3 hour goal (100%)". */
 export function goalProgressText(totalHours: number, goal: number): string {
-  if (totalHours >= goal) return `Goal reached: ${formatHours(totalHours)} of ${formatHours(goal)} hours`;
+  if (totalHours >= goal) return goalReachedText(totalHours, goal);
   return `${formatHours(totalHours)} of ${formatHours(goal)} hour goal logged (${formatPercent(totalHours, goal)})`;
 }

@@ -154,12 +154,13 @@ export function useJournalSites() {
 export interface HoursLogMoment {
   id: string;
   entry_date: string;
+  /** The session note; "" when the session has none. */
   moment: string;
   site: string | null;
   hours: number | null;
 }
 
-/** Reflections written in the hours log (experience_entries.moment). Read-only here. */
+/** Recent sessions from the hours log, with the note (experience_entries.moment) when there is one. Read-only here. */
 export function useHoursLogMoments() {
   const { userId } = useJournalUser();
   return useQuery({
@@ -171,12 +172,10 @@ export function useHoursLogMoments() {
         .from("experience_entries")
         .select("id, entry_date, moment, hours, custom_organization_name, opportunities:opportunity_id (name)")
         .eq("user_id", userId!)
-        .not("moment", "is", null)
         .order("entry_date", { ascending: false })
         .limit(500);
       if (error) throw error;
       return (data ?? [])
-        .filter((r) => (r.moment ?? "").trim().length > 0)
         .map((r) => {
           const opp = r.opportunities as { name?: string } | { name?: string }[] | null;
           const name = Array.isArray(opp) ? opp[0]?.name : opp?.name;

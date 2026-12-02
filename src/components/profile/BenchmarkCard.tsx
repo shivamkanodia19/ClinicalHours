@@ -3,18 +3,19 @@ import { trackFeature } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { benchmarkView, ADVISOR_BANDS, type BenchmarkData } from "./profileLogic";
-import { formatHours, useHoursGoal } from "@/components/dashboard/goals";
+import { formatHours, goalReachedText, useHoursGoal } from "@/components/dashboard/goals";
 import { SignInPrompt } from "./SignInPrompt";
 import { useStudentProfile } from "./useStudentProfile";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
 /** Class-year hours benchmark. Falls back to common advisor targets while the cohort is small. */
-export function BenchmarkCard({ className }: { className?: string }) {
-  const { canEdit, userId, update, isLoading: profileLoading } = useStudentProfile();
+export function BenchmarkCard({ className, totalHours }: { className?: string; /** The dashboard's own total, so this card never disagrees with the hours card. */ totalHours?: number }) {
+  const { canEdit, userId, update, profile, isLoading: profileLoading } = useStudentProfile();
   const qc = useQueryClient();
   const { goal } = useHoursGoal();
-  const key = ["hours-benchmark", userId] as const;
+  // The graduation year is part of the key: changing it in Settings or here refreshes the benchmark without a reload.
+  const key = ["hours-benchmark", userId, profile?.graduation_year ?? null] as const;
 
   const { data, isLoading, isError } = useQuery({
     queryKey: key,
@@ -37,13 +38,13 @@ export function BenchmarkCard({ className }: { className?: string }) {
   }
   if (isLoading || profileLoading) return null;
 
-  const view = isError ? null : benchmarkView(data);
+  const view = isError ? null : benchmarkView(data && totalHours != null ? { ...data, my_hours: totalHours } : data);
 
   const setYear = async (y: number) => {
     const ok = await update({ graduation_year: y });
     if (!ok) return;
     trackFeature("profile", "field_saved", { field: "graduation_year" });
-    await qc.invalidateQueries({ queryKey: key });
+    await qc.invalidateQueries({ queryKey: ["hours-benchmark", userId] });
   };
 
   return (
@@ -55,7 +56,7 @@ export function BenchmarkCard({ className }: { className?: string }) {
         <div className="space-y-1.5">
           <p className="text-ui text-muted-foreground">Pick your graduation year to see how your hours compare.</p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Graduation year">
-            {getGraduationYears().slice(0, 8).map((y) => (
+            {getGraduationYears(new Date(), profile?.graduation_year).map((y) => (
               <Button key={y} type="button" variant="outline" size="sm" className="h-7 px-2.5 text-meta" onClick={() => setYear(y)}>
                 {y}
               </Button>
@@ -70,8 +71,13 @@ export function BenchmarkCard({ className }: { className?: string }) {
       ) : (
         <div className="space-y-1">
           <p className="text-ui text-foreground">
-            <span className="font-semibold tabular-nums">{view.hours}</span> hrs logged
-            {view.hours >= goal ? `. You have reached your ${goal}-hour goal.` : `. ${formatHours(goal - view.hours)} more to reach your ${goal}-hour goal.`}
+            {view.hours >= goal ? (
+              goalReachedText(view.hours, goal)
+            ) : (
+              <>
+                <span className="font-semibold tabular-nums">{formatHours(view.hours)}</span> hrs logged. {formatHours(goal - view.hours)} more to reach your {goal}-hour goal.
+              </>
+            )}
           </p>
           <ul className="flex flex-wrap gap-1.5" aria-label="Common advisor targets">
             {ADVISOR_BANDS.map((b) => (

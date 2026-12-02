@@ -2,14 +2,15 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { setupProgress, setupSummary } from "./setupChecklist";
+import { setupFlags, setupProgress, setupSummary } from "./setupChecklist";
 
 interface NextStepCardProps {
   isGuest: boolean;
   hasLocation: boolean;
   savedCount: number;
   totalHours: number;
-  reflectionCount: number;
+  /** Journal entries only. Notes on hours-log sessions are not journal entries. */
+  journalCount: number;
   /** Called on dismiss (signed-in users: marks the dashboard tutorial complete). */
   onDismiss?: () => void;
 }
@@ -43,12 +44,12 @@ export function NextStepCard({
   hasLocation,
   savedCount,
   totalHours,
-  reflectionCount,
+  journalCount,
   onDismiss,
 }: NextStepCardProps) {
   const [hidden, setHidden] = useState(false);
 
-  const progress = setupProgress([hasLocation, savedCount > 0, totalHours > 0, reflectionCount > 0]);
+  const progress = setupProgress(setupFlags({ hasLocation, savedCount, totalHours, journalCount }));
 
   const step = useMemo<Step | null>(() => {
     const steps: Step[] = [];
@@ -96,7 +97,7 @@ export function NextStepCard({
           href: "/hours?log=1",
           setup: true,
         });
-      if (reflectionCount === 0)
+      if (journalCount === 0)
         steps.push({
           id: "first-reflection",
           title: "Start your journal with a recent shift",
@@ -115,7 +116,7 @@ export function NextStepCard({
       });
     }
     return steps.find((s) => !isDismissed(s.id)) ?? null;
-  }, [isGuest, hasLocation, savedCount, totalHours, reflectionCount, progress.complete]);
+  }, [isGuest, hasLocation, savedCount, totalHours, journalCount, progress.complete]);
 
   if (!step || hidden) return null;
 

@@ -18,9 +18,8 @@ import { LegacyApplications } from "@/components/tracker/LegacyApplications";
 import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
 import { rowsToCsv } from "@/lib/tracker/csv";
 import {
-  STATUS_LANES,
+  statusBreakdown,
   TRACKER_STATUSES,
-  countByStatus,
   filterRows,
   formatShortDate,
   nextDeadline,
@@ -63,7 +62,7 @@ export default function Tracker() {
     return sort ? sortRows(filtered, sort, dir) : filtered;
   }, [rows, status, query, sort, dir]);
 
-  const counts = useMemo(() => countByStatus(rows), [rows]);
+  const breakdown = useMemo(() => statusBreakdown(rows), [rows]);
   const next = useMemo(() => nextDeadline(rows, today), [rows, today]);
   const existingOppIds = useMemo(() => new Set(rows.map((r) => r.opportunityId).filter((x): x is string => !!x)), [rows]);
 
@@ -125,15 +124,12 @@ export default function Tracker() {
           <>
             <p className="mb-2 overflow-x-auto whitespace-nowrap text-ui text-muted-foreground" aria-label="Summary">
               <span className="font-medium text-foreground tabular-nums">{rows.length}</span> {rows.length === 1 ? "site" : "sites"}
-              {STATUS_LANES.map((l) => {
-                const n = l.statuses.reduce((s, k) => s + counts[k], 0);
-                return n > 0 ? (
-                  <span key={l.key}>
-                    {" · "}
-                    <span className="tabular-nums">{n}</span> {l.label.toLowerCase()}
-                  </span>
-                ) : null;
-              })}
+              {breakdown.map(({ status: st, count }) => (
+                <span key={st}>
+                  {" · "}
+                  <span className="tabular-nums">{count}</span> {st}
+                </span>
+              ))}
               {next && (
                 <span>
                   {" · "}Next deadline: <span className="text-foreground">{next.row.name}</span>, {formatShortDate(next.date)}

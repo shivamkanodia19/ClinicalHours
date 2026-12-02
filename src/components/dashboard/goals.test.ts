@@ -49,8 +49,8 @@ describe("goal wording", () => {
     expect(parseGoalInput("", 0)).toEqual({ ok: false, error: "Enter a number of hours" });
   });
   it("a goal below logged hours reads as reached", () => {
-    expect(goalProgressText(5, 3)).toBe("Goal reached: 5 of 3 hours");
-    expect(goalProgressText(3, 3)).toBe("Goal reached: 3 of 3 hours");
+    expect(goalProgressText(4.5, 3)).toBe("Goal reached: 4.5 hours logged (goal 3)");
+    expect(goalProgressText(3, 3)).toBe("Goal reached: 3 hours logged (goal 3)");
     expect(goalProgressText(5, 10)).toBe("5 of 10 hour goal logged (50%)");
   });
 });
@@ -129,6 +129,12 @@ describe("resolveHoursGoal", () => {
   });
   it("does not sync up while the profile is loading or for guests", () => {
     expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: 300, path: null })).toEqual({ goal: 300, syncUp: false });
+  });
+  it("a browser goal whose account write never finished beats the older account goal and syncs up", () => {
+    expect(resolveHoursGoal({ profileGoal: 250, storedGoal: 100, storedUnsynced: true, path: "pre_med" })).toEqual({ goal: 100, syncUp: true });
+  });
+  it("an unsynced flag does nothing once the account already holds that goal", () => {
+    expect(resolveHoursGoal({ profileGoal: 100, storedGoal: 100, storedUnsynced: true, path: "pre_med" })).toEqual({ goal: 100, syncUp: false });
   });
   it("falls back to the path default when nothing is set", () => {
     expect(resolveHoursGoal({ profileGoal: null, storedGoal: null, path: "pre_pa" })).toEqual({ goal: 2000, syncUp: false });

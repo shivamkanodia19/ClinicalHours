@@ -1,0 +1,58 @@
+/** Pure helpers that tie logged hours to saved places (by id, or by normalized name for free-text entries). */
+
+/** Lower-case, "&" to "and", strip punctuation, drop a leading "the", collapse spaces. */
+export function normalizeOrgName(name: string | null | undefined): string {
+  return (name ?? "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^the /, "");
+}
+
+export interface HoursEntryLike {
+  opportunity_id: string | null;
+  custom_organization_name: string | null;
+  hours: number | string | null;
+}
+
+export interface SiteLike {
+  opportunityId: string;
+  /** Every name the site may be typed as (raw directory name, display name). */
+  names: Array<string | null | undefined>;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Hours per saved site. An entry counts for a site when it carries that site's opportunity_id, or when it has no
+ * opportunity_id and its free-text organization normalizes to one of the site's names.
+ * Entries linked to another opportunity never fall back to name matching.
+ */
+export function hoursBySite(entries: HoursEntryLike[], sites: SiteLike[]): Record<string, number> {
+  const byName = new Map<string, string>();
+  for (const s of sites) {
+    for (const n of s.names) {
+      const key = normalizeOrgName(n);
+      if (key && !byName.has(key)) byName.set(key, s.opportunityId);
+    }
+  }
+  const out: Record<string, number> = {};
+  for (const e of entries) {
+    const h = Number(e.hours) || 0;
+    const key = normalizeOrgName(e.custom_organization_name);
+    const id = e.opportunity_id ?? (key ? byName.get(key) : undefined);
+    if (!id) continue;
+    out[id] = (out[id] ?? 0) + h;
+  }
+  for (const k of Object.keys(out)) out[k] = round2(out[k]);
+  return out;
+}
+
+/** The saved place a typed organization name refers to, or null. Used so Log hours can link by id. */
+export function matchSavedPlace<T extends { id: string; name: string }>(text: string, places: T[]): T | null {
+  const key = normalizeOrgName(text);
+  if (!key) return null;
+  return places.find((p) => normalizeOrgName(p.name) === key) ?? null;
+}
