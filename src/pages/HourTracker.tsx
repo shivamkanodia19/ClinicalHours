@@ -46,6 +46,10 @@ import { trackHoursLogged } from "@/lib/tracking";
 import { SITE_URL } from "@/lib/site";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { cn } from "@/lib/utils";
+import { usePath } from "@/components/profile/usePath";
+import { UnderEighteenTip } from "@/components/path/UnderEighteenTip";
+import { fetchCareLevels, saveCareLevel } from "@/lib/careLevelData";
+import { CARE_LEVELS, applicationSystem, careLevelTotals, tracksCareLevel, type CareLevel } from "@/lib/path";
 
 interface ActivityLog {
   id: string;
@@ -163,12 +167,31 @@ function ReflectionForm({
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
+/** Pre-PA: PCE and HCE totals side by side, with any untagged hours called out. */
+function CareLevelTotals({ logs, levels }: { logs: EnrichedLog[]; levels: Map<string, CareLevel> }) {
+  const t = careLevelTotals(logs.map((l) => ({ hours: l.hours, care_level: l.source === "supabase" ? levels.get(l.rawId) ?? null : null })));
+  return (
+    <div className="mt-4">
+      <StatRow>
+        <Stat value={formatHours(t.pce)} label={CARE_LEVELS[0].label} />
+        <Stat value={formatHours(t.hce)} label={CARE_LEVELS[1].label} />
+        {t.untagged > 0 && <Stat value={formatHours(t.untagged)} label="Not tagged" />}
+      </StatRow>
+    </div>
+  );
+}
+
 const HourTracker = () => {
   const { user, isGuest } = useAuth();
   const { isPremium } = usePremiumStatus();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const signedIn = !!user && !isGuest;
+  const path = usePath();
+  const sys = applicationSystem(path);
+  const isAmcas = sys.name === "AMCAS";
+  const careTracking = signedIn && tracksCareLevel(path);
+  const [careLevels, setCareLevels] = useState<Map<string, CareLevel>>(new Map());
 
   const [logs, setLogs] = useState<EnrichedLog[] | null>(null);
   const [trackedOpportunities, setTrackedOpportunities] = useState<Array<{ id: string; name: string }>>([]);
@@ -244,6 +267,19 @@ const HourTracker = () => {
     void loadLogs();
   }, [loadLogs]);
 
+  // Pre-PA only: PCE/HCE tags are read separately from the main query (see lib/careLevelData.ts).
+  const loadCareLevels = useCallback(async () => {
+    if (!careTracking || !user) {
+      setCareLevels(new Map());
+      return;
+    }
+    setCareLevels(await fetchCareLevels(user.id));
+  }, [careTracking, user]);
+
+  useEffect(() => {
+    void loadCareLevels();
+  }, [loadCareLevels]);
+
   useEffect(() => {
     if (!signedIn || !user) {
       setTrackedOpportunities([]);
@@ -281,6 +317,14 @@ const HourTracker = () => {
 
   // ── Mutations ──────────────────────────────────────────────────────────────
 
+  const writeCareLevel = async (entryId: string, level: CareLevel | "") => {
+    if (!user) return;
+    if (!level && !careLevels.has(entryId)) return;
+    if (!(await saveCareLevel(user.id, entryId, level || null))) {
+      toast({ title: "Session saved, but the PCE/HCE tag was not", description: "Try tagging it again from Edit.", variant: "destructive" });
+    }
+  };
+
   const handleSubmit = async (v: HourLogValues, addReflection: boolean): Promise<boolean> => {
     const isEdit = !!editing;
     if (signedIn && user) {
@@ -299,6 +343,7 @@ const HourTracker = () => {
           toast({ title: "Couldn't save changes", description: "Try again in a moment.", variant: "destructive" });
           return false;
         }
+        if (careTracking) await writeCareLevel(editing.rawId, v.care_level);
       } else {
         const { data, error } = await supabase
           .from("experience_entries")
@@ -309,6 +354,7 @@ const HourTracker = () => {
           toast({ title: "Couldn't save session", description: "Try again in a moment.", variant: "destructive" });
           return false;
         }
+        if (careTracking) await writeCareLevel(data.id, v.care_level);
         if (addReflection) setReflectFor(`supabase-${data.id}`);
       }
     } else if (isEdit && editing) {
@@ -346,6 +392,7 @@ const HourTracker = () => {
     toast({ title: isEdit ? "Session updated" : "Hours logged" });
     setEditing(null);
     await loadLogs();
+    await loadCareLevels();
     return true;
   };
 
@@ -447,7 +494,7 @@ const HourTracker = () => {
   // ── Exports ────────────────────────────────────────────────────────────────
 
   const exportCsv = () => {
-    const header = ["Date", "Organization", "Activity", "AMCAS experience type", "Hours", "Supervisor", "Notes"];
+    const header = ["Date", "Organization", "Activity", isAmcas ? "AMCAS experience type" : "Experience category", "Hours", "Supervisor", "Notes"];
     const rows = [...all]
       .sort((a, b) => a.session_date.localeCompare(b.session_date))
       .map((l) => [l.session_date, l.organization, hourTypeLabel(l.activity_type), amcasCategory(l.activity_type), l.hours, l.supervisor_name ?? "", l.notes ?? ""]);
@@ -457,7 +504,7 @@ const HourTracker = () => {
 
   const exportAmcas = () => {
     const lines: string[] = [
-      "AMCAS WORK & ACTIVITIES SUMMARY",
+      isAmcas ? "AMCAS WORK & ACTIVITIES SUMMARY" : `${sys.named ? `${sys.name} ` : ""}EXPERIENCES SUMMARY`,
       `Generated ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`,
       `Total hours: ${formatHours(totalHours)}  ·  Sessions: ${all.length}`,
       "",
@@ -493,7 +540,7 @@ const HourTracker = () => {
       }
       lines.push("");
     });
-    lines.push("Check the current AMCAS instructions for exact format and character limits.");
+    lines.push(`Check the current ${sys.name} instructions for exact format and character limits.`);
     lines.push(`Exported from ClinicalHours — ${SITE_URL}/hours`);
     download(`amcas-activities-${new Date().toLocaleDateString("en-CA")}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
   };
@@ -520,9 +567,10 @@ const HourTracker = () => {
             supervisor_name: editing.supervisor_name ?? "",
             department: editing.department ?? "",
             notes: editing.notes ?? "",
+            care_level: (editing.source === "supabase" && careLevels.get(editing.rawId)) || "",
           }
         : null,
-    [editing],
+    [editing, careLevels],
   );
 
   const rowActions = (log: EnrichedLog) => (
@@ -568,7 +616,7 @@ const HourTracker = () => {
       ) : null}
       {log.notes && <p className="whitespace-pre-wrap text-foreground">{log.notes}</p>}
       <p className="text-meta text-muted-foreground">
-        {[log.supervisor_name && `Supervisor: ${log.supervisor_name}`, log.department && `Department: ${log.department}`, `AMCAS type: ${amcasCategory(log.activity_type)}`]
+        {[log.supervisor_name && `Supervisor: ${log.supervisor_name}`, log.department && `Department: ${log.department}`, isAmcas && `AMCAS type: ${amcasCategory(log.activity_type)}`]
           .filter(Boolean)
           .join("  ·  ")}
       </p>
@@ -613,7 +661,7 @@ const HourTracker = () => {
                   <DropdownMenuItem onSelect={exportAmcas}>
                     <FileText className="mr-2 h-4 w-4" />
                     <span>
-                      AMCAS summary <span className="text-muted-foreground">(.txt)</span>
+                      {sys.named ? sys.name : "Experience"} summary <span className="text-muted-foreground">(.txt)</span>
                     </span>
                   </DropdownMenuItem>
                   <DropdownMenuItem onSelect={exportCsv}>
@@ -631,6 +679,8 @@ const HourTracker = () => {
           </>
         }
       />
+
+      {path === "high_school" && <UnderEighteenTip className="mb-6" />}
 
       {!signedIn && (
         <Callout className="mb-12">
@@ -658,7 +708,7 @@ const HourTracker = () => {
         <EmptyState
           headingLevel="h2"
           title="No hours logged yet"
-          description="Add your first shift: date, place, how long, and a line about what you did. It's the same detail AMCAS asks for later."
+          description={`Add your first shift: date, place, how long, and a line about what you did. It's the same detail ${sys.name} asks for later.`}
           action={
             <>
               <Button onClick={openNew}>Log your first shift</Button>
@@ -686,6 +736,7 @@ const HourTracker = () => {
                   <Stat value={orgCount} label={orgCount === 1 ? "Place" : "Places"} />
                   <Stat value={formatHours(last30)} label="Hours, last 30 days" />
                 </StatRow>
+                {careTracking && <CareLevelTotals logs={all} levels={careLevels} />}
               </div>
             </div>
             <div className="lg:col-span-5">
@@ -705,7 +756,7 @@ const HourTracker = () => {
               </ul>
               {!isPremium && (
                 <p className="mt-3 text-meta text-muted-foreground">
-                  Premium can draft your AMCAS experience descriptions from these entries.{" "}
+                  Premium can draft your {sys.named ? `${sys.name} ` : ""}experience descriptions from these entries.{" "}
                   <Link to="/premium" className="link">
                     See what's included
                   </Link>
@@ -889,6 +940,7 @@ const HourTracker = () => {
         trackedOpportunities={trackedOpportunities}
         canReflect={isPremium}
         showDepartment={!signedIn}
+        showCareLevel={careTracking}
         onSubmit={handleSubmit}
       />
 

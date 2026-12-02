@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import { Link } from "react-router-dom";
 import { PageShell, PageHeader, ListSkeleton } from "@/components/layout";
 import { HoursLogMoments } from "@/components/journal/HoursLogMoments";
@@ -14,6 +16,7 @@ import {
 } from "@/components/journal/useJournal";
 
 export default function Journal() {
+  const appName = applicationSystem(usePath()).name;
   const { userId, isGuest, isReady } = useJournalUser();
   const entriesQuery = useJournalEntries();
   const sitesQuery = useJournalSites();
@@ -38,7 +41,7 @@ export default function Journal() {
         size="app"
         className="mb-4 md:mb-5"
         title="Journal"
-        description="Write down what you see and feel as it happens. When AMCAS asks, the details are already here."
+        description={`Write down what you see and feel as it happens. When ${appName} asks, the details are already here.`}
         actions={
           userId ? (
             <div className="flex items-center gap-2">

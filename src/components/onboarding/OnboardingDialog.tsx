@@ -13,6 +13,8 @@ import { sanitizeTextInput } from "@/lib/inputValidation";
 import { trackFeature } from "@/lib/tracking";
 import { APPLICATION_YEAR_HINT, applicationChoiceToProfile, applicationYearOptions, stateToCode } from "@/components/profile/profileLogic";
 import { useStudentProfile, type StudentProfile } from "@/components/profile/useStudentProfile";
+import { UnderEighteenTip } from "@/components/path/UnderEighteenTip";
+import { asksApplicationYear } from "@/lib/path";
 import { TRACK_CHOICES, splitCityState, trackToColumn, type OnboardingFlag, type TrackChoice } from "./onboardingLogic";
 
 const TOTAL_STEPS = 3;
@@ -98,7 +100,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
     if (step === 0) {
       const patch: Parameters<typeof update>[0] = {};
       if (track) patch.pre_med_track = trackToColumn(track);
-      if (journey) Object.assign(patch, applicationChoiceToProfile(journey));
+      if (journey && asksApplicationYear(track)) Object.assign(patch, applicationChoiceToProfile(journey));
       if (Object.keys(patch).length) {
         setBusy(true);
         const ok = await update(patch);
@@ -170,8 +172,14 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
           {step === 0 && (
             <>
               <Chips<TrackChoice> label="Career path" items={TRACK_CHOICES} selected={track} onPick={setTrack} />
-              <Chips<string> label="Application year: when are you applying?" items={yearOptions} selected={journey} onPick={setJourney} />
-              <p className="text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
+              {asksApplicationYear(track) ? (
+                <>
+                  <Chips<string> label="Application year: when are you applying?" items={yearOptions} selected={journey} onPick={setJourney} />
+                  <p className="text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
+                </>
+              ) : (
+                <UnderEighteenTip />
+              )}
               <p className="text-meta text-muted-foreground">You can change this any time in Settings.</p>
             </>
           )}

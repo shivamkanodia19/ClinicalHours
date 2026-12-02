@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { cn } from "@/lib/utils";
+import { CARE_LEVELS, normalizeCareLevel, type CareLevel } from "@/lib/path";
 import { MAX_SESSION_HOURS, validateSessionDate, validateSessionHours } from "@/lib/hourLogValidation";
 
 export interface HourLogValues {
@@ -20,6 +21,8 @@ export interface HourLogValues {
   supervisor_name: string;
   department: string;
   notes: string;
+  /** Pre-PA only: patient care vs healthcare experience. "" = untagged. */
+  care_level: CareLevel | "";
 }
 
 interface LogHoursDialogProps {
@@ -31,6 +34,8 @@ interface LogHoursDialogProps {
   canReflect?: boolean;
   /** Department is only stored for local (browser) logs. */
   showDepartment?: boolean;
+  /** Pre-PA students tag each session PCE or HCE. */
+  showCareLevel?: boolean;
   onSubmit: (values: HourLogValues, addReflection: boolean) => Promise<boolean> | boolean;
 }
 
@@ -44,6 +49,7 @@ export function LogHoursDialog({
   trackedOpportunities = [],
   canReflect,
   showDepartment,
+  showCareLevel,
   onSubmit,
 }: LogHoursDialogProps) {
   const uid = useId();
@@ -56,6 +62,7 @@ export function LogHoursDialog({
   const [supervisor, setSupervisor] = useState("");
   const [department, setDepartment] = useState("");
   const [notes, setNotes] = useState("");
+  const [careLevel, setCareLevel] = useState<CareLevel | "">("");
   const [addReflection, setAddReflection] = useState(false);
   const [touched, setTouched] = useState(false);
   /** Fields the user has left; their errors show before Save is pressed. */
@@ -73,6 +80,7 @@ export function LogHoursDialog({
     setSupervisor(initial?.supervisor_name ?? "");
     setDepartment(initial?.department ?? "");
     setNotes(initial?.notes ?? "");
+    setCareLevel(normalizeCareLevel(initial?.care_level) ?? "");
     setAddReflection(false);
     setTouched(false);
     setBlurred({});
@@ -106,6 +114,7 @@ export function LogHoursDialog({
         supervisor_name: supervisor.trim(),
         department: department.trim(),
         notes: notes.trim(),
+        care_level: showCareLevel ? careLevel : "",
       },
       addReflection,
     );
@@ -150,6 +159,34 @@ export function LogHoursDialog({
                 </SelectContent>
               </Select>
             </div>
+            <details className="text-meta text-muted-foreground sm:col-span-2 [&_summary]:cursor-pointer [&_summary]:font-medium [&_summary]:text-foreground">
+              <summary>What counts as clinical hours?</summary>
+              <p className="mt-1">
+                Patient-facing volunteering, scribing, EMT, CNA and medical assistant work count as clinical. Shadowing is tracked
+                separately. Volunteering with no patient contact is non-clinical.
+              </p>
+            </details>
+            {showCareLevel && (
+              <div className="sm:col-span-2">
+                <Label htmlFor={`${uid}-care`}>
+                  Experience type <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Select value={careLevel || "none"} onValueChange={(v) => setCareLevel(v === "none" ? "" : (v as CareLevel))}>
+                  <SelectTrigger id={`${uid}-care`} className="mt-1.5">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Not tagged</SelectItem>
+                    {CARE_LEVELS.map((c) => (
+                      <SelectItem key={c.key} value={c.key}>
+                        {c.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="mt-1.5 text-xs text-muted-foreground">PCE is hands-on care (EMT, CNA, MA). HCE is scribing, shadowing and similar.</p>
+              </div>
+            )}
             {trackedOpportunities.length > 0 ? (
               <div>
                 <Label htmlFor={`${uid}-opp`}>Where</Label>
