@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
@@ -106,6 +108,7 @@ function KitSection({ title, children }: { title: string; children: React.ReactN
 }
 
 const ApplicationKit = () => {
+  const appName = applicationSystem(usePath()).name;
   const { user, isGuest, loading, isReady } = useAuth();
   const { profile } = useStudentProfile();
   const signedIn = !!user && !isGuest;
@@ -155,7 +158,7 @@ const ApplicationKit = () => {
         <div className="print:hidden">
           <PageHeader
             title="Application kit"
-            description="Your hours, experiences and supervisors on one page, ready for your advisor or AMCAS."
+            description={`Your hours, experiences and supervisors on one page, ready for your advisor or ${appName}.`}
             actions={
               signedIn ? (
                 <Button type="button" onClick={print} className="gap-1.5">

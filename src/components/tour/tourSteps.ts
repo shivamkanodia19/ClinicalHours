@@ -4,6 +4,8 @@ export interface TourStepOptions {
   isMobile: boolean;
   /** Touch device (coarse pointer): no keyboard shortcut hints even on a wide screen such as a tablet. */
   isTouch?: boolean;
+  /** Application service named in the log step (applicationSystem(path).name). Defaults to AMCAS. */
+  applicationName?: string;
 }
 
 interface StepDef {
@@ -20,7 +22,7 @@ export function isElementVisible(el: Element): boolean {
   return h.offsetParent !== null || el.getClientRects().length > 0;
 }
 
-function definitions({ isMobile, isTouch = false }: TourStepOptions): StepDef[] {
+function definitions({ isMobile, isTouch = false, applicationName = "AMCAS" }: TourStepOptions): StepDef[] {
   return [
     {
       selectors: [],
@@ -44,7 +46,7 @@ function definitions({ isMobile, isTouch = false }: TourStepOptions): StepDef[] 
     {
       selectors: isMobile ? ['[data-tour="tab-tracker"]'] : ['[data-tour="nav-hours"]'],
       title: "Log each shift when you do it",
-      description: "Hours, journal and tracker keep your experiences in one place, so AMCAS is easy later.",
+      description: `Hours, journal and tracker keep your experiences in one place, so ${applicationName} is easy later.`,
       side: isMobile ? "top" : "bottom",
     },
     {

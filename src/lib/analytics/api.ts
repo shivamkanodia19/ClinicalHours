@@ -822,3 +822,166 @@ export async function fetchDataHealth(): Promise<DataHealth> {
     internal_accounts: num(raw?.internal_accounts),
   };
 }
+
+// ---------------------------------------------------------------------------
+// get_growth_overview / get_product_usage / get_listing_health
+// (migration 20261210000100_admin_accuracy.sql)
+// ---------------------------------------------------------------------------
+
+export interface SignupDay {
+  day: string;
+  google: number;
+  email: number;
+}
+
+export interface GrowthOverview {
+  signups: { total: number; google: number; email: number; daily: SignupDay[] };
+  funnel: {
+    signed_up: number;
+    onboarded: number;
+    saved: number;
+    hours: number;
+    journal: number;
+    returned_eligible: number;
+    returned: number;
+  };
+  wau: { current: number; previous: number };
+  heard_about: { answered: number; students_since_launch: number; top: { answer: string; count: number }[] };
+  profile_fill: { total: number; fields: { key: string; filled: number }[] };
+  premium: {
+    viewed_users: number;
+    viewed_events: number;
+    page_visitors: number;
+    checkout_users: number;
+    premium_accounts: number;
+    paid_accounts: number;
+    active_subscriptions: number;
+  };
+}
+
+export async function fetchGrowthOverview(since: Date, until: Date): Promise<GrowthOverview> {
+  const raw = await callRpc<Record<string, unknown>>("get_growth_overview", { p_since: iso(since), p_until: iso(until) });
+  const s = (raw?.signups ?? {}) as Record<string, unknown>;
+  const f = (raw?.funnel ?? {}) as Record<string, unknown>;
+  const w = (raw?.wau ?? {}) as Record<string, unknown>;
+  const h = (raw?.heard_about ?? {}) as Record<string, unknown>;
+  const pf = (raw?.profile_fill ?? {}) as Record<string, unknown>;
+  const p = (raw?.premium ?? {}) as Record<string, unknown>;
+  return {
+    signups: {
+      total: num(s.total),
+      google: num(s.google),
+      email: num(s.email),
+      daily: arr(s.daily).map((d) => ({ day: String(d.day ?? ""), google: num(d.google), email: num(d.email) })),
+    },
+    funnel: {
+      signed_up: num(f.signed_up),
+      onboarded: num(f.onboarded),
+      saved: num(f.saved),
+      hours: num(f.hours),
+      journal: num(f.journal),
+      returned_eligible: num(f.returned_eligible),
+      returned: num(f.returned),
+    },
+    wau: { current: num(w.current), previous: num(w.previous) },
+    heard_about: {
+      answered: num(h.answered),
+      students_since_launch: num(h.students_since_launch),
+      top: arr(h.top).map((t) => ({ answer: String(t.answer ?? ""), count: num(t.count) })),
+    },
+    profile_fill: {
+      total: num(pf.total),
+      fields: arr(pf.fields).map((x) => ({ key: String(x.key ?? ""), filled: num(x.filled) })),
+    },
+    premium: {
+      viewed_users: num(p.viewed_users),
+      viewed_events: num(p.viewed_events),
+      page_visitors: num(p.page_visitors),
+      checkout_users: num(p.checkout_users),
+      premium_accounts: num(p.premium_accounts),
+      paid_accounts: num(p.paid_accounts),
+      active_subscriptions: num(p.active_subscriptions),
+    },
+  };
+}
+
+export interface FeatureCount {
+  rows: number;
+  users: number;
+}
+
+export interface RankedListing {
+  opp_id: string;
+  name: string | null;
+  slug: string | null;
+  city: string | null;
+  state: string | null;
+  /** saves (top_saved) or clicks (top_outbound) */
+  count: number;
+  /** distinct students (top_saved) or visitors (top_outbound) */
+  people: number;
+}
+
+export interface ProductUsage {
+  features: Record<string, FeatureCount>;
+  actions: { tool: string; action: string; count: number; users: number }[];
+  top_saved: RankedListing[];
+  top_outbound: RankedListing[];
+}
+
+export async function fetchProductUsage(since: Date, until: Date): Promise<ProductUsage> {
+  const raw = await callRpc<Record<string, unknown>>("get_product_usage", { p_since: iso(since), p_until: iso(until) });
+  const feats = (raw?.features ?? {}) as Record<string, Record<string, unknown>>;
+  const listing = (o: Record<string, unknown>, countKey: string, peopleKey: string): RankedListing => ({
+    opp_id: String(o.opp_id ?? ""),
+    name: strOrNull(o.name),
+    slug: strOrNull(o.slug),
+    city: strOrNull(o.city),
+    state: strOrNull(o.state),
+    count: num(o[countKey]),
+    people: num(o[peopleKey]),
+  });
+  return {
+    features: Object.fromEntries(Object.entries(feats).map(([k, v]) => [k, { rows: num(v?.rows), users: num(v?.users) }])),
+    actions: arr(raw?.actions).map((a) => ({
+      tool: String(a.tool ?? ""),
+      action: String(a.action ?? ""),
+      count: num(a.count),
+      users: num(a.users),
+    })),
+    top_saved: arr(raw?.top_saved).map((o) => listing(o, "saves", "users")),
+    top_outbound: arr(raw?.top_outbound).map((o) => listing(o, "clicks", "visitors")),
+  };
+}
+
+export interface ListingHealth {
+  generated_at: string | null;
+  total: number;
+  by_status: { status: string; count: number }[];
+  verified_age: { never: number; lt_7d: number; d7_30: number; d30_90: number; gt_90d: number };
+  newest_verified_at: string | null;
+  imported_last_7d: number;
+  last_import_job: { job_type: string | null; status: string | null; completed_at: string | null; started_at: string | null } | null;
+}
+
+export async function fetchListingHealth(): Promise<ListingHealth> {
+  const raw = await callRpc<Record<string, unknown>>("get_listing_health");
+  const a = (raw?.verified_age ?? {}) as Record<string, unknown>;
+  const j = raw?.last_import_job as Record<string, unknown> | null | undefined;
+  return {
+    generated_at: strOrNull(raw?.generated_at),
+    total: num(raw?.total),
+    by_status: arr(raw?.by_status).map((r) => ({ status: String(r.status ?? "unknown"), count: num(r.count) })),
+    verified_age: { never: num(a.never), lt_7d: num(a.lt_7d), d7_30: num(a.d7_30), d30_90: num(a.d30_90), gt_90d: num(a.gt_90d) },
+    newest_verified_at: strOrNull(raw?.newest_verified_at),
+    imported_last_7d: num(raw?.imported_last_7d),
+    last_import_job: j
+      ? {
+          job_type: strOrNull(j.job_type),
+          status: strOrNull(j.status),
+          completed_at: strOrNull(j.completed_at),
+          started_at: strOrNull(j.started_at),
+        }
+      : null,
+  };
+}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { formatDeadline, goalProgressText, paceStatus, formatPercent, hoursLabel, parseGoalInput, perWeekLabel, readHoursGoal, DEFAULT_HOURS_GOAL } from "./goals";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { splitCityState } from "@/components/onboarding/onboardingLogic";
@@ -27,6 +27,19 @@ describe("parseGoalInput", () => {
   });
   it("reads the default goal when nothing is stored", () => {
     expect(readHoursGoal()).toBe(DEFAULT_HOURS_GOAL);
+  });
+  it("uses the path default only when no goal is stored", () => {
+    expect(readHoursGoal("pre_pa")).toBe(2000);
+    expect(readHoursGoal("high_school")).toBe(50);
+  });
+  it("never overrides a goal the student set", () => {
+    vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "ch_hours_goal" ? "300" : null) });
+    try {
+      expect(readHoursGoal("pre_pa")).toBe(300);
+      expect(readHoursGoal("high_school")).toBe(300);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

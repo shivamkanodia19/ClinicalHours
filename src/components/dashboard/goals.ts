@@ -3,6 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import type { HourEntry } from "./types";
 import { parseDay } from "./types";
+import { defaultGoalForPath, type Path } from "@/lib/path";
+import { usePath } from "@/components/profile/usePath";
 
 const GOAL_KEY = "ch_hours_goal";
 const APPLY_YEAR_KEY = "ch_apply_year";
@@ -27,9 +29,15 @@ function writeInt(key: string, value: number | null) {
   }
 }
 
-export function readHoursGoal(): number {
+/** The goal the student set on this browser, or null when they never did. */
+export function readStoredGoal(): number | null {
   const g = readInt(GOAL_KEY);
-  return g && g > 0 ? g : DEFAULT_HOURS_GOAL;
+  return g && g > 0 ? g : null;
+}
+
+/** A goal the student set always wins. The path default only fills in when none was set. */
+export function readHoursGoal(path?: Path | null): number {
+  return readStoredGoal() ?? (path ? defaultGoalForPath(path) : DEFAULT_HOURS_GOAL);
 }
 
 export function readApplyYear(): number | null {
@@ -92,7 +100,9 @@ export function useApplyYear() {
 
 /** Per-browser hours goal (localStorage), with a setter. */
 export function useHoursGoal() {
-  const [goal, setGoalState] = useState<number>(() => readHoursGoal());
+  const path = usePath();
+  const [stored, setGoalState] = useState<number | null>(() => readStoredGoal());
+  const goal = stored ?? defaultGoalForPath(path);
   const setGoal = useCallback((g: number) => {
     if (!Number.isFinite(g) || g <= 0) return;
     const v = Math.min(Math.round(g), 9999);

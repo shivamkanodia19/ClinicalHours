@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import { Link } from "react-router-dom";
 import { Check, Minus } from "lucide-react";
 import { SEO } from "@/components/SEO";
@@ -27,10 +29,11 @@ const PRICE = PREMIUM_PRICE_LABEL.split("/")[0];
  * - FindApplicationButton / directLinkQuota: 1 application-link lookup per day free, unlimited on Premium
  */
 function useFeatureRows(countLabel: string) {
+  const sys = applicationSystem(usePath());
   return [
     { label: `Search ${countLabel} clinical opportunities and the map`, free: true, premium: true },
     { label: "Save opportunities and track who you've contacted", free: true, premium: true },
-    { label: "Clinical hours tracker with AMCAS and CSV export", free: true, premium: true },
+    { label: `Clinical hours tracker with ${sys.named ? `${sys.name} and ` : ""}CSV export`, free: true, premium: true },
     { label: "Application cost calculator", free: true, premium: true },
     { label: "Application-link finder", free: "1 lookup a day", premium: "Unlimited" },
     { label: "Structured reflections on each logged session", free: false, premium: true },

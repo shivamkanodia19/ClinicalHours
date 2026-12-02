@@ -101,6 +101,8 @@ interface SessionState {
 
 const ANON_KEY = "ch_anon_id";
 const SESSION_KEY = "ch_session_v2";
+/** Set (sessionStorage) before any Google OAuth redirect so the return trip on /auth emits signup_completed or login. */
+export const OAUTH_PENDING_KEY = "ch_oauth_pending";
 const IDENTIFIED_KEY = "ch_identified_user";
 const LEGACY_DEVICE_KEYS = ["clinicalhours_tracking_session_id", "clinicalhours_guest_session_id"];
 

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { APPLICATION_COSTS } from "@/lib/premium";
+import { primaryFee } from "@/lib/applicationFees";
 import { absoluteUrl } from "@/lib/site";
 import { trackToolUsed } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
@@ -148,6 +149,8 @@ const CostSimulator = () => {
   const [mdSchools, setMdSchools] = useState(20);
   const [doSchools, setDoSchools] = useState(0);
   const [txSchools, setTxSchools] = useState(0);
+  const [paSchools, setPaSchools] = useState(0);
+  const [dentalSchools, setDentalSchools] = useState(0);
   const [secondaryAvg, setSecondaryAvg] = useState<number>(APPLICATION_COSTS.secondary_avg);
   const [interviews, setInterviews] = useState(8);
   const [interviewCost, setInterviewCost] = useState(500);
@@ -162,6 +165,8 @@ const CostSimulator = () => {
     const amcas = mdSchools > 0 ? APPLICATION_COSTS.amcas_first + Math.max(0, mdSchools - 1) * APPLICATION_COSTS.amcas_additional : 0;
     const aacomas = doSchools > 0 ? APPLICATION_COSTS.aacomas_first + Math.max(0, doSchools - 1) * APPLICATION_COSTS.aacomas_additional : 0;
     const tmdsas = txSchools > 0 ? APPLICATION_COSTS.tmdsas_flat : 0;
+    const caspa = primaryFee(APPLICATION_COSTS.caspa_first, APPLICATION_COSTS.caspa_additional, paSchools);
+    const aadsas = primaryFee(APPLICATION_COSTS.aadsas_first, APPLICATION_COSTS.aadsas_additional, dentalSchools);
     const secondaries = (mdSchools + doSchools) * secondaryAvg;
     const mcat = takingMCAT ? APPLICATION_COSTS.mcat : 0;
     const casper = takingCASPer
@@ -173,15 +178,15 @@ const CostSimulator = () => {
     const interviewTotal = interviews * interviewCost;
     const transcriptTotal = transcripts * TRANSCRIPT_FEE;
 
-    let total = amcas + aacomas + tmdsas + secondaries + mcat + casper + preview + msarCost + interviewTotal + transcriptTotal;
+    let total = amcas + aacomas + tmdsas + caspa + aadsas + secondaries + mcat + casper + preview + msarCost + interviewTotal + transcriptTotal;
     let feeAssistanceSavings = 0;
     if (feeAssistance) {
       feeAssistanceSavings = Math.min(amcas, FAP_AMCAS_CAP) + (takingMCAT ? APPLICATION_COSTS.mcat : 0);
       total -= feeAssistanceSavings;
     }
-    const applying = amcas + aacomas + tmdsas + secondaries;
-    return { amcas, aacomas, tmdsas, secondaries, mcat, casper, preview, msarCost, interviewTotal, transcriptTotal, feeAssistanceSavings, total, applying };
-  }, [mdSchools, doSchools, txSchools, secondaryAvg, interviews, interviewCost, takingMCAT, takingCASPer, casperPrograms, msar, transcripts, feeAssistance]);
+    const applying = amcas + aacomas + tmdsas + caspa + aadsas + secondaries;
+    return { amcas, aacomas, tmdsas, caspa, aadsas, secondaries, mcat, casper, preview, msarCost, interviewTotal, transcriptTotal, feeAssistanceSavings, total, applying };
+  }, [mdSchools, doSchools, txSchools, paSchools, dentalSchools, secondaryAvg, interviews, interviewCost, takingMCAT, takingCASPer, casperPrograms, msar, transcripts, feeAssistance]);
 
   // tool_used once, after the visitor has actually changed an input and paused.
   const firstRender = useRef(true);
@@ -199,7 +204,7 @@ const CostSimulator = () => {
     return () => clearTimeout(t);
   }, [costs, mdSchools, doSchools, txSchools, feeAssistance]);
 
-  const schoolCount = mdSchools + doSchools + (txSchools > 0 ? txSchools : 0);
+  const schoolCount = mdSchools + doSchools + txSchools + paSchools + dentalSchools;
 
   const jsonLd = [
     {
@@ -228,9 +233,9 @@ const CostSimulator = () => {
       width="narrow"
       description="Put in how many schools you're applying to and get an itemized estimate for primaries, secondaries, tests and interviews, with or without AAMC Fee Assistance."
       seo={{
-        title: "Medical school application cost calculator (AMCAS, AACOMAS, TMDSAS)",
+        title: "Health professions application cost calculator (AMCAS, AACOMAS, TMDSAS, CASPA, AADSAS)",
         description:
-          "Free calculator for the full cost of applying to medical school: AMCAS, AACOMAS and TMDSAS fees, secondaries, MCAT, CASPer, interviews and AAMC Fee Assistance savings.",
+          "Free calculator for the full cost of applying to medical school: AMCAS, AACOMAS, TMDSAS, CASPA and AADSAS fees, secondaries, MCAT, CASPer, interviews and AAMC Fee Assistance savings.",
         path: "/costs",
         jsonLd,
       }}
@@ -242,7 +247,14 @@ const CostSimulator = () => {
               <NumberField id="md" label="MD (AMCAS)" value={mdSchools} onChange={setMdSchools} max={60} />
               <NumberField id="do" label="DO (AACOMAS)" value={doSchools} onChange={setDoSchools} max={40} />
               <NumberField id="tx" label="Texas (TMDSAS)" value={txSchools} onChange={setTxSchools} max={15} />
+              <NumberField id="pa" label="PA (CASPA)" value={paSchools} onChange={setPaSchools} max={40} />
+              <NumberField id="dental" label="Dental (AADSAS)" value={dentalSchools} onChange={setDentalSchools} max={40} />
             </div>
+            <p className="mt-3 text-meta text-muted-foreground">
+              CASPA {usd(APPLICATION_COSTS.caspa_first)} first program, {usd(APPLICATION_COSTS.caspa_additional)} each additional. AADSAS{" "}
+              {usd(APPLICATION_COSTS.aadsas_first)} first, {usd(APPLICATION_COSTS.aadsas_additional)} each additional. Fees as of the 2026-27 cycle, from
+              the official CASPA and ADEA AADSAS help pages. Programs can add supplemental fees, which are not included.
+            </p>
           </ToolPanel>
 
           <ToolPanel title="Tests and resources">
@@ -320,6 +332,8 @@ const CostSimulator = () => {
                 {costs.amcas > 0 && <CostRow label={`AMCAS (${mdSchools} school${mdSchools === 1 ? "" : "s"})`} amount={costs.amcas} />}
                 {costs.aacomas > 0 && <CostRow label={`AACOMAS (${doSchools} school${doSchools === 1 ? "" : "s"})`} amount={costs.aacomas} />}
                 {costs.tmdsas > 0 && <CostRow label="TMDSAS" amount={costs.tmdsas} />}
+                {costs.caspa > 0 && <CostRow label={`CASPA (${paSchools} program${paSchools === 1 ? "" : "s"})`} amount={costs.caspa} />}
+                {costs.aadsas > 0 && <CostRow label={`AADSAS (${dentalSchools} school${dentalSchools === 1 ? "" : "s"})`} amount={costs.aadsas} />}
                 {costs.secondaries > 0 && <CostRow label={`Secondaries (${mdSchools + doSchools} × ${usd(secondaryAvg)})`} amount={costs.secondaries} />}
                 {costs.mcat > 0 && <CostRow label="MCAT" amount={costs.mcat} />}
                 {costs.casper > 0 && <CostRow label="CASPer" amount={costs.casper} />}

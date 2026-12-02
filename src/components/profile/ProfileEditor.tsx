@@ -9,6 +9,8 @@ import { CityAutocomplete } from "@/components/CityAutocomplete";
 import { isCustomValue } from "@/components/DatalistInput";
 import { suggestOptions } from "@/lib/data/suggest";
 import { COMMON_UNIVERSITIES } from "@/lib/data/universities";
+import { PATH_CHOICES, asksApplicationYear, normalizePath } from "@/lib/path";
+import { UnderEighteenTip } from "@/components/path/UnderEighteenTip";
 import { COMMON_MAJORS } from "@/lib/data/majors";
 import { US_STATES } from "@/lib/data/usStates";
 import { getGraduationYears } from "@/lib/data/graduationYears";
@@ -277,6 +279,8 @@ export function ProfileEditor() {
     );
   }
 
+  const path = normalizePath(profile.pre_med_track);
+  const askYear = asksApplicationYear(path);
   const pct = completenessPercent(profile);
   const fields = profileFields(profile);
   const doneCount = fields.filter((f) => f.done).length;
@@ -327,12 +331,21 @@ export function ProfileEditor() {
           <AutoText id="pf-name" label="Full name" value={profile.full_name === "Anonymous User" ? "" : profile.full_name ?? ""} validate={validators.name} onSave={(v) => void commit("full_name", { full_name: v })} maxLength={100} autoComplete="name" />
           <AutoText id="pf-phone" label="Phone" optional usedFor={HOSPITAL_ONLY_PAYOFF} type="tel" inputMode="tel" value={profile.phone ?? ""} validate={validators.phone} onSave={(v) => void commit("phone", { phone: v })} maxLength={20} autoComplete="tel" />
           <AutoText id="pf-school" label="School" value={profile.university ?? ""} options={COMMON_UNIVERSITIES} customHint placeholder="Start typing your school" onSave={(v) => void commit("university", { university: v })} maxLength={150} />
-          <AutoText id="pf-major" label="Major" value={profile.major ?? ""} options={COMMON_MAJORS} customHint placeholder="Start typing your major" onSave={(v) => void commit("major", { major: v })} maxLength={100} />
+          {askYear && (
+            <AutoText id="pf-major" label="Major" value={profile.major ?? ""} options={COMMON_MAJORS} customHint placeholder="Start typing your major" onSave={(v) => void commit("major", { major: v })} maxLength={100} />
+          )}
         </div>
 
+        <Chips label="Career path" items={PATH_CHOICES} selected={path} onPick={(k) => void commit("pre_med_track", { pre_med_track: k })} />
+        {!askYear && <UnderEighteenTip className="-mt-2" />}
+
         <Chips label="Graduation year" items={years} selected={profile.graduation_year} onPick={(y) => void commit("graduation_year", { graduation_year: y })} />
-        <Chips label="Application year" items={cycleItems} selected={cycleSelected} onPick={pickCycle} />
-        <p className="-mt-2 text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
+        {askYear && (
+          <>
+            <Chips label="Application year" items={cycleItems} selected={cycleSelected} onPick={pickCycle} />
+            <p className="-mt-2 text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
+          </>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">

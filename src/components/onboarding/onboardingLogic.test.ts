@@ -68,7 +68,7 @@ describe("onboardingEligible", () => {
 
 describe("track mapping", () => {
   it("maps each chip to a stored column value", () => {
-    expect(TRACK_CHOICES.map((c) => trackToColumn(c.key))).toEqual(["pre_med", "pre_pa", "pre_nursing", "other"]);
+    expect(TRACK_CHOICES.map((c) => trackToColumn(c.key))).toEqual(["pre_med", "pre_pa", "pre_nursing", "pre_dental", "high_school", "other"]);
   });
 });
 
