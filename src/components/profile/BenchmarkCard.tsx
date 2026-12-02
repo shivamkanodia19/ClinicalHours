@@ -69,7 +69,7 @@ export function BenchmarkCard({ className }: { className?: string }) {
         <div className="space-y-1">
           <p className="text-ui text-foreground">
             <span className="font-semibold tabular-nums">{view.hours}</span> hrs logged
-            {view.nextBand ? `. ${Math.max(0, view.nextBand - view.hours)} more reaches ${view.nextBand}.` : ". You are past every common target."}
+            {view.nextBand ? `. ${Math.max(0, view.nextBand - view.hours)} more to reach ${view.nextBand} hours.` : ". You are past every common target."}
           </p>
           <ul className="flex flex-wrap gap-1.5" aria-label="Common advisor targets">
             {ADVISOR_BANDS.map((b) => (

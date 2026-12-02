@@ -141,3 +141,39 @@ export function formatHours(n: number): string {
   const r = Math.round(n * 10) / 10;
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
+
+export const MAX_HOURS_GOAL = 9999;
+
+export type GoalParse = { ok: true; value: number; alreadyPassed: boolean } | { ok: false; error: string };
+
+/**
+ * Validates what the student typed in the goal editor. A goal below the hours already logged is allowed
+ * (`alreadyPassed`), but zero, negative, blank and non-numeric input is an error the UI must show.
+ */
+export function parseGoalInput(raw: string, totalHours: number): GoalParse {
+  const text = raw.trim();
+  const n = text === "" ? NaN : Number(text);
+  if (!Number.isFinite(n)) return { ok: false, error: "Enter a number of hours, like 150." };
+  if (n < 1) return { ok: false, error: "Goal must be at least 1 hour." };
+  if (n > MAX_HOURS_GOAL) return { ok: false, error: `Goal can be at most ${MAX_HOURS_GOAL} hours.` };
+  const value = Math.round(n);
+  return { ok: true, value, alreadyPassed: totalHours > value };
+}
+
+/** "1 hr" / "2 hrs" / "1.5 hrs". */
+export function hoursLabel(n: number): string {
+  const f = formatHours(n);
+  return `${f} ${f === "1" ? "hr" : "hrs"}`;
+}
+
+/** Hours per week, singular at exactly 1. */
+export function perWeekLabel(n: number): string {
+  return `${hoursLabel(n)}/wk`;
+}
+
+/** Progress as a percent string. Any progress under 1% reads "<1%", never "0%". */
+export function formatPercent(hours: number, goal: number): string {
+  if (!(goal > 0) || !(hours > 0)) return "0%";
+  const p = Math.min(hours / goal, 1) * 100;
+  return p < 1 ? "<1%" : `${Math.round(p)}%`;
+}
