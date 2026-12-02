@@ -20,7 +20,7 @@ export default {
     },
     fontSize: {
       // Paper Ledger type scale (docs/revamp/ui-direction-paper-ledger.md section 2).
-      display: ["clamp(2.5rem, 5vw, 3.75rem)", { lineHeight: "1.05", letterSpacing: "-0.025em" }],
+      display: ["clamp(2.5rem, 5vw, 3.75rem)", { lineHeight: "1.04", letterSpacing: "-0.032em" }],
       h1: ["2.25rem", { lineHeight: "1.1", letterSpacing: "-0.022em" }],
       h2: ["1.75rem", { lineHeight: "1.15", letterSpacing: "-0.02em" }],
       h3: ["1.25rem", { lineHeight: "1.3", letterSpacing: "-0.012em" }],
