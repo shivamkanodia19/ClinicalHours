@@ -57,6 +57,20 @@ export function sourcesFor(name: string, light: boolean): MediaSource[] {
   ];
 }
 
+/**
+ * Sources still worth trying after `failed` earlier ones errored or stalled.
+ * Always keeps at least the last (most compatible) source so there is something to try.
+ */
+export function remainingSources(list: MediaSource[], failed: number): MediaSource[] {
+  const skip = Math.max(0, Math.min(failed, list.length - 1));
+  return list.slice(skip);
+}
+
+/** True when every source has failed, so the poster stays and we stop retrying. */
+export function sourcesExhausted(list: MediaSource[], failed: number): boolean {
+  return failed >= list.length;
+}
+
 let probe: HTMLVideoElement | null = null;
 
 /** The URL the browser will actually pick from `sourcesFor` (mirrors <source> selection). */

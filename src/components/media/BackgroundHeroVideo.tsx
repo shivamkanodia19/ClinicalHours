@@ -1,14 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import {
+  prefersLightMedia,
+  prefersReducedMotion,
+  prefersSaveData,
+  remainingSources,
+  sourcesExhausted,
+  sourcesFor,
+} from "./mediaSources";
+import { markMuted, useResilientPlay } from "./useResilientPlay";
 
 /**
  * Full-bleed background video for the home hero.
  *
- * Built to stay smooth:
- * - one <video> element, one looping clip (no crossfading carousel, so only one decoder runs)
- * - the source is chosen once (AV1 if supported, else H.264; 720p on small or slow connections),
- *   so the browser downloads exactly one file
- * - the poster paints immediately and the video fades in only once it can play through
+ * Built to always show something and play whenever the browser allows:
+ * - the poster paints immediately; the video fades in only once frames are actually playing
+ * - <source> list AV1 -> H.264 -> 720p H.264 (phones and slow connections get 720p only). A source that
+ *   errors or never starts is dropped and the next one is tried; if all fail the poster stays
+ * - if autoplay is refused (iOS Low Power Mode, data saver) the poster stays and play() is retried on the
+ *   first touch, click, key press or scroll
  * - pauses when scrolled off screen or when the tab is hidden
  * - reduced motion or Save-Data: poster only, no video download
  * - no CSS filters on the video; the clip is color-graded and dimmed at encode time
@@ -20,61 +30,50 @@ export interface BackgroundClip {
   description: string;
 }
 
-function pickSource(name: string): string | null {
-  if (typeof window === "undefined") return null;
-  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  if (reduceMotion || conn?.saveData) return null;
-
-  const small = window.matchMedia?.("(max-width: 768px)").matches;
-  const slow = conn?.effectiveType ? /(^|-)2g|3g/.test(conn.effectiveType) : false;
-  if (small || slow) return `/media/${name}.720.mp4`;
-
-  const probe = document.createElement("video");
-  const av1 = probe.canPlayType('video/mp4; codecs="av01.0.08M.08"');
-  return av1 === "probably" || av1 === "maybe" ? `/media/${name}.av1.mp4` : `/media/${name}.mp4`;
-}
-
 export function BackgroundHeroVideo({ clip, className }: { clip: BackgroundClip; className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
-  const [src, setSrc] = useState<string | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [failed, setFailed] = useState(0);
   const [ready, setReady] = useState(false);
+  const [inView, setInView] = useState(true);
+  const [pageVisible, setPageVisible] = useState(true);
   const poster = `/media/${clip.name}.poster.jpg`;
 
   useEffect(() => {
-    setSrc(pickSource(clip.name));
+    setEnabled(!(prefersReducedMotion() || prefersSaveData()));
+    setFailed(0);
     setReady(false);
   }, [clip.name]);
 
+  const all = sourcesFor(clip.name, prefersLightMedia());
+  const sources = remainingSources(all, failed);
+  const showVideo = enabled && !sourcesExhausted(all, failed);
+
+  const failSource = useCallback(() => {
+    setReady(false);
+    setFailed((n) => n + 1);
+  }, []);
+
   useEffect(() => {
-    const video = ref.current;
-    if (!video || !src) return;
-
-    let inView = true;
-    const sync = () => {
-      if (inView && document.visibilityState === "visible") {
-        void video.play().catch(() => undefined);
-      } else {
-        video.pause();
-      }
-    };
-
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        inView = entry.isIntersecting;
-        sync();
-      },
-      { threshold: 0.05 },
-    );
-    io.observe(video);
-    document.addEventListener("visibilitychange", sync);
-    sync();
-
+    const el = ref.current;
+    const onVis = () => setPageVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", onVis);
+    if (!el || typeof IntersectionObserver === "undefined") {
+      return () => document.removeEventListener("visibilitychange", onVis);
+    }
+    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.05 });
+    io.observe(el);
     return () => {
       io.disconnect();
-      document.removeEventListener("visibilitychange", sync);
+      document.removeEventListener("visibilitychange", onVis);
     };
-  }, [src]);
+  }, [showVideo, failed]);
+
+  useResilientPlay(ref, showVideo && inView && pageVisible, {
+    resetKey: `${showVideo}-${failed}`,
+    canFallBack: sources.length > 1,
+    onStall: failSource,
+  });
 
   return (
     <div className={cn("absolute inset-0 overflow-hidden bg-[#1b1714]", className)} aria-hidden="true">
@@ -82,13 +81,17 @@ export function BackgroundHeroVideo({ clip, className }: { clip: BackgroundClip;
         src={poster}
         alt=""
         decoding="async"
-        fetchPriority="high"
+        // React 18 only forwards the lowercase attribute without a warning.
+        {...({ fetchpriority: "high" } as Record<string, string>)}
         className="absolute inset-0 h-full w-full object-cover"
       />
-      {src && (
+      {showVideo && (
         <video
-          ref={ref}
-          src={src}
+          key={failed}
+          ref={(el) => {
+            ref.current = el;
+            markMuted(el);
+          }}
           poster={poster}
           muted
           loop
@@ -96,13 +99,18 @@ export function BackgroundHeroVideo({ clip, className }: { clip: BackgroundClip;
           autoPlay
           preload="auto"
           disablePictureInPicture
-          onCanPlayThrough={() => setReady(true)}
           onPlaying={() => setReady(true)}
+          onError={failSource}
           className={cn(
             "absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ease-out",
             ready ? "opacity-100" : "opacity-0",
           )}
-        />
+        >
+          {sources.map((s, i) => (
+            // A <video>'s own error event only fires when the LAST source fails to load.
+            <source key={s.src} src={s.src} type={s.type} onError={i === sources.length - 1 ? failSource : undefined} />
+          ))}
+        </video>
       )}
     </div>
   );
