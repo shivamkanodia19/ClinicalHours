@@ -15,6 +15,8 @@ import { SavedAlertToggle } from "./SavedAlertToggle";
 import { DeleteRowButton } from "./DeleteRowButton";
 import { TypedHoursNote } from "./TypedHoursNote";
 import { addDaysISO, toISODate } from "@/lib/tracker/rows";
+import { SavedNextStep } from "@/components/stickiness/SavedNextStep";
+import { ListingSurvey } from "@/components/stickiness/ListingSurvey";
 
 export interface GridActions {
   updateCell: (row: TrackerRow, field: EditableField, value: string) => Promise<boolean>;
@@ -241,6 +243,10 @@ export function ApplicationsCell({ row, actions }: { row: TrackerRow; actions?: 
             </button>
           )}
         </span>
+      )}
+      {actions && <SavedNextStep row={row} updateCell={actions.updateCell} />}
+      {row.opportunityId && (
+        <ListingSurvey opportunityId={row.opportunityId} placeName={row.name} context="saved_row" trackerStatus={row.status} className="mt-2 border-0 p-0" />
       )}
     </div>
   );

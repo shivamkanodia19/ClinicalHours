@@ -39,8 +39,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { logger } from "@/lib/logger";
-import { ListingOpenings } from "@/components/tracker/DirectoryStatus";
-import { SavedAlertToggleStandalone } from "@/components/tracker/SavedAlertToggle";
+import { ListingFirstScreen, type FirstAction } from "@/components/stickiness/ListingFirstScreen";
+import { ListingSurvey } from "@/components/stickiness/ListingSurvey";
+import { trackListing, useQuestionCount } from "@/lib/stickiness/data";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -266,6 +267,22 @@ const OpportunityDetail = () => {
 
   const oppId = opportunity?.id;
 
+  // Reviews and questions collapse to one quiet line when the place has neither.
+  const [communityOpen, setCommunityOpen] = useState(false);
+  const noReviews = opportunity?.review_count === 0;
+  const questionCount = useQuestionCount(oppId, noReviews);
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#community") setCommunityOpen(true);
+  }, [oppId]);
+
+  // First thing a visitor taps on the listing, once per place (which button, not who).
+  const firstActionFor = useRef<string | null>(null);
+  const markFirstAction = (which: FirstAction | "visit_website") => {
+    if (!oppId || firstActionFor.current === oppId) return;
+    firstActionFor.current = oppId;
+    trackListing("listing_first_action", { button: which });
+  };
+
   // View event: once per opportunity.
   const trackedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -346,12 +363,26 @@ const OpportunityDetail = () => {
 
   const handleSave = () => {
     if (!oppId) return;
+    markFirstAction("save");
     if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId })) return;
     void saved.toggle(oppId);
   };
 
+  // "Tell me when this opens": signed out opens the sign-in prompt (the save is remembered and done after sign-in); signed in saves
+  // the place, which turns the opening alert on.
+  const requireAccountToSave = () => {
+    if (!oppId) return;
+    if (!ensure("save this place", { saveOpportunityId: oppId, heading: "Create a free account to save this place and we'll tell you when it opens" })) return;
+    if (!isSaved) void saved.toggle(oppId);
+  };
+  const handleTellMe = () => {
+    markFirstAction("tell_me");
+    requireAccountToSave();
+  };
+
   const onOutbound = (url: string | null | undefined, label: string) => {
     if (oppId) trackOutboundApplyClick(oppId, url, { source: "detail", label });
+    if (label === "website" || label === "found_link") markFirstAction("visit_website");
   };
 
 
@@ -514,20 +545,10 @@ const OpportunityDetail = () => {
 
   // "Varies" says nothing; treat it as not listed so the line is either real or absent.
   const hoursKnown = hours && !/^(varies|vary|unknown|tbd|n\/a|none)\b/i.test(hours) ? hours : null;
-  const openingsFallback =
-    acceptanceLabel && opportunity.acceptance_likelihood !== "medium" ? acceptanceLabel : "Not confirmed. Check their site or call.";
+  // Openings now lead the page (ListingFirstScreen), so the box keeps only the two facts that are not there.
   const summary: Array<{ label: string; value: ReactNode }> = [
     { label: "Typical commitment", value: hoursKnown ?? "Not listed. Ask the volunteer office." },
     { label: "How to apply", value: methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office") },
-    {
-      label: "Openings",
-      value: (
-        <>
-          <ListingOpenings slug={opportunity.slug} fallback={openingsFallback} />
-          {isSaved && <SavedAlertToggleStandalone opportunityId={opportunity.id} slug={opportunity.slug} honorStopLink />}
-        </>
-      ),
-    },
   ];
 
   const saveButton = (full = false) => (
@@ -649,11 +670,25 @@ const OpportunityDetail = () => {
           </div>
         </header>
 
+        <ListingFirstScreen
+          key={opportunity.id}
+          opportunity={{ id: opportunity.id, slug: opportunity.slug, name: opportunity.name }}
+          websiteUrl={websiteUrl}
+          isSaved={isSaved}
+          signedIn={!!user}
+          hasTabBar={hasTabBar}
+          saveButton={saveButton}
+          onTellMe={handleTellMe}
+          tellMePending={saved.pendingIds.has(opportunity.id)}
+          onSaveWithAlert={requireAccountToSave}
+          onFirstAction={markFirstAction}
+        />
+
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
           {/* ── Main column ───────────────────────────────────── */}
           <div className="min-w-0 space-y-12">
             {/* Summary box */}
-            <dl className="grid gap-4 rounded-lg bg-surface-sunken p-6 sm:grid-cols-3 sm:gap-6">
+            <dl className="grid gap-4 rounded-lg bg-surface-sunken p-6 sm:grid-cols-2 sm:gap-6">
               {summary.map((row) => (
                 <div key={row.label}>
                   <DataLabel as="dt">{row.label}</DataLabel>
@@ -661,6 +696,9 @@ const OpportunityDetail = () => {
                 </div>
               ))}
             </dl>
+
+            <ListingSurvey opportunityId={opportunity.id} placeName={opportunity.name} context="listing" />
+
 
             <DetailSection id="about" title={`About ${opportunity.name}`}>
               {opportunity.description ? (
@@ -727,8 +765,10 @@ const OpportunityDetail = () => {
               <Callout className="mt-6 max-w-prose">
                 Call the volunteer office before you show up. Most sites need you to finish an orientation first.
               </Callout>
-              {(opportunity.phone || opportunity.email) && (
+              {(opportunity.phone || opportunity.email || websiteUrl) && (
                 <div className="mt-6 flex flex-wrap gap-2">
+                  {/* The phone's sticky bar no longer carries "Visit website", so it lives here too. */}
+                  <div className="sm:hidden">{websiteButton()}</div>
                   {opportunity.phone && (
                     <Button variant="outline" asChild>
                       <a href={`tel:${opportunity.phone}`} onClick={() => onOutbound(`tel:${opportunity.phone}`, "phone")}>
@@ -789,7 +829,17 @@ const OpportunityDetail = () => {
               </DetailSection>
             )}
 
-            {/* Community: lazy-loaded */}
+            {/* Community: lazy-loaded. A place with no reviews and no questions shows one quiet line until a student opens it. */}
+            {opportunity.review_count === 0 && !communityOpen && (questionCount.data ?? 0) === 0 ? (
+              <section id="community" aria-label="Reviews and questions" className="scroll-mt-24">
+                <p className="text-ui text-muted-foreground">
+                  No reviews yet. Volunteered here?{" "}
+                  <button type="button" className="link" onClick={() => setCommunityOpen(true)}>
+                    Write one.
+                  </button>
+                </p>
+              </section>
+            ) : (
             <DetailSection id="community" title="Reviews and questions" description={
                 opportunity.review_count > 0
                   ? "From students who've volunteered or shadowed here."
@@ -813,6 +863,7 @@ const OpportunityDetail = () => {
                 </Tabs>
               </LazyMount>
             </DetailSection>
+            )}
           </div>
 
           {/* ── Sidebar ─────────────────────────────────────────── */}
@@ -847,23 +898,6 @@ const OpportunityDetail = () => {
               </div>
             </div>
           </aside>
-        </div>
-      </div>
-
-      {/* Mobile sticky actions */}
-      <div
-        className="fixed inset-x-0 z-30 border-t border-border bg-background p-3 sm:hidden"
-        style={{ bottom: hasTabBar ? "calc(56px + env(safe-area-inset-bottom))" : 0, paddingBottom: hasTabBar ? undefined : "calc(0.75rem + env(safe-area-inset-bottom))" }}
-      >
-        <div className="flex gap-2">
-          <div className="flex-1">{saveButton(true)}</div>
-          {websiteUrl ? (
-            <div className="flex-1">{websiteButton(true)}</div>
-          ) : (
-            <Button asChild variant="outline" className="flex-1">
-              <a href="#how-to-apply">How to apply</a>
-            </Button>
-          )}
         </div>
       </div>
 

@@ -3,13 +3,15 @@ import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DirectoryStatusChip, DirectoryStatusProvider } from "@/components/tracker/DirectoryStatus";
-import { useTrackerRows } from "@/components/tracker/useTrackerData";
+import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
+import { SavedNextStep } from "@/components/stickiness/SavedNextStep";
 import { BentoCard } from "./BentoCard";
 import { pickSavedPlaces } from "./dashboardValue";
 
 /** The student's saved places (max 3): whether each is taking volunteers, and a one-click way to log hours there. */
 export function SavedPlacesCard({ className }: { className?: string }) {
   const { rows, signedIn, isLoading } = useTrackerRows();
+  const { updateCell } = useTrackerActions();
   const places = useMemo(() => pickSavedPlaces(rows, 3), [rows]);
   const slugs = useMemo(() => places.map((p) => p.slug), [places]);
   // Every live saved place (the card skips closed-out ones), so "Showing 3 of 4" agrees with the Tracker's own count.
@@ -67,6 +69,7 @@ export function SavedPlacesCard({ className }: { className?: string }) {
                   {p.status}
                   {p.hours ? ` · ${Math.round(p.hours * 10) / 10} hrs logged` : " · No hours logged yet"}
                 </p>
+                <SavedNextStep row={p} updateCell={updateCell} />
               </div>
               <DirectoryStatusChip slug={p.slug} />
               <Link
