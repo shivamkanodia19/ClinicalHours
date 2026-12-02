@@ -34,6 +34,9 @@ export function HoursStartCard({ savedCount, onImport }: Props) {
         <Button asChild variant="outline" size="lg" className="h-12 w-full sm:w-auto">
           <Link to="/hours?log=1">Log a shift</Link>
         </Button>
+        <Button asChild variant="outline" size="lg" className="h-12 w-full sm:w-auto">
+          <Link to="/hours?schedule=1&src=dashboard">Set up a weekly shift</Link>
+        </Button>
       </div>
     </section>
   );
