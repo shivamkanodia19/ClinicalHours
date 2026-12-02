@@ -1,3 +1,4 @@
+import { trackFeature } from "@/lib/tracking";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Pencil } from "lucide-react";
@@ -73,6 +74,7 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
     setSaveState("saving");
     const ok = await setGoal(r.value);
     committing.current = false;
+    if (ok) trackFeature("goal", "changed", { goal: r.value });
     if (!ok) {
       // The profile write failed and was rolled back (the toast says so). Put the value back in the editor.
       setSaveState("idle");

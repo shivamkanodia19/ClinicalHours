@@ -1,3 +1,4 @@
+import { trackFeature } from "@/lib/tracking";
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -64,6 +65,7 @@ export function SavedPlacesCard({ className }: { className?: string }) {
               <Link
                 to={`/hours?log=1&opp=${encodeURIComponent(p.opportunityId ?? "")}`}
                 className="link shrink-0 text-ui font-medium"
+                onClick={() => trackFeature("dashboard", "log_hours_here")}
               >
                 Log hours here<span className="sr-only"> at {p.name}</span>
               </Link>

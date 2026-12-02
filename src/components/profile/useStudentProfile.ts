@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { logger } from "@/lib/logger";
+import { completenessPercent, isProfileComplete } from "@/components/profile/profileLogic";
+import { trackProfileCompleted } from "@/lib/tracking";
 import { writeApplyYear } from "@/components/dashboard/goals";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
@@ -73,6 +75,14 @@ export function useStudentProfile() {
         qc.setQueryData(key, prev);
         toast.error("Could not save that change. Try again in a moment.");
         return false;
+      }
+      // First time school, graduation year and state are all set (the edit that completed it, not every later save).
+      const after = { ...prev, ...patch } as StudentProfile;
+      if (prev && !isProfileComplete(prev) && isProfileComplete(after)) {
+        trackProfileCompleted({
+          fields_filled: ["university", "graduation_year", "state"],
+          completeness: completenessPercent(after),
+        });
       }
       if ("application_cycle" in patch) writeApplyYear((patch.application_cycle as number | null) ?? null);
       return true;

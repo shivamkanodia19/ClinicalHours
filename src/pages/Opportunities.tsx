@@ -34,7 +34,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { trackFilterChanged, trackOpportunitySearch, trackOpportunityViewed } from "@/lib/tracking";
+import { trackFeature, trackFilterChanged, trackOpportunitySearch, trackOpportunityViewed } from "@/lib/tracking";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Opportunity } from "@/types";
@@ -83,6 +83,8 @@ const Opportunities = () => {
   const radius = (RADIUS_OPTIONS as readonly number[]).includes(radiusParam) ? radiusParam : DEFAULT_RADIUS;
   const q = (params.get("q") ?? "").slice(0, 100);
   const sortAz = params.get("sort") === "az";
+  // /explore?city=Atlanta&state=GA: the city becomes the search text (then ?q owns it, so clearing works).
+  const cityParam = (params.get("city") ?? "").slice(0, 100);
   // Set when the map turns out to be unusable at runtime (rejected token), so its entry points disappear.
   const [mapDown, setMapDown] = useState(false);
   const mapOk = MAP_AVAILABLE && !mapDown;
@@ -151,6 +153,11 @@ const Opportunities = () => {
     },
     [setParams],
   );
+
+  useEffect(() => {
+    if (!cityParam) return;
+    updateParams({ city: null, q: q || cityParam });
+  }, [cityParam, q, updateParams]);
 
   // ── Search input (debounced into ?q) ───────────────────────────────
   const [searchInput, setSearchInput] = useState(q);
@@ -517,6 +524,14 @@ const Opportunities = () => {
             )}
           </div>
 
+          {params.get("notice") === "map" && (
+            <p role="status" className="mb-3 text-ui text-muted-foreground">
+              The map is unavailable right now, so here is the list.{" "}
+              <button type="button" className="link" onClick={() => updateParams({ notice: null })}>
+                Dismiss
+              </button>
+            </p>
+          )}
           {zipFailed && (
             <p className="mb-3 text-ui text-muted-foreground">
               We couldn't find ZIP {zip}. Try a city name instead, or check the digits.
@@ -683,7 +698,10 @@ const Opportunities = () => {
                 hoveredId={hoveredId}
                 onSelect={handleMapSelect}
                 center={nearKind === "home" ? null : sortFrom}
-                onUnavailable={() => setMapDown(true)}
+                onUnavailable={() => {
+                  setMapDown(true);
+                  trackFeature("map", "unavailable_shown", { source: "list" });
+                }}
                 fitKey={`${filterKey}|${results.length > 0 ? results[0].id : ""}`}
               />
             </Suspense>
