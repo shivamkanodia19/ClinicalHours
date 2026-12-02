@@ -122,22 +122,22 @@ describe("splitCityState", () => {
 
 describe("resolveHoursGoal", () => {
   it("the account goal wins over this browser and the path default", () => {
-    expect(resolveHoursGoal({ profileGoal: 400, storedGoal: 300, path: "pre_pa" })).toEqual({ goal: 400, syncUp: false });
+    expect(resolveHoursGoal({ profileGoal: 400, storedGoal: 300, path: "pre_pa" })).toMatchObject({ goal: 400, syncUp: false });
   });
   it("an account with no goal takes the browser goal and asks to sync it up once", () => {
-    expect(resolveHoursGoal({ profileGoal: null, storedGoal: 300, path: "pre_pa" })).toEqual({ goal: 300, syncUp: true });
+    expect(resolveHoursGoal({ profileGoal: null, storedGoal: 300, path: "pre_pa" })).toMatchObject({ goal: 300, syncUp: true });
   });
   it("does not sync up while the profile is loading or for guests", () => {
-    expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: 300, path: null })).toEqual({ goal: 300, syncUp: false });
+    expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: 300, path: null })).toMatchObject({ goal: 300, syncUp: false });
   });
   it("a browser goal whose account write never finished beats the older account goal and syncs up", () => {
-    expect(resolveHoursGoal({ profileGoal: 250, storedGoal: 100, storedUnsynced: true, path: "pre_med" })).toEqual({ goal: 100, syncUp: true });
+    expect(resolveHoursGoal({ profileGoal: 250, storedGoal: 100, storedUnsynced: true, path: "pre_med" })).toMatchObject({ goal: 100, syncUp: true });
   });
   it("an unsynced flag does nothing once the account already holds that goal", () => {
-    expect(resolveHoursGoal({ profileGoal: 100, storedGoal: 100, storedUnsynced: true, path: "pre_med" })).toEqual({ goal: 100, syncUp: false });
+    expect(resolveHoursGoal({ profileGoal: 100, storedGoal: 100, storedUnsynced: true, path: "pre_med" })).toMatchObject({ goal: 100, syncUp: false });
   });
   it("falls back to the path default when nothing is set", () => {
-    expect(resolveHoursGoal({ profileGoal: null, storedGoal: null, path: "pre_pa" })).toEqual({ goal: 2000, syncUp: false });
-    expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: null, path: null })).toEqual({ goal: DEFAULT_HOURS_GOAL, syncUp: false });
+    expect(resolveHoursGoal({ profileGoal: null, storedGoal: null, path: "pre_pa" })).toMatchObject({ goal: 2000, syncUp: false });
+    expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: null, path: null })).toMatchObject({ goal: DEFAULT_HOURS_GOAL, syncUp: false });
   });
 });

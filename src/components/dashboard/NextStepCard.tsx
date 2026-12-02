@@ -3,7 +3,12 @@ import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePath } from "@/components/profile/usePath";
-import { applicationSystem } from "@/lib/path";
+import { CityPrompt } from "@/components/profile/NearbyOpenings";
+import { profileCityState } from "@/components/profile/profileLogic";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { PATH_CHOICES, applicationSystem } from "@/lib/path";
+import { dismissTip, isDismissed, migrateLegacyDismissals } from "@/lib/deviceKeys";
+import { trackFeature } from "@/lib/tracking";
 import { setupFlags, setupProgress, setupSummary } from "./setupChecklist";
 
 interface NextStepCardProps {
@@ -13,8 +18,6 @@ interface NextStepCardProps {
   totalHours: number;
   /** Journal entries only. Notes on hours-log sessions are not journal entries. */
   journalCount: number;
-  /** Called on dismiss (signed-in users: marks the dashboard tutorial complete). */
-  onDismiss?: () => void;
 }
 
 interface Step {
@@ -25,16 +28,8 @@ interface Step {
   href: string;
   /** Part of the 4-step setup checklist (shows progress). */
   setup?: boolean;
-}
-
-const DISMISS_PREFIX = "ch_next_step_dismissed:";
-
-function isDismissed(id: string) {
-  try {
-    return localStorage.getItem(DISMISS_PREFIX + id) === "1";
-  } catch {
-    return false;
-  }
+  /** Replaces the link with an inline control that saves on the spot. */
+  inline?: "path" | "city";
 }
 
 /**
@@ -47,10 +42,17 @@ export function NextStepCard({
   savedCount,
   totalHours,
   journalCount,
-  onDismiss,
 }: NextStepCardProps) {
   const [hidden, setHidden] = useState(false);
-  const sys = applicationSystem(usePath());
+  const path = usePath();
+  const sys = applicationSystem(path);
+  const { profile, canEdit, userId, update } = useStudentProfile();
+  const hasCity = (() => {
+    const c = profileCityState(profile);
+    return !!c.city && !!c.state;
+  })();
+  // Dismissals are per account. Old browser-wide ones move onto the first account that opens the app.
+  useMemo(() => migrateLegacyDismissals(userId), [userId]);
 
   const progress = setupProgress(setupFlags({ hasLocation, savedCount, totalHours, journalCount }));
 
@@ -65,6 +67,16 @@ export function NextStepCard({
         href: "/auth?mode=signup",
       });
     } else {
+      // Most accounts never picked a path, and goal, wording and cost estimates all follow it.
+      if (canEdit && profile && !path)
+        steps.push({
+          id: "path",
+          title: "Tell us your path",
+          body: "Your goal, wording and cost estimates will match what you're applying to. Takes 20 seconds.",
+          cta: "",
+          href: "",
+          inline: "path",
+        });
       if (progress.complete)
         steps.push({
           id: "setup-done",
@@ -73,14 +85,15 @@ export function NextStepCard({
           cta: "Open your tracker",
           href: "/tracker",
         });
-      if (!hasLocation)
+      if (!hasCity && canEdit)
         steps.push({
           id: "location",
-          title: "Add your city or school",
+          title: "Add your city",
           body: "We use it to sort hospitals and clinics by distance from you.",
-          cta: "Add your location",
-          href: "/settings",
+          cta: "",
+          href: "",
           setup: true,
+          inline: "city",
         });
       if (savedCount === 0)
         steps.push({
@@ -118,19 +131,14 @@ export function NextStepCard({
         href: "/contact?intent=student-feedback",
       });
     }
-    return steps.find((s) => !isDismissed(s.id)) ?? null;
-  }, [isGuest, hasLocation, savedCount, totalHours, journalCount, progress.complete, sys.name]);
+    return steps.find((s) => !isDismissed(isGuest ? null : userId, s.id)) ?? null;
+  }, [isGuest, hasLocation, hasCity, canEdit, profile, path, userId, savedCount, totalHours, journalCount, progress.complete, sys.name]);
 
   if (!step || hidden) return null;
 
   const dismiss = () => {
-    try {
-      localStorage.setItem(DISMISS_PREFIX + step.id, "1");
-    } catch {
-      // ignore
-    }
+    dismissTip(isGuest ? null : userId, step.id);
     setHidden(true);
-    onDismiss?.();
   };
 
   return (
@@ -138,14 +146,47 @@ export function NextStepCard({
       <div className="min-w-0 flex-1">
         <p className="text-body font-semibold text-foreground">{step.title}</p>
         <p className="mt-1 max-w-prose text-ui text-muted-foreground">{step.body}</p>
-        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-ui">
-          <Link to={step.href} className="link font-medium">
-            {step.cta}
-          </Link>
-          {step.setup && (
-            <span className="text-meta text-muted-foreground">{setupSummary(progress)}</span>
-          )}
-        </p>
+        {step.inline === "path" && (
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Your path">
+            {PATH_CHOICES.map((c) => (
+              <Button
+                key={c.key}
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 px-3 text-ui"
+                onClick={async () => {
+                  const ok = await update({ pre_med_track: c.key });
+                  if (ok) trackFeature("onboarding", "path_set", { source: "next_step_card", path: c.key });
+                }}
+              >
+                {c.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        {step.inline === "city" && (
+          <div className="mt-3 max-w-xs">
+            <CityPrompt
+              id="next-step-city"
+              onSave={async (c, st) => {
+                const ok = await update({ city: c, state: st });
+                if (ok) trackFeature("profile", "field_saved", { field: "location" });
+                return ok;
+              }}
+            />
+          </div>
+        )}
+        {!step.inline && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-ui">
+            <Link to={step.href} className="link font-medium">
+              {step.cta}
+            </Link>
+            {step.setup && (
+              <span className="text-meta text-muted-foreground">{setupSummary(progress)}</span>
+            )}
+          </p>
+        )}
       </div>
       <Button variant="ghost" size="icon" onClick={dismiss} className="h-8 w-8 shrink-0 text-muted-foreground" aria-label="Dismiss this tip">
         <X className="h-4 w-4" />
