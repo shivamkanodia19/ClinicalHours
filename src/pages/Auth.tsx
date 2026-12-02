@@ -1,3 +1,4 @@
+import { safeInternalPath } from "@/lib/safeRedirect";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -93,7 +94,7 @@ const Auth = () => {
   const { enterGuestMode, isGuest } = useAuth();
   // Only allow same-origin relative paths as redirect targets to prevent open redirect.
   const rawRedirect = new URLSearchParams(location.search).get('redirect');
-  const redirectTo = rawRedirect?.startsWith('/') ? rawRedirect : null;
+  const redirectTo = safeInternalPath(rawRedirect);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [email, setEmail] = useState("");
@@ -287,7 +288,7 @@ const Auth = () => {
         const { data: page } = await supabase
           .from("hospital_pages")
           .select("id")
-          .eq("admin_email", userEmail)
+          .eq("admin_user_id", currentUser?.id ?? "")
           .limit(1)
           .maybeSingle();
         if (page) {
@@ -297,7 +298,7 @@ const Auth = () => {
       }
       const stored = sessionStorage.getItem('postAuthRedirect');
       if (stored) sessionStorage.removeItem('postAuthRedirect');
-      navigate(redirectTo || stored || "/dashboard");
+      navigate(redirectTo || safeInternalPath(stored) || "/dashboard");
       return;
     }
 
@@ -391,29 +392,7 @@ const Auth = () => {
     searchOpportunities();
   }, [debouncedHospitalSearch, isHospitalSignup, selectedOpportunity]);
 
-  // Auto-fill email from hospital_pages when an opportunity is selected
-  useEffect(() => {
-    if (!selectedOpportunity) return;
-
-    const fetchAdminEmail = async () => {
-      try {
-        const { data } = await supabase
-          .from("hospital_pages")
-          .select("admin_email")
-          .eq("hospital_id", selectedOpportunity.id)
-          .single();
-
-        if (data?.admin_email) {
-          setEmail(data.admin_email);
-          setEmailPreFilled(true);
-        }
-      } catch {
-        // No hospital page exists — that's fine
-      }
-    };
-
-    fetchAdminEmail();
-  }, [selectedOpportunity]);
+  // The clinic admin address is no longer prefilled here: it is private (hospital_pages_private) and must not be readable before sign-in.
 
   const handleGoogleSignIn = async () => {
     if (googleLoading) return;
@@ -523,6 +502,7 @@ const Auth = () => {
                 name: hospitalName.trim(),
                 address: hospitalAddress.trim() || null,
                 website: hospitalWebsite.trim() || null,
+                submitted_by_user_id: data.user.id,
               })
               .select("id")
               .single();
@@ -567,11 +547,7 @@ const Auth = () => {
               return;
             }
 
-            // 4) Mark email as verified so hospital users skip verification
-            await supabase
-              .from("profiles")
-              .update({ email_verified: true })
-              .eq("id", data.user.id);
+            // (Hospital sign-ups no longer self-mark email_verified: the column is server-controlled.)
           } catch (hospitalFlowError) {
             console.error("Hospital signup flow failed:", hospitalFlowError);
             toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);

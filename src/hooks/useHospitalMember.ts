@@ -77,7 +77,7 @@ export function useHospitalMember(): UseHospitalMemberResult {
         };
       }
 
-      // 2. Fallback: check hospital_pages by admin_email (for cloned/showcase accounts)
+      // 2. Fallback: check hospital_pages by admin_user_id (for cloned/showcase accounts)
       if (!user.email) return null;
 
       const { data: page, error: pageError } = await supabase
@@ -86,7 +86,7 @@ export function useHospitalMember(): UseHospitalMemberResult {
           id, hospital_id,
           opportunities:hospital_id (id, name)
         `)
-        .eq('admin_email', user.email)
+        .eq('admin_user_id', user.id)
         .limit(1)
         .maybeSingle();
 

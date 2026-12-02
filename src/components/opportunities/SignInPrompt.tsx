@@ -1,3 +1,4 @@
+import { safeInternalPath } from "@/lib/safeRedirect";
 import { useCallback, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Loader2, Mail } from "lucide-react";
@@ -46,7 +47,7 @@ export function SignInPrompt({ open, onOpenChange, action = "continue", heading,
   const navigate = useNavigate();
   const [googleLoading, setGoogleLoading] = useState(false);
   const target = returnTo ?? `${location.pathname}${location.search}`;
-  const safeTarget = target.startsWith("/") ? target : "/opportunities";
+  const safeTarget = safeInternalPath(target) ?? "/opportunities";
 
   const handleGoogle = async () => {
     if (googleLoading) return;

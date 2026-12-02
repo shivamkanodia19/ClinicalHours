@@ -67,11 +67,9 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    const userEmail = authData.user.email?.trim().toLowerCase();
-
     const { data: hospitalPage, error: pageError } = await supabaseAdmin
       .from("hospital_pages")
-      .select("id, admin_email, gmail_refresh_token")
+      .select("id, admin_user_id")
       .eq("id", hospitalPageId)
       .maybeSingle();
 
@@ -82,7 +80,7 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    if ((hospitalPage.admin_email ?? "").trim().toLowerCase() !== userEmail) {
+    if (!hospitalPage.admin_user_id || hospitalPage.admin_user_id !== authData.user.id) {
       return new Response(
         JSON.stringify({ success: false, error: "Hospital page access denied" }),
         { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } },
@@ -98,10 +96,17 @@ const handler = async (req: Request): Promise<Response> => {
       return jsonRateLimitResponse(corsHeaders, rl.retryAfterSeconds);
     }
 
+    const { data: secrets } = await supabaseAdmin
+      .from("hospital_page_secrets")
+      .select("gmail_refresh_token")
+      .eq("hospital_page_id", hospitalPageId)
+      .maybeSingle();
+    const storedToken = (secrets as { gmail_refresh_token?: string | null } | null)?.gmail_refresh_token ?? null;
+
     // Best-effort revoke
-    if (hospitalPage.gmail_refresh_token) {
+    if (storedToken) {
       try {
-        await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(hospitalPage.gmail_refresh_token)}`, {
+        await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(storedToken)}`, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
         });
@@ -111,13 +116,9 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const { error: updateError } = await supabaseAdmin
-      .from("hospital_pages")
-      .update({
-        gmail_refresh_token: null,
-        gmail_email: null,
-        gmail_connected_at: null,
-      })
-      .eq("id", hospitalPageId);
+      .from("hospital_page_secrets")
+      .delete()
+      .eq("hospital_page_id", hospitalPageId);
 
     if (updateError) {
       throw new Error("Failed to clear Gmail credentials");

@@ -155,3 +155,18 @@ export async function exchangeCodeForTokens({
     email,
   };
 }
+
+/** Gmail credentials live in hospital_page_secrets (RLS on, no client policies). Service-role clients only. */
+export async function getGmailSecrets(
+  // deno-lint-ignore no-explicit-any
+  supabaseAdmin: any,
+  hospitalPageId: string,
+): Promise<{ refreshToken: string | null; gmailEmail: string | null }> {
+  const { data } = await supabaseAdmin
+    .from("hospital_page_secrets")
+    .select("gmail_refresh_token, gmail_email")
+    .eq("hospital_page_id", hospitalPageId)
+    .maybeSingle();
+  const row = data as { gmail_refresh_token?: string | null; gmail_email?: string | null } | null;
+  return { refreshToken: row?.gmail_refresh_token ?? null, gmailEmail: row?.gmail_email ?? null };
+}

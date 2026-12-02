@@ -181,7 +181,7 @@ const handler = async (req: Request): Promise<Response> => {
   }
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } });
   try {
-    const { data: page, error: pageError } = await supabase.from("hospital_pages").select("gmail_refresh_token, gmail_email").eq("gmail_email", BCS_GMAIL_EMAIL).maybeSingle();
+    const { data: page, error: pageError } = await supabase.from("hospital_page_secrets").select("gmail_refresh_token, gmail_email").eq("gmail_email", BCS_GMAIL_EMAIL).maybeSingle();
     if (pageError || !page?.gmail_refresh_token) {
       console.error("BCS Gmail credentials not found:", pageError?.message);
       return new Response(JSON.stringify({ error: "BCS Gmail credentials not configured" }), { status: 500, headers: { "Content-Type": "application/json" } });
