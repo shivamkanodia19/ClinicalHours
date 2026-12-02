@@ -8,16 +8,22 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { LlmPromptHelper } from "@/components/import/LlmPromptHelper";
 import { useAuth } from "@/hooks/useAuth";
+import { usePath } from "@/components/profile/usePath";
+import { CARE_LEVELS, tracksCareLevel, type CareLevel } from "@/lib/path";
+import { UNSPECIFIED_PLACE } from "@/lib/hoursMatching";
+import { formatDisplayDate } from "@/lib/journal/dates";
 import { trackFeature } from "@/lib/tracking";
 import { toISODate } from "@/lib/journal/dates";
 import { HOURS_IMPORT_PROMPT } from "@/lib/import/llmPrompts";
 import {
   FIELD_LABELS,
   MAX_IMPORT_ROWS,
-  PROBLEM_TEXT,
   flagDuplicates,
   matchRowsToPlaces,
   parseHoursInput,
+  parseLooseDate,
+  problemMessage,
+  usDate,
   summarizeRows,
   summaryText,
   validateHoursRow,
@@ -50,6 +56,8 @@ const selectClass = "h-8 w-full rounded-md border border-border-strong bg-surfac
 export function HoursImportDialog({ open, onOpenChange, source, onImported }: Props) {
   const { user, isGuest } = useAuth();
   const userId = user && !isGuest ? user.id : null;
+  const path = usePath();
+  const careTracking = !!userId && tracksCareLevel(path);
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
@@ -110,6 +118,7 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
   const toImport = rows.filter((_, i) => importable[i]);
   const summary = summarizeRows(toImport);
   const fixCount = problems.filter((p) => p.length > 0).length;
+  const needPlaceIds = rows.filter((r) => !r.organization.trim()).map((r) => r.id);
   const dupCount = dupFlags.filter((d, i) => d && problems[i].length === 0).length;
 
   const run = (raw: string, mapping?: TableMapping) => {
@@ -148,6 +157,13 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
   };
 
   const patchRow = (id: number, patch: Partial<HoursDraft>) => setRows((cur) => cur.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  /** The date cell is plain text so it can always be reached and fixed. What reads as a date is parsed as it is typed. */
+  const editDate = (r: HoursDraft, text: string) => {
+    const date = parseLooseDate(text, new Date(), "start") ?? "";
+    patchRow(r.id, { rawDate: text, date });
+  };
+  const fillUnspecified = (ids: number[]) => setRows((cur) => cur.map((r) => (ids.includes(r.id) ? { ...r, organization: UNSPECIFIED_PLACE } : r)));
+  const tagAll = (level: CareLevel | null) => setRows((cur) => cur.map((r) => ({ ...r, care_level: level })));
 
   const doImport = async () => {
     if (!toImport.length || saving) return;
@@ -280,6 +296,7 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
               {fileName ? <> in <span className="text-muted-foreground">{fileName}</span></> : null}.
               {fixCount > 0 && <span className="text-destructive"> {fixCount} need{fixCount === 1 ? "s" : ""} a fix and will be skipped until fixed.</span>}
               {dupCount > 0 && <span className="text-muted-foreground"> {dupCount} already in your log (skipped).</span>}
+              {parsed && parsed.dropped > 0 && <span className="text-muted-foreground"> {parsed.dropped} blank or total line{parsed.dropped === 1 ? "" : "s"} skipped.</span>}
               {parsed && parsed.overCap > 0 && (
                 <span className="text-destructive"> Only the first {MAX_IMPORT_ROWS} are shown. Import again for the rest.</span>
               )}
@@ -296,6 +313,39 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
                   <p className="mt-1 text-muted-foreground">Changing a column re-reads the paste and clears edits you made below.</p>
                 </div>
               </details>
+            )}
+
+            {(careTracking || needPlaceIds.length > 1) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border px-3 py-2 text-meta">
+                {careTracking && (
+                  <label className="flex items-center gap-2">
+                    <span className="font-medium text-foreground">Tag all rows</span>
+                    <select
+                      className="h-8 rounded-md border border-border-strong bg-surface px-2 text-meta"
+                      value=""
+                      aria-label="Tag every row as patient care or healthcare"
+                      onChange={(e) => {
+                        if (e.target.value === "") return;
+                        tagAll(e.target.value === "none" ? null : (e.target.value as CareLevel));
+                      }}
+                    >
+                      <option value="">Choose...</option>
+                      {CARE_LEVELS.map((c) => (
+                        <option key={c.key} value={c.key}>
+                          {c.label}
+                        </option>
+                      ))}
+                      <option value="none">Not tagged</option>
+                    </select>
+                    <span className="text-muted-foreground">PCE is hands-on care. HCE is around care.</span>
+                  </label>
+                )}
+                {needPlaceIds.length > 1 && (
+                  <button type="button" className="link" onClick={() => fillUnspecified(needPlaceIds)}>
+                    Use {UNSPECIFIED_PLACE} for the {needPlaceIds.length} rows with no place
+                  </button>
+                )}
+              </div>
             )}
 
             <ul className="max-h-[48dvh] divide-y divide-border overflow-auto rounded-md border border-border" aria-label="Sessions to import">
@@ -315,12 +365,14 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
                       className="mt-2 sm:mt-2.5"
                     />
                     <Input
-                      type="date"
-                      value={r.date}
-                      max={today}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={r.rawDate ?? (r.date ? usDate(r.date) : "")}
+                      placeholder="M/D/YYYY"
                       aria-label={`Date, row ${n}`}
-                      aria-invalid={p.includes("missing_date") || p.includes("future_date")}
-                      onChange={(e) => patchRow(r.id, { date: e.target.value })}
+                      aria-invalid={p.includes("missing_date") || p.includes("invalid_date") || p.includes("future_date")}
+                      onChange={(e) => editDate(r, e.target.value)}
                       className="h-9"
                     />
                     <div className="col-span-2 min-w-0 sm:col-span-1">
@@ -347,21 +399,61 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
                       className="col-span-2 h-9 sm:col-span-1"
                       placeholder="Hours"
                     />
-                    <p className="col-span-2 text-meta sm:col-start-2 sm:col-span-3">
-                      {p.length > 0 ? (
-                        <span role="alert" className="font-medium text-destructive">
-                          {p.map((x) => PROBLEM_TEXT[x]).join(". ")}
-                        </span>
-                      ) : dup ? (
-                        <span className="text-muted-foreground">
-                          Already in your log{include[r.id] === true ? ". Will be added again." : ". Skipped. Tick the box to add it anyway."}
-                        </span>
-                      ) : r.isTotal ? (
-                        <span className="text-muted-foreground">Total for a period, added as one entry on its last day.</span>
-                      ) : (
-                        <span className="text-muted-foreground">{r.notes.slice(0, 90)}</span>
+                    <div className="col-span-2 space-y-1 text-meta sm:col-start-2 sm:col-span-3">
+                      {careTracking && (
+                        <label className="flex items-center gap-2 text-muted-foreground">
+                          <span>Care level</span>
+                          <select
+                            className="h-7 rounded-md border border-border-strong bg-surface px-1.5 text-meta"
+                            value={r.care_level ?? ""}
+                            aria-label={`Care level, row ${n}`}
+                            onChange={(e) => patchRow(r.id, { care_level: e.target.value === "" ? null : (e.target.value as CareLevel) })}
+                          >
+                            <option value="">Not tagged</option>
+                            {CARE_LEVELS.map((c) => (
+                              <option key={c.key} value={c.key}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
                       )}
-                    </p>
+                      {p.length > 0 && (
+                        <ul role="alert" className="space-y-0.5 font-medium text-destructive">
+                          {p.map((x) => (
+                            <li key={x}>
+                              {problemMessage(x, r, today)}
+                              {x === "missing_org" && (
+                                <>
+                                  {" "}
+                                  <button type="button" className="link font-medium" onClick={() => fillUnspecified([r.id])}>
+                                    Use {UNSPECIFIED_PLACE}
+                                  </button>
+                                </>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {r.isTotal && p.length === 0 && (
+                        <p className="text-muted-foreground">
+                          {r.period
+                            ? `Total for ${formatDisplayDate(r.period.start)} to ${formatDisplayDate(r.period.end)}. Added as one entry dated ${formatDisplayDate(r.date)}${
+                                r.period.end > today ? " (today, because the period is still running)" : ""
+                              }.`
+                            : `A total, added as one entry dated ${formatDisplayDate(r.date)}.`}
+                        </p>
+                      )}
+                      {r.organization === UNSPECIFIED_PLACE && p.length === 0 && (
+                        <p className="text-muted-foreground">No place was given, so this is saved as {UNSPECIFIED_PLACE} and is not counted as a place. Type the real place to change it.</p>
+                      )}
+                      {dup && p.length === 0 && (
+                        <p className="text-muted-foreground">
+                          Already in your log{include[r.id] === true ? ". Will be added again." : ". Skipped. Tick the box to add it anyway."}
+                        </p>
+                      )}
+                      {p.length === 0 && !dup && !r.isTotal && r.notes && <p className="text-muted-foreground">{r.notes.slice(0, 90)}</p>}
+                    </div>
                   </li>
                 );
               })}

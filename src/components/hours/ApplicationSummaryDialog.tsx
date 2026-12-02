@@ -4,6 +4,7 @@ import { Copy, Download, FileSpreadsheet } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { CARE_LEVELS, type CareLevel } from "@/lib/path";
 import { groupFields, hoursText, monthYear, summaryToCsv, summaryToHtml, summaryTotals, type SummaryGroup } from "@/lib/applicationSummary";
 import { trackFeature } from "@/lib/tracking";
@@ -126,7 +127,7 @@ export function ApplicationSummaryDialog({ open, onOpenChange, groups, systemNam
                     {groupFields(g).map((f) => (
                       <div key={f.label} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2 text-ui sm:flex-nowrap">
                         <dt className="w-full shrink-0 text-muted-foreground sm:w-44">{f.label}</dt>
-                        <dd className="min-w-0 flex-1 basis-0 break-words text-foreground">{f.value || <span className="text-muted-foreground">Not recorded</span>}</dd>
+                        <dd className="min-w-0 flex-1 basis-0 break-words text-foreground">{f.value || <span className="text-muted-foreground">{f.emptyHint ?? "Not recorded"}</span>}</dd>
                         {f.value && (
                           <Button variant="ghost" size="sm" className="h-8 shrink-0 px-2" onClick={() => void copy(f.label, f.value)} aria-label={`Copy ${f.label.toLowerCase()} for ${g.name}`}>
                             <Copy className="h-4 w-4" aria-hidden />
@@ -136,6 +137,11 @@ export function ApplicationSummaryDialog({ open, onOpenChange, groups, systemNam
                     ))}
                   </dl>
 
+                  {g.hasImportedTotal && (
+                    <p className="border-t border-border px-4 py-2 text-meta text-muted-foreground">
+                      Includes hours you imported as a total for a period. The dates and the weekly average come from that period.
+                    </p>
+                  )}
                   {!g.category.exact && systemNamed && (
                     <p className="border-t border-border px-4 py-2 text-meta text-muted-foreground">
                       {systemName} has no category that matches this one, so this is our own label. Pick the closest one in the application.
@@ -189,7 +195,7 @@ export function ApplicationSummaryDialog({ open, onOpenChange, groups, systemNam
                               <label className="sr-only" htmlFor={`end-${g.key}`}>
                                 End date for {g.name}
                               </label>
-                              <Input id={`end-${g.key}`} className="h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" type="date" min={g.start} value={endDate[g.key] ?? ""} onChange={(e) => setEndDate((d) => ({ ...d, [g.key]: e.target.value }))} />
+                              <DateInput id={`end-${g.key}`} className="h-9 min-w-0 flex-1 sm:w-40 sm:flex-none" min={g.start} value={endDate[g.key] ?? ""} onChange={(e) => setEndDate((d) => ({ ...d, [g.key]: e.target.value }))} />
                               <Button type="submit" size="sm" variant="secondary" disabled={busy === g.key || !endDate[g.key]}>
                                 Set
                               </Button>

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
@@ -160,18 +161,30 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
             <Input
               id={`${uid}-place`}
               className="mt-1.5"
-              list={`${uid}-places`}
+              list={suggestions.length > 0 ? `${uid}-places` : undefined}
               value={organization}
               maxLength={200}
               autoComplete="off"
-              placeholder="Where you volunteer or work"
+              placeholder={suggestions.length > 0 ? "Pick a saved place or type a name" : "Where you volunteer or work"}
               onChange={(e) => onPlaceChange(e.target.value)}
             />
-            <datalist id={`${uid}-places`}>
-              {suggestions.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
+            {suggestions.length > 0 && (
+              <datalist id={`${uid}-places`}>
+                {suggestions.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            )}
+            {suggestions.length > 0 && !organization.trim() && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Your saved places">
+                <span className="text-meta text-muted-foreground">Saved places:</span>
+                {suggestions.slice(0, 4).map((n) => (
+                  <Button key={n} type="button" variant="outline" size="sm" className="h-7 max-w-full truncate px-2.5 text-meta" onClick={() => onPlaceChange(n)}>
+                    {n}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>
@@ -207,7 +220,10 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
               <Label htmlFor={`${uid}-start`}>
                 Start time <span className="font-normal text-muted-foreground">(optional)</span>
               </Label>
-              <Input id={`${uid}-start`} className="mt-1.5" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+              <Input id={`${uid}-start`} className="mt-1.5" type="time" value={startTime} aria-describedby={`${uid}-start-hint`} onChange={(e) => setStartTime(e.target.value)} />
+              <p id={`${uid}-start-hint`} className="mt-1.5 text-meta text-muted-foreground">
+                Optional. Used for the calendar reminder. Without it the event is set for 5:00 PM.
+              </p>
             </div>
           </div>
 
@@ -252,13 +268,13 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div>
                 <Label htmlFor={`${uid}-from`}>Starts</Label>
-                <Input id={`${uid}-from`} className="mt-1.5" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
+                <DateInput id={`${uid}-from`} className="mt-1.5" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
               </div>
               <div>
                 <Label htmlFor={`${uid}-to`}>
                   Ends <span className="font-normal text-muted-foreground">(optional)</span>
                 </Label>
-                <Input id={`${uid}-to`} className="mt-1.5" type="date" value={endsOn} min={startsOn} onChange={(e) => setEndsOn(e.target.value)} />
+                <DateInput id={`${uid}-to`} className="mt-1.5" value={endsOn} min={startsOn} onChange={(e) => setEndsOn(e.target.value)} />
               </div>
             </div>
           </details>

@@ -81,7 +81,7 @@ export default function Journal() {
               sites={sites}
               onStartFromShift={
                 latestShift
-                  ? () => setStartFrom({ key: Date.now(), site: latestShift.site, date: latestShift.entry_date })
+                  ? () => setStartFrom({ key: Date.now(), site: latestShift.site, date: latestShift.entry_date, hours: latestShift.hours })
                   : undefined
               }
             />

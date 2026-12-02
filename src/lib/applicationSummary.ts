@@ -25,7 +25,9 @@
 
 import { amcasCategory, hourTypeLabel } from "@/components/dashboard/hourTypes";
 import { dayDiff, placeKeyMap, placeKeyOf } from "@/components/dashboard/dashboardValue";
-import { normalizeOrgName } from "@/lib/hoursMatching";
+import { isGenericPlace, normalizeOrgName } from "@/lib/hoursMatching";
+import { parseImportedTotal } from "@/lib/import/hoursImport";
+import { isScheduleEnded } from "@/lib/pendingShifts";
 import { safeCell } from "@/lib/tracker/csv";
 import type { CareLevel } from "@/lib/path";
 import Papa from "papaparse";
@@ -48,6 +50,8 @@ export interface SummarySchedule {
   paused: boolean;
   starts_on: string;
   ends_on: string | null;
+  /** 0 = Sunday. When given, a schedule whose end date has no weekday left counts as ended. */
+  weekday?: number;
 }
 
 export interface ExperienceCategory {
@@ -138,7 +142,13 @@ export interface SummaryGroup {
   /** A recurring shift is still running at this place: the experience is current. */
   ongoing: boolean;
   totalHours: number;
-  avgPerWeek: number;
+  /**
+   * Average hours per week over the period the group covers, or null when that is not known: a single day (one
+   * entry, or every entry on one date) has no weekly rate. An imported total counts over the period it names.
+   */
+  avgPerWeek: number | null;
+  /** The group includes an imported total for a period, so its dates and weekly average come from that period. */
+  hasImportedTotal: boolean;
   sessions: number;
   contact: string;
   entryIds: string[];
@@ -157,6 +167,7 @@ function isOngoing(g: { opportunityId: string | null; names: Set<string> }, sche
   return schedules.some((s) => {
     if (s.paused || s.starts_on.slice(0, 10) > today) return false;
     if (s.ends_on && s.ends_on.slice(0, 10) < today) return false;
+    if (s.weekday != null && isScheduleEnded({ weekday: s.weekday, starts_on: s.starts_on, ends_on: s.ends_on }, today)) return false;
     if (s.opportunity_id && g.opportunityId) return s.opportunity_id === g.opportunityId;
     return g.names.has(normalizeOrgName(s.organization_name));
   });
@@ -188,11 +199,23 @@ export function buildApplicationSummary(
     const opportunityId = list.find((e) => e.organization_id)?.organization_id ?? null;
     const names = new Set(list.map((e) => normalizeOrgName(e.organization)));
     const ongoing = isOngoing({ opportunityId, names }, schedules, today);
-    const start = list[0].session_date.slice(0, 10);
-    const lastDate = list[list.length - 1].session_date.slice(0, 10);
+    // Dates: each entry is one day, except an imported total, which covers the period its note names.
+    const spans = list.map((e) => {
+      const day = e.session_date.slice(0, 10);
+      const t = parseImportedTotal(e.notes);
+      if (!t) return { start: day, end: day, total: false, ranged: false };
+      const tStart = t.start ?? day;
+      return { start: tStart < day ? tStart : day, end: day, total: true, ranged: t.start != null };
+    });
+    const hasImportedTotal = spans.some((x) => x.total);
+    const start = spans.reduce((m, x) => (x.start < m ? x.start : m), spans[0].start);
+    const lastDate = spans.reduce((m, x) => (x.end > m ? x.end : m), spans[0].end);
     const end = ongoing && lastDate < today ? today : lastDate;
     const total = round2(list.reduce((s, e) => s + (Number(e.hours) || 0), 0));
+    // A weekly rate needs a real period. One day, or only single-day totals, has none: never total / 1 week.
+    const periodKnown = start !== end || spans.some((x) => x.ranged);
     const weeks = Math.max(1, Math.ceil((dayDiff(start, end) + 1) / 7));
+    const avgPerWeek = periodKnown ? round1(total / weeks) : null;
     const contacts = [...new Set(list.map((e) => (e.supervisor_name ?? "").trim()).filter(Boolean))];
     const withoutContact = list.filter((e) => !(e.supervisor_name ?? "").trim()).map((e) => e.id);
     const clinical = list.some((e) => e.activity_type === "clinical_volunteering" || e.activity_type === "clinical_employment");
@@ -214,7 +237,8 @@ export function buildApplicationSummary(
       end,
       ongoing,
       totalHours: total,
-      avgPerWeek: round1(total / weeks),
+      avgPerWeek,
+      hasImportedTotal,
       sessions: list.length,
       contact: contacts.join(", "),
       entryIds: list.map((e) => e.id),
@@ -247,7 +271,12 @@ export function hoursText(n: number): string {
 export interface SummaryField {
   label: string;
   value: string;
+  /** Shown instead of "Not recorded" when the value is empty and there is a reason. */
+  emptyHint?: string;
 }
+
+/** Why there is no weekly average, in words for the screen. */
+export const NO_WEEKLY_AVERAGE = "Needs more than one day. Add the dates you worked, or import a total with its dates.";
 
 /** The fields to copy, in the order forms ask for them. Empty values are kept so the screen can show "Add ...". */
 export function groupFields(g: SummaryGroup): SummaryField[] {
@@ -257,7 +286,7 @@ export function groupFields(g: SummaryGroup): SummaryField[] {
     { label: "Start date", value: monthYear(g.start) },
     { label: "End date", value: g.ongoing ? "Present" : monthYear(g.end) },
     { label: "Total hours", value: hoursText(g.totalHours) },
-    { label: "Average hours per week", value: hoursText(g.avgPerWeek) },
+    { label: "Average hours per week", value: g.avgPerWeek == null ? "" : hoursText(g.avgPerWeek), emptyHint: NO_WEEKLY_AVERAGE },
     { label: "Contact", value: g.contact },
   ];
 }
@@ -265,7 +294,8 @@ export function groupFields(g: SummaryGroup): SummaryField[] {
 export function summaryTotals(groups: SummaryGroup[]): { hours: number; places: number; experiences: number } {
   return {
     hours: round2(groups.reduce((s, g) => s + g.totalHours, 0)),
-    places: new Set(groups.map((g) => g.name.toLowerCase())).size,
+    // "All places" and "Unspecified place" hold hours but are not a place.
+    places: new Set(groups.filter((g) => !isGenericPlace(g.name)).map((g) => g.name.toLowerCase())).size,
     experiences: groups.length,
   };
 }
@@ -278,7 +308,7 @@ export function summaryToCsv(groups: SummaryGroup[]): string {
     monthYear(g.start),
     g.ongoing ? "Present" : monthYear(g.end),
     hoursText(g.totalHours),
-    hoursText(g.avgPerWeek),
+    g.avgPerWeek == null ? "" : hoursText(g.avgPerWeek),
     safeCell(g.contact),
     g.sessions,
     safeCell(g.notes.map((n) => `${n.date}: ${n.text}`).join(" | ")),
@@ -298,7 +328,7 @@ export function summaryToHtml(groups: SummaryGroup[], systemLabel: string, gener
   const body = groups
     .map((g) => {
       const rows = groupFields(g)
-        .map((f) => `<tr><th scope="row">${esc(f.label)}</th><td>${f.value ? esc(f.value) : "<em>Not recorded</em>"}</td></tr>`)
+        .map((f) => `<tr><th scope="row">${esc(f.label)}</th><td>${f.value ? esc(f.value) : `<em>${f.emptyHint ? "Not available" : "Not recorded"}</em>`}</td></tr>`)
         .join("");
       const notes = g.notes.length
         ? `<h3>Your notes</h3><ul>${g.notes.map((n) => `<li><strong>${esc(monthYear(n.date))}</strong> (${esc(hoursText(n.hours))} h): ${esc(n.text)}</li>`).join("")}</ul>`

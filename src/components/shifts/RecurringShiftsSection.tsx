@@ -6,8 +6,18 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatHours } from "@/components/dashboard/goals";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { downloadWeeklyShiftIcs } from "@/lib/calendar";
-import { firstOnOrAfter, localDate, timeLabel, weekdayPlural } from "@/lib/pendingShifts";
-import { deleteSchedule, updateSchedule, type ShiftSchedule } from "@/lib/shiftSchedules";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { firstOnOrAfter, isScheduleEnded, localDate, shiftDateLabel, timeLabel, weekdayPlural, type PendingShift } from "@/lib/pendingShifts";
+import { createSchedule, deleteSchedule, updateSchedule, type ShiftSchedule } from "@/lib/shiftSchedules";
 import { SITE_URL } from "@/lib/site";
 import { trackFeature } from "@/lib/tracking";
 import { offerUndo } from "@/lib/undoRemove";
@@ -18,16 +28,20 @@ interface Props {
   onAdd: () => void;
   onEdit: (s: ShiftSchedule) => void;
   onChanged: () => void | Promise<void>;
+  /** Shifts waiting for confirmation: a paused schedule says how many of its earlier shifts are still on that list. */
+  pending?: PendingShift[];
 }
 
 /** "Recurring shifts" on the Hours page: list, add, pause, edit, end, and a calendar alert for each. */
-export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged }: Props) {
+export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged, pending = [] }: Props) {
   const { user } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
+  const [confirmEnd, setConfirmEnd] = useState<ShiftSchedule | null>(null);
   const today = localDate();
-  const ended = (s: ShiftSchedule) => !!s.ends_on && s.ends_on < today;
+  const ended = (s: ShiftSchedule) => isScheduleEnded(s, today);
   const live = schedules.filter((s) => !ended(s));
   const past = schedules.filter(ended);
+  const dueCount = (s: ShiftSchedule) => pending.filter((p) => p.scheduleId === s.id).length;
 
   const run = async (id: string, fn: () => Promise<void>) => {
     setBusy(id);
@@ -50,16 +64,46 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged }: 
 
   const end = (s: ShiftSchedule) =>
     run(s.id, async () => {
-      const endsOn = today < s.starts_on ? s.starts_on : today;
-      if (!user || !(await updateSchedule(user.id, s.id, { ends_on: endsOn }))) {
-        sonner.error("Couldn't save that. Try again in a moment.");
+      const name = displayName(s.organization_name) || s.organization_name;
+      if (!user) return;
+      if (s.starts_on > today) {
+        // Not started yet: an end date can't be before the start date, so ending it removes it. Undo puts it back.
+        if (!(await deleteSchedule(user.id, s.id))) {
+          sonner.error("Couldn't save that. Try again in a moment.");
+          return;
+        }
+        trackFeature("hours", "schedule_ended", { not_started: true });
+        offerUndo(
+          `Ended the weekly shift at ${name}.`,
+          async () => {
+            const back = await createSchedule(user.id, {
+              opportunity_id: s.opportunity_id,
+              organization_name: s.organization_name,
+              activity_type: s.activity_type,
+              care_level: s.care_level,
+              weekday: s.weekday,
+              start_time: s.start_time,
+              hours: s.hours,
+              starts_on: s.starts_on,
+              ends_on: s.ends_on,
+            });
+            await onChanged();
+            return !!back;
+          },
+          { done: "Weekly shift is back" },
+        );
+        await onChanged();
+        return;
+      }
+      if (!(await updateSchedule(user.id, s.id, { ends_on: today }))) {
+        sonner.error("Couldn't end that shift. Try again in a moment.");
         return;
       }
       trackFeature("hours", "schedule_ended");
       offerUndo(
-        `Ended the weekly shift at ${displayName(s.organization_name) || s.organization_name}.`,
+        `Ended the weekly shift at ${name}. It moved to Ended below.`,
         async () => {
-          const ok = !!user && (await updateSchedule(user.id, s.id, { ends_on: s.ends_on }));
+          const ok = await updateSchedule(user.id, s.id, { ends_on: s.ends_on });
           await onChanged();
           return ok;
         },
@@ -80,8 +124,7 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged }: 
     });
 
   const calendar = (s: ShiftSchedule) => {
-    trackFeature("hours", "schedule_calendar_download");
-    downloadWeeklyShiftIcs({
+    const ok = downloadWeeklyShiftIcs({
       id: s.id,
       place: displayName(s.organization_name) || s.organization_name,
       weekday: s.weekday,
@@ -91,6 +134,8 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged }: 
       untilDate: s.ends_on,
       logUrl: `${SITE_URL}/hours?confirm=1`,
     });
+    if (ok) trackFeature("hours", "schedule_calendar_download");
+    else sonner.message("This weekly shift has ended, so there is nothing to add to your calendar.");
   };
 
   const row = (s: ShiftSchedule, isEnded: boolean) => (
@@ -100,7 +145,13 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged }: 
         <span className="font-medium text-foreground">{displayName(s.organization_name) || s.organization_name}</span> ·{" "}
         <span className="tabular-nums">{formatHours(s.hours)} hrs</span>
         {s.start_time ? <> · {timeLabel(s.start_time)}</> : null}
-        {isEnded ? <> · Ended</> : s.paused ? <> · Paused</> : null}
+        {isEnded ? <> · Ended{s.ends_on ? ` ${shiftDateLabel(s.ends_on)}` : ""}</> : s.paused ? <> · Paused</> : null}
+        {!isEnded && s.paused && dueCount(s) > 0 ? (
+          <span className="block text-meta">
+            Paused. {dueCount(s)} earlier {dueCount(s) === 1 ? "shift" : "shifts"} still to confirm, above.
+          </span>
+        ) : null}
+        {!isEnded && !s.start_time ? <span className="block text-meta">No start time: the calendar event is set for 5:00 PM.</span> : null}
       </p>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-meta">
         {!isEnded && (
@@ -111,7 +162,7 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged }: 
             <button type="button" className="link" onClick={() => onEdit(s)}>
               Edit
             </button>
-            <button type="button" className="link" disabled={busy === s.id} onClick={() => void end(s)}>
+            <button type="button" className="link" disabled={busy === s.id} onClick={() => setConfirmEnd(s)}>
               End
             </button>
             {!s.paused && (
@@ -154,6 +205,28 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged }: 
           <p className="mt-2 text-meta text-muted-foreground">The calendar link adds a weekly event that reminds you to log the shift when it ends.</p>
         </>
       )}
+      <AlertDialog open={!!confirmEnd} onOpenChange={(o) => !o && setConfirmEnd(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>End this weekly shift?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmEnd ? `${weekdayPlural(confirmEnd.weekday)} at ${displayName(confirmEnd.organization_name) || confirmEnd.organization_name} stops showing up to confirm. Hours you already logged stay, and you can undo this right after.` : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const s = confirmEnd;
+                setConfirmEnd(null);
+                if (s) void end(s);
+              }}
+            >
+              End it
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

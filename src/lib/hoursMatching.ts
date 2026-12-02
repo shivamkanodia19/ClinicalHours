@@ -16,6 +16,20 @@ export function normalizeOrgName(name: string | null | undefined): string {
     .replace(/^the /, "");
 }
 
+/** What an import uses when a total has no single place ("All places", "Various"): not a real place. */
+export const UNSPECIFIED_PLACE = "Unspecified place";
+
+const GENERIC_PLACE = /^(?:all(?: of)?(?: the)?(?: places| sites| locations| organi[sz]ations| clinics| hospitals| experiences)?|various(?: places| sites| locations)?|multiple(?: places| sites| locations)?|several(?: places| sites)?|everywhere|n a|na|none|unknown|unspecified(?: place| site| location)?|misc(?:ellaneous)?|other|total|totals|grand total)$/;
+
+/**
+ * True for a "place" that is not a place: "All places", "Various", "Unspecified place" and the like. Such hours count
+ * toward totals but never as a place of their own (place counts, Hours by place).
+ */
+export function isGenericPlace(name: string | null | undefined): boolean {
+  const n = normalizeOrgName(name);
+  return n === "" || GENERIC_PLACE.test(n);
+}
+
 export interface HoursEntryLike {
   opportunity_id: string | null;
   custom_organization_name: string | null;

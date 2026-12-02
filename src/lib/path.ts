@@ -76,6 +76,25 @@ export function applicationSystem(path: Path | null | undefined): ApplicationSys
   }
 }
 
+/**
+ * What the student is working toward, for sentences like "why you want to ___". Only pre-med says physician;
+ * a path that is unknown or has no single career (high school, other) stays neutral rather than guessing.
+ */
+export function careerGoalPhrase(path: Path | null | undefined): string {
+  switch (path) {
+    case "pre_med":
+      return "become a physician";
+    case "pre_pa":
+      return "become a PA";
+    case "pre_nursing":
+      return "become a nurse";
+    case "pre_dental":
+      return "become a dentist";
+    default:
+      return "work in health care";
+  }
+}
+
 /** True when AMCAS and AAMC wording applies: pre-med, or no path chosen yet (the long-standing default). */
 export function usesAmcas(path: Path | null | undefined): boolean {
   return applicationSystem(path).name === "AMCAS";

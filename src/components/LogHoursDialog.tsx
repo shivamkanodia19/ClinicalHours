@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
@@ -290,20 +291,11 @@ export function LogHoursDialog({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label htmlFor={`${uid}-date`}>Date</Label>
-              <Input
+              <DateInput
                 id={`${uid}-date`}
-                type="date"
                 className="mt-1.5"
                 value={date}
                 max={today()}
-                onClick={(e) => {
-                  // The browser's own calendar icon sits inside the field; let a click anywhere on it open the picker too.
-                  try {
-                    e.currentTarget.showPicker?.();
-                  } catch {
-                    /* needs a user gesture or is unsupported: typing still works */
-                  }
-                }}
                 onChange={(e) => setDate(e.target.value)}
                 onBlur={() => blur("date")}
                 aria-invalid={show("date")}

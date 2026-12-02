@@ -44,10 +44,15 @@ export interface PendingShift {
   activity_type: string;
   care_level: CareLevel | null;
   hours: number;
+  /** True when the schedule is paused: an earlier shift that is still waiting. */
+  paused?: boolean;
 }
 
 /** Only the last 8 weeks are ever offered; older missed shifts are left alone. */
 export const PENDING_WINDOW_DAYS = 56;
+
+/** A paused schedule still offers shifts from the last two weeks, so pausing never hides a shift that already happened. */
+export const PAUSED_WINDOW_DAYS = 14;
 
 export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -83,11 +88,28 @@ export function timeToMinutes(t: string | null | undefined): number | null {
   return h <= 23 && min <= 59 ? h * 60 + min : null;
 }
 
-function sameDayPlace(s: ShiftScheduleLike, e: ShiftEntryLike): boolean {
+function sameDayPlace(s: Pick<ShiftScheduleLike, "opportunity_id" | "organization_name">, e: ShiftEntryLike): boolean {
   // Two different saved places never match by name, as everywhere else hours are tied to places.
   if (s.opportunity_id && e.opportunity_id) return s.opportunity_id === e.opportunity_id;
   const a = normalizeOrgName(s.organization_name);
   return !!a && a === normalizeOrgName(e.organization);
+}
+
+/** True when an entry already exists for this shift's place on its date (so confirming it again would duplicate it). */
+export function isShiftLogged(shift: Pick<PendingShift, "opportunity_id" | "organization_name" | "date">, entries: ShiftEntryLike[]): boolean {
+  return entries.some((e) => e.entry_date.slice(0, 10) === shift.date && sameDayPlace(shift, e));
+}
+
+/**
+ * True when a schedule has no shift left to come: its end date is today or earlier, or falls before the next
+ * occurrence of its weekday. (Today's own shift can still be confirmed from "Shifts to confirm" afterwards.)
+ */
+export function isScheduleEnded(s: Pick<ShiftScheduleLike, "weekday" | "starts_on" | "ends_on">, today: string): boolean {
+  if (!s.ends_on) return false;
+  const ends = s.ends_on.slice(0, 10);
+  if (ends <= today) return true;
+  const startsOn = s.starts_on.slice(0, 10);
+  return firstOnOrAfter(startsOn > today ? startsOn : today, s.weekday) > ends;
 }
 
 /**
@@ -112,10 +134,10 @@ export function pendingShifts(
   const out: PendingShift[] = [];
 
   for (const s of schedules) {
-    if (s.paused) continue;
     if (!(s.weekday >= 0 && s.weekday <= 6) || !(s.hours > 0)) continue;
     const startsOn = s.starts_on.slice(0, 10);
-    const from = firstOnOrAfter(startsOn > windowStart ? startsOn : windowStart, s.weekday);
+    const floor = s.paused ? addDaysISO(today, -(PAUSED_WINDOW_DAYS - 1)) : windowStart;
+    const from = firstOnOrAfter(startsOn > floor ? startsOn : floor, s.weekday);
     const last = s.ends_on && s.ends_on.slice(0, 10) < today ? s.ends_on.slice(0, 10) : today;
     const mine = entries.filter((e) => sameDayPlace(s, e));
     const done = new Set(mine.map((e) => e.entry_date.slice(0, 10)));
@@ -136,6 +158,7 @@ export function pendingShifts(
         activity_type: s.activity_type,
         care_level: s.care_level,
         hours: s.hours,
+        ...(s.paused ? { paused: true } : {}),
       });
     }
   }
