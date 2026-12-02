@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { fetchHospitalPagePrivate } from '@/lib/hospitalPagePrivate';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -329,11 +330,13 @@ function HospitalPagesSection() {
     try {
       const { data, error } = await supabase
         .from('hospital_pages')
-        .select('id, hospital_id, admin_email, is_claimed, created_at, page_status, opportunities:hospital_id(name, location)')
+        .select('id, hospital_id, is_claimed, created_at, page_status, opportunities:hospital_id(name, location)')
         .order('created_at', { ascending: false });
       if (error) throw error;
+      const priv = await fetchHospitalPagePrivate((data ?? []).map((r) => r.id as string));
       const normalized = (data ?? []).map((row) => ({
         ...row,
+        admin_email: priv.get(row.id as string)?.admin_email ?? '',
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         page_status: (row as any).page_status ?? 'active',
         opportunities: Array.isArray(row.opportunities) ? row.opportunities[0] ?? null : row.opportunities,

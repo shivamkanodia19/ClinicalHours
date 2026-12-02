@@ -82,6 +82,17 @@ const Settings = () => {
     if (deleteConfirmText !== "DELETE") return;
     setDeleting(true);
     try {
+      // Remove the student's uploaded resumes first (best effort): the database function cannot delete
+      // storage objects, and the Privacy page promises uploaded files go with the account.
+      if (user?.id) {
+        try {
+          const { data: files } = await supabase.storage.from("resumes").list(user.id, { limit: 100 });
+          if (files?.length) await supabase.storage.from("resumes").remove(files.map((f) => `${user.id}/${f.name}`));
+        } catch (cleanupError) {
+          logger.error("Resume cleanup before account deletion failed", cleanupError);
+        }
+      }
+
       const { error } = await supabase.rpc("delete_user_account");
       if (error) throw error;
 

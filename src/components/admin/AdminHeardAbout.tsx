@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { csvQuote } from "@/lib/csvSafe";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -26,7 +27,7 @@ export function AdminHeardAbout() {
 
   const csv = () => {
     const rows = [["answered_at", "joined_at", "heard_about"], ...(data ?? []).map((r) => [r.answered_at ?? "", r.joined_at ?? "", r.heard_about])];
-    const text = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const text = rows.map((r) => r.map(csvQuote).join(",")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
     a.download = "how-students-heard-about-us.csv";

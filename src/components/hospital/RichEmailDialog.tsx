@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { sanitizeRichHtml as sharedSanitizeRichHtml } from '@/lib/sanitizeHtml';
 import {
   Bold,
   Eye,
@@ -39,14 +40,7 @@ function stripHtml(value: string): string {
 }
 
 function sanitizeRichHtml(value: string): string {
-  const doc = new DOMParser().parseFromString(value, 'text/html');
-  doc.querySelectorAll('script,style').forEach((n) => n.remove());
-  doc.body.querySelectorAll('*').forEach((el) => {
-    Array.from(el.attributes).forEach((attr) => {
-      if (attr.name.toLowerCase().startsWith('on')) el.removeAttribute(attr.name);
-    });
-  });
-  return doc.body.innerHTML || DEFAULT_EMAIL_HTML;
+  return sharedSanitizeRichHtml(value, DEFAULT_EMAIL_HTML);
 }
 
 interface Props {

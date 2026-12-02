@@ -1,3 +1,4 @@
+import { safeInternalPath } from "@/lib/safeRedirect";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -20,7 +21,7 @@ const CheckEmail = () => {
   const userIdParam = searchParams.get("uid") || "";
   const fullNameParam = searchParams.get("name") || "User";
   const rawRedirect = searchParams.get("redirect");
-  const redirectTo = rawRedirect?.startsWith('/') ? rawRedirect : null;
+  const redirectTo = safeInternalPath(rawRedirect);
 
   const email = emailParam || user?.email || "";
   const userId = userIdParam || user?.id || "";
