@@ -1,0 +1,78 @@
+import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DirectoryStatusChip, DirectoryStatusProvider } from "@/components/tracker/DirectoryStatus";
+import { useTrackerRows } from "@/components/tracker/useTrackerData";
+import { BentoCard } from "./BentoCard";
+import { pickSavedPlaces } from "./dashboardValue";
+
+/** The student's saved places (max 3): whether each is taking volunteers, and a one-click way to log hours there. */
+export function SavedPlacesCard({ className }: { className?: string }) {
+  const { rows, signedIn, isLoading } = useTrackerRows();
+  const places = useMemo(() => pickSavedPlaces(rows, 3), [rows]);
+  const slugs = useMemo(() => places.map((p) => p.slug), [places]);
+  const total = useMemo(() => rows.filter((r) => r.kind === "clinicalhours").length, [rows]);
+
+  if (!signedIn) return null;
+
+  if (isLoading) {
+    return (
+      <BentoCard title="Your saved places" className={className}>
+        <div className="divide-y divide-border rounded-md border border-border bg-surface" aria-busy="true" aria-label="Loading your saved places">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="space-y-1.5 px-3 py-2.5">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3 w-1/4" />
+            </div>
+          ))}
+        </div>
+      </BentoCard>
+    );
+  }
+
+  // Nothing saved yet: the next-step card and "Openings near you" already cover this.
+  if (places.length === 0) return null;
+
+  return (
+    <BentoCard
+      title="Your saved places"
+      className={className}
+      action={
+        <Link to="/tracker" className="link text-meta">
+          See all in Tracker{total > places.length ? ` (${total})` : ""}
+        </Link>
+      }
+    >
+      <DirectoryStatusProvider slugs={slugs}>
+        <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+          {places.map((p) => (
+            <li key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
+              <div className="min-w-0 flex-1 basis-40">
+                {p.slug ? (
+                  <Link to={`/opportunities/${p.slug}`} className="block truncate text-ui font-medium text-foreground hover:underline">
+                    {p.name}
+                  </Link>
+                ) : (
+                  <span className="block truncate text-ui font-medium text-foreground">{p.name}</span>
+                )}
+                <p className="text-meta text-muted-foreground">
+                  {p.status}
+                  {p.hours ? ` · ${Math.round(p.hours * 10) / 10} hrs logged` : ""}
+                </p>
+              </div>
+              <DirectoryStatusChip slug={p.slug} />
+              <Link
+                to={`/hours?log=1&opp=${encodeURIComponent(p.opportunityId ?? "")}`}
+                className="link shrink-0 text-ui font-medium"
+              >
+                Log hours here<span className="sr-only"> at {p.name}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </DirectoryStatusProvider>
+    </BentoCard>
+  );
+}
+
+export default SavedPlacesCard;

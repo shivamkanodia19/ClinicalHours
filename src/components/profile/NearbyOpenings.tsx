@@ -1,20 +1,26 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Bookmark, BookmarkCheck, ExternalLink, Loader2 } from "lucide-react";
-import { toast } from "sonner";
+import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { CityAutocomplete } from "@/components/CityAutocomplete";
+import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
+import { lastCheckedLabel, pickNearby, splitCityState } from "@/components/dashboard/dashboardValue";
 import { tagBase } from "@/components/dashboard/types";
+import { toISODate } from "@/lib/tracker/rows";
+import { trackerKey } from "@/components/tracker/useTrackerData";
+import { useAuth } from "@/hooks/useAuth";
 import { trackFeature } from "@/lib/tracking";
-import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import { stateToCode } from "./profileLogic";
 import { SignInPrompt } from "./SignInPrompt";
 import { useStudentProfile } from "./useStudentProfile";
 
 interface DirectoryRow {
+  /** opportunities.id, looked up by slug after the search (the directory RPC does not return it). */
+  id?: string;
   name: string;
   slug: string;
   city: string | null;
@@ -55,37 +61,51 @@ function safeHref(u: string | null | undefined): string | null {
 }
 
 function CityPrompt({ onSave }: { onSave: (city: string, state: string) => Promise<boolean> }) {
-  const [city, setCity] = useState("");
-  const [state, setState] = useState("");
-  const [busy, setBusy] = useState(false);
-  const valid = city.trim().length > 1 && !!stateToCode(state);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
   return (
-    <form
-      className="flex flex-wrap items-center gap-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!valid) return;
-        setBusy(true);
-        await onSave(city.trim(), state.trim().toUpperCase());
-        setBusy(false);
-      }}
-    >
-      <label htmlFor="nearby-city" className="sr-only">City</label>
-      <Input id="nearby-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Your city" className="h-8 w-40" maxLength={80} autoComplete="address-level2" />
-      <label htmlFor="nearby-state" className="sr-only">State code</label>
-      <Input id="nearby-state" value={state} onChange={(e) => setState(e.target.value.slice(0, 2))} placeholder="ST" className="h-8 w-16 uppercase" maxLength={2} autoComplete="address-level1" />
-      <Button type="submit" size="sm" disabled={!valid || busy}>
-        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : "Show openings"}
-      </Button>
-    </form>
+    <div className="space-y-1">
+      <label htmlFor="nearby-city" className="sr-only">Your city</label>
+      <CityAutocomplete
+        value={value}
+        onValueChange={async (picked) => {
+          setValue(picked);
+          const parts = splitCityState(picked);
+          if (!parts || !stateToCode(parts.state)) {
+            setError("Pick a city from the list so we know the state.");
+            return;
+          }
+          setError(null);
+          const ok = await onSave(parts.city.slice(0, 100), parts.state);
+          if (!ok) setValue("");
+        }}
+        placeholder="Search for your city…"
+        className="h-9 w-full"
+      />
+      {error && <p className="text-meta text-destructive" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function NearbySkeleton() {
+  return (
+    <div className="space-y-2" aria-busy="true" aria-label="Loading places near you">
+      {Array.from({ length: 3 }).map((_, i) => (
+        <div key={i} className="space-y-1.5 rounded-md border border-border bg-surface px-3 py-2">
+          <Skeleton className="h-4 w-3/5" />
+          <Skeleton className="h-3 w-2/5" />
+        </div>
+      ))}
+    </div>
   );
 }
 
 /** Live "where can I apply right now" rows from the directory, near the student's city. */
 export function NearbyOpenings({ className }: { className?: string }) {
-  const { profile, canEdit, userId, isLoading, update } = useStudentProfile();
-  const [saved, setSaved] = useState<Set<string>>(new Set());
-  const [saving, setSaving] = useState<string | null>(null);
+  const { profile, canEdit, isLoading, update } = useStudentProfile();
+  const { savedIds, pendingIds, toggle } = useSavedOpportunities("dashboard");
+  const { user } = useAuth();
+  const qc = useQueryClient();
 
   const code = stateToCode(profile?.state);
   const city = (profile?.city ?? "").trim();
@@ -104,7 +124,12 @@ export function NearbyOpenings({ className }: { className?: string }) {
       });
       if (error) throw error;
       const rows = (data as { results?: DirectoryRow[] } | null)?.results;
-      return Array.isArray(rows) ? rows : [];
+      const picked = pickNearby(Array.isArray(rows) ? rows : [], 3);
+      if (picked.length === 0) return [];
+      // One small lookup (3 slugs) so Save can use the same saved-state hook as the listing pages.
+      const { data: ids } = await supabase.from("opportunities").select("id, slug").in("slug", picked.map((r) => r.slug));
+      const idBySlug = new Map((ids ?? []).map((o) => [o.slug as string, o.id as string]));
+      return picked.map((r) => ({ ...r, id: idBySlug.get(r.slug) }));
     },
   });
 
@@ -112,24 +137,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
     if (enabled && data) trackFeature("nearby", "viewed", { results: data.length });
   }, [enabled, data]);
 
-  const save = async (row: DirectoryRow) => {
-    if (!userId || saving) return;
-    setSaving(row.slug);
-    try {
-      const { data: opp, error: lookupErr } = await supabase.from("opportunities").select("id").eq("slug", row.slug).maybeSingle();
-      if (lookupErr || !opp) throw lookupErr ?? new Error("not found");
-      const { error } = await supabase.from("saved_opportunities").insert({ user_id: userId, opportunity_id: opp.id });
-      // 23505 = already saved: treat as success
-      if (error && error.code !== "23505") throw error;
-      setSaved((s) => new Set(s).add(row.slug));
-      trackFeature("nearby", "save", { slug: row.slug });
-    } catch (err) {
-      logger.error("Nearby save failed", err);
-      toast.error("Could not save that place. Try again in a moment.");
-    } finally {
-      setSaving(null);
-    }
-  };
+  const today = useMemo(() => toISODate(new Date()), []);
 
   if (!canEdit) {
     return (
@@ -139,7 +147,14 @@ export function NearbyOpenings({ className }: { className?: string }) {
       </section>
     );
   }
-  if (isLoading) return null;
+  if (isLoading) {
+    return (
+      <section className={cn("space-y-2", className)} aria-labelledby="nearby-h">
+        <h2 id="nearby-h" className="font-sans text-h4 font-semibold text-foreground">Openings near you</h2>
+        <NearbySkeleton />
+      </section>
+    );
+  }
 
   return (
     <section className={cn("space-y-2", className)} aria-labelledby="nearby-h">
@@ -156,7 +171,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
 
       {!enabled ? (
         <div className="space-y-1.5">
-          <p className="text-ui text-muted-foreground">Add your city to see who is accepting volunteers right now.</p>
+          <p className="text-ui text-muted-foreground">Add your city to see places accepting volunteers near you.</p>
           <CityPrompt
             onSave={async (c, s) => {
               const ok = await update({ city: c, state: s });
@@ -166,9 +181,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
           />
         </div>
       ) : loadingRows ? (
-        <p className="flex items-center gap-2 text-ui text-muted-foreground">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> Checking the directory…
-        </p>
+        <NearbySkeleton />
       ) : isError ? (
         <p className="text-ui text-muted-foreground">Could not load openings right now.</p>
       ) : !data || data.length === 0 ? (
@@ -181,9 +194,9 @@ export function NearbyOpenings({ className }: { className?: string }) {
           {data.map((r) => {
             const st = STATUS_LABEL[r.application?.status ?? ""] ?? { label: "Check site", cls: "bg-muted text-foreground" };
             const applyHref = safeHref(r.application?.apply_url) ?? safeHref(r.links?.facility_website);
-            const checked = shortDate(r.application?.checked_on);
+            const checked = lastCheckedLabel(r.application?.checked_on, today, r.application?.stale === true);
             const opens = r.application?.status === "opening_soon" ? shortDate(r.application?.opens_on) : null;
-            const isSaved = saved.has(r.slug);
+            const isSaved = !!r.id && savedIds.has(r.id);
             return (
               <li key={r.slug} className="flex items-center gap-2 px-3 py-2">
                 <div className="min-w-0 flex-1">
@@ -192,7 +205,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
                   </Link>
                   <p className="truncate text-meta text-muted-foreground">
                     {r.distance_miles != null ? `${Math.round(r.distance_miles)} mi` : r.city}
-                    {checked ? ` · checked ${checked}${r.application?.stale ? " (may be out of date)" : ""}` : ""}
+                    {checked ? ` · ${checked}` : ""}
                     {opens ? ` · opens ${opens}` : ""}
                   </p>
                 </div>
@@ -213,9 +226,15 @@ export function NearbyOpenings({ className }: { className?: string }) {
                   variant="ghost"
                   size="icon"
                   className="h-8 w-8 shrink-0"
-                  disabled={isSaved || saving === r.slug}
-                  onClick={() => save(r)}
-                  aria-label={isSaved ? `${r.name} saved` : `Save ${r.name}`}
+                  disabled={!r.id || pendingIds.has(r.id)}
+                  onClick={() => {
+                    if (!r.id) return;
+                    if (!isSaved) trackFeature("nearby", "save", { slug: r.slug });
+                    // Keep the tracker-backed dashboard cards in step with the new save.
+                    void Promise.resolve(toggle(r.id)).then(() => qc.invalidateQueries({ queryKey: trackerKey(user?.id) }));
+                  }}
+                  aria-pressed={isSaved}
+                  aria-label={isSaved ? `${r.name} saved. Remove from tracker` : `Save ${r.name}`}
                 >
                   {isSaved ? <BookmarkCheck className="h-4 w-4 text-success" aria-hidden /> : <Bookmark className="h-4 w-4" aria-hidden />}
                 </Button>

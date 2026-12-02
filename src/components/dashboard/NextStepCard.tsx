@@ -10,7 +10,6 @@ interface NextStepCardProps {
   savedCount: number;
   totalHours: number;
   reflectionCount: number;
-  isPremium: boolean;
   /** Called on dismiss (signed-in users: marks the dashboard tutorial complete). */
   onDismiss?: () => void;
 }
@@ -45,7 +44,6 @@ export function NextStepCard({
   savedCount,
   totalHours,
   reflectionCount,
-  isPremium,
   onDismiss,
 }: NextStepCardProps) {
   const [hidden, setHidden] = useState(false);
@@ -107,14 +105,7 @@ export function NextStepCard({
           href: "/journal",
           setup: true,
         });
-      if (!isPremium)
-        steps.push({
-          id: "premium",
-          title: "Premium helps you write up your hours",
-          body: "It adds the AMCAS experience writer and school list tools. Searching and logging hours stay free.",
-          cta: "See Premium",
-          href: "/premium",
-        });
+      // Premium is no longer a top-of-page step: Dashboard shows one quiet line at the bottom.
       steps.push({
         id: "feedback",
         title: "Tell us what to fix",
@@ -124,7 +115,7 @@ export function NextStepCard({
       });
     }
     return steps.find((s) => !isDismissed(s.id)) ?? null;
-  }, [isGuest, hasLocation, savedCount, totalHours, reflectionCount, isPremium, progress.complete]);
+  }, [isGuest, hasLocation, savedCount, totalHours, reflectionCount, progress.complete]);
 
   if (!step || hidden) return null;
 

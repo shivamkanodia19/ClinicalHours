@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
+import { SavedPlacesCard } from "@/components/dashboard/SavedPlacesCard";
 import { PageShell } from "@/components/layout/PageShell";
 import { SEO } from "@/components/SEO";
 import HeroBanner from "@/components/HeroBanner";
@@ -23,7 +25,7 @@ const Dashboard = () => {
   const { isPremium } = usePremiumStatus();
   const data = useDashboardData();
   const journalCount = useJournalSummary().data?.count ?? 0;
-  const { rows: trackerRows } = useTrackerRows();
+  const { rows: trackerRows, isLoading: trackerLoading } = useTrackerRows();
   const customTracked = trackerRows.filter((r) => r.kind === "custom").length;
   const savedCount = data.opportunities.length + customTracked;
 
@@ -60,7 +62,6 @@ const Dashboard = () => {
             savedCount={savedCount}
             totalHours={data.totalHours}
             reflectionCount={data.reflections.length + journalCount}
-            isPremium={isPremium}
             onDismiss={signedIn && !data.profile.dashboardTutorialComplete ? () => void data.markTutorialComplete() : undefined}
           />
         </div>
@@ -74,15 +75,26 @@ const Dashboard = () => {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
           <div className="min-w-0 space-y-6 lg:col-span-8">
             <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} />
+            <SavedPlacesCard />
             <JournalQuickCard />
             <TrackerSummaryCard />
           </div>
           <aside className="min-w-0 space-y-6 lg:col-span-4" aria-label="Nearby openings and this week">
             <NearbyOpenings />
             <BenchmarkCard />
-            <ThisWeekCard entries={data.hourEntries} opportunities={data.opportunities} />
+            <ThisWeekCard entries={data.hourEntries} trackerRows={trackerRows} trackerLoading={trackerLoading} />
           </aside>
         </div>
+      )}
+
+      {/* Upsell stays below the core cards, as one quiet line. */}
+      {!data.loading && signedIn && !isPremium && (
+        <p className="mt-10 text-meta text-muted-foreground">
+          Premium adds an AMCAS experience writer and school list tools. Searching and logging hours stay free.{" "}
+          <Link to="/premium" className="link">
+            See what's included
+          </Link>
+        </p>
       )}
     </PageShell>
   );
