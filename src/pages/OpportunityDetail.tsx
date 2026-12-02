@@ -40,6 +40,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { logger } from "@/lib/logger";
 import { ListingOpenings } from "@/components/tracker/DirectoryStatus";
+import { SavedAlertToggleStandalone } from "@/components/tracker/SavedAlertToggle";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -520,7 +521,12 @@ const OpportunityDetail = () => {
     { label: "How to apply", value: methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office") },
     {
       label: "Openings",
-      value: <ListingOpenings slug={opportunity.slug} fallback={openingsFallback} />,
+      value: (
+        <>
+          <ListingOpenings slug={opportunity.slug} fallback={openingsFallback} />
+          {isSaved && <SavedAlertToggleStandalone opportunityId={opportunity.id} slug={opportunity.slug} honorStopLink />}
+        </>
+      ),
     },
   ];
 

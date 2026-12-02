@@ -8,6 +8,7 @@ import {
   announcementBackOnline,
   openingsEmail,
   reminderEmail,
+  savedAlertEmail,
   verificationEmail,
   weeklyDigest,
   type Template,
@@ -24,7 +25,7 @@ import type { EmailKind } from "../_shared/email/types.ts";
  * Sends nothing.
  */
 
-const KINDS: Array<Exclude<EmailKind, "verification">> = ["announcement", "reminder", "digest", "openings"];
+const KINDS: Array<Exclude<EmailKind, "verification">> = ["announcement", "reminder", "digest", "openings", "saved_alert"];
 
 function sampleTemplate(kind: EmailKind, siteUrl: string): Template {
   switch (kind) {
@@ -45,6 +46,13 @@ function sampleTemplate(kind: EmailKind, siteUrl: string): Template {
           { name: "Riverside Community Hospital", city: "Austin", state: "TX", status: "accepting", slug: "riverside" },
           { name: "Lakeview Free Clinic", city: "Round Rock", state: "TX", status: "opening_soon", slug: "lakeview" },
         ],
+        siteUrl,
+      );
+    case "saved_alert":
+      return savedAlertEmail(
+        "Alex",
+        [{ id: "sample", to_status: "accepting", from_status: "unknown", opens_on: null, checked_on: "2026-12-02", name: "Riverside Community Hospital", location: "Austin, TX", slug: "riverside" }],
+        0,
         siteUrl,
       );
     case "verification":

@@ -1,0 +1,240 @@
+/**
+ * "Tell me when it opens": everything the app reads or writes for saved-place alerts lives here
+ * (saved_opportunities.notify_on_open and the saved_status_events table from migration 20261213000100).
+ * Apply that migration before this ships. Until then reads fall back to "alerts on, no events" and writes fail with a toast.
+ */
+import { useCallback, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { logger } from "@/lib/logger";
+import { displayName } from "@/components/opportunities/opportunityUtils";
+import { formatShortDate } from "@/lib/tracker/rows";
+
+// ---------------------------------------------------------------- pure logic
+
+export type DirStatusName = "accepting" | "opening_soon" | "rolling" | "closed" | "unknown";
+
+const RANK: Record<string, number> = { accepting: 2, rolling: 2, opening_soon: 1 };
+
+/** Mirrors public.saved_status_transition(): "opened" = moved up the ladder, "closed" = an open place closed. */
+export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | null {
+  const f = RANK[from ?? ""] ?? 0;
+  const t = RANK[to] ?? 0;
+  if (t > 0 && t > f) return "opened";
+  if (to === "closed" && f > 0) return "closed";
+  return null;
+}
+
+/** Accepting or rolling: a student can apply today. */
+export const isOpenNow = (status: string | null | undefined) => status === "accepting" || status === "rolling";
+
+export interface AlertLabel {
+  /** What the control says. */
+  text: string;
+  /** Second line: where the alert will show up. */
+  detail: string | null;
+  /** Show a bell button (false when the place is already open, or the student turned it off and sees the off label). */
+  bell: boolean;
+}
+
+/**
+ * The status-aware label for one saved place.
+ *  - already accepting: no bell, "Accepting now"
+ *  - closed, unknown, opening soon: bell; on = "We'll tell you when this opens", off = "Tell me when it opens"
+ * `emailConfigured` decides the second line, so we never promise email while sending is off.
+ */
+export function alertLabel(status: string | null | undefined, notifyOn: boolean, emailConfigured: boolean): AlertLabel {
+  if (isOpenNow(status)) return { text: "Accepting now", detail: null, bell: false };
+  if (!notifyOn) return { text: "Tell me when it opens", detail: null, bell: true };
+  return {
+    text: "We'll tell you when this opens",
+    detail: emailConfigured ? "By email and on your dashboard." : "You'll see it here on your dashboard.",
+    bell: true,
+  };
+}
+
+export const SAVE_TOAST_OPEN = { title: "Saved to your tracker", description: "Find it on your dashboard." };
+export const SAVE_TOAST_NOT_OPEN = { title: "Saved. We'll tell you when it opens.", description: "Find it on your dashboard." };
+
+/** Save toast: promise an alert only for a place that is not open right now. */
+export function saveToastFor(status: string | null | undefined): { title: string; description: string } {
+  return isOpenNow(status) ? SAVE_TOAST_OPEN : SAVE_TOAST_NOT_OPEN;
+}
+
+export interface SavedEvent {
+  id: string;
+  opportunityId: string;
+  fromStatus: string | null;
+  toStatus: string;
+  opensOn: string | null;
+  checkedOn: string;
+  createdAt: string;
+  seenAt: string | null;
+  name: string;
+  slug: string | null;
+}
+
+/** "Mercy Hospital started taking applications. Checked Dec 2." */
+export function eventMessage(e: Pick<SavedEvent, "name" | "toStatus" | "opensOn" | "checkedOn">): string {
+  const name = displayName(e.name) || "A place you saved";
+  const checked = e.checkedOn ? ` Checked ${formatShortDate(e.checkedOn)}.` : "";
+  if (e.toStatus === "closed") return `${name} stopped taking applications.${checked}`;
+  if (e.toStatus === "opening_soon") return `${name} is opening soon${e.opensOn ? `, around ${formatShortDate(e.opensOn)}` : ""}.${checked}`;
+  return `${name} started taking applications.${checked}`;
+}
+
+export const eventLinkLabel = (e: Pick<SavedEvent, "toStatus">) => (e.toStatus === "closed" ? "See the listing" : "See how to apply");
+
+export const unseen = (events: SavedEvent[]) => events.filter((e) => !e.seenAt);
+
+/** Newest first. */
+export const sortEvents = (events: SavedEvent[]) => [...events].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+// ---------------------------------------------------------------- data
+
+interface EventRowRaw {
+  id: string;
+  opportunity_id: string;
+  from_status: string | null;
+  to_status: string;
+  opens_on: string | null;
+  checked_on: string;
+  created_at: string;
+  seen_at: string | null;
+  opportunities: { name?: string; slug?: string | null } | Array<{ name?: string; slug?: string | null }> | null;
+}
+
+export function parseEvent(r: EventRowRaw): SavedEvent {
+  const opp = Array.isArray(r.opportunities) ? r.opportunities[0] : r.opportunities;
+  const slug = typeof opp?.slug === "string" && /^[a-z0-9-]{3,120}$/.test(opp.slug) ? opp.slug : null;
+  return {
+    id: r.id,
+    opportunityId: r.opportunity_id,
+    fromStatus: r.from_status,
+    toStatus: r.to_status,
+    opensOn: r.opens_on,
+    checkedOn: r.checked_on,
+    createdAt: r.created_at,
+    seenAt: r.seen_at,
+    name: typeof opp?.name === "string" ? opp.name : "",
+    slug,
+  };
+}
+
+export const alertFlagsKey = (userId: string | undefined) => ["saved-alerts", "flags", userId] as const;
+export const savedEventsKey = (userId: string | undefined) => ["saved-alerts", "events", userId] as const;
+
+/** Per-place bell: opportunity_id -> notify_on_open. A missing id (or a failed read) means on, the default. */
+export function useAlertFlags() {
+  const { user, isGuest } = useAuth();
+  const qc = useQueryClient();
+  const userId = user?.id;
+  const enabled = !!userId && !isGuest;
+  const q = useQuery({
+    queryKey: alertFlagsKey(userId),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async (): Promise<Record<string, boolean>> => {
+      const { data, error } = await supabase.from("saved_opportunities").select("opportunity_id, notify_on_open").eq("user_id", userId!);
+      if (error) {
+        logger.warn("saved alert flags unavailable", error);
+        return {};
+      }
+      return Object.fromEntries((data ?? []).map((r) => [r.opportunity_id, r.notify_on_open !== false]));
+    },
+  });
+  const flags = q.data;
+
+  const isOn = useCallback((opportunityId: string | null | undefined) => (opportunityId ? flags?.[opportunityId] !== false : true), [flags]);
+
+  const setOn = useCallback(
+    async (opportunityId: string, on: boolean): Promise<boolean> => {
+      if (!userId) return false;
+      const prev = qc.getQueryData<Record<string, boolean>>(alertFlagsKey(userId)) ?? {};
+      qc.setQueryData(alertFlagsKey(userId), { ...prev, [opportunityId]: on });
+      const { error } = await supabase
+        .from("saved_opportunities")
+        .update({ notify_on_open: on })
+        .eq("user_id", userId)
+        .eq("opportunity_id", opportunityId);
+      if (error) {
+        qc.setQueryData(alertFlagsKey(userId), prev);
+        logger.error("saved alert switch failed", error);
+        toast.error("Couldn't save that. Try again.");
+        return false;
+      }
+      return true;
+    },
+    [qc, userId],
+  );
+
+  return { isOn, setOn, enabled, isLoading: enabled && q.isLoading };
+}
+
+/** The student's saved-place events (newest first). Empty when signed out or the table is not there yet. */
+export function useSavedEvents() {
+  const { user, isGuest } = useAuth();
+  const qc = useQueryClient();
+  const userId = user?.id;
+  const enabled = !!userId && !isGuest;
+  const q = useQuery({
+    queryKey: savedEventsKey(userId),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async (): Promise<SavedEvent[]> => {
+      const { data, error } = await supabase
+        .from("saved_status_events")
+        .select("id, opportunity_id, from_status, to_status, opens_on, checked_on, created_at, seen_at, opportunities (name, slug)")
+        .eq("user_id", userId!)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) {
+        logger.warn("saved events unavailable", error);
+        return [];
+      }
+      return sortEvents((data as unknown as EventRowRaw[]).map(parseEvent));
+    },
+  });
+  const events = useMemo(() => q.data ?? [], [q.data]);
+
+  /** Marks events seen. The cached list is updated in place, so the nav dot clears while a card can keep showing them. */
+  const markSeen = useCallback(
+    async (ids: string[]) => {
+      if (!userId || ids.length === 0) return;
+      const now = new Date().toISOString();
+      qc.setQueryData<SavedEvent[]>(savedEventsKey(userId), (list) => list?.map((e) => (ids.includes(e.id) ? { ...e, seenAt: e.seenAt ?? now } : e)));
+      const { error } = await supabase.from("saved_status_events").update({ seen_at: now }).eq("user_id", userId).is("seen_at", null).in("id", ids);
+      if (error) logger.warn("couldn't mark saved events seen", error);
+    },
+    [qc, userId],
+  );
+
+  return { events, isLoading: enabled && q.isLoading, ready: enabled && q.isSuccess, markSeen };
+}
+
+/** Number of unseen changes, for the dot on the Tracker nav item. */
+export function useUnseenEventCount(): number {
+  const { events } = useSavedEvents();
+  return unseen(events).length;
+}
+
+/**
+ * Right after a save: the toast to show. Looks the place up once (slug, then the same directory RPC the tracker uses);
+ * any failure or a slow answer gives the plain toast, so saving never waits on this for more than a moment.
+ */
+export async function saveToastForOpportunity(opportunityId: string, timeoutMs = 1200): Promise<{ title: string; description: string }> {
+  const lookup = (async () => {
+    const { data: opp } = await supabase.from("opportunities").select("slug").eq("id", opportunityId).maybeSingle();
+    const slug = opp?.slug;
+    if (!slug || !/^[a-z0-9-]{3,120}$/.test(slug)) return SAVE_TOAST_OPEN;
+    const { data } = await supabase.rpc("tracker_directory_status", { p_slugs: [slug] });
+    const root = (data as Record<string, { opportunity?: { application?: { status?: string } } } | null> | null)?.[slug];
+    return saveToastFor(root?.opportunity?.application?.status);
+  })().catch(() => SAVE_TOAST_OPEN);
+  const timeout = new Promise<typeof SAVE_TOAST_OPEN>((resolve) => setTimeout(() => resolve(SAVE_TOAST_OPEN), timeoutMs));
+  return Promise.race([lookup, timeout]);
+}

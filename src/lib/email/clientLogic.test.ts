@@ -42,6 +42,6 @@ describe("reachHint", () => {
   });
   it("turning reminders on after unsubscribe leaves the other kinds off", () => {
     const next = nextEmailPrefs({ ...DEFAULT_EMAIL_PREFS, unsubscribed_all: true }, "reminders", true);
-    expect(next).toEqual({ announcements: false, reminders: true, weekly_digest: false, openings: false, unsubscribed_all: false });
+    expect(next).toEqual({ announcements: false, reminders: true, weekly_digest: false, openings: false, saved_alerts: false, unsubscribed_all: false });
   });
 });

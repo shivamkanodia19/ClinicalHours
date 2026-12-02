@@ -92,6 +92,12 @@ export function renderHtml(content: EmailContent, footer: EmailFooter, subject: 
     )
     .join("");
 
+  const quietHref = content.quietLink ? safeUrl(content.quietLink.url) : null;
+  const quiet =
+    content.quietLink && quietHref
+      ? `<p class="ch-muted" style="margin:4px 0 0 0;font-family:${FONT};font-size:13px;line-height:1.5;color:${C.muted};"><a href="${esc(quietHref)}" class="ch-link" style="color:${C.muted};text-decoration:underline;">${esc(content.quietLink.label)}</a></p>`
+      : "";
+
   const links: string[] = [];
   const unsub = footer.unsubscribeUrl ? safeUrl(footer.unsubscribeUrl) : null;
   const prefs = footer.preferencesUrl ? safeUrl(footer.preferencesUrl) : null;
@@ -133,6 +139,7 @@ ${content.paragraphs.map(p).join("\n")}
 ${bullets}
 ${button}
 ${closing}
+${quiet}
 </td></tr>
 <tr><td class="ch-pad" style="padding:20px 8px 0 8px;">${footerHtml}</td></tr>
 </table>
@@ -148,6 +155,8 @@ export function renderText(content: EmailContent, footer: EmailFooter): string {
   const href = content.button ? safeUrl(content.button.url) : null;
   if (content.button && href) out.push(`${content.button.label}: ${href}`, "");
   if (content.closing?.length) out.push(...content.closing.flatMap((t) => [t, ""]));
+  const quietHref = content.quietLink ? safeUrl(content.quietLink.url) : null;
+  if (content.quietLink && quietHref) out.push(`${content.quietLink.label}: ${quietHref}`, "");
   out.push("--", footer.reason);
   const unsub = footer.unsubscribeUrl ? safeUrl(footer.unsubscribeUrl) : null;
   const prefs = footer.preferencesUrl ? safeUrl(footer.preferencesUrl) : null;

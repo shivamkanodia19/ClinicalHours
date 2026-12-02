@@ -19,6 +19,16 @@ import { useAdminCheck } from "@/hooks/useAdminCheck";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { trackLogout } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
+import { useUnseenEventCount } from "@/lib/savedAlerts";
+
+/** Small dot on the Tracker item when a saved place changed and the student has not seen it yet. */
+function TrackerDot() {
+  const n = useUnseenEventCount();
+  if (n === 0) return null;
+  return (
+    <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-primary" role="img" aria-label={`${n} new ${n === 1 ? "change" : "changes"} at your saved places`} />
+  );
+}
 import { CommandPalette } from "@/components/CommandPalette";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HelpMenu } from "@/components/tour/HelpMenu";
@@ -159,6 +169,7 @@ const Navigation = () => {
                     )}
                   >
                     {l.name}
+                    {l.path === "/tracker" && signedIn && <TrackerDot />}
                   </Link>
                 </li>
               );
@@ -387,7 +398,10 @@ const Navigation = () => {
                     )}
                   >
                     <t.icon className="h-5 w-5" aria-hidden strokeWidth={1.75} />
-                    {t.name}
+                    <span>
+                      {t.name}
+                      {t.path === "/tracker" && signedIn && <TrackerDot />}
+                    </span>
                   </Link>
                 </li>
               );

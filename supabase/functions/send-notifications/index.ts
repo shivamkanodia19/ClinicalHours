@@ -2,23 +2,27 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { composeEmail } from "../_shared/email/compose.ts";
 import { adminClient, json, loadConfig, requireCron, runJobs, type Admin, type Job } from "../_shared/email/server.ts";
 import {
+  batchForEmail,
   dayKey,
   digestHasContent,
   digestKey,
   firstNameOf,
   openingsKey,
   reminderKey,
+  savedAlertKey,
   splitDue,
   stateCode,
   type DueItem,
+  type SavedEvent,
 } from "../_shared/email/policy.ts";
-import { openingsEmail, reminderEmail, weeklyDigest, type OpeningPlace } from "../_shared/email/templates.ts";
+import { openingsEmail, reminderEmail, savedAlertEmail, weeklyDigest, type OpeningPlace } from "../_shared/email/templates.ts";
 
 /**
  * Cron-secret-guarded notification runner. Sends nothing without RESEND_API_KEY + EMAIL_FROM.
  *
- *   POST { mode?: "auto" | "daily" | "weekly", dry_run?: true }
+ *   POST { mode?: "auto" | "daily" | "weekly" | "saved_alerts", dry_run?: true }
  *     daily   follow-up and deadline reminders (one email per person per day)
+ *     saved_alerts  "a place you saved opened": one email per student for all their unmailed events (also part of auto)
  *     weekly  weekly digest + new-openings alerts (one per person per ISO week)
  *     auto    daily always; weekly too when today (UTC) is Monday  [default]
  *
@@ -119,6 +123,56 @@ async function runDaily(admin: Admin, dry: boolean) {
   return { kind: "reminder", candidates: candidates.size, ...(await runJobs(admin, cfg, jobs)) };
 }
 
+/**
+ * Saved-place alerts. public.detect_saved_status_changes() (cron, after each directory refresh) writes the events;
+ * this mails them. One email per student covering every unmailed event from the last 7 days. The dedupe key is a hash
+ * of the event ids, so a re-run sends nothing twice and new events later the same day still get their own email.
+ */
+async function runSavedAlerts(admin: Admin, dry: boolean) {
+  const cfg = loadConfig();
+  const { data, error } = await admin.rpc("saved_alerts_pending", { p_days: 7, p_limit: 300 });
+  if (error) throw new Error(`saved_alerts_pending failed: ${error.message}`);
+  const rows = (data ?? []) as Array<{ user_id: string; email: string; full_name: string | null; token: string; events: SavedEvent[] }>;
+  const jobs: Job[] = [];
+  const idsByKey = new Map<string, string[]>();
+  for (const r of rows) {
+    const { shown, more, ids } = batchForEmail(r.events ?? []);
+    if (!shown.length) continue;
+    const key = savedAlertKey(ids);
+    idsByKey.set(`${r.user_id}|${key}`, ids);
+    jobs.push({
+      userId: r.user_id,
+      kind: "saved_alert",
+      dedupeKey: key,
+      meta: { events: ids.length, places: shown.length + more },
+      input: { to: r.email, token: r.token, template: savedAlertEmail(firstNameOf(r.full_name), shown, more, cfg.siteUrl) },
+    });
+  }
+  if (dry) {
+    const sample = jobs[0] ? composeEmail(cfg, { kind: "saved_alert", ...jobs[0].input, preview: true }).rendered.subject : null;
+    return { kind: "saved_alert", dry_run: true, would_send: jobs.length, sample_subject: sample };
+  }
+  const result = await runJobs(admin, cfg, jobs);
+
+  // Mark events mailed for every student whose email is recorded as sent (also repairs a run that sent but failed to mark).
+  let marked = 0;
+  if (jobs.length) {
+    const { data: sent } = await admin
+      .from("email_log")
+      .select("user_id, dedupe_key")
+      .eq("kind", "saved_alert")
+      .eq("status", "sent")
+      .in("dedupe_key", [...new Set(jobs.map((j) => j.dedupeKey))]);
+    const ids: string[] = [];
+    for (const s of (sent ?? []) as Array<{ user_id: string; dedupe_key: string }>) ids.push(...(idsByKey.get(`${s.user_id}|${s.dedupe_key}`) ?? []));
+    if (ids.length) {
+      const { data: n } = await admin.rpc("saved_alerts_mark", { p_event_ids: ids });
+      marked = Number(n ?? 0);
+    }
+  }
+  return { kind: "saved_alert", candidates: jobs.length, marked_events: marked, ...result };
+}
+
 async function openingsFor(admin: Admin, cache: Map<string, { total: number; places: OpeningPlace[] }>, city: string | null, state: string | null) {
   const code = stateCode(state);
   if (!city || !code) return { total: 0, places: [] as OpeningPlace[] };
@@ -215,7 +269,7 @@ serve(async (req: Request): Promise<Response> => {
   } catch {
     // empty body: defaults
   }
-  const mode = body.mode === "daily" || body.mode === "weekly" ? body.mode : "auto";
+  const mode = body.mode === "daily" || body.mode === "weekly" || body.mode === "saved_alerts" ? body.mode : "auto";
   const dry = body.dry_run === true;
   const cfg = loadConfig();
   if (!cfg.configured && !dry) {
@@ -227,6 +281,7 @@ serve(async (req: Request): Promise<Response> => {
   try {
     const result: Record<string, unknown> = { ok: true, configured: cfg.configured, dry_run: dry };
     if (mode === "daily" || mode === "auto") result.reminders = await runDaily(admin, dry);
+    if (mode === "saved_alerts" || mode === "auto") result.saved_alerts = await runSavedAlerts(admin, dry);
     if (mode === "weekly" || (mode === "auto" && new Date().getUTCDay() === 1)) result.weekly = await runWeekly(admin, dry);
     return json(result);
   } catch (err) {
