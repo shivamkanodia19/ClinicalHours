@@ -230,7 +230,8 @@ const handler = async (req: Request): Promise<Response> => {
     // Send branded email via Resend HTTP API
     // Use root domain clinicalhours.org since that's what's verified in Resend
     const emailPayload = {
-      from: "ClinicalHours <support@clinicalhours.org>",
+      from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <support@clinicalhours.org>",
+      reply_to: Deno.env.get("EMAIL_REPLY_TO")?.trim() || undefined,
       to: [email],
       subject: "Reset your ClinicalHours password",
       html: `

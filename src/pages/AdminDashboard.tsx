@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BarChart3, Building2, Database } from "lucide-react";
+import { BarChart3, Building2, Database, Mail } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TabErrorBoundary } from "@/components/admin/TabErrorBoundary";
 import AdminHospitalsTab from "@/components/admin/AdminHospitalsTab";
 import AdminToolsTab from "@/components/admin/AdminToolsTab";
+import AdminEmailTab from "@/components/admin/AdminEmailTab";
 
 /**
  * /admin/ops: the operational tools still needed to run the student side.
@@ -53,6 +54,10 @@ export default function AdminDashboard() {
             <Database className="h-4 w-4" aria-hidden="true" />
             Opportunity data
           </TabsTrigger>
+          <TabsTrigger value="email" className="gap-1.5">
+            <Mail className="h-4 w-4" aria-hidden="true" />
+            Email
+          </TabsTrigger>
         </TabsList>
 
         {/* forceMount keeps the hospitals tab mounted so the pending badge stays current */}
@@ -65,6 +70,12 @@ export default function AdminDashboard() {
         <TabsContent value="data">
           <TabErrorBoundary tabName="Opportunity data">
             <AdminToolsTab />
+          </TabErrorBoundary>
+        </TabsContent>
+
+        <TabsContent value="email">
+          <TabErrorBoundary tabName="Email">
+            <AdminEmailTab />
           </TabErrorBoundary>
         </TabsContent>
       </Tabs>

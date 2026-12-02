@@ -209,7 +209,7 @@ const handler = async (req: Request): Promise<Response> => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: "ClinicalHours <support@clinicalhours.org>",
+        from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <support@clinicalhours.org>",
         to: ["clinicalhours.org@gmail.com"],
         reply_to: email,
         subject: `Contact Form: ${safeSubject}`,
@@ -253,7 +253,8 @@ const handler = async (req: Request): Promise<Response> => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: "ClinicalHours <support@clinicalhours.org>",
+        from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <support@clinicalhours.org>",
+        reply_to: Deno.env.get("EMAIL_REPLY_TO")?.trim() || undefined,
         to: [email],
         subject: "We received your message!",
         html: `

@@ -141,3 +141,9 @@ otp_expiry = 3600
 
 [storage.vector]
 enabled = false
+
+[functions.email-unsubscribe]
+verify_jwt = false
+
+[functions.send-notifications]
+verify_jwt = false
