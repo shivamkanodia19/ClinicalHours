@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { validateCSRFToken, validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
+import { reserveRateLimit } from "../_shared/rate-limit.ts";
+import { clientIpFrom, sha256Hex } from "../_shared/tokens.ts";
 
 interface ResetPasswordRequest {
   token: string;
@@ -93,7 +95,7 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   // Validate Origin header
-  const originValidation = validateOrigin(req);
+  const originValidation = validateOrigin(req, { requireOrigin: true });
   if (!originValidation.valid) {
     console.warn(`Origin validation failed: ${originValidation.error}`);
     return new Response(
@@ -113,9 +115,7 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   // Get client IP for rate limiting
-  const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || 
-                   req.headers.get("cf-connecting-ip") || 
-                   "unknown";
+  const clientIp = clientIpFrom(req);
 
   // Check rate limit
   const rateLimitStatus = getRateLimitStatus(clientIp);
@@ -170,28 +170,31 @@ const handler = async (req: Request): Promise<Response> => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    // Find the token
-    const { data: tokenData, error: tokenError } = await supabaseAdmin
-      .from("password_reset_tokens")
-      .select("*")
-      .eq("token", token)
-      .eq("used", false)
-      .single();
-
-    if (tokenError || !tokenData) {
-      console.error("Token not found or already used:", tokenError);
-      recordFailedAttempt(clientIp);
+    // Shared DB limiter (works across isolates, keyed on the edge-provided address). Fails closed.
+    const dbLimit = await reserveRateLimit(supabaseAdmin, `reset-password:ip:${clientIp}`, 20, 3600);
+    if (!dbLimit.allowed) {
       return new Response(
-        JSON.stringify({ error: "Invalid or expired reset link" }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        JSON.stringify({ error: "Too many requests. Please try again later." }),
+        { status: 429, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
 
-    // Check if token is expired
-    if (new Date(tokenData.expires_at) < new Date()) {
-      console.log("Token expired");
+    // Tokens are stored as sha256. Rows written before hashing was introduced never match, so they are dead.
+    // Claim the token atomically: exactly one caller can flip used=false to used=true while it is unexpired.
+    const tokenHash = await sha256Hex(token);
+    const { data: tokenData, error: tokenError } = await supabaseAdmin
+      .from("password_reset_tokens")
+      .update({ used: true })
+      .eq("token", tokenHash)
+      .eq("used", false)
+      .gt("expires_at", new Date().toISOString())
+      .select("id, user_id")
+      .maybeSingle();
+
+    if (tokenError || !tokenData) {
+      recordFailedAttempt(clientIp);
       return new Response(
-        JSON.stringify({ error: "Reset link has expired. Please request a new one." }),
+        JSON.stringify({ error: "Invalid or expired reset link" }),
         { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
@@ -204,14 +207,10 @@ const handler = async (req: Request): Promise<Response> => {
 
     if (updateError) {
       console.error("Error updating password:", updateError);
+      // Release the claim so the person can retry with the same link.
+      await supabaseAdmin.from("password_reset_tokens").update({ used: false }).eq("id", tokenData.id);
       throw new Error("Failed to update password");
     }
-
-    // Mark token as used
-    await supabaseAdmin
-      .from("password_reset_tokens")
-      .update({ used: true })
-      .eq("id", tokenData.id);
 
     console.log("Password reset successful for user:", tokenData.user_id);
 

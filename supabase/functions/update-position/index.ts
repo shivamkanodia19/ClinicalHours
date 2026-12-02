@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
 
     const { data: page } = await supabaseAdmin
       .from("hospital_pages")
-      .select("admin_email")
+      .select("admin_user_id")
       .eq("id", pos.hospital_page_id)
       .single();
 
@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
       .eq("role", "admin")
       .maybeSingle();
 
-    const isPageOwner = page?.admin_email?.toLowerCase() === auth.user.email?.toLowerCase();
+    const isPageOwner = Boolean(page?.admin_user_id) && page?.admin_user_id === auth.user.id;
 
     if (!adminRole && !isPageOwner) {
       return new Response(JSON.stringify({ error: "Not authorized" }), {

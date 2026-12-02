@@ -5,7 +5,9 @@ import { composeEmail } from "../_shared/email/compose.ts";
 import { sendEmail } from "../_shared/email/send.ts";
 import { firstNameOf } from "../_shared/email/policy.ts";
 import { verificationEmail } from "../_shared/email/templates.ts";
-import { validateCSRFToken, validateOrigin, getCorsHeaders, authenticateFromCookie } from "../_shared/auth.ts";
+import { validateOrigin, getCorsHeaders, authenticateFromCookie } from "../_shared/auth.ts";
+import { reserveRateLimit } from "../_shared/rate-limit.ts";
+import { sha256Hex } from "../_shared/tokens.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
@@ -15,10 +17,9 @@ if (!RESEND_API_KEY) {
 }
 
 interface SendVerificationEmailRequest {
-  userId: string;
-  email: string;
-  fullName: string;
-  origin: string;
+  // userId and email in the body are ignored: both come from the caller's verified JWT.
+  fullName?: string;
+  origin?: string;
 }
 
 // Rate limiting per user to prevent abuse
@@ -63,7 +64,7 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   // Validate Origin header
-  const originValidation = validateOrigin(req);
+  const originValidation = validateOrigin(req, { requireOrigin: true });
   if (!originValidation.valid) {
     console.warn(`Origin validation failed: ${originValidation.error}`);
     return new Response(
@@ -78,8 +79,18 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
-    // Parse request body first
-    const { userId, email, fullName, origin: requestOrigin }: SendVerificationEmailRequest = await req.json();
+    // The caller must be signed in. The account (id and email) is read from the verified token, never the body,
+    // so a guessed user id cannot make us mail an arbitrary address.
+    const auth = await authenticateFromCookie(req);
+    if (!auth.success || !auth.user?.id || !auth.user.email) {
+      return new Response(
+        JSON.stringify({ error: "Authentication required" }),
+        { status: 401, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+    const userId = auth.user.id;
+    const email = auth.user.email;
+    const { fullName }: SendVerificationEmailRequest = await req.json().catch(() => ({}));
 
     // Create Supabase admin client for database operations
     const supabaseAdmin = createClient(
@@ -114,8 +125,9 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log(`Sending verification email to ${email} for user ${userId}`);
 
-    // Check rate limit
-    if (isUserRateLimited(userId)) {
+    // Check rate limit (shared DB limiter keyed on the account, plus the per-isolate guard). Fails closed.
+    const dbLimit = await reserveRateLimit(supabaseAdmin, `verify-email-send:user:${userId}`, MAX_EMAILS_PER_USER, 3600);
+    if (!dbLimit.allowed || isUserRateLimited(userId)) {
       console.warn(`Rate limit exceeded for user: ${userId}`);
       return new Response(
         JSON.stringify({ error: "Too many verification emails sent. Please try again later." }),
@@ -151,7 +163,7 @@ const handler = async (req: Request): Promise<Response> => {
       .insert({
         user_id: userId,
         email: email,
-        token: verificationToken,
+        token: await sha256Hex(verificationToken), // only the hash is stored; the raw token lives in the emailed link
         expires_at: expiresAt.toISOString(),
       });
 

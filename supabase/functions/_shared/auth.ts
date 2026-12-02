@@ -119,17 +119,25 @@ export function validateCSRFToken(req: Request): CSRFResult {
 /**
  * Validate Origin/Referer headers
  */
-export function validateOrigin(req: Request): { valid: boolean; error?: string } {
+export function validateOrigin(
+  req: Request,
+  opts: { requireOrigin?: boolean } = {},
+): { valid: boolean; error?: string } {
   const origin = req.headers.get("origin");
   const referer = req.headers.get("referer");
 
   // For same-origin requests, origin might be null (browsers don't always send it)
   // In that case, check referer
-  const source = origin || (referer ? new URL(referer).origin : null);
+  let refererOrigin: string | null = null;
+  if (referer) {
+    try { refererOrigin = new URL(referer).origin; } catch { refererOrigin = "invalid-referer"; }
+  }
+  const source = origin || refererOrigin;
 
   if (!source) {
-    // Allow requests without origin/referer for same-origin requests
-    // This handles cases where browsers don't send these headers
+    // Browser-only endpoints (called with fetch from our pages) always carry an Origin. A request with
+    // neither header is a script, so those endpoints fail closed. Other callers keep the old behavior.
+    if (opts.requireOrigin) return { valid: false, error: "Missing Origin" };
     return { valid: true };
   }
 
