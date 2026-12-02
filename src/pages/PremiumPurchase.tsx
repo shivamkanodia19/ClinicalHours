@@ -197,9 +197,6 @@ export default function PremiumPurchase() {
           <p className="mt-2 text-ui text-muted-foreground">
             You need a verified email before you can buy Premium. The link is in the email we sent when you signed up.
           </p>
-          <p className="mt-3 text-ui font-medium text-warning">
-            Verify within 24 hours or your account will be deleted.
-          </p>
           <Button className="mt-6 w-full" asChild>
             <Link to="/check-email">Go to verification</Link>
           </Button>
