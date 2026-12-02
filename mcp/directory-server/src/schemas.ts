@@ -10,6 +10,9 @@ export const PROGRAMS = ["general_volunteer", "student_volunteer", "teen_volunte
 export const CONFIDENCES = ["verified_partner", "verified_manual", "high", "medium", "low"] as const;
 export const SOURCES = ["hospital_partner", "manual_review", "facility_website"] as const;
 export const CLOSED_REASONS = ["paused", "cycle_ended", "not_offered"] as const;
+/** facility: the source page is about this facility. system_wide: a system page that says it covers every location.
+ *  unverified: only a system page was found and it does not name this facility, so no status is shown. */
+export const SCOPES = ["facility", "system_wide", "unverified"] as const;
 export const US_STATES = [
   "AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO",
   "MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
@@ -115,6 +118,7 @@ export const Application = z.object({
   stale: z.boolean(),
   confidence: z.enum(CONFIDENCES).nullable(),
   source: z.enum(SOURCES).nullable(),
+  scope: z.enum(SCOPES).nullable().describe("facility = page about this facility; system_wide = system page covering all locations; unverified = system page that does not name it (status unknown)."),
   evidence: z.string().max(200).nullable(),
   apply_url: z.string().nullable(),
 });
@@ -128,7 +132,7 @@ export const Summary = z.object({
   distance_miles: z.number().nullable(),
   application: Application,
   min_age: z.number().nullable(),
-  links: z.object({ clinicalhours: z.string(), facility_website: z.string().nullable() }),
+  links: z.object({ clinicalhours: z.string(), facility_website: z.string().nullable(), system_volunteer_page: z.string().nullable().describe("System-wide volunteer page, only with unknown status.") }),
 });
 const StatusCounts = z.object(Object.fromEntries(STATUSES.map((s) => [s, z.number()])) as Record<(typeof STATUSES)[number], z.ZodNumber>);
 export const Suggestion = z.object({
@@ -153,6 +157,7 @@ export const Program = z.object({
   checked_on: isoOrNull,
   confidence: z.enum(CONFIDENCES).nullable(),
   source: z.enum(SOURCES).nullable(),
+  scope: z.enum(SCOPES).nullable(),
   evidence: z.string().max(200).nullable(),
   apply_url: z.string().nullable(),
   source_url: z.string().nullable(),

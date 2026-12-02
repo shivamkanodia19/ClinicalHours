@@ -13,6 +13,8 @@ export interface TierInput {
   created_at: Date | null;
   blocked: boolean;
   not_found: boolean;       // page found nothing / 404 / robots-disallowed
+  /** Saved by a student or currently showing a positive status: never drops to the monthly tier just for being unchanged. */
+  priority?: boolean;
 }
 
 const dayNum = (d: Date) => Math.floor(d.getTime() / DAY_MS);
@@ -27,7 +29,7 @@ export function computeTier(p: TierInput, now: Date): 1 | 2 | 3 | 4 {
   if (p.raw_status === "accepting" && p.closes_on && isoDay(p.closes_on) - today <= 14 && isoDay(p.closes_on) >= today) return 1;
   if (p.blocked || p.not_found) return 4;
   const since = p.last_changed_at ?? p.created_at;
-  if (since && today - dayNum(since) >= 84) return 4;
+  if (since && today - dayNum(since) >= 84 && !p.priority) return 4;
   if (p.page_kind === "student_volunteer" || p.page_kind === "teen_volunteer" || p.page_kind === "shadowing") return 2;
   return 3;
 }

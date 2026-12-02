@@ -1,0 +1,53 @@
+# Daily crawl heartbeat (read only, no LLM, no web requests). Runs after the crawl window (crawl.yml starts 07:17 UTC and is
+# capped at 90 min). Fails, and opens or updates ONE issue, when the crawl is late, crawled nothing, errors too much, falls
+# behind, or the share of positive statuses swings in one run. Needs only secrets.CRAWLER_DATABASE_URL.
+# An absent run cannot report itself: this is the check that notices a scheduled run that never started.
+name: Crawl heartbeat
+
+on:
+  schedule:
+    - cron: "23 10 * * *"      # 10:23 UTC daily, about 1 h 35 min after the crawl's hard stop
+  workflow_dispatch: {}
+
+concurrency:
+  group: crawl-heartbeat
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CRAWLER_DATABASE_URL: ${{ secrets.CRAWLER_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Heartbeat
+        run: npx tsx crawler/scripts/heartbeat.ts
+      - name: Close the tracking issue when healthy again
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh issue list --state open --search '"Crawler heartbeat failed" in:title' --json number --jq '.[0].number // empty' || true)
+          if [ -n "$n" ]; then gh issue close "$n" --comment "Heartbeat is healthy again: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" || true; fi
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # One open issue titled "Crawler heartbeat failed"; later failures add a comment. Counters only, no secrets.
+          title="Crawler heartbeat failed"
+          body="The daily crawl heartbeat found a problem: ${RUN_URL} (see the job summary for which check). Runbook: docs/crawler/status-2026-12.md. Stored statuses are not changed by a failed or missing crawl run."
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty' || true)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body" || true
+          else gh issue create --title "$title" --body "$body" || true; fi
