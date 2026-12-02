@@ -1,8 +1,11 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import { BentoCard } from "./BentoCard";
 import { formatHours, hoursThisWeek } from "./goals";
 import { type HourEntry } from "./types";
-import { mergeComingUp } from "./dashboardValue";
+import { mergeComingUp, snoozeOneWeek } from "./dashboardValue";
+import { useTrackerActions } from "@/components/tracker/useTrackerData";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatShortDate, toISODate, type TrackerRow } from "@/lib/tracker/rows";
 import { cn } from "@/lib/utils";
@@ -24,7 +27,13 @@ export function ThisWeekCard({ entries, trackerRows, trackerLoading, className }
   const max = Math.max(4, ...days);
   const todayIdx = (new Date().getDay() + 6) % 7;
 
-  const upcoming = useMemo(() => mergeComingUp(trackerRows, toISODate(new Date()), 4), [trackerRows]);
+  const today = toISODate(new Date());
+  const upcoming = useMemo(() => mergeComingUp(trackerRows, today, 4), [trackerRows, today]);
+  const { updateCell } = useTrackerActions();
+  const act = (u: (typeof upcoming)[number], value: string) => {
+    const row = trackerRows.find((r) => r.key === u.rowKey);
+    if (row) void updateCell(row, u.kind === "deadline" ? "deadline" : "followUp", value);
+  };
 
   return (
     <BentoCard title="This week" className={className}>
@@ -59,17 +68,40 @@ export function ThisWeekCard({ entries, trackerRows, trackerLoading, className }
           <Skeleton className="h-4 w-3/5" />
         </div>
       ) : upcoming.length === 0 ? (
-        <p className="mt-1 text-ui text-muted-foreground">
-          Nothing due in the next two weeks. You can set a follow-up date on any saved place or clinic in your tracker.
-        </p>
+        <p className="mt-1 text-ui text-muted-foreground">Nothing due. Add a follow-up date to any saved place.</p>
       ) : (
         <ul className="mt-1 divide-y divide-border">
           {upcoming.map((u) => (
-            <li key={u.id} className="flex items-baseline justify-between gap-3 py-2 text-ui">
-              <span className="min-w-0 truncate text-foreground">{u.name}</span>
-              <span className={cn("shrink-0 text-meta", u.kind === "deadline" && u.days <= 3 ? "font-medium text-warning" : "text-muted-foreground")}>
-                {u.label} <span className="tabular-nums">· {formatShortDate(u.date)}</span>
-              </span>
+            <li key={u.id} className="py-2 text-ui">
+              <div className="flex items-baseline justify-between gap-3">
+                <Link to={`/tracker?q=${encodeURIComponent(u.name)}`} className="min-w-0 truncate text-foreground hover:underline">
+                  {u.name}
+                </Link>
+                <span
+                  className={cn(
+                    "shrink-0 text-meta",
+                    u.overdue ? "font-medium text-destructive" : u.kind === "deadline" && u.days <= 3 ? "font-medium text-warning" : "text-muted-foreground",
+                  )}
+                >
+                  {u.label}{" "}
+                  <span className="tabular-nums">· {formatShortDate(u.date)}</span>
+                </span>
+              </div>
+              <div className="mt-1 flex gap-1">
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-meta" aria-label={`Mark ${u.name} done`} onClick={() => act(u, "")}>
+                  Done
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-meta"
+                  aria-label={`Push ${u.name} back one week`}
+                  onClick={() => act(u, snoozeOneWeek(u.date, today))}
+                >
+                  +1 week
+                </Button>
+              </div>
             </li>
           ))}
         </ul>

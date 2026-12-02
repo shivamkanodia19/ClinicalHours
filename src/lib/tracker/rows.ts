@@ -35,7 +35,12 @@ export interface TrackerRow {
   followUp: string | null;
   contactName: string;
   contactEmail: string;
+  /** Hours shown for the row: logged hours, plus (own clinics) the typed prior hours. */
   hours: number | null;
+  /** Own clinics only: the hours the student typed on the row, counted on top of logged hours. */
+  priorHours?: number | null;
+  /** Hours the student logged on /hours for this place (matched by id or by name). */
+  loggedHours?: number;
   notes: string;
   createdAt: string;
 }
@@ -125,11 +130,13 @@ export function mergeRows(
       contactName: s.contact_name ?? "",
       contactEmail: s.contact_email ?? "",
       hours: hoursByOpportunity[s.opportunity_id] ?? 0,
+      loggedHours: hoursByOpportunity[s.opportunity_id] ?? 0,
       notes: s.notes ?? "",
       createdAt: s.created_at,
     });
   }
   for (const c of custom) {
+    const logged = hoursByOpportunity[c.id] ?? 0;
     out.push({
       key: `custom:${c.id}`,
       id: c.id,
@@ -147,7 +154,9 @@ export function mergeRows(
       followUp: dateOnly(c.follow_up_on),
       contactName: c.contact_name ?? "",
       contactEmail: c.contact_email ?? "",
-      hours: c.hours,
+      hours: logged > 0 ? Math.round((logged + (c.hours ?? 0)) * 100) / 100 : c.hours,
+      priorHours: c.hours,
+      loggedHours: logged,
       notes: c.notes ?? "",
       createdAt: c.created_at,
     });
@@ -222,6 +231,13 @@ export function toISODate(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/** YYYY-MM-DD plus `n` days, timezone-safe. */
+export function addDaysISO(iso: string, n: number): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + n));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
 }
 
 const DONE: TrackerStatus[] = ["Accepted", "Rejected", "Archived"];
