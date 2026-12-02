@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { logger } from "@/lib/logger";
+import { GATE_FIELD_KEYS, gateMissing, profileFields } from "@/components/profile/profileLogic";
 
 interface ProfileCompletenessResult {
   isComplete: boolean;
@@ -16,13 +17,12 @@ interface ProfileCompletenessResult {
   } | null;
 }
 
-// Fields required to participate in reviews and Q&A
-const REQUIRED_FIELDS = [
-  { key: "full_name", label: "Full Name" },
-  { key: "university", label: "University" },
-  { key: "major", label: "Major" },
-  { key: "graduation_year", label: "Graduation Year" },
-] as const;
+// Fields required to participate in reviews and Q&A: the same list and rules as the Settings meter (profileLogic).
+const REQUIRED_FIELDS = GATE_FIELD_KEYS.map((key) => ({ key, label: gateLabel(key) }));
+
+function gateLabel(key: string): string {
+  return profileFields({}).find((f) => f.key === key)?.label ?? key;
+}
 
 export function useProfileComplete(): ProfileCompletenessResult {
   const { user } = useAuth();
@@ -42,7 +42,7 @@ export function useProfileComplete(): ProfileCompletenessResult {
     try {
       const { data, error } = await supabase
         .from("profiles")
-        .select("full_name, university, major, graduation_year, clinical_hours")
+        .select("full_name, university, major, graduation_year, clinical_hours, pre_med_track")
         .eq("id", user.id)
         .single();
 
@@ -50,15 +50,7 @@ export function useProfileComplete(): ProfileCompletenessResult {
 
       setProfile(data);
 
-      // Check which required fields are missing
-      const missing: string[] = [];
-      REQUIRED_FIELDS.forEach(({ key, label }) => {
-        const value = data?.[key as keyof typeof data];
-        const isEmpty = !value || (typeof value === "string" && value.trim() === "");
-        if (isEmpty) {
-          missing.push(label);
-        }
-      });
+      const missing = gateMissing(data ?? {}).map((f) => f.label);
 
       setMissingFields(missing);
     } catch (error) {

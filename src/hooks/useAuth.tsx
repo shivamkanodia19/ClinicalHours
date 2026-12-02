@@ -4,6 +4,7 @@ import { User, Session } from "@supabase/supabase-js";
 import { logAuthEvent } from "@/lib/auditLogger";
 import { exchangeTokenForCookie, logout as logoutCookie, restoreSessionFromCookie } from "@/lib/authCookie";
 import { markGuestTutorialPending } from "@/lib/dashboardTutorial";
+import { clearUserDeviceKeys } from "@/lib/deviceKeys";
 
 // Session timeout: 30 minutes of inactivity
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
@@ -411,6 +412,8 @@ function useProvideAuth(): AuthContextValue {
     void logAuthEvent("logout");
     // Clear "remember me" preference on explicit logout
     setRememberMePreference(false);
+    // Forget this account's cached goal and application year so the next person on this computer starts clean.
+    clearUserDeviceKeys(user?.id);
     // Clear guest mode on logout
     setGuestModePreference(false);
     setIsGuest(false);

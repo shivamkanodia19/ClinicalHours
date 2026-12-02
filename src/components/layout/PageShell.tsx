@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
+import { SetupStrip } from "@/components/onboarding/SetupStrip";
 import { cn } from "@/lib/utils";
 
 interface PageShellProps {
@@ -56,6 +57,7 @@ export function PageShell({
           mainClassName,
         )}
       >
+        {nav && <SetupStrip />}
         {children}
       </main>
       {footer && <Footer />}
