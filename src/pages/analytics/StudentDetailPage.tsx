@@ -355,7 +355,6 @@ export default function StudentDetailPage() {
             <Fact label="Joined" value={fmtDate(p.created_at)} />
             <Fact label="Last sign-in" value={p.last_sign_in_at ? fmtRelative(p.last_sign_in_at) : "—"} />
             <Fact label="Last activity" value={s.last_seen_at ? fmtRelative(s.last_seen_at) : "—"} />
-            <Fact label="Applications" value={fmtInt(s.applications)} />
           </dl>
         </ReportCard>
         <div className="lg:col-span-2">
@@ -384,7 +383,6 @@ export default function StudentDetailPage() {
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
             <TabsTrigger value="saves">Saves ({fmtInt(d.saves.length)})</TabsTrigger>
             <TabsTrigger value="hours">Hours ({fmtInt(d.experience.length)})</TabsTrigger>
-            <TabsTrigger value="applications">Applications ({fmtInt(d.applications.length)})</TabsTrigger>
           </TabsList>
           <TabsContent value="timeline">
             <Timeline items={d.timeline} />
@@ -431,23 +429,6 @@ export default function StudentDetailPage() {
                       <p className="text-sm font-medium tabular-nums">{fmtNumber(x.hours)}h</p>
                       <p className="text-xs tabular-nums text-muted-foreground">{fmtDate(x.entry_date)}</p>
                     </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </TabsContent>
-          <TabsContent value="applications">
-            {d.applications.length === 0 ? (
-              <EmptyNote>No in-platform applications.</EmptyNote>
-            ) : (
-              <ul className="divide-y divide-border">
-                {d.applications.map((x) => (
-                  <li key={x.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-xs text-muted-foreground">Position {x.position_id ?? "—"}</p>
-                      <p className="text-xs text-muted-foreground">Submitted {fmtDateTime(x.submitted_at)}</p>
-                    </div>
-                    {x.status && <Badge variant="outline">{humanize(x.status)}</Badge>}
                   </li>
                 ))}
               </ul>

@@ -37,7 +37,6 @@ const SORTS: { value: StudentSort; label: string }[] = [
   { value: "saves", label: "Saves" },
   { value: "apply_clicks", label: "Apply clicks" },
   { value: "hours", label: "Hours logged" },
-  { value: "applications", label: "Applications" },
 ];
 
 const SEGMENT_VARIANT: Record<StudentSegment, "soft" | "success" | "warning" | "secondary" | "outline"> = {
@@ -70,7 +69,6 @@ const CSV_COLUMNS: { key: keyof StudentListRow; label: string }[] = [
   { key: "saves", label: "Saves" },
   { key: "apply_clicks", label: "Outbound apply clicks" },
   { key: "hours_logged", label: "Hours logged" },
-  { key: "applications", label: "Applications" },
   { key: "is_premium", label: "Premium" },
 ];
 
@@ -278,7 +276,6 @@ export default function StudentsPage() {
                   <SortHeader label="Saves" sort="saves" current={sort} onSort={(s) => update({ sort: s })} className="text-right" />
                   <SortHeader label="Apply" sort="apply_clicks" current={sort} onSort={(s) => update({ sort: s })} className="hidden text-right md:table-cell" />
                   <SortHeader label="Hours" sort="hours" current={sort} onSort={(s) => update({ sort: s })} className="hidden text-right md:table-cell" />
-                  <SortHeader label="Apps" sort="applications" current={sort} onSort={(s) => update({ sort: s })} className="hidden text-right lg:table-cell" />
                   <TableHead className="pr-5">
                     <span className="inline-flex items-center gap-1">
                       Segment
@@ -327,7 +324,6 @@ export default function StudentsPage() {
                     <TableCell className="text-right tabular-nums">{fmtInt(r.saves)}</TableCell>
                     <TableCell className="hidden text-right tabular-nums md:table-cell">{fmtInt(r.apply_clicks)}</TableCell>
                     <TableCell className="hidden text-right tabular-nums md:table-cell">{fmtNumber(r.hours_logged)}</TableCell>
-                    <TableCell className="hidden text-right tabular-nums lg:table-cell">{fmtInt(r.applications)}</TableCell>
                     <TableCell className="pr-5">
                       <SegmentBadge segment={r.segment} />
                     </TableCell>

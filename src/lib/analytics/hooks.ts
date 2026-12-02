@@ -4,6 +4,7 @@ import {
   fetchAcquisition,
   fetchContentEngagement,
   fetchDataHealth,
+  fetchGrowthBreakdown,
   fetchGrowthOverview,
   fetchListingHealth,
   fetchProductUsage,
@@ -35,6 +36,7 @@ export const analyticsKeys = {
   retention: (w: number) => [ROOT, "retention", w] as const,
   growth: (s: string, u: string) => [ROOT, "growth", s, u] as const,
   usage: (s: string, u: string) => [ROOT, "usage", s, u] as const,
+  breakdown: (s: string, u: string) => [ROOT, "breakdown", s, u] as const,
   listings: () => [ROOT, "listings"] as const,
 };
 
@@ -144,6 +146,15 @@ export function useProductUsage(r: ResolvedRange) {
   return useQuery({
     queryKey: analyticsKeys.usage(keyOf(r.since), keyOf(r.until)),
     queryFn: () => fetchProductUsage(r.since, r.until),
+    placeholderData: keepPreviousData,
+    ...base,
+  });
+}
+
+export function useGrowthBreakdown(r: ResolvedRange) {
+  return useQuery({
+    queryKey: analyticsKeys.breakdown(keyOf(r.since), keyOf(r.until)),
+    queryFn: () => fetchGrowthBreakdown(r.since, r.until),
     placeholderData: keepPreviousData,
     ...base,
   });
