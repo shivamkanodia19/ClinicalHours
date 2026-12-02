@@ -16,10 +16,11 @@ export const COMMON_UNIVERSITIES = [
   "Tufts University", "University of California, Berkeley",
   "University of California, Los Angeles", "University of California, San Diego",
   "University of Chicago", "University of Florida", "University of Georgia",
-  "University of Illinois", "University of Maryland", "University of Michigan",
-  "University of North Carolina", "University of Pennsylvania",
+  "University of Illinois Chicago", "University of Illinois Urbana-Champaign", "University of Maryland", "University of Michigan",
+  "University of North Carolina at Chapel Hill", "University of Pennsylvania",
   "University of Southern California", "University of Texas at Austin",
   "University of Virginia", "University of Washington", "Vanderbilt University",
-  "Virginia Tech", "Washington University in St. Louis", "Yale University"
+  "Virginia Tech", "Washington University in St. Louis", "Yale University",
+  "Baylor University", "Boston College", "Case Western Reserve University", "Clemson University", "Colorado State University", "DePaul University", "Drexel University", "Florida International University", "Fordham University", "George Mason University", "Howard University", "Illinois State University", "Iowa State University", "Loyola University Chicago", "Northeastern University", "Oregon State University", "Rutgers University-Newark", "San Diego State University", "Santa Clara University", "Temple University", "Texas Tech University", "Tulane University", "University of Alabama", "University of Arizona", "University of California, Davis", "University of California, Irvine", "University of California, Santa Barbara", "University of Central Florida", "University of Cincinnati", "University of Colorado Boulder", "University of Connecticut", "University of Houston", "University of Iowa", "University of Kansas", "University of Kentucky", "University of Miami", "University of Minnesota", "University of Missouri", "University of Notre Dame", "University of Oregon", "University of Pittsburgh", "University of Rochester", "University of South Carolina", "University of South Florida", "University of Tennessee", "University of Texas at Dallas", "University of Texas at San Antonio", "University of Utah", "University of Wisconsin-Madison", "Villanova University", "Wake Forest University", "West Virginia University", "Wayne State University",
 ];
 

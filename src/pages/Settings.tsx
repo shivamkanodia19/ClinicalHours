@@ -109,7 +109,8 @@ const Settings = () => {
     }
   };
 
-  if (authLoading || !isReady || (user && (hospitalLoading || memberLoading))) {
+  // Students only wait for the membership lookup; the hospital account row matters only to hospital users.
+  if (authLoading || !isReady || (user && (memberLoading || (hospitalMember && hospitalLoading)))) {
     return <PageSkeleton variant="list" />;
   }
 

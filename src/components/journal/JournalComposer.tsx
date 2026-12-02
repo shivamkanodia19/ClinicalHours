@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Lightbulb, Shuffle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trackFeature } from "@/lib/tracking";
+import { overLimitBy } from "@/lib/journal/types";
 import { todayISO } from "@/lib/journal/dates";
 import { REFLECTION_PROMPTS, promptIndexForDay } from "@/lib/journal/prompts";
 import { EntryForm } from "./EntryForm";
@@ -56,7 +57,7 @@ export function JournalComposer({ userId, sites, meaningfulCount }: JournalCompo
   const patch = useCallback((p: Partial<JournalInput>) => setValue((v) => ({ ...v, ...p })), []);
 
   const submit = useCallback(() => {
-    if (!value.body.trim() || create.isPending) return;
+    if (!value.body.trim() || create.isPending || overLimitBy(value.body, value.is_most_meaningful) > 0) return;
     const input = value;
     // Keep the text and the saved draft until the insert is confirmed; a failure leaves them intact.
     create.mutate(
@@ -113,7 +114,7 @@ export function JournalComposer({ userId, sites, meaningfulCount }: JournalCompo
                 Clear
               </Button>
             )}
-            <Button type="button" size="sm" onClick={submit} disabled={!value.body.trim() || create.isPending}>
+            <Button type="button" size="sm" onClick={submit} disabled={!value.body.trim() || create.isPending || overLimitBy(value.body, value.is_most_meaningful) > 0}>
               Save entry
             </Button>
           </>
