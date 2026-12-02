@@ -65,6 +65,10 @@ export function parseLocation(location: string | null | undefined): { city: stri
   return { city: raw, state: null };
 }
 
+/** Small allow-list of acronyms that imported names store as "Va", "Osu". Nothing is expanded. */
+const ACRONYMS = ["va", "osu", "usaf", "ucla", "ucsf", "uab", "utmb", "unc", "uva", "umc", "md", "llc", "llp", "pllc", "pc", "ymca", "hiv", "icu", "er"];
+const ACRONYM_RE = new RegExp(`\\b(?:${ACRONYMS.join("|")})\\b`, "gi");
+
 /**
  * Display-only cleanup: drop leading "@" / "_" markers, fix ordinal casing ("10Th" -> "10th") and
  * capitalize the first letter ("heart Hospice" -> "Heart Hospice"). Never written back.
@@ -73,7 +77,8 @@ export function displayName(name: string | null | undefined): string {
   const cleaned = (name ?? "")
     .replace(/^[@_\s]+/, "")
     .replace(/\b(\d+)(St|Nd|Rd|Th)\b/g, (_, n: string, suf: string) => n + suf.toLowerCase());
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  const fixed = cleaned.replace(ACRONYM_RE, (w) => w.toUpperCase());
+  return fixed.charAt(0).toUpperCase() + fixed.slice(1);
 }
 
 /** A US ZIP typed into the search box ("08540" or "08540-1234"), or null. */
@@ -139,7 +144,8 @@ export function cleanHours(hours: string | null | undefined): string | null {
 
 export function formatDistance(miles: number | null | undefined): string | null {
   if (miles == null || !Number.isFinite(miles)) return null;
-  if (miles < 1) return "< 1 mi";
+  if (miles < 0.1) return "< 0.1 mi";
+  if (miles < 1) return `${miles.toFixed(1)} mi`;
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi`;
 }
 
@@ -195,4 +201,20 @@ export function tokenColor(name: string, alpha = 1, fallback = "hsl(168, 76%, 42
   if (parts.length < 3) return fallback;
   const [h, s, l] = parts;
   return alpha >= 1 ? `hsl(${h}, ${s}, ${l})` : `hsla(${h}, ${s}, ${l}, ${alpha})`;
+}
+
+/** What a typical program asks for, by listing type. Shown only when the listing has no requirements of its own. */
+export function requirementsBoilerplate(type: string): string {
+  const lead = "They haven't listed any. ";
+  const tail = " Confirm with them before you apply.";
+  switch (type) {
+    case "hospice":
+      return `${lead}Hospice volunteer programs usually ask for a minimum age (often 18), a background check, a TB test and a training course before you meet patients.${tail}`;
+    case "emt":
+      return `${lead}EMT and ambulance programs usually ask for a minimum age (often 18), a background check, immunization records and ride-along or class prerequisites.${tail}`;
+    case "clinic":
+      return `${lead}Clinics usually ask for a minimum age (often 16 or 18), a short application, immunization records and an orientation.${tail}`;
+    default:
+      return `${lead}Most hospital programs ask for a minimum age (often 16 or 18), a background check, immunization records (usually a TB test and a flu shot) and an orientation.${tail}`;
+  }
 }

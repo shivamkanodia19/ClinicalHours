@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   benchmarkView, completenessPercent, dedupeContacts, googleFill, groupExperiences, applicationChoiceToProfile, applicationYearOptions,
-  normalizeLinkedIn, profileUnlocks, stageForCycle, stateToCode, tallyBy, thisCycleYear, totalHours,
+  isProfileComplete, normalizeLinkedIn, profileUnlocks, stageForCycle, stateToCode, tallyBy, thisCycleYear, totalHours,
   type KitEntry,
 } from "./profileLogic";
 
@@ -132,5 +132,14 @@ describe("misc", () => {
     });
     expect(googleFill({ full_name: "Ada", avatar_url: "u" }, { name: "Other", picture: "p" })).toEqual({});
     expect(googleFill(null, undefined)).toEqual({});
+  });
+});
+
+describe("isProfileComplete", () => {
+  it("needs school, graduation year and state", () => {
+    expect(isProfileComplete({ university: "OSU", graduation_year: 2028, state: "OH" })).toBe(true);
+    expect(isProfileComplete({ university: "OSU", graduation_year: 2028, state: " " })).toBe(false);
+    expect(isProfileComplete({ university: "", graduation_year: 2028, state: "OH" })).toBe(false);
+    expect(isProfileComplete(null)).toBe(false);
   });
 });

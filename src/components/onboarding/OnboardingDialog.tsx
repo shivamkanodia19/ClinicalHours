@@ -234,6 +234,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
                   placeholder="Start typing your school"
                   className="h-10"
                   showCustomHint
+                  onNoMatch={() => trackFeature("school", "no_match", { source: "onboarding" })}
                 />
               </div>
               <Chips<number> label="Graduation year" items={years} selected={gradYear} onPick={setGradYear} />

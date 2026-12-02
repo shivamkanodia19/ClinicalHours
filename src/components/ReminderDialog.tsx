@@ -23,6 +23,7 @@ import { format } from "date-fns";
 import { enUS } from "date-fns/locale";
 import { downloadIcsFile, createOpportunityReminder } from "@/lib/calendar";
 import { useAuth } from "@/hooks/useAuth";
+import { trackFeature } from "@/lib/tracking";
 
 interface ReminderDialogProps {
   opportunityId: string;
@@ -108,6 +109,7 @@ export function ReminderDialog({
       });
 
       if (error) throw error;
+      trackFeature("reminder", "set", { source: "listing" });
 
       // Format with timezone info
       const formattedDate = format(reminderDate, "PPP 'at' p", { locale: enUS });
@@ -153,6 +155,7 @@ export function ReminderDialog({
     );
 
     downloadIcsFile(event);
+    trackFeature("reminder", "ics_downloaded", { source: "listing" });
 
     toast({
       title: "Calendar file downloaded",

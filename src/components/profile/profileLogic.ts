@@ -124,6 +124,11 @@ export function profileFields(p: ProfileLike): FieldStatus[] {
   return hs ? all.filter((f) => f.key !== "application_cycle" && f.key !== "major") : all;
 }
 
+/** The `profile_completed` event: school, graduation year and state are all filled. */
+export function isProfileComplete(p: ProfileLike | null | undefined): boolean {
+  return !!p && filled(p.university) && filled(p.graduation_year) && filled(p.state);
+}
+
 export function completenessPercent(p: ProfileLike): number {
   const f = profileFields(p);
   return Math.round((f.filter((x) => x.done).length / f.length) * 100);

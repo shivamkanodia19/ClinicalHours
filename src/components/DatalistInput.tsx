@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { suggestOptions } from "@/lib/data/suggest";
 
 /** True when the typed text is non-empty and matches no suggestion, so free text is being used. */
 export function isCustomValue(value: string, options: string[]): boolean {
@@ -29,6 +29,8 @@ interface DatalistInputProps {
   allowCustom?: boolean;
   /** Show a "Use "<text>"" hint when the typed text matches no option. */
   showCustomHint?: boolean;
+  /** Called once per typed value (after a short pause) that matches nothing and has no suggestions. */
+  onNoMatch?: (value: string) => void;
 }
 
 export function DatalistInput({
@@ -41,27 +43,54 @@ export function DatalistInput({
   id,
   allowCustom = true,
   showCustomHint = false,
+  onNoMatch,
 }: DatalistInputProps) {
-  const listId = `${id}-list`;
+  const [focused, setFocused] = React.useState(false);
+  const suggestions = React.useMemo(() => (focused ? suggestOptions(value, options) : []), [focused, value, options]);
+  const noMatch = suggestions.length === 0 && isCustomValue(value, options);
+  const noMatchRef = React.useRef(onNoMatch);
+  noMatchRef.current = onNoMatch;
+  React.useEffect(() => {
+    if (!focused || !noMatch || !noMatchRef.current) return;
+    const v = value.trim();
+    const t = setTimeout(() => noMatchRef.current?.(v), 1200);
+    return () => clearTimeout(t);
+  }, [focused, noMatch, value]);
 
   return (
     <>
       <Input
         id={id}
         type="text"
-        list={listId}
+        autoComplete="off"
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         value={value}
         onChange={(e) => onValueChange(e.target.value)}
         placeholder={placeholder}
         disabled={disabled}
         className={className}
       />
-      <datalist id={listId}>
-        {options.map((option) => (
-          <option key={option} value={option} />
-        ))}
-      </datalist>
-      {showCustomHint && allowCustom && <CustomValueHint value={value} options={options} />}
+      {suggestions.length > 0 && (
+        <ul aria-label="Suggestions" className="flex flex-wrap gap-1.5 pt-0.5">
+          {suggestions.map((o) => (
+            <li key={o}>
+              <button
+                type="button"
+                // mousedown fires before the input's blur, so the pick lands before the list closes
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onValueChange(o);
+                }}
+                className="rounded-full border border-border bg-surface px-2.5 py-1 text-meta text-foreground hover:bg-accent"
+              >
+                {o}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {showCustomHint && allowCustom && noMatch && <CustomValueHint value={value} options={options} />}
     </>
   );
 }

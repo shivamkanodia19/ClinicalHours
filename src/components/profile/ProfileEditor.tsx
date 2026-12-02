@@ -85,6 +85,12 @@ function AutoText({ id, label, value, onSave, validate, options, customHint, use
   useEffect(() => () => flush(), [flush]);
 
   const suggestions = useMemo(() => (options && focused ? suggestOptions(text, options) : []), [options, focused, text]);
+  const noMatch = !!options && !!customHint && focused && suggestions.length === 0 && isCustomValue(text, options);
+  useEffect(() => {
+    if (!noMatch) return;
+    const t = setTimeout(() => trackFeature("school", "no_match", { source: "settings", field: id }), 1200);
+    return () => clearTimeout(t);
+  }, [noMatch, text]);
   const pick = (opt: string) => {
     setText(opt);
     latest.current = opt;

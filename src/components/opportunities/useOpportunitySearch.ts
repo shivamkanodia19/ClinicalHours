@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
 import type { Opportunity } from "@/types";
+import { rankByMatch, tokenFilter } from "@/lib/searchMatch";
 import { parseLocation } from "@/components/opportunities/opportunityUtils";
 
 export interface OpportunityFilters {
@@ -109,16 +110,15 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
       .filter(Boolean)
       .slice(0, 5);
     if (tokens.length === 1) {
-      const p = `%${tokens[0]}%`;
-      query = query.or(`name.ilike.${p},location.ilike.${p}`);
+      query = query.or(tokenFilter(tokens[0]));
     } else if (tokens.length > 1) {
-      const groups = tokens.map((t) => `or(name.ilike.%${t}%,location.ilike.%${t}%)`).join(",");
+      const groups = tokens.map((t) => `or(${tokenFilter(t)})`).join(",");
       query = query.or(`and(${groups})`);
     }
   }
   const { data, error, count } = await query.order("name", { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
   if (error) throw error;
-  const results: Opportunity[] = (data ?? []).map((r) => ({
+  const mapped: Opportunity[] = (data ?? []).map((r) => ({
     ...(r as unknown as Opportunity),
     latitude: r.latitude != null ? Number(r.latitude) : null,
     longitude: r.longitude != null ? Number(r.longitude) : null,
@@ -126,6 +126,8 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     avg_rating: r.avg_rating != null ? Number(r.avg_rating) : undefined,
     review_count: r.review_count != null ? Number(r.review_count) : undefined,
   }));
+  // Name matches first within the page (the query itself is A to Z).
+  const results = offset === 0 ? rankByMatch(mapped, q) : mapped;
   // The ratings view has no state column; look it up only for rows whose location text lacks one.
   const missing = results.filter((r) => !parseLocation(r.location).state).map((r) => r.id);
   if (missing.length) {

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Bookmark,
@@ -27,6 +27,7 @@ import {
   trackFilterChanged,
   trackOpportunitySearch,
   trackOpportunityViewed,
+  trackFeature,
   trackOutboundApplyClick,
 } from "@/lib/tracking";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
@@ -144,6 +145,13 @@ const ImmersiveMap = () => {
   // The map can't render without a valid token (or if Mapbox rejects it). Don't download 26k points for nothing,
   // and don't leave "Loading sites…" on screen under the fallback message.
   const [mapDown, setMapDown] = useState(!MAP_AVAILABLE);
+  // Nothing useful is left on a dead map, so send the student to the list with a one-line notice.
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (!mapDown) return;
+    trackFeature("map", "unavailable_shown", { source: "map_page", token_present: MAP_AVAILABLE });
+    navigate("/opportunities?notice=map", { replace: true });
+  }, [mapDown, navigate]);
 
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
