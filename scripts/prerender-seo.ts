@@ -410,7 +410,7 @@ function homePage(s: DatasetSummary | null, guides: Guide[]): PageSpec {
       `Search ${total} hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours, with live volunteer application status. Free for pre-med, pre-PA and pre-nursing students.`,
     jsonLd: [organizationJsonLd(), websiteJsonLd(), faqJsonLd(HOME_FAQS)],
     body: `<h1>Find clinical volunteering near you. Track every hour.</h1>
-<p>ClinicalHours is a free directory of ${esc(total)} hospitals, clinics and hospices in all 50 states, with application links and volunteer status where we can find it. Made for pre-med, pre-PA and pre-nursing students.</p>
+<p>A free directory of ${esc(total)} hospitals, clinics and hospices, with application links and live volunteer status. For pre-med, pre-PA and pre-nursing students.</p>
 <p>${a(OPENINGS_PATH, "Hospitals accepting volunteers now")} · ${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")} · ${a("/connect", "Use it in Claude or ChatGPT")}</p>
 <h2>What is ClinicalHours?</h2>
 <p>${esc(HOME_FAQS[0].a)}</p>
