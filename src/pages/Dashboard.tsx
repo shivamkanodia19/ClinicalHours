@@ -10,6 +10,7 @@ import { NextStepCard } from "@/components/dashboard/NextStepCard";
 import { HoursProgressCard } from "@/components/dashboard/HoursProgressCard";
 import { ThisWeekCard } from "@/components/dashboard/ThisWeekCard";
 import { FirstRunFlow } from "@/components/onboarding/FirstRunFlow";
+import { HeardAboutPrompt } from "@/components/onboarding/HeardAboutPrompt";
 import { JourneyChip } from "@/components/profile/JourneyChip";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
@@ -42,6 +43,7 @@ const Dashboard = () => {
       <SEO title="Dashboard" description="Your clinical hours, saved opportunities and reflections in one place." path="/dashboard" noindex />
 
       <FirstRunFlow />
+      <HeardAboutPrompt />
 
       <HeroBanner
         firstName={firstName}
