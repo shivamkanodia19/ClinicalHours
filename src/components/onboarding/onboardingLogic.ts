@@ -40,34 +40,53 @@ export interface OnboardingProfile extends ProfileLike {
   heard_about?: string | null;
 }
 
-/** True when journey, location, school, graduation year or "how did you hear about us" is missing. */
-export function onboardingMissing(p: OnboardingProfile): boolean {
-  const needsYear = asksApplicationYear(normalizePath(p.pre_med_track));
-  return !((!needsYear || journeyAnswered(p)) && !!p.city && !!p.state && !!p.university && !!p.graduation_year && !!p.heard_about);
+/** The two setup questions. Both optional; this says which ones the profile still has no answer for. */
+export interface SetupQuestions {
+  path: boolean;
+  city: boolean;
 }
 
-export interface OnboardingInput {
-  /** null until the profile has loaded (or for guests and hospital members). */
+export function missingQuestions(p: OnboardingProfile): SetupQuestions {
+  const loc = profileCityState(p);
+  return { path: !normalizePath(p.pre_med_track), city: !loc.city || !loc.state };
+}
+
+/** Where the setup card is drawn: inline at the top of the dashboard, or as a small bottom card on other pages. */
+export type SetupSurface = "inline" | "sheet";
+
+/** Pages where a new account may land after sign-up and see the compact card (listing pages, never marketing). */
+const SHEET_PREFIXES = ["/opportunities/", "/clinical-volunteering"];
+
+export const sheetPathEligible = (pathname: string): boolean => SHEET_PREFIXES.some((p) => pathname.startsWith(p));
+
+export interface SetupCardInput {
+  surface: SetupSurface;
+  pathname: string;
+  /** Signed-in student (not a guest, not a hospital member or admin). */
+  isStudent: boolean;
+  /** null until the profile has loaded. */
   profile: OnboardingProfile | null;
   userCreatedAt: string | null | undefined;
   storageFlag: OnboardingFlag | null;
+  /** "Set up your profile" (?setup=1): show on the dashboard even if dismissed or finished. */
+  forced?: boolean;
   now?: Date;
 }
 
 /**
- * "show": open the dialog. "mark_complete": new account that already has everything, so set the flag quietly.
- * "skip": do nothing. The /dashboard-only rule lives where the dialog is mounted.
+ * "show": draw the card. "mark_complete": nothing left to ask, so quietly count setup as done.
+ * "hide": do nothing. Never blocks: the card is inline or a small bottom card, and every way out keeps what was picked.
  */
-export function onboardingDecision({ profile, userCreatedAt, storageFlag, now }: OnboardingInput): "show" | "mark_complete" | "skip" {
-  if (!profile) return "skip";
-  if (profile.onboarding_complete === true) return "skip";
-  if (storageFlag) return "skip";
-  if (!isNewAccount(userCreatedAt, now)) return "skip";
-  return onboardingMissing(profile) ? "show" : "mark_complete";
-}
-
-export function onboardingEligible(input: OnboardingInput): boolean {
-  return onboardingDecision(input) === "show";
+export function setupCardDecision(i: SetupCardInput): "show" | "mark_complete" | "hide" {
+  if (!i.isStudent || !i.profile) return "hide";
+  if (i.forced) return i.surface === "inline" && i.pathname === "/dashboard" ? "show" : "hide";
+  if (i.surface === "inline" ? i.pathname !== "/dashboard" : i.pathname === "/dashboard" || !sheetPathEligible(i.pathname)) return "hide";
+  if (i.profile.onboarding_complete === true || i.storageFlag) return "hide";
+  const q = missingQuestions(i.profile);
+  if (!q.path && !q.city) return isNewAccount(i.userCreatedAt, i.now) ? "mark_complete" : "hide";
+  // The compact card is only for accounts that just signed up. Older ones get the dashboard card and the strip.
+  if (i.surface === "sheet" && !isNewAccount(i.userCreatedAt, i.now)) return "hide";
+  return "show";
 }
 
 /** First-run decisions wait for auth to settle; a stale canEdit/isGuest must never be acted on. */

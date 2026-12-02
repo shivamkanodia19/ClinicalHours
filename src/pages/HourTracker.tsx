@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChevronDown, Copy, Download, FileSpreadsheet, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { BookOpen, ChevronDown, Copy, Download, FileSpreadsheet, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -9,6 +9,7 @@ import { Callout } from "@/components/layout/Callout";
 import { Stat, StatRow } from "@/components/layout/Stat";
 import { TableSkeleton } from "@/components/layout/Skeletons";
 import { SEO } from "@/components/SEO";
+import { HoursImportDialog } from "@/components/hours/HoursImportDialog";
 import { LogHoursDialog, type HourLogValues } from "@/components/LogHoursDialog";
 import { HoursHeatmap } from "@/components/dashboard/HoursHeatmap";
 import { HoursRing } from "@/components/dashboard/HoursRing";
@@ -212,6 +213,7 @@ const HourTracker = () => {
   const trackerActions = useTrackerActions();
   const { rows: trackerRows } = useTrackerRows();
   const [logDialogOpen, setLogDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<EnrichedLog | null>(null);
   const [reflectFor, setReflectFor] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -349,6 +351,15 @@ const HourTracker = () => {
     next.delete("org");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, isReady, trackedLoaded, trackedOpportunities]);
+
+  // /hours?import=1 opens the import dialog (used by links from the dashboard and emails).
+  useEffect(() => {
+    if (searchParams.get("import") !== "1") return;
+    setImportOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("import");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   // ── Mutations ──────────────────────────────────────────────────────────────
 
@@ -841,6 +852,9 @@ const HourTracker = () => {
                 <Copy className="mr-1.5 h-4 w-4" aria-hidden /> Duplicate last shift
               </Button>
             )}
+            <Button variant={all.length === 0 && !loading ? "default" : "outline"} onClick={() => setImportOpen(true)}>
+              <Upload className="mr-1.5 h-4 w-4" aria-hidden /> Import
+            </Button>
             <Button onClick={openNew} variant={all.length === 0 && !loading ? "outline" : "default"}>
               <Plus className="mr-1.5 h-4 w-4" aria-hidden /> Log hours
             </Button>
@@ -883,10 +897,11 @@ const HourTracker = () => {
         <EmptyState
           headingLevel="h2"
           title="No hours logged yet"
-          description={`Add your first shift: date, place, how long, and a line about what you did. It's the same detail ${sys.name} asks for later.`}
+          description={`Already tracking hours somewhere? Bring them in, it takes about a minute. Or add a shift: date, place, how long. It's the same detail ${sys.name} asks for later.`}
           action={
             <>
-              <Button onClick={openNew}>Log your first shift</Button>
+              <Button onClick={() => setImportOpen(true)}>Import my hours</Button>
+              <Button variant="outline" onClick={openNew}>Log a shift</Button>
               <Button asChild variant="outline">
                 <Link to="/opportunities">Find a place to volunteer</Link>
               </Button>
@@ -1184,7 +1199,13 @@ const HourTracker = () => {
         showDepartment={!signedIn}
         showCareLevel={careTracking}
         onSubmit={handleSubmit}
+        onImportInstead={() => {
+          setLogDialogOpen(false);
+          setImportOpen(true);
+        }}
       />
+
+      <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source="hours_page" onImported={() => void loadLogs()} />
 
       <Dialog open={!!reflectFor} onOpenChange={(o) => !o && setReflectFor(null)}>
         <DialogContent className="max-w-lg">

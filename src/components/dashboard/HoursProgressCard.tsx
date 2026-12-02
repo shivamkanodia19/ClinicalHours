@@ -15,13 +15,15 @@ interface HoursProgressCardProps {
   totalHours: number;
   entries: HourEntry[];
   className?: string;
+  /** Opens the hours import dialog. Shown as a normal-size button next to "Log hours". */
+  onImport?: () => void;
 }
 
 const R = 52;
 const C = 2 * Math.PI * R;
 
 /** The one real card on the Dashboard: total, ring, plain stat lines and the "Log hours" action. */
-export function HoursProgressCard({ totalHours, entries, className }: HoursProgressCardProps) {
+export function HoursProgressCard({ totalHours, entries, className, onImport }: HoursProgressCardProps) {
   const { goal, setGoal, source: goalSource } = useHoursGoal();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(String(goal));
@@ -319,9 +321,16 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                 ? "No hours in the last 4 weeks, so there is no pace to compare yet. Log a shift to see where you stand."
                 : `Each entry keeps the date, place and what you did, which is what ${sys.name} asks for later.`}
         </p>
-        <Button asChild className="shrink-0 self-start sm:self-auto">
-          <Link to="/hours?log=1">Log hours</Link>
-        </Button>
+        <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto">
+          {onImport && (
+            <Button type="button" variant="outline" onClick={onImport}>
+              Import
+            </Button>
+          )}
+          <Button asChild>
+            <Link to="/hours?log=1">Log hours</Link>
+          </Button>
+        </div>
       </div>
     </BentoCard>
   );

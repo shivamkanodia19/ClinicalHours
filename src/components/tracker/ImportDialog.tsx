@@ -117,13 +117,13 @@ export function ImportButton({
           <div className="space-y-3">
             <LlmPromptHelper
               prompt={TRACKER_IMPORT_PROMPT}
-              then="Paste the CSV it gives you in the box below and press Preview."
+              then="paste the answer in the box below and press Preview"
               feature="tracker"
               focusCopy={fromHelper}
             />
             <div>
               <Label htmlFor="tracker-import-text" className="mb-1 block text-sm">
-                Step 2: Paste CSV
+                Paste the answer here
               </Label>
               <Textarea
                 id="tracker-import-text"

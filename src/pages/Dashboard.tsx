@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { SavedPlacesCard } from "@/components/dashboard/SavedPlacesCard";
 import { PageShell } from "@/components/layout/PageShell";
@@ -13,7 +13,11 @@ import { NextStepCard } from "@/components/dashboard/NextStepCard";
 import { HoursProgressCard } from "@/components/dashboard/HoursProgressCard";
 import { ThisWeekCard } from "@/components/dashboard/ThisWeekCard";
 import { TourPrompt } from "@/components/tour/TourPrompt";
-import { FirstRunFlow } from "@/components/onboarding/FirstRunFlow";
+import { InlineSetupCard } from "@/components/onboarding/SetupCard";
+import { useSetupCard } from "@/components/onboarding/useSetupCard";
+import { HoursImportDialog } from "@/components/hours/HoursImportDialog";
+import { ImportPrompt } from "@/components/hours/ImportPrompt";
+import { HoursStartCard } from "@/components/dashboard/HoursStartCard";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
 import { JournalQuickCard } from "@/components/journal/JournalQuickCard";
@@ -43,12 +47,20 @@ const Dashboard = () => {
 
 
   const signedIn = data.signedIn;
+  const setup = useSetupCard("inline");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importSource, setImportSource] = useState("dashboard_card");
+  const openImport = (source: string) => {
+    setImportSource(source);
+    setImportOpen(true);
+  };
+  const noHours = !data.loading && !data.loadError && signedIn && data.totalHours === 0;
 
   return (
     <PageShell>
       <SEO title="Dashboard" description="Your clinical hours, saved opportunities and reflections in one place." path="/dashboard" noindex />
 
-      <FirstRunFlow />
+      <InlineSetupCard state={setup} />
 
       <HeroBanner
         firstName={firstName}
@@ -58,12 +70,18 @@ const Dashboard = () => {
         savedCount={data.opportunities.length}
       />
 
-      <TourPrompt />
+      {!setup.visible && <TourPrompt />}
 
-      {/* Guests already get the hero CTA; the next-step card is for signed-in students. */}
-      {!data.loading && !data.loadError && signedIn && (
+      {/* No hours yet: one clear choice, import first. Otherwise the usual next-step card. Guests get the hero CTA. */}
+      {noHours && (
+        <div className="mb-6">
+          <HoursStartCard savedCount={savedCount} onImport={() => openImport("dashboard_card")} />
+        </div>
+      )}
+      {!noHours && !data.loading && !data.loadError && signedIn && (
         <div className="mb-6">
           <NextStepCard
+            hideSetupSteps={setup.visible}
             isGuest={!signedIn}
             hasLocation={data.profile.hasLocation}
             savedCount={savedCount}
@@ -85,7 +103,7 @@ const Dashboard = () => {
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
           <div className="min-w-0 space-y-6 lg:col-span-8">
-            <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} />
+            <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} onImport={() => openImport("dashboard_progress")} />
             <SavedPlacesCard />
             <JournalQuickCard />
             <TrackerSummaryCard />
@@ -97,6 +115,13 @@ const Dashboard = () => {
           </aside>
         </div>
       )}
+
+      <ImportPrompt
+        eligible={noHours && savedCount > 0 && !setup.visible && !!profile}
+        savedCount={savedCount}
+        onImport={() => openImport("dashboard_popup")}
+      />
+      <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source={importSource} onImported={data.refresh} />
 
       {/* Upsell stays below the core cards, as one quiet line. */}
       {!data.loading && signedIn && !isPremium && (
