@@ -803,7 +803,11 @@ const HourTracker = () => {
                                   aria-expanded={open}
                                 >
                                   <span className="truncate">{log.organization}</span>
-                                  {(log.reflection || log.notes) && <span className="shrink-0 text-meta font-normal text-muted-foreground">· notes</span>}
+                                  {(log.reflection || log.notes) && (
+                                    <span className="min-w-0 truncate text-meta font-normal text-muted-foreground">
+                                      · {log.notes || log.reflection?.what_happened}
+                                    </span>
+                                  )}
                                   <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-150", open && "rotate-180")} aria-hidden />
                                 </button>
                               ) : (

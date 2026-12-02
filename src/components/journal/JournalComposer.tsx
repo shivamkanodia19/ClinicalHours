@@ -94,7 +94,7 @@ export function JournalComposer({ userId, sites, meaningfulCount }: JournalCompo
             <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <p className="min-w-0 flex-1">{prompt.text}</p>
             <button type="button" onClick={insertPrompt} className="shrink-0 text-meta font-medium text-primary hover:underline">
-              Use
+              Insert prompt
             </button>
             <button
               type="button"
