@@ -1417,6 +1417,7 @@ export type Database = {
         Row: {
           activity_type: string | null
           amcas_description: string | null
+          care_level: string | null
           created_at: string
           custom_organization_name: string | null
           entry_date: string
@@ -1432,6 +1433,7 @@ export type Database = {
         Insert: {
           activity_type?: string | null
           amcas_description?: string | null
+          care_level?: string | null
           created_at?: string
           custom_organization_name?: string | null
           entry_date?: string
@@ -1446,6 +1448,7 @@ export type Database = {
         Update: {
           activity_type?: string | null
           amcas_description?: string | null
+          care_level?: string | null
           created_at?: string
           custom_organization_name?: string | null
           entry_date?: string

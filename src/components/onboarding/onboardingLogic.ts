@@ -1,15 +1,11 @@
 import { journeyAnswered, stateToCode, type ProfileLike } from "@/components/profile/profileLogic";
 import { isNewAccount } from "@/components/tour/tourLogic";
+import { PATH_CHOICES, asksApplicationYear, normalizePath, type Path } from "@/lib/path";
 
 /** Values stored in profiles.pre_med_track. */
-export type TrackChoice = "pre_med" | "pre_pa" | "pre_nursing" | "other";
+export type TrackChoice = Path;
 
-export const TRACK_CHOICES: { key: TrackChoice; label: string }[] = [
-  { key: "pre_med", label: "Pre-med" },
-  { key: "pre_pa", label: "Pre-PA" },
-  { key: "pre_nursing", label: "Pre-nursing" },
-  { key: "other", label: "Another health career" },
-];
+export const TRACK_CHOICES: { key: TrackChoice; label: string }[] = PATH_CHOICES;
 
 /** Column value for a chip. Keys are the column values, so this is the identity for known choices. */
 export function trackToColumn(choice: TrackChoice): string {
@@ -46,7 +42,8 @@ export interface OnboardingProfile extends ProfileLike {
 
 /** True when journey, location, school, graduation year or "how did you hear about us" is missing. */
 export function onboardingMissing(p: OnboardingProfile): boolean {
-  return !(journeyAnswered(p) && !!p.city && !!p.state && !!p.university && !!p.graduation_year && !!p.heard_about);
+  const needsYear = asksApplicationYear(normalizePath(p.pre_med_track));
+  return !((!needsYear || journeyAnswered(p)) && !!p.city && !!p.state && !!p.university && !!p.graduation_year && !!p.heard_about);
 }
 
 export interface OnboardingInput {

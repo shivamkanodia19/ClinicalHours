@@ -137,6 +137,16 @@ export const APPLICATION_COSTS = {
   aacomas_first: 198,
   aacomas_additional: 60,
   tmdsas_flat: 230,
+  // Verified 2026-12-01 on the official Liaison help pages (2026-27 cycle):
+  // CASPA: https://help.liaisonedu.com/CASPA_Applicant_Help_Center/Starting_Your_CASPA_Application/Getting_Started_with_Your_CASPA_Application/3_CASPA_Application_Fees
+  //   "$185 for the first program ... and $65 for each additional program."
+  // ADEA AADSAS: https://help.liaisonedu.com/ADEA_AADSAS_Applicant_Help_Center/Starting_Your_ADEA_AADSAS_Application/Getting_Started_with_Your_ADEA_AADSAS_Application/03_Application_Fees_and_Fee_Assistance_Program
+  //   "$264 for the first program ... and $115 for each additional program."
+  // Programs may add their own supplemental fees, which are not included.
+  caspa_first: 185,
+  caspa_additional: 65,
+  aadsas_first: 264,
+  aadsas_additional: 115,
   secondary_avg: 100,
   secondary_min: 30,
   secondary_max: 200,
