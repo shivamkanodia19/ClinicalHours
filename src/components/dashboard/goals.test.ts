@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { formatDeadline, goalProgressText, paceStatus, formatPercent, hoursLabel, parseGoalInput, perWeekLabel, readHoursGoal, DEFAULT_HOURS_GOAL } from "./goals";
+import { formatDeadline, goalProgressText, paceStatus, formatPercent, hoursLabel, parseGoalInput, perWeekLabel, readHoursGoal, resolveHoursGoal, DEFAULT_HOURS_GOAL } from "./goals";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { splitCityState } from "@/components/onboarding/onboardingLogic";
 
@@ -117,5 +117,21 @@ describe("splitCityState", () => {
   it("leaves a plain city alone", () => {
     expect(splitCityState("Austin")).toEqual({ city: "Austin", state: null });
     expect(splitCityState("Paris, France")).toEqual({ city: "Paris, France", state: null });
+  });
+});
+
+describe("resolveHoursGoal", () => {
+  it("the account goal wins over this browser and the path default", () => {
+    expect(resolveHoursGoal({ profileGoal: 400, storedGoal: 300, path: "pre_pa" })).toEqual({ goal: 400, syncUp: false });
+  });
+  it("an account with no goal takes the browser goal and asks to sync it up once", () => {
+    expect(resolveHoursGoal({ profileGoal: null, storedGoal: 300, path: "pre_pa" })).toEqual({ goal: 300, syncUp: true });
+  });
+  it("does not sync up while the profile is loading or for guests", () => {
+    expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: 300, path: null })).toEqual({ goal: 300, syncUp: false });
+  });
+  it("falls back to the path default when nothing is set", () => {
+    expect(resolveHoursGoal({ profileGoal: null, storedGoal: null, path: "pre_pa" })).toEqual({ goal: 2000, syncUp: false });
+    expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: null, path: null })).toEqual({ goal: DEFAULT_HOURS_GOAL, syncUp: false });
   });
 });
