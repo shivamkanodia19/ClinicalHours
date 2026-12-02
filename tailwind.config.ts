@@ -223,6 +223,10 @@ export default {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
+        "ch-marquee": {
+          from: { transform: "translateX(0)" },
+          to: { transform: "translateX(-50%)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.15s ease-out",
@@ -230,6 +234,8 @@ export default {
         // A 150ms fade for state changes. Reveal-style names are retired no-ops so nothing can
         // sit at partial opacity.
         "fade-in": "fade-in 150ms ease-out",
+        // Landing state row: one slow, linear drift (paused on hover/focus, off for reduced motion).
+        "ch-marquee": "ch-marquee 60s linear infinite",
         "fade-in-up": "none",
         "fade-in-left": "none",
         "fade-in-right": "none",
