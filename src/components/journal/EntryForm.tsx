@@ -4,6 +4,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { usePath } from "@/components/profile/usePath";
+import { usesAmcas } from "@/lib/path";
 import {
   AMCAS_LIMIT,
   AMCAS_MEANINGFUL_LIMIT,
@@ -58,6 +60,7 @@ export function EntryForm({
   autoFocusBody,
 }: EntryFormProps) {
   const uid = useId();
+  const mdPath = usesAmcas(usePath());
   const [customTag, setCustomTag] = useState("");
   const chars = value.body.trim().length;
   const over = overLimitBy(value.body, value.is_most_meaningful);
@@ -241,8 +244,9 @@ export function EntryForm({
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
       <p className="text-meta text-muted-foreground">
-        AMCAS lets you mark up to {MAX_MEANINGFUL} entries as Most Meaningful. Those get {AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters;
-        other descriptions get {AMCAS_LIMIT.toLocaleString()}.
+        {mdPath
+          ? `AMCAS lets you mark up to ${MAX_MEANINGFUL} entries as Most Meaningful. Those get ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters; other descriptions get ${AMCAS_LIMIT.toLocaleString()}.`
+          : `Entries are kept to ${AMCAS_LIMIT.toLocaleString()} characters so they paste into most application forms. Most Meaningful (up to ${MAX_MEANINGFUL}, ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters) is an AMCAS feature and is optional.`}
       </p>
     </div>
   );

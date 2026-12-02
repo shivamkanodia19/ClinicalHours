@@ -330,7 +330,10 @@ export function ProfileEditor() {
             <SaveIndicator status={status} />
           </div>
           <Progress value={pct} aria-label={`Profile details ${pct}% filled in`} />
-          <p className="text-meta text-muted-foreground">Everything saves as you type. Nothing here is required.</p>
+          <p className="text-meta text-muted-foreground">
+            {doneCount === fields.length ? "Everything is filled in. " : `Still missing: ${fields.filter((f) => !f.done).map((f) => f.label).join(", ")}. `}
+            Everything saves as you type. Nothing here is required.
+          </p>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
