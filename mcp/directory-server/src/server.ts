@@ -67,6 +67,10 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const fail = (text: string): ToolResult => ({ isError: true, content: [{ type: "text", text }] });
 const ok = (text: string, structured: Record<string, unknown>): ToolResult => ({ content: [{ type: "text", text }], structuredContent: structured });
 
+export const CACHE_HINT_TTL_MS = 3_600_000;
+// JSON-RPC error code for our own 429. The MCP spec reserves -32020..-32099 for itself, so this sits outside the JSON-RPC server-error range.
+export const RATE_LIMIT_ERROR_CODE = 429;
+
 export const KILL_SWITCH_MESSAGE = "The ClinicalHours directory is temporarily offline for maintenance. Please try again later.";
 
 type Ann = { title: string; readOnlyHint: true; destructiveHint: false; idempotentHint: true; openWorldHint: false };
@@ -323,7 +327,13 @@ export function createDirectoryHandler(deps: Deps) {
       }));
   }
 
-  const mcp = createMcpHandler(register, { serverInfo: SERVER_INFO, instructions: SERVER_INSTRUCTIONS, capabilities: { tools: { listChanged: false } } });
+  // 2026-07-28 requires ttlMs/cacheScope on server/discover and tools/list. Both are static per deployment and identical for every caller
+  // (no auth), so they are public and fresh for an hour. Ignored on 2025-era requests.
+  const staticHint = { ttlMs: CACHE_HINT_TTL_MS, cacheScope: "public" as const };
+  const mcp = createMcpHandler(register, {
+    serverInfo: SERVER_INFO, instructions: SERVER_INSTRUCTIONS, capabilities: { tools: { listChanged: false } },
+    cacheHints: { "server/discover": staticHint, "tools/list": staticHint },
+  });
 
   const CORS: Record<string, string> = {
     "access-control-allow-origin": "*",
@@ -352,7 +362,7 @@ export function createDirectoryHandler(deps: Deps) {
       const r = limiter.check(clientIp(req), now());
       if (!r.ok) {
         const message = `Rate limit reached; retry in ${r.retryAfterSeconds} seconds.`;
-        return withCors(new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32029, message } }), {
+        return withCors(new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: RATE_LIMIT_ERROR_CODE, message } }), {
           status: 429, headers: { "content-type": "application/json", "retry-after": String(r.retryAfterSeconds) },
         }));
       }
