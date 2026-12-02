@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
+import { reserveRateLimit } from "../_shared/rate-limit.ts";
+import { clientIpFrom, sha256Hex } from "../_shared/tokens.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
@@ -57,7 +59,7 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   // Validate Origin header
-  const originValidation = validateOrigin(req);
+  const originValidation = validateOrigin(req, { requireOrigin: true });
   if (!originValidation.valid) {
     console.warn(`Origin validation failed: ${originValidation.error}`);
     return new Response(
@@ -128,6 +130,19 @@ const handler = async (req: Request): Promise<Response> => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
+    // Shared DB limits (per address and per source IP). Same generic answer when limited, so nothing leaks.
+    const emailKey = await sha256Hex(email.toLowerCase().trim());
+    const [byEmail, byIp] = await Promise.all([
+      reserveRateLimit(supabaseAdmin, `pwreset:email:${emailKey}`, 3, 3600),
+      reserveRateLimit(supabaseAdmin, `pwreset:ip:${clientIpFrom(req)}`, 20, 3600),
+    ]);
+    if (!byEmail.allowed || !byIp.allowed) {
+      return new Response(
+        JSON.stringify({ success: true, message: "If an account exists, a reset email will be sent" }),
+        { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
     // Helper function to ensure constant-time response
     const ensureMinResponseTime = async () => {
       const elapsedTime = Date.now() - requestStartTime;
@@ -186,7 +201,7 @@ const handler = async (req: Request): Promise<Response> => {
       .insert({
         user_id: user.id,
         email: email,
-        token: token,
+        token: await sha256Hex(token), // only the hash is stored; the raw token lives in the emailed link
         expires_at: expiresAt.toISOString(),
       });
 

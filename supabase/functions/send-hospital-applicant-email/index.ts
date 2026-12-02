@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, validateOrigin } from "../_shared/auth.ts";
-import { sendViaGmail } from "../_shared/gmail.ts";
+import { getGmailSecrets, sendViaGmail } from "../_shared/gmail.ts";
 import { jsonRateLimitResponse, reserveGmailSendBatch } from "../_shared/rate-limit.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
@@ -309,16 +309,17 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Check whether this admin has a hospital_page with Gmail connected.
-    // We match on admin_email to bridge the legacy and new admin systems.
+    // We match on the page's admin_user_id (not the unverified email) to bridge the legacy and new admin systems.
     const { data: gmailPage } = await supabaseAdmin
       .from("hospital_pages")
-      .select("id, gmail_refresh_token, gmail_email")
-      .eq("admin_email", user.email!)
+      .select("id")
+      .eq("admin_user_id", user.id)
       .maybeSingle();
 
     const gmailPageId = (gmailPage as { id?: string } | null)?.id ?? null;
-    const gmailRefreshToken = (gmailPage as { gmail_refresh_token?: string | null } | null)?.gmail_refresh_token ?? null;
-    const gmailFrom = (gmailPage as { gmail_email?: string | null } | null)?.gmail_email ?? null;
+    const gmailSecrets = gmailPageId ? await getGmailSecrets(supabaseAdmin, gmailPageId) : { refreshToken: null, gmailEmail: null };
+    const gmailRefreshToken = gmailSecrets.refreshToken;
+    const gmailFrom = gmailSecrets.gmailEmail;
     const useGmail = Boolean(gmailRefreshToken && gmailFrom);
 
     const recipientsMap = new Map<string, Recipient>();

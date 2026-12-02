@@ -463,6 +463,20 @@ const handler = async (req: Request): Promise<Response> => {
       return json({ success: false, error: "Rate limit exceeded" }, 429, cors);
     }
 
+    // Second, session-independent cap on the network address (session ids are client-chosen, so rotating them
+    // defeats the limit above). Generous: shared campus/hospital networks send many real students.
+    const hops = (req.headers.get("x-forwarded-for") ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+    const ip = req.headers.get("cf-connecting-ip")?.trim() || hops[hops.length - 1] || "unknown";
+    const { data: ipRl, error: ipRlErr } = await admin.rpc("reserve_edge_rate_limit", {
+      p_key: `track:ip:${ip}`,
+      p_window_seconds: RATE_WINDOW_SECONDS,
+      p_max: RATE_MAX_EVENTS * 10,
+      p_delta: rows.length,
+    });
+    if (!ipRlErr && ipRl && (ipRl as { allowed?: boolean }).allowed === false) {
+      return json({ success: false, error: "Rate limit exceeded" }, 429, cors);
+    }
+
     const withIds = rows.filter((r) => r.event_id);
     const withoutIds = rows.filter((r) => !r.event_id);
     const ops: PromiseLike<{ error: unknown }>[] = [];

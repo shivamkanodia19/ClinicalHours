@@ -85,7 +85,6 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    const userEmail = authData.user.email?.trim().toLowerCase();
 
     // CSRF check: state token must exist server-side, belong to the current user,
     // and have been created within the last 10 minutes. Then consume it.
@@ -123,7 +122,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     const { data: hospitalPage, error: pageError } = await supabaseAdmin
       .from("hospital_pages")
-      .select("id, admin_email")
+      .select("id, admin_user_id")
       .eq("id", hospitalPageId)
       .maybeSingle();
 
@@ -134,7 +133,7 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    if ((hospitalPage.admin_email ?? "").trim().toLowerCase() !== userEmail) {
+    if (!hospitalPage.admin_user_id || hospitalPage.admin_user_id !== authData.user.id) {
       return new Response(
         JSON.stringify({ success: false, error: "Hospital page access denied" }),
         { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } },
@@ -152,14 +151,16 @@ const handler = async (req: Request): Promise<Response> => {
 
     const tokens = await exchangeCodeForTokens({ code, redirectUri: GOOGLE_REDIRECT_URI });
 
+    // Secrets live in hospital_page_secrets (RLS on, no client policies), never on the publicly readable row.
     const { error: updateError } = await supabaseAdmin
-      .from("hospital_pages")
-      .update({
+      .from("hospital_page_secrets")
+      .upsert({
+        hospital_page_id: hospitalPageId,
         gmail_refresh_token: tokens.refreshToken,
         gmail_email: tokens.email,
         gmail_connected_at: new Date().toISOString(),
-      })
-      .eq("id", hospitalPageId);
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "hospital_page_id" });
 
     if (updateError) {
       throw new Error("Failed to save Gmail credentials");

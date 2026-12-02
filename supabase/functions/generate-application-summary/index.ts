@@ -105,7 +105,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Verify hospital ownership
     const { data: hospitalPage, error: pageError } = await supabaseAdmin
       .from("hospital_pages")
-      .select("id, admin_email")
+      .select("id, admin_user_id")
       .eq("id", hospitalPageId)
       .maybeSingle();
 
@@ -116,7 +116,7 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    if ((hospitalPage.admin_email ?? "").trim().toLowerCase() !== userEmail) {
+    if (!hospitalPage.admin_user_id || hospitalPage.admin_user_id !== user.id) {
       return new Response(
         JSON.stringify({ success: false, error: "Access denied" }),
         { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } },

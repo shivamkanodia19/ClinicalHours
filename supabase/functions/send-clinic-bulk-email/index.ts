@@ -203,7 +203,7 @@ const handler = async (req: Request): Promise<Response> => {
     // ── Verify clinic admin access ────────────────────────────
     const { data: clinicPage } = await supabaseAdmin
       .from("hospital_pages")
-      .select("id, admin_email, hospital_id")
+      .select("id, admin_user_id, hospital_id")
       .eq("id", clinicId)
       .maybeSingle();
 
@@ -218,7 +218,7 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const isAdminEmail =
-      clinicPage.admin_email?.toLowerCase() === user.email?.toLowerCase();
+      Boolean(clinicPage.admin_user_id) && clinicPage.admin_user_id === user.id;
     if (!isAdminEmail) {
       const { data: roleData } = await supabaseAdmin
         .from("user_roles")
