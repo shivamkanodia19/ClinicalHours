@@ -129,7 +129,7 @@
       "destination": "/api/calendar"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|media/).*)",
       "destination": "/app-shell"
     }
   ]

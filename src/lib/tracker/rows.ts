@@ -75,6 +75,12 @@ export interface CustomInput {
   created_at: string;
 }
 
+/** True when the value is blank or exactly one of the tracker statuses (case-insensitive). */
+export function isKnownStatus(value: string | null | undefined): boolean {
+  const v = (value ?? "").trim().toLowerCase();
+  return v === "" || TRACKER_STATUSES.some((s) => s.toLowerCase() === v);
+}
+
 export function normalizeStatus(value: string | null | undefined): TrackerStatus {
   const v = (value ?? "").trim().toLowerCase();
   const hit = TRACKER_STATUSES.find((s) => s.toLowerCase() === v);

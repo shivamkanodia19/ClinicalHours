@@ -91,6 +91,35 @@ function useDirectoryStatus(slug: string | null) {
   };
 }
 
+/**
+ * Openings line for a listing page: the same tracker_directory_status the dashboard cards use, with its checked date.
+ * Renders `fallback` (possibly null) when signed out (the RPC needs a session) or the status is unknown.
+ */
+export function ListingOpenings({ slug, fallback }: { slug: string | null; fallback: ReactNode }) {
+  return (
+    <DirectoryStatusProvider slugs={[slug]}>
+      <ListingOpeningsInner slug={slug} fallback={fallback} />
+    </DirectoryStatusProvider>
+  );
+}
+
+function ListingOpeningsInner({ slug, fallback }: { slug: string | null; fallback: ReactNode }) {
+  const { data, isLoading } = useDirectoryStatus(slug);
+  if (isLoading) return <span className="inline-block h-5 w-16 animate-pulse rounded-sm bg-muted" aria-label="Loading status" />;
+  if (!data || data.status === "unknown") return <>{fallback}</>;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <DirectoryStatusChip slug={slug} />
+      {data.checked_on && (
+        <span className="text-meta text-muted-foreground">
+          Checked {formatShortDate(data.checked_on)}
+          {data.stale ? " (may be out of date)" : ""}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function DirectoryStatusChip({ slug }: { slug: string | null }) {
   const { data, isLoading, isError } = useDirectoryStatus(slug);
   if (!slug) return <span className="text-muted-foreground" aria-label="No directory status">-</span>;

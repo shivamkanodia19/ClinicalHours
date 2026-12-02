@@ -39,11 +39,11 @@ const KPIS: KpiDef[] = [
     label: "Opportunity views",
     sub: (m) => `${fmtInt(m.opportunity_page_views)} detail page views`,
   },
-  { key: "outbound_apply_clicks", label: "Outbound apply clicks", sub: (m) => `${fmtInt(m.apply_started)} internal applies started` },
+  { key: "outbound_apply_clicks", label: "Outbound apply clicks" },
   { key: "searches", label: "Searches" },
   { key: "saves", label: "Saves" },
   { key: "hours_logged", label: "Hours logged", format: (n) => fmtNumber(n), sub: (m) => `${fmtInt(m.hours_entries)} entries` },
-  { key: "applications", label: "Applications submitted" },
+  // "Applications submitted" and "internal applies started" are hidden: /apply/:slug redirects to the listing, so there is no internal apply flow to count.
 ];
 
 export default function OverviewPage() {

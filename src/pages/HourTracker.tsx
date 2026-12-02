@@ -44,7 +44,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { localDelete, localInsert, localSelect, localUpdate, TABLES } from "@/lib/localStore";
-import { trackHoursLogged } from "@/lib/tracking";
+import { trackFeature, trackHoursLogged } from "@/lib/tracking";
 import { SITE_URL } from "@/lib/site";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { cn } from "@/lib/utils";
@@ -713,7 +713,7 @@ const HourTracker = () => {
               </DropdownMenu>
             )}
             {all.length > 0 && (
-              <Button variant="outline" onClick={openDuplicateLast}>
+              <Button variant="outline" onClick={() => { trackFeature("hours", "duplicate_last_shift"); openDuplicateLast(); }}>
                 <Copy className="mr-1.5 h-4 w-4" aria-hidden /> Duplicate last shift
               </Button>
             )}

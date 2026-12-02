@@ -698,7 +698,21 @@ export function trackToolUsed(tool: ToolName, action?: string, props: TrackingMe
 }
 
 /** Student product areas tracked through `tool_used` (accepted by the deployed `track` function). */
-export type FeatureName = "journal" | "tracker" | "profile" | "onboarding" | "application_kit" | "nearby" | "tour";
+export type FeatureName =
+  | "journal"
+  | "tracker"
+  | "profile"
+  | "onboarding"
+  | "application_kit"
+  | "nearby"
+  | "tour"
+  | "goal"
+  | "checklist"
+  | "hours"
+  | "reminder"
+  | "map"
+  | "school"
+  | "dashboard";
 
 /**
  * Product action in a student feature, e.g. trackFeature("journal", "entry_created", { words: 120 }).

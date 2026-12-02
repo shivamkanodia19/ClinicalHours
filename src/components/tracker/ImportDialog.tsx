@@ -151,7 +151,9 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
                   <th className="px-2 py-1.5">Status</th>
                   <th className="px-2 py-1.5">Applied</th>
                   <th className="px-2 py-1.5">Deadline</th>
+                  <th className="px-2 py-1.5">Follow-up</th>
                   <th className="px-2 py-1.5 text-right">Hours</th>
+                  <th className="px-2 py-1.5">Notes</th>
                 </tr>
               </thead>
               <tbody>
@@ -162,13 +164,30 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
                     <td className="px-2 py-1">{r.status}</td>
                     <td className="px-2 py-1 tabular-nums">{formatShortDate(r.applied_on)}</td>
                     <td className="px-2 py-1 tabular-nums">{formatShortDate(r.deadline)}</td>
+                    <td className="px-2 py-1 tabular-nums">{formatShortDate(r.follow_up_on)}</td>
                     <td className="px-2 py-1 text-right tabular-nums">{r.hours ?? ""}</td>
+                    <td className="max-w-[10rem] truncate px-2 py-1">{r.notes ?? ""}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             {result && result.rows.length > 8 && <p className="border-t border-border px-2 py-1.5 text-meta text-muted-foreground">and {result.rows.length - 8} more</p>}
           </div>
+          {result && result.warnings.length > 0 && (
+            <div role="alert" className="max-h-32 overflow-auto rounded-md border border-warning/40 bg-warning/10 p-2 text-meta">
+              <p className="font-medium text-foreground">
+                {result.warnings.length} {result.warnings.length === 1 ? "cell needs" : "cells need"} a look. You can still import; these cells import blank or as Saved.
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
+                {result.warnings.slice(0, 10).map((w, i) => (
+                  <li key={i}>
+                    Row {w.row} ({w.site}), {w.field}: {w.message}
+                  </li>
+                ))}
+                {result.warnings.length > 10 && <li>and {result.warnings.length - 10} more</li>}
+              </ul>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setResult(null)} disabled={busy}>
               Cancel

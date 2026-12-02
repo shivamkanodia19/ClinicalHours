@@ -37,6 +37,13 @@ describe("parseImport", () => {
     });
     expect(r.rows[1]).toMatchObject({ status: "Saved", hours: null });
   });
+  it("warns per cell about invalid dates, unknown statuses and bad hours", () => {
+    const r = parseImport("Site,Status,Applied,Follow-up,Hours\nA,Applied,2026-13-40,,5\nB,Hired,2026-01-02,3/4/2026,lots\nC,,,,");
+    expect(r.rows[0].applied_on).toBeNull();
+    expect(r.warnings.map((w) => [w.row, w.field])).toEqual([[1, "Applied"], [2, "Status"], [2, "Hours"]]);
+    expect(r.warnings[0]).toMatchObject({ site: "A", value: "2026-13-40" });
+    expect(parseImport("Site\nA").warnings).toEqual([]);
+  });
   it("skips rows with no name and reports a missing site column", () => {
     expect(parseImport("Site,Role\n,Scribe\nA,B").skipped).toBe(1);
     expect(parseImport("Foo,Bar\n1,2").missingSiteColumn).toBe(true);

@@ -37,7 +37,8 @@ export function SiteName({ row, onRename, rowIndex }: { row: TrackerRow; onRenam
     return (
       <div className="flex items-center gap-1.5">
         <EditableCell value={row.name} label="Clinic name" rowIndex={rowIndex} column="name" maxLength={200} onCommit={(v) => onRename?.(v)} />
-        <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-meta text-muted-foreground">Your clinic</span>
+        {row.location && <span className="hidden max-w-[8rem] shrink-0 truncate text-meta text-muted-foreground lg:inline">{row.location}</span>}
+        <span title="You added this place yourself" className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-meta text-muted-foreground">Yours</span>
       </div>
     );
   }

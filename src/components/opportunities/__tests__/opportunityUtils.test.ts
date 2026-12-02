@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cleanHours,
   displayName,
+  requirementsBoilerplate,
   formatLocation,
   humanizeDescription,
   ensureHttps,
@@ -47,7 +48,8 @@ describe("opportunityUtils", () => {
   });
 
   it("formatDistance rounds sensibly", () => {
-    expect(formatDistance(0.4)).toBe("< 1 mi");
+    expect(formatDistance(0.04)).toBe("< 0.1 mi");
+    expect(formatDistance(0.4)).toBe("0.4 mi");
     expect(formatDistance(3.25)).toBe("3.3 mi");
     expect(formatDistance(42.6)).toBe("43 mi");
     expect(formatDistance(null)).toBeNull();
@@ -73,6 +75,11 @@ describe("display cleanup", () => {
     expect(displayName("_bluestone Health Center")).toBe("Bluestone Health Center");
     expect(displayName("1 Care Hospice")).toBe("1 Care Hospice");
     expect(displayName(null)).toBe("");
+    expect(displayName("Columbus Va Ambulatory Care Center")).toBe("Columbus VA Ambulatory Care Center");
+    expect(displayName("Osu Total Care")).toBe("OSU Total Care");
+    expect(displayName("Usaf Academy Clinic")).toBe("USAF Academy Clinic");
+    expect(displayName("Harris Ctyhosp Dist")).toBe("Harris Ctyhosp Dist");
+    expect(displayName("Vance Clinic")).toBe("Vance Clinic");
     expect(displayName("10Th Medical Group")).toBe("10th Medical Group");
   });
   it("adds the state only when missing", () => {
@@ -116,5 +123,14 @@ describe("display cleanup", () => {
     it("is A to Z with no location at all", () => {
       expect(resolveNear(base)).toEqual({ near: null, kind: null });
     });
+  });
+});
+
+describe("requirementsBoilerplate", () => {
+  it("varies by listing type", () => {
+    expect(requirementsBoilerplate("hospice")).toContain("Hospice volunteer programs");
+    expect(requirementsBoilerplate("hospice")).not.toContain("Most hospital programs");
+    expect(requirementsBoilerplate("emt")).toContain("EMT");
+    expect(requirementsBoilerplate("hospital")).toContain("Most hospital programs");
   });
 });

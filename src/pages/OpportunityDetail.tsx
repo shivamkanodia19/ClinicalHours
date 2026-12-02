@@ -33,11 +33,13 @@ import {
   formatChecked,
   parseLocation,
   typeLabel,
+  requirementsBoilerplate,
 } from "@/components/opportunities/opportunityUtils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { logger } from "@/lib/logger";
+import { ListingOpenings } from "@/components/tracker/DirectoryStatus";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -491,16 +493,14 @@ const OpportunityDetail = () => {
           },
         ]
       : []),
-    ...(hours ? [{ label: "Time commitment", value: <span className="tabular-nums">{hours}</span> }] : []),
-    ...(acceptanceLabel ? [{ label: "Availability", value: acceptanceLabel }] : []),
-    ...(methodLabel ? [{ label: "How to apply", value: methodLabel }] : []),
+    // Commitment, openings and how to apply are in the summary box above; not repeated here.
     ...(opportunity.seasonality
       ? [{ label: "Season", value: SEASON_LABEL[opportunity.seasonality] ?? opportunity.seasonality }]
       : []),
     ...(opportunity.last_verified_at
       ? [
           {
-            label: "Last checked",
+            label: "Details last verified",
             value: (
               <span className="tabular-nums">
                 {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
@@ -511,10 +511,17 @@ const OpportunityDetail = () => {
       : []),
   ];
 
-  const summary: Array<{ label: string; value: string }> = [
-    { label: "Typical commitment", value: hours ?? "Not listed. Ask the volunteer office." },
+  // "Varies" says nothing; treat it as not listed so the line is either real or absent.
+  const hoursKnown = hours && !/^(varies|vary|unknown|tbd|n\/a|none)\b/i.test(hours) ? hours : null;
+  const openingsFallback =
+    acceptanceLabel && opportunity.acceptance_likelihood !== "medium" ? acceptanceLabel : "Not confirmed. Check their site or call.";
+  const summary: Array<{ label: string; value: ReactNode }> = [
+    { label: "Typical commitment", value: hoursKnown ?? "Not listed. Ask the volunteer office." },
     { label: "How to apply", value: methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office") },
-    ...(acceptanceLabel ? [{ label: "Openings", value: acceptanceLabel }] : []),
+    {
+      label: "Openings",
+      value: <ListingOpenings slug={opportunity.slug} fallback={openingsFallback} />,
+    },
   ];
 
   const saveButton = (full = false) => (
@@ -675,9 +682,7 @@ const OpportunityDetail = () => {
                 </ul>
               ) : (
                 <p className="max-w-prose text-body text-foreground">
-                  They haven't listed any. Most hospital programs ask for a minimum age (often 16 or 18), a background check,
-                  immunization records (usually a TB test and a flu shot) and an orientation. Confirm with them before you
-                  apply.
+                  {requirementsBoilerplate(opportunity.type)}
                 </p>
               )}
             </DetailSection>
@@ -779,7 +784,11 @@ const OpportunityDetail = () => {
             )}
 
             {/* Community: lazy-loaded */}
-            <DetailSection id="community" title="Reviews and questions" description="From students who've volunteered or shadowed here.">
+            <DetailSection id="community" title="Reviews and questions" description={
+                opportunity.review_count > 0
+                  ? "From students who've volunteered or shadowed here."
+                  : "No reviews yet. Students who've volunteered or shadowed here can add the first one."
+              }>
               <LazyMount fallback={<div className="space-y-3"><Skeleton className="h-10 w-full" /><Skeleton className="h-24 w-full" /></div>}>
                 <Tabs defaultValue="reviews" className="w-full">
                   <TabsList>
