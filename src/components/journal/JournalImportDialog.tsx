@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Upload, X } from "lucide-react";
+import { Sparkles, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -49,6 +49,7 @@ export function JournalImportDialog() {
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
+  const [fromHelper, setFromHelper] = useState(false);
   const [text, setText] = useState("");
   const [format, setFormat] = useState<Format>("paste");
   const [fileName, setFileName] = useState<string | null>(null);
@@ -159,9 +160,15 @@ export function JournalImportDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" size="sm">
+        <Button type="button" variant="outline" size="sm" onClick={() => setFromHelper(false)}>
           <Upload className="mr-1.5 h-4 w-4" aria-hidden />
           Import
+        </Button>
+      </DialogTrigger>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setFromHelper(true)}>
+          <Sparkles className="mr-1.5 h-4 w-4" aria-hidden />
+          Format with ChatGPT
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto">
@@ -175,9 +182,15 @@ export function JournalImportDialog() {
 
         {!drafts ? (
           <div className="space-y-3">
+            <LlmPromptHelper
+              prompt={JOURNAL_IMPORT_PROMPT}
+              then="Paste what it gives you in the box below and press Preview."
+              feature="journal"
+              focusCopy={fromHelper}
+            />
             <div>
               <Label htmlFor="journal-import-text" className="mb-1 block text-sm">
-                Paste text
+                Step 2: Paste text
               </Label>
               <Textarea
                 id="journal-import-text"
@@ -212,11 +225,6 @@ export function JournalImportDialog() {
                 {error}
               </p>
             )}
-            <LlmPromptHelper
-              prompt={JOURNAL_IMPORT_PROMPT}
-              then="Paste what it gives you in the box above and press Preview."
-              feature="journal"
-            />
           </div>
         ) : (
           <div className="space-y-3">

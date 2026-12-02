@@ -45,6 +45,14 @@ describe("completeness", () => {
     expect(u.find((x) => x.feature === "Application kit")?.done).toBe(true);
     expect(u.find((x) => x.feature === "Class benchmark")?.done).toBe(true);
     expect(u.find((x) => x.feature === "Pace to your cycle")?.done).toBe(false);
+    expect(u.find((x) => x.feature === "Hospital applications")?.done).toBe(false);
+  });
+  it("covers phone, LinkedIn, GPA, resume and major in the unlocks list", () => {
+    const hospital = (p: Parameters<typeof profileUnlocks>[0]) => profileUnlocks(p).find((x) => x.feature === "Hospital applications");
+    expect(hospital({})?.needs).toMatch(/Phone, LinkedIn, GPA, resume and major/);
+    expect(hospital({ phone: "5125550100" })?.done).toBe(true);
+    expect(hospital({ gpa: 3.7 })?.done).toBe(true);
+    expect(hospital({ major: "Biology" })?.done).toBe(true);
   });
   it("treats Anonymous User as unnamed", () => {
     expect(completenessPercent({ full_name: "Anonymous User" })).toBe(0);

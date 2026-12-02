@@ -6,7 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { CityAutocomplete } from "@/components/CityAutocomplete";
-import { CustomValueHint } from "@/components/DatalistInput";
+import { isCustomValue } from "@/components/DatalistInput";
+import { suggestOptions } from "@/lib/data/suggest";
 import { COMMON_UNIVERSITIES } from "@/lib/data/universities";
 import { COMMON_MAJORS } from "@/lib/data/majors";
 import { US_STATES } from "@/lib/data/usStates";
@@ -16,7 +17,7 @@ import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { ResumeDropzone } from "./ResumeDropzone";
 import {
-  completenessPercent, normalizeLinkedIn, profileFields, profileUnlocks, stageForCycle, stateToCode, thisCycleYear,
+  HOSPITAL_ONLY_PAYOFF, completenessPercent, normalizeLinkedIn, profileFields, profileUnlocks, stageForCycle, stateToCode, thisCycleYear,
 } from "./profileLogic";
 import { SignInPrompt } from "./SignInPrompt";
 import { useStudentProfile, type ProfilePatch } from "./useStudentProfile";
@@ -33,8 +34,10 @@ interface AutoTextProps {
   onSave: (value: string) => void;
   validate?: (raw: string) => Validated;
   options?: string[];
-  /** Show a "Use ..." hint when the typed text matches no option. */
+  /** Show a neutral "we'll save it as typed" hint when the typed text matches no option. */
   customHint?: boolean;
+  /** One muted line under the input saying what the field is used for. */
+  usedFor?: string;
   type?: string;
   inputMode?: "text" | "tel" | "decimal" | "url";
   placeholder?: string;
@@ -44,9 +47,10 @@ interface AutoTextProps {
 }
 
 /** Text input that saves ~600ms after the last keystroke, and on blur or unmount. */
-function AutoText({ id, label, value, onSave, validate, options, customHint, type = "text", inputMode, placeholder, maxLength, optional, autoComplete }: AutoTextProps) {
+function AutoText({ id, label, value, onSave, validate, options, customHint, usedFor, type = "text", inputMode, placeholder, maxLength, optional, autoComplete }: AutoTextProps) {
   const [text, setText] = useState(value);
   const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dirty = useRef(false);
   const latest = useRef(value);
@@ -78,6 +82,14 @@ function AutoText({ id, label, value, onSave, validate, options, customHint, typ
 
   useEffect(() => () => flush(), [flush]);
 
+  const suggestions = useMemo(() => (options && focused ? suggestOptions(text, options) : []), [options, focused, text]);
+  const pick = (opt: string) => {
+    setText(opt);
+    latest.current = opt;
+    dirty.current = true;
+    flush();
+  };
+
   return (
     <div className="space-y-1">
       <Label htmlFor={id} className="text-meta">
@@ -88,7 +100,6 @@ function AutoText({ id, label, value, onSave, validate, options, customHint, typ
         id={id}
         type={type}
         inputMode={inputMode}
-        list={options ? `${id}-list` : undefined}
         value={text}
         placeholder={placeholder}
         maxLength={maxLength}
@@ -104,16 +115,35 @@ function AutoText({ id, label, value, onSave, validate, options, customHint, typ
           clearTimeout(timer.current);
           timer.current = setTimeout(flush, DEBOUNCE_MS);
         }}
-        onBlur={flush}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          flush();
+        }}
       />
-      {options && (
-        <datalist id={`${id}-list`}>
-          {options.map((o) => (
-            <option key={o} value={o} />
+      {suggestions.length > 0 && (
+        <ul aria-label={`${label} suggestions`} className="flex flex-wrap gap-1.5 pt-0.5">
+          {suggestions.map((s) => (
+            <li key={s}>
+              <button
+                type="button"
+                // mousedown fires before the input's blur, so the pick lands before the field closes
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(s);
+                }}
+                className="rounded-full border border-border bg-surface px-2.5 py-1 text-meta text-foreground hover:bg-accent"
+              >
+                {s}
+              </button>
+            </li>
           ))}
-        </datalist>
+        </ul>
       )}
-      {options && customHint && <CustomValueHint value={text} options={options} />}
+      {options && customHint && suggestions.length === 0 && isCustomValue(text, options) && (
+        <p className="text-meta text-muted-foreground">Not in our list? That&apos;s fine, we&apos;ll save it as typed.</p>
+      )}
+      {usedFor && <p className="text-meta text-muted-foreground">{usedFor}</p>}
       {error && (
         <p id={`${id}-err`} role="alert" className="text-meta text-destructive">
           {error}
@@ -271,7 +301,28 @@ export function ProfileEditor() {
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+    <div className="space-y-4">
+      <aside aria-label="What this unlocks" className="rounded-md border border-border bg-surface-sunken p-3">
+        <h3 className="font-sans text-ui font-semibold text-foreground">What this unlocks</h3>
+        <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
+          {unlocks.map((u) => (
+            <li key={u.feature} className="flex items-start gap-2">
+              {u.done ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-label="Unlocked" />
+              ) : (
+                <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="Not yet" />
+              )}
+              <div className="min-w-0">
+                <p className={cn("text-ui font-medium", u.done ? "text-foreground" : "text-muted-foreground")}>
+                  {u.feature === "Application kit" && u.done ? <Link to="/kit" className="link">{u.feature}</Link> : u.feature}
+                </p>
+                <p className="text-meta text-muted-foreground">{u.needs}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
       <div className="space-y-4">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-3">
@@ -286,7 +337,7 @@ export function ProfileEditor() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <AutoText id="pf-name" label="Full name" value={profile.full_name === "Anonymous User" ? "" : profile.full_name ?? ""} validate={validators.name} onSave={(v) => void commit("full_name", { full_name: v })} maxLength={100} autoComplete="name" />
-          <AutoText id="pf-phone" label="Phone" optional type="tel" inputMode="tel" value={profile.phone ?? ""} validate={validators.phone} onSave={(v) => void commit("phone", { phone: v })} maxLength={20} autoComplete="tel" />
+          <AutoText id="pf-phone" label="Phone" optional usedFor={HOSPITAL_ONLY_PAYOFF} type="tel" inputMode="tel" value={profile.phone ?? ""} validate={validators.phone} onSave={(v) => void commit("phone", { phone: v })} maxLength={20} autoComplete="tel" />
           <AutoText id="pf-school" label="School" value={profile.university ?? ""} options={COMMON_UNIVERSITIES} customHint placeholder="Start typing your school" onSave={(v) => void commit("university", { university: v })} maxLength={150} />
           <AutoText id="pf-major" label="Major" value={profile.major ?? ""} options={COMMON_MAJORS} customHint placeholder="Start typing your major" onSave={(v) => void commit("major", { major: v })} maxLength={100} />
         </div>
@@ -305,38 +356,21 @@ export function ProfileEditor() {
             />
           </div>
           <AutoText id="pf-state" label="State" value={profile.state ?? ""} options={US_STATES} validate={validators.state} placeholder="Type or pick a state" onSave={(v) => void commit("state", { state: v })} maxLength={40} autoComplete="address-level1" />
-          <AutoText id="pf-linkedin" label="LinkedIn" optional type="url" inputMode="url" value={profile.linkedin_url ?? ""} validate={validators.linkedin} placeholder="linkedin.com/in/you" onSave={(v) => void commit("linkedin_url", { linkedin_url: v })} maxLength={200} />
-          <AutoText id="pf-gpa" label="GPA" optional inputMode="decimal" value={profile.gpa != null ? String(profile.gpa) : ""} validate={validators.gpa} onSave={(v) => void commit("gpa", { gpa: v ? parseFloat(v) : null })} maxLength={4} />
+          <AutoText id="pf-linkedin" label="LinkedIn" optional usedFor={HOSPITAL_ONLY_PAYOFF} type="url" inputMode="url" value={profile.linkedin_url ?? ""} validate={validators.linkedin} placeholder="linkedin.com/in/you" onSave={(v) => void commit("linkedin_url", { linkedin_url: v })} maxLength={200} />
+          <AutoText id="pf-gpa" label="GPA" optional usedFor={HOSPITAL_ONLY_PAYOFF} inputMode="decimal" value={profile.gpa != null ? String(profile.gpa) : ""} validate={validators.gpa} onSave={(v) => void commit("gpa", { gpa: v ? parseFloat(v) : null })} maxLength={4} />
         </div>
 
         <div className="space-y-1">
-          <p className="text-meta font-medium text-foreground">Resume</p>
+          <p className="text-meta font-medium text-foreground">
+            Resume <span className="font-normal text-muted-foreground">(optional)</span>
+          </p>
           {userId && (
             <ResumeDropzone userId={userId} path={profile.resume_url || null} onChange={async (p) => commit("resume_url", { resume_url: p })} />
           )}
+          <p className="text-meta text-muted-foreground">{HOSPITAL_ONLY_PAYOFF}</p>
         </div>
       </div>
 
-      <aside aria-label="What this unlocks" className="h-fit rounded-md border border-border bg-surface-sunken p-3 lg:sticky lg:top-[calc(var(--nav-height)+1.5rem)]">
-        <h3 className="font-sans text-ui font-semibold text-foreground">What this unlocks</h3>
-        <ul className="mt-2 space-y-2">
-          {unlocks.map((u) => (
-            <li key={u.feature} className="flex items-start gap-2">
-              {u.done ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-label="Unlocked" />
-              ) : (
-                <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="Not yet" />
-              )}
-              <div className="min-w-0">
-                <p className={cn("text-ui font-medium", u.done ? "text-foreground" : "text-muted-foreground")}>
-                  {u.feature === "Application kit" && u.done ? <Link to="/kit" className="link">{u.feature}</Link> : u.feature}
-                </p>
-                <p className="text-meta text-muted-foreground">{u.needs}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </aside>
     </div>
   );
 }

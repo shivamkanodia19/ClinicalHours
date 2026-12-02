@@ -129,7 +129,10 @@ export interface Unlock {
   done: boolean;
 }
 
-export function profileUnlocks(p: ProfileLike): Unlock[] {
+/** One-line payoff shown under the fields that nothing student-facing uses. Matches the hospital applicant views. */
+export const HOSPITAL_ONLY_PAYOFF = "Used for: hospital applications. A hospital sees it only when you apply to one of its openings.";
+
+export function profileUnlocks(p: ProfileLike & { gpa?: number | null }): Unlock[] {
   const f = Object.fromEntries(profileFields(p).map((x) => [x.key, x.done]));
   const location = !!f.location;
   const school = !!f.university;
@@ -141,6 +144,11 @@ export function profileUnlocks(p: ProfileLike): Unlock[] {
       feature: "Application kit",
       needs: "Name, school, grad year, and your logged hours",
       done: !!f.full_name && school && !!f.graduation_year,
+    },
+    {
+      feature: "Hospital applications",
+      needs: "Phone, LinkedIn, GPA, resume and major go to a hospital only when you apply to one of its openings",
+      done: [p.phone, p.linkedin_url, p.resume_url, p.major, p.gpa].some(filled),
     },
   ];
 }

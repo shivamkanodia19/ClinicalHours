@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { formatDisplayDate } from "@/lib/journal/dates";
-import type { JournalEntry } from "@/lib/journal/types";
+import { overLimitBy, type JournalEntry } from "@/lib/journal/types";
 import { EntryForm } from "./EntryForm";
 import { useJournalMutations, type JournalInput, type SiteOption } from "./useJournal";
 
@@ -63,7 +63,7 @@ function JournalEntryRowImpl({ entry, sites, meaningfulOthers }: Props) {
               <Button
                 type="button"
                 size="sm"
-                disabled={!draft.body.trim()}
+                disabled={!draft.body.trim() || overLimitBy(draft.body, draft.is_most_meaningful) > 0}
                 onClick={() => {
                   // Close the editor only after a successful save; on failure the edits stay in place.
                   update.mutate({ id: entry.id, input: draft }, { onSuccess: () => setEditing(false) });

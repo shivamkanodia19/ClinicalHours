@@ -13,7 +13,7 @@ export function CustomValueHint({ value, options }: { value: string; options: st
   if (!isCustomValue(value, options)) return null;
   return (
     <p className="text-meta text-muted-foreground">
-      No match in our list. Use &quot;{value.trim()}&quot; as typed.
+      Not in our list? That&apos;s fine, we&apos;ll save it as typed.
     </p>
   );
 }
