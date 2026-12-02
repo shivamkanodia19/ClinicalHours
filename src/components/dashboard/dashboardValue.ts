@@ -218,13 +218,13 @@ export interface PlaceTotal {
 
 const roundH = (n: number) => Math.round(n * 100) / 100;
 
-function placeKeyMap(logs: HourLogLike[]): Map<string, string> {
+export function placeKeyMap(logs: HourLogLike[]): Map<string, string> {
   const idKeyByName = new Map<string, string>();
   for (const l of logs) if (l.organization_id) idKeyByName.set(normalizeOrgName(l.organization), `id:${l.organization_id}`);
   return idKeyByName;
 }
 
-function placeKeyOf(l: HourLogLike, idKeyByName: Map<string, string>): string {
+export function placeKeyOf(l: HourLogLike, idKeyByName: Map<string, string>): string {
   const norm = normalizeOrgName(l.organization);
   return l.organization_id ? `id:${l.organization_id}` : idKeyByName.get(norm) ?? `name:${norm || l.organization.trim().toLowerCase()}`;
 }

@@ -18,6 +18,7 @@ import { InlineSetupCard } from "@/components/onboarding/SetupCard";
 import { useSetupCard } from "@/components/onboarding/useSetupCard";
 import { HoursImportDialog } from "@/components/hours/HoursImportDialog";
 import { ImportPrompt } from "@/components/hours/ImportPrompt";
+import { ShiftsToConfirmCard } from "@/components/shifts/ShiftsToConfirmCard";
 import { HoursStartCard } from "@/components/dashboard/HoursStartCard";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
@@ -72,6 +73,13 @@ const Dashboard = () => {
       />
 
       {!setup.visible && <TourPrompt />}
+
+      {/* Recurring shifts waiting for one tap. Renders nothing without pending shifts (or before the migration). */}
+      {signedIn && !data.loading && !data.loadError && (
+        <div className="mb-6 empty:hidden">
+          <ShiftsToConfirmCard onChanged={data.refresh} />
+        </div>
+      )}
 
       {/* No hours yet: one clear choice, import first. Otherwise the usual next-step card. Guests get the hero CTA. */}
       {noHours && (
