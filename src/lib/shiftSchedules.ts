@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { normalizeCareLevel, type CareLevel } from "@/lib/path";
 import { addDaysISO } from "@/lib/tracker/rows";
 import type { PendingShift, ShiftEntryLike, ShiftScheduleLike } from "@/lib/pendingShifts";
-import { PENDING_WINDOW_DAYS } from "@/lib/pendingShifts";
+import { PENDING_WINDOW_DAYS, isShiftLogged } from "@/lib/pendingShifts";
 
 export interface ShiftSchedule extends ShiftScheduleLike {
   user_id: string;
@@ -182,9 +182,29 @@ export async function removeSkip(scheduleId: string, date: string): Promise<bool
  * Creates one experience entry per confirmed shift (the schedule's place, type, tag and hours; `hours` overrides).
  * Returns the new entry ids in input order, or null when nothing was saved.
  */
-export async function confirmShifts(userId: string, shifts: Array<{ shift: PendingShift; hours?: number }>): Promise<string[] | null> {
-  if (shifts.length === 0) return [];
-  const rows = shifts.map(({ shift, hours }) => ({
+export async function confirmShifts(
+  userId: string,
+  shifts: Array<{ shift: PendingShift; hours?: number }>,
+): Promise<{ ids: string[]; duplicates: number } | null> {
+  if (shifts.length === 0) return { ids: [], duplicates: 0 };
+  // Look again right before inserting: another tab or device may have confirmed the same shift a moment ago.
+  const dates = shifts.map((x) => x.shift.date).sort();
+  const { data: existing, error: lookupError } = await supabase
+    .from("experience_entries")
+    .select("opportunity_id, entry_date, custom_organization_name, opportunities:opportunity_id (name)")
+    .eq("user_id", userId)
+    .gte("entry_date", dates[0])
+    .lte("entry_date", dates[dates.length - 1]);
+  if (lookupError) return null;
+  const entries: ShiftEntryLike[] = (existing ?? []).map((r) => ({
+    opportunity_id: r.opportunity_id,
+    entry_date: String(r.entry_date).slice(0, 10),
+    organization: r.custom_organization_name || (r.opportunities as { name?: string } | null)?.name || null,
+  }));
+  const fresh = shifts.filter(({ shift }) => !isShiftLogged(shift, entries));
+  const duplicates = shifts.length - fresh.length;
+  if (fresh.length === 0) return { ids: [], duplicates };
+  const rows = fresh.map(({ shift, hours }) => ({
     id: crypto.randomUUID(),
     user_id: userId,
     opportunity_id: shift.opportunity_id,
@@ -195,7 +215,7 @@ export async function confirmShifts(userId: string, shifts: Array<{ shift: Pendi
     hours: roundHours(hours ?? shift.hours),
   }));
   const { error } = await supabase.from("experience_entries").insert(rows);
-  return error ? null : rows.map((r) => r.id);
+  return error ? null : { ids: rows.map((r) => r.id), duplicates };
 }
 
 export async function deleteEntries(userId: string, ids: string[]): Promise<boolean> {

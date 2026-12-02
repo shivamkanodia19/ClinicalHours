@@ -5,7 +5,7 @@
  */
 import Papa from "papaparse";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
-import { normalizeOrgName, matchSavedPlace } from "@/lib/hoursMatching";
+import { normalizeOrgName, matchSavedPlace, isGenericPlace } from "@/lib/hoursMatching";
 import { MAX_SESSION_HOURS, validateSessionDate } from "@/lib/hourLogValidation";
 import { formatDisplayDate, parseDateString, toISODate } from "@/lib/journal/dates";
 
@@ -52,10 +52,12 @@ for (const field of Object.keys(HEADER_SYNONYMS) as HoursField[]) {
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
-export type HoursProblem = "missing_date" | "future_date" | "missing_hours" | "hours_over_24" | "missing_org";
+export type HoursProblem = "missing_date" | "invalid_date" | "future_date" | "missing_hours" | "hours_over_24" | "missing_org";
 
+/** Generic wording per problem. `problemMessage` gives the specific reason for a row (which date, which place). */
 export const PROBLEM_TEXT: Record<HoursProblem, string> = {
   missing_date: "Needs a date",
+  invalid_date: "That date isn't valid",
   future_date: "Date is in the future",
   missing_hours: "Needs hours",
   hours_over_24: "More than 24 hours in one day",
@@ -76,6 +78,12 @@ export interface HoursDraft {
   care_level: "pce" | "hce" | null;
   /** A total for a period (date is the end of the period). Exempt from the 24-hour limit. */
   isTotal: boolean;
+  /** The date cell as the student sees and edits it: "3/14/2026", or the text that could not be read as a date. */
+  rawDate?: string;
+  /** For a total: the period it covers, when known. The entry is dated its last day (or today, if that is still ahead). */
+  period?: { start: string; end: string } | null;
+  /** The sheet gave no single place ("All places", "Various") or none at all: the student picks or types one. */
+  placeGeneric?: boolean;
 }
 
 export type TableMapping = Partial<Record<HoursField, number>>;
@@ -179,6 +187,85 @@ function rangeLabel(r: { start: string; end: string }): string {
   return `${formatDisplayDate(r.start)} to ${formatDisplayDate(r.end)}`;
 }
 
+/** A leading "Total" or "Totals" label on a period ("Total 1/1/2026 to 2/28/2026"). */
+const TOTAL_LABEL = /^\s*(?:grand\s+)?totals?\b\s*[:\-\u2013\u2014]?\s*/i;
+/** A month and year with no day: "Oct 2026", "10/2026", "2026-10". */
+const MONTH_ONLY = new RegExp(`^(?:(?:${MONTH_WORDS})\\.?,?\\s+'?\\d{4}|\\d{1,2}[/.]\\d{4}|\\d{4}[/.-]\\d{1,2})$`, "i");
+
+/** True when the text is only a month and year ("Oct 2026"): a whole month, never a single day. */
+export function isMonthOnly(text: string): boolean {
+  return MONTH_ONLY.test(text.trim().replace(/\s+/g, " "));
+}
+
+/**
+ * A period in a date cell: "1/1/2026 to 2/28/2026", "Jan 2026 through Feb 2026", "1/1/2026 - 2/28/2026" or one
+ * month ("Oct 2026" = Oct 1 to Oct 31), with an optional leading "Total"/"Totals". `labelled` is true when the
+ * text said "Total". Null when the text is not a period.
+ */
+export function parsePeriod(input: string, ref: Date = new Date()): { range: { start: string; end: string }; labelled: boolean } | null {
+  const raw = input.trim().replace(/\s+/g, " ").replace(/^'(?=[\d])/, "");
+  const labelled = TOTAL_LABEL.test(raw);
+  const text = raw.replace(TOTAL_LABEL, "").trim();
+  if (!text) return null;
+  const range = parseDateRange(text, ref);
+  if (range) return { range, labelled };
+  if (isMonthOnly(text)) {
+    const start = parseLooseDate(text, ref, "start");
+    const end = parseLooseDate(text, ref, "end");
+    if (start && end) return { range: { start, end }, labelled };
+  }
+  return null;
+}
+
+/**
+ * Reads back the marker import writes into a total's note: "Imported total for Jan 1, 2026 to Feb 28, 2026".
+ * Null when the note is not an imported total. `start` is null when the total named one date only.
+ */
+export function parseImportedTotal(notes: string | null | undefined): { start: string | null; end: string } | null {
+  const m = /^Imported total for ([A-Za-z]{3,9}\.? \d{1,2}, \d{4})(?: to ([A-Za-z]{3,9}\.? \d{1,2}, \d{4}))?/.exec((notes ?? "").trim());
+  if (!m) return null;
+  const a = parseDateString(m[1]);
+  const b = m[2] ? parseDateString(m[2]) : a;
+  if (!a || !b) return null;
+  return m[2] ? { start: a, end: b } : { start: null, end: a };
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "3/14/2026" for an ISO date: the order students type. */
+export function usDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${+m[2]}/${+m[3]}/${m[1]}` : iso;
+}
+
+/** Why a date cell could not be read, in words a student can act on ("Feb 30 isn't a real date"). */
+export function describeBadDate(raw: string): string {
+  const s = raw.trim().replace(/\s+/g, " ");
+  if (!s) return "Add a date";
+  const dim = (y: number, mo: number) => new Date(y, mo, 0).getDate();
+  const yearNote = (y: number) => (y < 1990 || y > 2100 ? `Year ${y} looks wrong. Use a year from 1990 on.` : null);
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(s);
+  let y: number | null = null;
+  let mo: number | null = null;
+  let d: number | null = null;
+  if (m) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/.exec(s))) {
+    [mo, d] = [+m[1], +m[2]];
+    y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+    if (mo > 12 && d <= 12) [mo, d] = [d, mo];
+  } else if ((m = new RegExp(`^(${MONTH_WORDS})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})$`, "i").exec(s))) {
+    mo = MONTH_NUM[m[1].slice(0, 3).toLowerCase()];
+    [d, y] = [+m[2], +m[3]];
+  }
+  if (y != null && mo != null && d != null) {
+    if (mo < 1 || mo > 12) return `${mo} isn't a month. Months run 1 to 12.`;
+    if (d < 1 || d > dim(y, mo)) return `${MONTH_NAMES[mo - 1].slice(0, 3)} ${d} isn't a real date${d > dim(y, mo) && d <= 31 ? ` (${MONTH_NAMES[mo - 1]} ${y} has ${dim(y, mo)} days)` : ""}.`;
+    const yn = yearNote(y);
+    if (yn) return yn;
+  }
+  return `We couldn't read "${s.slice(0, 30)}" as a date. Try a date like 3/14/2026.`;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Activity and care level
 
@@ -190,6 +277,7 @@ const ACTIVITY_KEYWORDS: Array<[RegExp, string]> = [
   [/leader|president|officer|chair/, "leadership"],
   [/non.?clinical|food bank|shelter|community|church|nonprofit/, "community_service"],
   [/clinical|hospital|patient|volunteer|hospice|clinic/, "clinical_volunteering"],
+  [/extracurricular|club|hobby|sport/, "other"],
 ];
 
 /** The HOUR_TYPES value a label like "Clinical volunteering" or a role like "ER volunteer" stands for. Null = unknown. */
@@ -198,6 +286,8 @@ export function matchActivity(text: string | null | undefined): string | null {
   if (!t) return null;
   const n = t.toLowerCase();
   for (const h of HOUR_TYPES) if (n === h.value || n === h.label.toLowerCase() || n === h.value.replace(/_/g, " ")) return h.value;
+  // The names the Hours page and the application summary show (AMCAS categories).
+  for (const h of HOUR_TYPES) if (n === h.amcas.toLowerCase()) return h.value;
   for (const [re, v] of ACTIVITY_KEYWORDS) if (re.test(n)) return v;
   return null;
 }
@@ -225,6 +315,9 @@ function blankDraft(): HoursDraft {
     notes: "",
     care_level: null,
     isTotal: false,
+    rawDate: "",
+    period: null,
+    placeGeneric: false,
   };
 }
 
@@ -236,12 +329,30 @@ const clip = (s: string) => s.slice(0, MAX_NOTE_CHARS);
 /** Everything wrong with a row, in the order the student should fix it. */
 export function validateHoursRow(r: HoursDraft, today: string = toISODate(new Date())): HoursProblem[] {
   const out: HoursProblem[] = [];
-  if (!r.date) out.push("missing_date");
-  else if (validateSessionDate(r.date, today)) out.push(r.date > today ? "future_date" : "missing_date");
+  if (!r.date) out.push(r.rawDate?.trim() ? "invalid_date" : "missing_date");
+  else if (validateSessionDate(r.date, today)) out.push(r.date > today ? "future_date" : "invalid_date");
   if (r.hours == null || !(r.hours > 0)) out.push("missing_hours");
   else if (!r.isTotal && r.hours > MAX_SESSION_HOURS) out.push("hours_over_24");
   if (!r.organization.trim()) out.push("missing_org");
   return out;
+}
+
+/** The specific reason a row is flagged: which date, which place. Falls back to the generic wording. */
+export function problemMessage(code: HoursProblem, r: HoursDraft, today: string = toISODate(new Date())): string {
+  switch (code) {
+    case "invalid_date":
+      return r.date && !r.rawDate ? PROBLEM_TEXT.invalid_date : describeBadDate(r.rawDate || r.date);
+    case "missing_date":
+      return "Add the date of this session (or the last day, for a total).";
+    case "future_date":
+      return `${formatDisplayDate(r.date)} is after today (${formatDisplayDate(today)}).`;
+    case "missing_hours":
+      return "Add the hours (a number above 0).";
+    case "hours_over_24":
+      return `${r.hours} hours is more than 24 in one day. If it covers several days, give a period like 1/1/2026 to 2/28/2026.`;
+    case "missing_org":
+      return r.placeGeneric ? "No single place was given. Type the place, or:" : "Add the place.";
+  }
 }
 
 function applyActivity(r: HoursDraft, raw: string) {
@@ -249,14 +360,51 @@ function applyActivity(r: HoursDraft, raw: string) {
   if (!t) return;
   const v = matchActivity(t);
   if (v) r.activity_type = v;
+  // "Patient Care Experience" names the PCE tag too; an explicit Care level column still wins.
+  if (!r.care_level) r.care_level = matchCare(t);
   // A role that is not an activity type ("ER volunteer, triage") is kept as part of the notes, never dropped.
-  const exact = HOUR_TYPES.some((h) => t.toLowerCase() === h.label.toLowerCase() || t.toLowerCase() === h.value);
+  const exact = HOUR_TYPES.some((h) => t.toLowerCase() === h.label.toLowerCase() || t.toLowerCase() === h.amcas.toLowerCase() || t.toLowerCase() === h.value);
   if (!exact && t.toLowerCase() !== "volunteer") r.notes = r.notes ? `Role: ${t}. ${r.notes}` : `Role: ${t}`;
 }
 
 function finishTotalNote(r: HoursDraft, range: { start: string; end: string }) {
   const tag = `Imported total for ${rangeLabel(range)}`;
   r.notes = clip(r.notes ? `${tag}. ${r.notes}` : tag);
+}
+
+/**
+ * Makes a row the total for a period. It becomes one entry dated the period's last day, or today when the period is
+ * still running. The note carries the whole period, which is how the summary later knows it is a total.
+ */
+function applyTotal(r: HoursDraft, range: { start: string; end: string }, ref: Date) {
+  const today = toISODate(ref);
+  r.isTotal = true;
+  r.period = range;
+  r.date = range.start <= today && range.end > today ? today : range.end;
+  r.rawDate = usDate(r.date);
+  finishTotalNote(r, range);
+}
+
+/** A total that names one date only ("Total 2/28/2026"): one entry on that day, marked as a total, no period known. */
+function applyDatedTotal(r: HoursDraft, date: string) {
+  r.isTotal = true;
+  r.date = date;
+  r.rawDate = usDate(date);
+  const tag = `Imported total for ${formatDisplayDate(date)}`;
+  r.notes = clip(r.notes ? `${tag}. ${r.notes}` : tag);
+}
+
+/** Rows that sum the sheet ("Total", "Grand total" with no date) are dropped: importing them would count hours twice. */
+const SUM_ROW = /^(?:grand\s+)?totals?:?$/i;
+
+/** No single place: blank, or "All places", "Various". The student must type or pick one before the row imports. */
+function applyPlace(r: HoursDraft, raw: string) {
+  const t = raw.trim();
+  if (!t || isGenericPlace(t)) {
+    r.organization = "";
+    r.placeGeneric = true;
+    if (t) r.notes = r.notes ? `Place in your sheet: ${t}. ${r.notes}` : `Place in your sheet: ${t}`;
+  } else r.organization = t;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -318,7 +466,7 @@ function inferMapping(rows: string[][]): TableMapping | null {
 function rowFromCells(cells: string[], mapping: TableMapping, ref: Date): HoursDraft | null {
   const get = (f: HoursField) => (mapping[f] === undefined ? "" : unsafeCell(cells[mapping[f]!] ?? ""));
   const r = blankDraft();
-  r.organization = get("organization");
+  const orgText = get("organization");
   r.supervisor = get("supervisor");
   r.notes = clip(get("notes"));
   r.care_level = matchCare(get("care"));
@@ -334,19 +482,25 @@ function rowFromCells(cells: string[], mapping: TableMapping, ref: Date): HoursD
     const b = parseLooseDate(end, ref, "end");
     if (a && b) range = a <= b ? { start: a, end: b } : { start: b, end: a };
   }
-  if (!range && dateText) range = parseDateRange(dateText, ref);
-  if (range) {
-    r.date = range.end;
-    r.isTotal = true;
-    finishTotalNote(r, range);
-  } else {
+  if (!range && dateText) range = parsePeriod(dateText, ref)?.range ?? null;
+  if (range) applyTotal(r, range, ref);
+  else {
     const single = dateText || start || end;
-    r.date = single ? parseLooseDate(single, ref, "start") ?? "" : "";
+    const bare = single.replace(TOTAL_LABEL, "").trim();
+    const parsed = bare ? parseLooseDate(bare, ref, "start") : null;
+    r.date = parsed ?? "";
+    r.rawDate = parsed ? usDate(parsed) : bare;
+    // "Total 2/28/2026": a total even though it names one day.
+    if (parsed && TOTAL_LABEL.test(single)) applyDatedTotal(r, parsed);
   }
+  applyPlace(r, orgText);
   applyActivity(r, get("activity"));
 
+  // The sheet's own grand-total line is not an entry: importing it would count every hour twice.
+  const labelOnly = TOTAL_LABEL.test(dateText) && !dateText.replace(TOTAL_LABEL, "").trim();
+  if (!r.date && (labelOnly || (!dateText && !start && !end && SUM_ROW.test(orgText.trim())))) return null;
   // A row with nothing in it (or only a stray cell) is not an entry.
-  const meaningful = [r.organization, hoursText, dateText, start, end].filter((v) => v.trim()).length;
+  const meaningful = [orgText, hoursText, dateText, start, end].filter((v) => v.trim()).length;
   return meaningful === 0 ? null : r;
 }
 
@@ -389,17 +543,24 @@ function rowFromLine(raw: string, ref: Date): HoursDraft | null {
     return " \uE000 ";
   });
   const dates = found.map((f) => f.text);
+  const hadTotalWord = /\btotals?\b/i.test(raw);
   if (dates.length >= 2) {
     const a = parseLooseDate(dates[0], ref, "start");
     const b = parseLooseDate(dates[1], ref, "end");
-    if (a && b) {
-      const range = a <= b ? { start: a, end: b } : { start: b, end: a };
-      r.date = range.end;
-      r.isTotal = true;
-      finishTotalNote(r, range);
-    }
+    if (a && b) applyTotal(r, a <= b ? { start: a, end: b } : { start: b, end: a }, ref);
+    else r.rawDate = dates.slice(0, 2).join(" to ");
   } else if (dates.length === 1) {
-    r.date = parseLooseDate(dates[0], ref, "start") ?? "";
+    if (isMonthOnly(dates[0])) {
+      // "Oct 2026 40 hours": a month and a number of hours is that whole month, not one day.
+      const a = parseLooseDate(dates[0], ref, "start");
+      const b = parseLooseDate(dates[0], ref, "end");
+      if (a && b) applyTotal(r, { start: a, end: b }, ref);
+    } else {
+      const d = parseLooseDate(dates[0], ref, "start");
+      r.date = d ?? "";
+      r.rawDate = d ? usDate(d) : dates[0];
+      if (d && hadTotalWord) applyDatedTotal(r, d);
+    }
   }
 
   line = line.replace(/\uE000/g, " ");
@@ -416,7 +577,7 @@ function rowFromLine(raw: string, ref: Date): HoursDraft | null {
     .replace(/[|;:()[\]]|\s[-\u2013\u2014]\s|,\s*,/g, " ")
     .replace(/\s+/g, " ")
     .replace(/^[\s,.\-\u2013\u2014]+|[\s,.\-\u2013\u2014]+$/g, "");
-  r.organization = org.slice(0, 150);
+  applyPlace(r, org.slice(0, 150));
   r.activity_type = matchActivity(org) === "shadowing" ? "shadowing" : r.activity_type;
   // Nothing numeric and no date: a heading or stray sentence, not an entry.
   return r.hours == null && !r.date ? null : r;

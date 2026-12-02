@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -106,9 +107,8 @@ export function EntryForm({
           <Label htmlFor={`${uid}-date`} className="mb-1 block text-meta text-muted-foreground">
             Date
           </Label>
-          <Input
+          <DateInput
             id={`${uid}-date`}
-            type="date"
             value={value.entry_date}
             onChange={(e) => e.target.value && onChange({ entry_date: e.target.value })}
             className="h-9"
