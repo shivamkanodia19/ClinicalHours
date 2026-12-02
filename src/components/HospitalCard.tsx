@@ -80,7 +80,11 @@ export const HospitalCard = memo(function HospitalCard({
 
         {(hours || reqs.length > 0 || rated || checked) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
-            {hours && <span className="tabular-nums">{hours}</span>}
+            {hours && (
+              <span className="tabular-nums" title={/^varies\b/i.test(hours) ? "We couldn't confirm openings. Check the site's page." : undefined}>
+                {hours}
+              </span>
+            )}
             {reqs.map((r) => (
               <span key={r} className="max-w-[14rem] truncate">
                 {r}

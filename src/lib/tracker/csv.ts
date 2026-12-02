@@ -1,4 +1,6 @@
 import Papa from "papaparse";
+import { normalizeOrgName } from "@/lib/hoursMatching";
+import { displayName } from "@/components/opportunities/opportunityUtils";
 import { isKnownStatus, normalizeStatus, type TrackerRow, type TrackerStatus } from "./rows";
 
 export const CSV_HEADERS = [
@@ -162,4 +164,16 @@ export function parseImport(text: string): ImportResult {
     });
   }
   return { rows, warnings, skipped, missingSiteColumn: false };
+}
+
+/** Key two names compare by: the cleaned display name, normalized (case, "&", punctuation and a leading "the" ignored). */
+const dupKey = (name: string) => normalizeOrgName(displayName(name));
+
+/**
+ * For each import row, true when a place with the same name is already in the tracker (a saved ClinicalHours place
+ * or one of the student's own rows). Rows that repeat an earlier row of the same file are not flagged.
+ */
+export function flagAlreadyTracked(rows: Pick<ImportRow, "organization_name">[], existingNames: string[]): boolean[] {
+  const have = new Set(existingNames.map(dupKey).filter(Boolean));
+  return rows.map((r) => have.has(dupKey(r.organization_name)));
 }

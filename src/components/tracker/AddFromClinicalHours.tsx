@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, Search } from "lucide-react";
+import { nameSearchFilter, rankByMatch } from "@/lib/searchMatch";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,13 +36,17 @@ export function AddFromClinicalHours({
     let cancelled = false;
     setLoading(true);
     const t = setTimeout(async () => {
-      const { data } = await supabase
-        .from("opportunities")
-        .select("id, name, slug, type, location, website")
-        .ilike("name", `%${term}%`)
-        .limit(8);
+      const filter = nameSearchFilter(term);
+      let query = supabase.from("opportunities").select("id, name, slug, type, location, website");
+      if (filter) query = query.or(filter);
+      const { data } = await query.limit(30);
       if (!cancelled) {
-        setHits((data ?? []) as Hit[]);
+        const seen = new Set<string>();
+        const unique = rankByMatch((data ?? []) as Hit[], term).filter((h) => {
+          const k = `${h.name}|${h.location}`.toLowerCase();
+          return seen.has(k) ? false : (seen.add(k), true);
+        });
+        setHits(unique.slice(0, 8));
         setLoading(false);
       }
     }, 250);

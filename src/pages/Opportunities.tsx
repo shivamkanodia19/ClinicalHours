@@ -23,6 +23,9 @@ import {
   STATE_NAME_BY_ABBR,
   STATE_OPTIONS,
   formatNear,
+  cleanHours,
+  farNote,
+  resultCountText,
   displayName,
   formatLocation,
   opportunityPath,
@@ -301,14 +304,22 @@ const Opportunities = () => {
 
   // ── Copy ───────────────────────────────────────────────────────────
   const sortOrigin = nearKind === "zip" ? `ZIP ${zip}` : "you";
+  const hasQuery = !zip && q.trim().length > 0;
   const countLabel = (() => {
     if ((loading || originPending) && !results.length) return "Searching…";
-    if (sortFrom && nearKind !== "home") return `${results.length}${hasMore ? "+" : ""} within ${radius} mi of ${sortOrigin}`;
-    if (nearKind === "home") return `${results.length}${hasMore ? "+" : ""} ${results.length === 1 && !hasMore ? "place" : "places"}`;
-    const n = total ?? results.length;
-    return `${n.toLocaleString()} ${n === 1 ? "place" : "places"}`;
+    if (sortFrom && nearKind !== "home") return resultCountText({ shown: results.length, total: null, hasMore, scope: `within ${radius} mi of ${sortOrigin}` });
+    if (nearKind === "home") {
+      // Unfiltered: the catalog size is already known. Filtered or searched: the hook counted it exactly.
+      const known = total ?? (!q && !type ? catalogTotal : null);
+      return resultCountText({ shown: results.length, total: known, hasMore });
+    }
+    return resultCountText({ shown: results.length, total: total ?? results.length, hasMore: false });
   })();
-  const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : "A to Z";
+  // The list is A to Z, except that a typed name pushes closer name matches to the top.
+  const listOrder = hasQuery ? "Best match first" : "A to Z";
+  const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : listOrder;
+  const farLabel = sortFrom && results.length > 0 ? farNote(results[0].distance) : null;
+  const hasVariesRow = results.some((r) => /^varies\b/i.test(cleanHours(r.hours_required) ?? ""));
   const activeFilterCount = [q, type, near ? "near" : stateCode].filter(Boolean).length;
 
   const headline = stateCode
@@ -496,6 +507,7 @@ const Opportunities = () => {
             <p className="text-ui text-muted-foreground" aria-live="polite">
               <span className="font-semibold text-foreground tabular-nums">{countLabel}</span>
               {!loading && results.length > 0 && <span> · {sortLabel}</span>}
+              {!loading && farLabel && <span> · {farLabel}</span>}
             </p>
             {mapOk && (
             <div
@@ -537,9 +549,14 @@ const Opportunities = () => {
               We couldn't find ZIP {zip}. Try a city name instead, or check the digits.
             </p>
           )}
+          {hasVariesRow && !loading && (
+            <p className="mb-3 text-meta text-muted-foreground">
+              “Varies” means we couldn't confirm openings. Check the site's page.
+            </p>
+          )}
           {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (
             <p className="mb-3 text-meta text-muted-foreground">
-              Sorted A to Z. To sort by distance, use your location, enter a ZIP code
+              {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."} To sort by distance, use your location, enter a ZIP code
               {canEdit && !homeCity ? (
                 <>
                   , or{" "}
@@ -565,7 +582,7 @@ const Opportunities = () => {
           )}
           {sortAz && !sortFrom && (
             <p className="mb-3 text-meta text-muted-foreground">
-              Sorted A to Z.{" "}
+              {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."}{" "}
               <button
                 type="button"
                 onClick={() => updateParams({ sort: null })}
