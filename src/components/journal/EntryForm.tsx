@@ -230,6 +230,10 @@ export function EntryForm({
         </div>
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
+      <p className="text-meta text-muted-foreground">
+        AMCAS lets you mark up to {MAX_MEANINGFUL} entries as Most Meaningful. Those get {AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters;
+        other descriptions get {AMCAS_LIMIT.toLocaleString()}.
+      </p>
     </div>
   );
 }

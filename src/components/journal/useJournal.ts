@@ -156,6 +156,7 @@ export interface HoursLogMoment {
   entry_date: string;
   moment: string;
   site: string | null;
+  hours: number | null;
 }
 
 /** Reflections written in the hours log (experience_entries.moment). Read-only here. */
@@ -168,7 +169,7 @@ export function useHoursLogMoments() {
     queryFn: async (): Promise<HoursLogMoment[]> => {
       const { data, error } = await supabase
         .from("experience_entries")
-        .select("id, entry_date, moment, custom_organization_name, opportunities:opportunity_id (name)")
+        .select("id, entry_date, moment, hours, custom_organization_name, opportunities:opportunity_id (name)")
         .eq("user_id", userId!)
         .not("moment", "is", null)
         .order("entry_date", { ascending: false })
@@ -183,6 +184,7 @@ export function useHoursLogMoments() {
             id: r.id,
             entry_date: r.entry_date,
             moment: (r.moment ?? "").trim(),
+            hours: r.hours != null && Number.isFinite(Number(r.hours)) ? Number(r.hours) : null,
             site: name || (r as { custom_organization_name?: string | null }).custom_organization_name || null,
           };
         });

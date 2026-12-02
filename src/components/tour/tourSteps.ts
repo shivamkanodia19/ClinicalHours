@@ -23,7 +23,7 @@ function definitions({ isMobile }: TourStepOptions): StepDef[] {
     {
       selectors: [],
       title: "Welcome to ClinicalHours",
-      description: "This takes 30 seconds. We will show you the four things you will use most.",
+      description: "This takes 30 seconds: five quick stops on what you will use most. You can skip any time.",
     },
     {
       selectors: isMobile ? ['[data-tour="tab-explore"]', '[aria-label="Open menu"]'] : ['[data-tour="nav-explore"]'],

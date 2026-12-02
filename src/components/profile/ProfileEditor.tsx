@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { CityAutocomplete } from "@/components/CityAutocomplete";
+import { CustomValueHint } from "@/components/DatalistInput";
 import { COMMON_UNIVERSITIES } from "@/lib/data/universities";
 import { COMMON_MAJORS } from "@/lib/data/majors";
 import { US_STATES } from "@/lib/data/usStates";
@@ -32,6 +33,8 @@ interface AutoTextProps {
   onSave: (value: string) => void;
   validate?: (raw: string) => Validated;
   options?: string[];
+  /** Show a "Use ..." hint when the typed text matches no option. */
+  customHint?: boolean;
   type?: string;
   inputMode?: "text" | "tel" | "decimal" | "url";
   placeholder?: string;
@@ -41,7 +44,7 @@ interface AutoTextProps {
 }
 
 /** Text input that saves ~600ms after the last keystroke, and on blur or unmount. */
-function AutoText({ id, label, value, onSave, validate, options, type = "text", inputMode, placeholder, maxLength, optional, autoComplete }: AutoTextProps) {
+function AutoText({ id, label, value, onSave, validate, options, customHint, type = "text", inputMode, placeholder, maxLength, optional, autoComplete }: AutoTextProps) {
   const [text, setText] = useState(value);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -110,6 +113,7 @@ function AutoText({ id, label, value, onSave, validate, options, type = "text", 
           ))}
         </datalist>
       )}
+      {options && customHint && <CustomValueHint value={text} options={options} />}
       {error && (
         <p id={`${id}-err`} role="alert" className="text-meta text-destructive">
           {error}
@@ -221,7 +225,7 @@ export function ProfileEditor() {
   );
   useEffect(() => () => clearTimeout(fadeTimer.current), []);
 
-  const years = useMemo(() => getGraduationYears().map((y) => ({ key: y, label: String(y) })), []);
+  const years = useMemo(() => getGraduationYears(new Date(), profile?.graduation_year).map((y) => ({ key: y, label: String(y) })), [profile?.graduation_year]);
   const cycleItems = useMemo(() => {
     const base = thisCycleYear();
     return [
@@ -272,19 +276,19 @@ export function ProfileEditor() {
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-3">
             <p className="text-ui font-medium text-foreground">
-              Profile {pct}% complete <span className="font-normal text-muted-foreground tabular-nums">({doneCount} of {fields.length})</span>
+              Profile details {pct}% filled in <span className="font-normal text-muted-foreground tabular-nums">({doneCount} of {fields.length})</span>
             </p>
             <SaveIndicator status={status} />
           </div>
-          <Progress value={pct} aria-label={`Profile ${pct}% complete`} />
+          <Progress value={pct} aria-label={`Profile details ${pct}% filled in`} />
           <p className="text-meta text-muted-foreground">Everything saves as you type. Nothing here is required.</p>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <AutoText id="pf-name" label="Full name" value={profile.full_name === "Anonymous User" ? "" : profile.full_name ?? ""} validate={validators.name} onSave={(v) => void commit("full_name", { full_name: v })} maxLength={100} autoComplete="name" />
           <AutoText id="pf-phone" label="Phone" optional type="tel" inputMode="tel" value={profile.phone ?? ""} validate={validators.phone} onSave={(v) => void commit("phone", { phone: v })} maxLength={20} autoComplete="tel" />
-          <AutoText id="pf-school" label="School" value={profile.university ?? ""} options={COMMON_UNIVERSITIES} placeholder="Start typing your school" onSave={(v) => void commit("university", { university: v })} maxLength={150} />
-          <AutoText id="pf-major" label="Major" value={profile.major ?? ""} options={COMMON_MAJORS} placeholder="Start typing your major" onSave={(v) => void commit("major", { major: v })} maxLength={100} />
+          <AutoText id="pf-school" label="School" value={profile.university ?? ""} options={COMMON_UNIVERSITIES} customHint placeholder="Start typing your school" onSave={(v) => void commit("university", { university: v })} maxLength={150} />
+          <AutoText id="pf-major" label="Major" value={profile.major ?? ""} options={COMMON_MAJORS} customHint placeholder="Start typing your major" onSave={(v) => void commit("major", { major: v })} maxLength={100} />
         </div>
 
         <Chips label="Graduation year" items={years} selected={profile.graduation_year} onPick={(y) => void commit("graduation_year", { graduation_year: y })} />
