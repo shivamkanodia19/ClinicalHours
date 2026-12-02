@@ -26,8 +26,8 @@ export function DeleteRowButton({ row, onDelete }: { row: TrackerRow; onDelete: 
           <AlertDialogTitle>Delete {row.name}?</AlertDialogTitle>
           <AlertDialogDescription>
             {row.kind === "clinicalhours"
-              ? "This removes it from your saved sites, along with the notes and dates on this row. Your logged hours stay."
-              : "This removes your clinic and its notes and dates. This can't be undone."}
+              ? "This removes it from your saved sites, along with the notes and dates on this row. Your logged hours stay. You can undo this right after."
+              : "This removes your clinic and its notes and dates. You can undo this right after."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

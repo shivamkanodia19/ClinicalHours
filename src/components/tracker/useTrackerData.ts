@@ -195,7 +195,7 @@ export function useTrackerActions() {
       if (!user) return false;
       const prev = snapshot();
       // Kept in memory so Undo can put back the whole row (status, notes, dates, contact).
-      const original = (row.kind === "custom" ? prev?.custom.find((x) => x.id === row.id) : prev?.saved.find((x) => x.id === row.id)) as
+      const original = (row.kind === "custom" ? prev?.custom.find((x) => x.id === row.id) : prev?.saved.find((x) => x.id === row.id)) as unknown as
         | Record<string, unknown>
         | undefined;
       write((d) => ({

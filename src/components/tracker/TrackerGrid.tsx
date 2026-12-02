@@ -9,13 +9,16 @@ import type { EditableField } from "@/lib/tracker/patch";
 import { cn } from "@/lib/utils";
 import { EditableCell } from "./EditableCell";
 import { StatusSelect } from "./StatusSelect";
-import { DirectoryStatusChip } from "./DirectoryStatus";
+import { DirectoryStatusChip, useDirectoryStatus } from "./DirectoryStatus";
 import { DeleteRowButton } from "./DeleteRowButton";
+import { TypedHoursNote } from "./TypedHoursNote";
+import { addDaysISO, toISODate } from "@/lib/tracker/rows";
 
 export interface GridActions {
   updateCell: (row: TrackerRow, field: EditableField, value: string) => Promise<boolean>;
   deleteRow: (row: TrackerRow) => Promise<boolean>;
   addCustom: (name: string) => Promise<boolean>;
+  convertTypedHours?: (row: TrackerRow) => Promise<boolean>;
 }
 
 const COLUMNS: { key: SortColumn; label: string; className: string }[] = [
@@ -163,7 +166,10 @@ export function TrackerGrid({
                 </TableCell>
                 <TableCell className={cell}>
                   {r.kind === "custom" ? (
-                    <EditableCell type="number" align="right" value={r.hours == null ? "" : String(r.hours)} label={`Hours for ${r.name}`} placeholder="0" rowIndex={i} column="hours" onCommit={(v) => actions.updateCell(r, "hours", v)} />
+                    <>
+                      <EditableCell type="number" align="right" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="0" rowIndex={i} column="hours" onCommit={(v) => actions.updateCell(r, "hours", v)} />
+                      <TypedHoursNote row={r} onConvert={actions.convertTypedHours} />
+                    </>
                   ) : (
                     <span className="block px-2 text-right tabular-nums" title="Sum of your logged hours at this site">
                       {r.hours ?? 0}
@@ -171,7 +177,7 @@ export function TrackerGrid({
                   )}
                 </TableCell>
                 <TableCell className={cn(cell, "px-3")}>
-                  <ApplicationsCell row={r} />
+                  <ApplicationsCell row={r} actions={actions} />
                 </TableCell>
                 <TableCell className={cell}>
                   <EditableCell value={r.notes} label={`Notes for ${r.name}`} placeholder="Add notes" rowIndex={i} column="notes" maxLength={5000} onCommit={(v) => actions.updateCell(r, "notes", v)} />
@@ -213,6 +219,26 @@ export function TrackerGrid({
 }
 
 /** Applications column is a separate cell component so the grid stays readable. */
-export function ApplicationsCell({ row }: { row: TrackerRow }) {
-  return row.kind === "clinicalhours" ? <DirectoryStatusChip slug={row.slug} /> : <span className="text-muted-foreground" aria-label="Not applicable">-</span>;
+export function ApplicationsCell({ row, actions }: { row: TrackerRow; actions?: GridActions }) {
+  const { data } = useDirectoryStatus(row.kind === "clinicalhours" ? row.slug : null);
+  if (row.kind !== "clinicalhours") return <span className="text-muted-foreground" aria-label="Not applicable">-</span>;
+  // A saved place whose listing closed: offer the two sensible next moves right here.
+  const closed = data?.status === "closed" && !["Archived", "Rejected", "Accepted"].includes(row.status);
+  return (
+    <div>
+      <DirectoryStatusChip slug={row.slug} />
+      {closed && actions && (
+        <span className="mt-1 flex flex-wrap gap-x-2 text-meta">
+          <button type="button" className="link" onClick={() => void actions.updateCell(row, "status", "Archived")}>
+            Archive
+          </button>
+          {!row.followUp && (
+            <button type="button" className="link" onClick={() => void actions.updateCell(row, "followUp", addDaysISO(toISODate(new Date()), 30))}>
+              Follow up in 30 days
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  );
 }

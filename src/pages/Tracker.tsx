@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Download, Search } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -47,7 +47,11 @@ export default function Tracker() {
   const { rows, signedIn, isLoading, isError, refetch } = useTrackerRows();
   const actions = useTrackerActions();
   const narrow = useIsNarrow();
-  const [query, setQuery] = useState("");
+  const [searchParams] = useSearchParams();
+  // /tracker?q=<name> (from the dashboard's "Coming up") opens with that place searched.
+  const [query, setQuery] = useState(() => (searchParams.get("q") ?? "").slice(0, 200));
+  // Long trackers hide finished rows by default; the student can always show them.
+  const [showDoneChoice, setShowDoneChoice] = useState<boolean | null>(null);
   const [status, setStatus] = useState<TrackerStatus | "all">("all");
   const [sort, setSort] = useState<SortColumn | null>(null);
   const [dir, setDir] = useState<SortDir>("asc");
@@ -57,10 +61,14 @@ export default function Tracker() {
     if (signedIn) trackFeature("tracker", "viewed");
   }, [signedIn]);
 
+  const hideDone = showDoneChoice === null ? rows.length > 15 : !showDoneChoice;
+  const doneCount = useMemo(() => rows.filter((r) => r.status === "Archived" || r.status === "Rejected").length, [rows]);
   const visible = useMemo(() => {
-    const filtered = filterRows(rows, { status, query });
+    let filtered = filterRows(rows, { status, query });
+    // An explicit status filter always wins over the hide toggle.
+    if (hideDone && status === "all") filtered = filtered.filter((r) => r.status !== "Archived" && r.status !== "Rejected");
     return sort ? sortRows(filtered, sort, dir) : filtered;
-  }, [rows, status, query, sort, dir]);
+  }, [rows, status, query, sort, dir, hideDone]);
 
   const breakdown = useMemo(() => statusBreakdown(rows), [rows]);
   const next = useMemo(() => nextDeadline(rows, today), [rows, today]);
@@ -74,18 +82,18 @@ export default function Tracker() {
     }
   };
 
-  const exportCsv = () => {
-    const blob = new Blob([rowsToCsv(visible)], { type: "text/csv;charset=utf-8" });
+  const exportCsv = (list: typeof visible = visible) => {
+    const blob = new Blob([rowsToCsv(list)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `clinicalhours-tracker-${today}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    trackFeature("tracker", "csv_export", { count: visible.length });
+    trackFeature("tracker", "csv_export", { count: list.length });
   };
 
-  const gridActions = { updateCell: actions.updateCell, deleteRow: actions.deleteRow, addCustom: actions.addCustom };
+  const gridActions = { updateCell: actions.updateCell, deleteRow: actions.deleteRow, addCustom: actions.addCustom, convertTypedHours: actions.convertTypedHours };
 
   const directorySlugs = useMemo(() => rows.map((r) => (r.kind === "clinicalhours" ? r.slug : null)), [rows]);
 
@@ -158,12 +166,31 @@ export default function Tracker() {
               <div className="ml-auto flex flex-wrap items-center gap-1">
                 <AddFromClinicalHours existingOpportunityIds={existingOppIds} onAdd={actions.addSaved} />
                 <ImportButton onImport={actions.importRows} existingNames={rows.map((r) => r.name)} />
-                <Button size="sm" variant="ghost" onClick={exportCsv} disabled={visible.length === 0}>
+                <Button size="sm" variant="ghost" onClick={() => exportCsv()} disabled={visible.length === 0}>
                   <Download className="mr-1 h-3.5 w-3.5" aria-hidden />
-                  Export CSV
+                  Export CSV ({visible.length} shown)
                 </Button>
+                {visible.length !== rows.length && (
+                  <Button size="sm" variant="ghost" onClick={() => exportCsv(rows)}>
+                    Export all {rows.length}
+                  </Button>
+                )}
               </div>
             </div>
+
+            {doneCount > 0 && (
+              <p className="mb-2 text-ui text-muted-foreground">
+                <label className="inline-flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={hideDone}
+                    onChange={(e) => setShowDoneChoice(!e.target.checked)}
+                    className="h-3.5 w-3.5"
+                  />
+                  Hide archived and rejected ({doneCount})
+                </label>
+              </p>
+            )}
 
             {rows.length > 0 && visible.length === 0 && (
               <p className="mb-2 text-ui text-muted-foreground">

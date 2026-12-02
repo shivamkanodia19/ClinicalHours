@@ -8,6 +8,8 @@ import {
   lastCheckedLabel,
   lastShift,
   mergeComingUp,
+  planPlaceMerge,
+  snoozeOneWeek,
   pickNearby,
   pickFirstName,
   pickSavedPlaces,
@@ -108,9 +110,26 @@ describe("mergeComingUp", () => {
     ]);
     expect(out[0].date).toBe("2026-12-02");
   });
-  it("skips past, far-off and finished rows", () => {
+  it("lists overdue first, most overdue first, with plain labels", () => {
     const rows = [
-      row({ id: "a", followUp: "2026-11-20" }),
+      row({ id: "a", name: "Soon", followUp: "2026-12-02" }),
+      row({ id: "b", name: "Late", followUp: "2026-11-29" }),
+      row({ id: "c", name: "Later", deadline: "2026-11-30" }),
+    ];
+    const out = mergeComingUp(rows, today);
+    expect(out.map((i) => [i.name, i.label, i.overdue])).toEqual([
+      ["Late", "Overdue by 2 days", true],
+      ["Later", "Overdue by 1 day", true],
+      ["Soon", "Follow up tomorrow", false],
+    ]);
+    expect(out[0].rowKey).toBe("clinicalhours:b");
+  });
+  it("snoozes a week from today when overdue, from the date when upcoming", () => {
+    expect(snoozeOneWeek("2026-11-20", today)).toBe("2026-12-08");
+    expect(snoozeOneWeek("2026-12-05", today)).toBe("2026-12-12");
+  });
+  it("skips far-off and finished rows", () => {
+    const rows = [
       row({ id: "b", followUp: "2026-12-30" }),
       row({ id: "c", followUp: "2026-12-03", status: "Archived" }),
       row({ id: "d", deadline: "2027-02-01" }),
@@ -231,5 +250,30 @@ describe("pickSavedPlaces recency", () => {
     ];
     expect(pickSavedPlaces(rows).map((r) => r.id)).toEqual(["c", "d", "b"]);
     expect(pickSavedPlaces(rows, Infinity)).toHaveLength(4);
+  });
+});
+
+describe("planPlaceMerge", () => {
+  const log = (o: Partial<HourLogLike & { id: string }>) => ({
+    id: "1",
+    organization_id: null,
+    organization: "A",
+    activity_type: "clinical_volunteering",
+    session_date: "2026-10-01",
+    hours: 2,
+    ...o,
+  });
+  it("moves every source entry to the target's name and saved-place link", () => {
+    const logs = [
+      log({ id: "1", organization: "St Lukes" }),
+      log({ id: "2", organization: "St. Luke's" }),
+      log({ id: "3", organization: "Saint Lukes Hospital", organization_id: "opp1" }),
+    ];
+    const plan = planPlaceMerge(logs, "name:st lukes", "id:opp1");
+    expect(plan).toEqual({ ids: ["1", "2"], name: "Saint Lukes Hospital", opportunityId: "opp1" });
+  });
+  it("returns null for the same place or an unknown key", () => {
+    expect(planPlaceMerge([log({})], "name:a", "name:a")).toBeNull();
+    expect(planPlaceMerge([log({})], "name:a", "name:zzz")).toBeNull();
   });
 });

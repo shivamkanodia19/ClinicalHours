@@ -296,7 +296,7 @@ const Opportunities = () => {
 
   const handleToggleSave = useCallback(
     (id: string) => {
-      if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities")) return;
+      if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities", { saveOpportunityId: id })) return;
       void saved.toggle(id);
     },
     [ensure, saved],

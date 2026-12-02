@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, Copy, Download, FileSpreadsheet, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
@@ -14,7 +14,7 @@ import { HoursHeatmap } from "@/components/dashboard/HoursHeatmap";
 import { HoursRing } from "@/components/dashboard/HoursRing";
 import { HOUR_TYPES, HOUR_TYPE_COLOR, amcasCategory, hourTypeLabel } from "@/components/dashboard/hourTypes";
 import { formatHours } from "@/components/dashboard/goals";
-import { groupHoursByPlace, lastShift } from "@/components/dashboard/dashboardValue";
+import { groupHoursByPlace, lastShift, planPlaceMerge, type PlaceTotal } from "@/components/dashboard/dashboardValue";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,7 +22,9 @@ import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
 import { shouldOfferTrackerAdd } from "@/lib/hoursMatching";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { safeCell } from "@/lib/tracker/csv";
+import { offerUndo } from "@/lib/undoRemove";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,16 +32,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -205,6 +197,14 @@ const HourTracker = () => {
   const [careLevels, setCareLevels] = useState<Map<string, CareLevel>>(new Map());
 
   const [logs, setLogs] = useState<EnrichedLog[] | null>(null);
+  // A failed load must never look like an empty account.
+  const [loadError, setLoadError] = useState(false);
+  // Signed in earlier in this page session: a later sign-out must not silently turn Save into a browser-only save.
+  const wasSignedIn = useRef(false);
+  if (signedIn) wasSignedIn.current = true;
+  const navigate = useNavigate();
+  const [mergeFrom, setMergeFrom] = useState<PlaceTotal | null>(null);
+  const [mergeTo, setMergeTo] = useState("");
   const [trackedOpportunities, setTrackedOpportunities] = useState<Array<{ id: string; name: string }>>([]);
   const [trackedLoaded, setTrackedLoaded] = useState(false);
   const [prefill, setPrefill] = useState<Partial<HourLogValues> | null>(null);
@@ -213,7 +213,6 @@ const HourTracker = () => {
   const { rows: trackerRows } = useTrackerRows();
   const [logDialogOpen, setLogDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EnrichedLog | null>(null);
-  const [deleting, setDeleting] = useState<EnrichedLog | null>(null);
   const [reflectFor, setReflectFor] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -228,10 +227,12 @@ const HourTracker = () => {
         .order("entry_date", { ascending: false });
 
       if (error) {
-        toast({ title: "Couldn't load your hours", description: "Try again in a moment.", variant: "destructive" });
-        setLogs([]);
+        // Keep whatever was already on screen; with nothing loaded yet, show the error state (never the empty state).
+        setLoadError(true);
+        setLogs((prev) => prev ?? []);
         return;
       }
+      setLoadError(false);
 
       setLogs(
         (data ?? []).map((row) => {
@@ -283,6 +284,14 @@ const HourTracker = () => {
     void loadLogs();
   }, [loadLogs]);
 
+  // Another tab or device may have changed the log: refresh when this tab is focused again.
+  useEffect(() => {
+    if (!signedIn) return;
+    const onFocus = () => void loadLogs();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [signedIn, loadLogs]);
+
   // Pre-PA only: PCE/HCE tags are read separately from the main query (see lib/careLevelData.ts).
   const loadCareLevels = useCallback(async () => {
     if (!careTracking || !user) {
@@ -331,11 +340,13 @@ const HourTracker = () => {
     // Wait for auth and the saved-places list so the place can actually be preselected.
     if (opp && (!isReady || !trackedLoaded)) return;
     setEditing(null);
-    setPrefill(opp && trackedOpportunities.some((t) => t.id === opp) ? { opportunity_id: opp } : null);
+    const org = searchParams.get("org");
+    setPrefill(opp && trackedOpportunities.some((t) => t.id === opp) ? { opportunity_id: opp } : org ? { organization: org.slice(0, 150) } : null);
     setLogDialogOpen(true);
     const next = new URLSearchParams(searchParams);
     next.delete("log");
     next.delete("opp");
+    next.delete("org");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, isReady, trackedLoaded, trackedOpportunities]);
 
@@ -351,6 +362,15 @@ const HourTracker = () => {
 
   const handleSubmit = async (v: HourLogValues, addReflection: boolean): Promise<boolean> => {
     const isEdit = !!editing;
+    if (!signedIn && wasSignedIn.current) {
+      // The session ended while this form was open. Keep the dialog and its values; saving to this browser would
+      // quietly split the log between the browser and the account.
+      sonnerToast.error("You were signed out. Sign in to save this session.", {
+        duration: 15000,
+        action: { label: "Sign in", onClick: () => window.open("/auth?redirect=/hours", "_blank", "noopener") },
+      });
+      return false;
+    }
     if (signedIn && user) {
       const payload = {
         opportunity_id: v.opportunity_id || null,
@@ -362,9 +382,22 @@ const HourTracker = () => {
         moment: v.notes || null,
       };
       if (isEdit && editing) {
-        const { error } = await supabase.from("experience_entries").update(payload).eq("id", editing.rawId).eq("user_id", user.id);
+        const { data: updated, error } = await supabase
+          .from("experience_entries")
+          .update(payload)
+          .eq("id", editing.rawId)
+          .eq("user_id", user.id)
+          .select("id");
         if (error) {
           toast({ title: "Couldn't save changes", description: "Try again in a moment.", variant: "destructive" });
+          return false;
+        }
+        if (!updated || updated.length === 0) {
+          // Deleted elsewhere: a silent "success" here would lose the edit.
+          sonnerToast.error("This session was deleted on another device.", {
+            duration: 15000,
+            action: { label: "Refresh", onClick: () => void loadLogs() },
+          });
           return false;
         }
         if (careTracking) await writeCareLevel(editing.rawId, v.care_level);
@@ -423,6 +456,13 @@ const HourTracker = () => {
           onClick: () => void trackerActions.addCustom(orgName).then((ok) => ok && sonnerToast.success("Added to your tracker")),
         },
       });
+    } else if (signedIn && !isEdit && !isPremium) {
+      const q = new URLSearchParams({ date: v.session_date, site: orgName });
+      if (v.opportunity_id) q.set("opp", v.opportunity_id);
+      sonnerToast.success("Hours logged. Write down what you saw?", {
+        duration: 8000,
+        action: { label: "Open journal", onClick: () => navigate(`/journal?${q.toString()}`) },
+      });
     } else {
       toast({ title: isEdit ? "Session updated" : "Hours logged" });
     }
@@ -433,19 +473,44 @@ const HourTracker = () => {
     return true;
   };
 
-  const confirmDelete = async () => {
-    const target = deleting;
-    if (!target) return;
-    setDeleting(null);
+  /** Deletes right away and offers Undo (re-inserts the same row, including its PCE/HCE tag). */
+  const deleteSession = async (target: EnrichedLog) => {
+    let restore: (() => Promise<boolean>) | null = null;
     if (target.source === "supabase" && user) {
-      const { error } = await supabase.from("experience_entries").delete().eq("id", target.rawId).eq("user_id", user.id);
+      const level = careLevels.get(target.rawId) ?? null;
+      const { data: removed, error } = await supabase
+        .from("experience_entries")
+        .delete()
+        .eq("id", target.rawId)
+        .eq("user_id", user.id)
+        .select();
       if (error) {
         toast({ title: "Couldn't delete session", variant: "destructive" });
         return;
       }
+      const row = removed?.[0];
+      restore = async () => {
+        if (!row) return false;
+        const { error: reinsertError } = await supabase.from("experience_entries").insert(row);
+        if (reinsertError) return false;
+        if (level) await saveCareLevel(user.id, target.rawId, level);
+        refreshDerived();
+        await loadLogs();
+        await loadCareLevels();
+        return true;
+      };
     } else {
+      const logRow = localSelect<ActivityLog>(TABLES.ACTIVITY_LOGS).find((l) => l.id === target.rawId);
+      const reflRow = target.reflection;
       localDelete(TABLES.ACTIVITY_LOGS, target.rawId);
-      if (target.reflection) localDelete(TABLES.REFLECTIONS, target.reflection.id);
+      if (reflRow) localDelete(TABLES.REFLECTIONS, reflRow.id);
+      restore = async () => {
+        if (!logRow) return false;
+        localInsert(TABLES.ACTIVITY_LOGS, logRow);
+        if (reflRow) localInsert(TABLES.REFLECTIONS, reflRow);
+        await loadLogs();
+        return true;
+      };
     }
     trackHoursLogged({
       hours: target.hours,
@@ -453,7 +518,28 @@ const HourTracker = () => {
       opportunity_id: target.organization_id,
       action: "deleted",
     });
-    toast({ title: "Session deleted" });
+    offerUndo(`Deleted ${formatHours(target.hours)} hrs at ${target.organization} on ${dateLabel(target.session_date)}.`, restore);
+    refreshDerived();
+    await loadLogs();
+  };
+
+  /** Combine two place names: every session of `from` takes the name (and saved-place link) of `to`. */
+  const mergePlaces = async (from: PlaceTotal, toKey: string) => {
+    const plan = planPlaceMerge(all, from.key, toKey);
+    if (!plan) return;
+    if (signedIn && user) {
+      const patch = plan.opportunityId
+        ? { opportunity_id: plan.opportunityId, custom_organization_name: null }
+        : { opportunity_id: null, custom_organization_name: plan.name };
+      const { error } = await supabase.from("experience_entries").update(patch).in("id", plan.ids).eq("user_id", user.id);
+      if (error) {
+        toast({ title: "Couldn't merge those places", description: "Nothing was changed. Try again in a moment.", variant: "destructive" });
+        return;
+      }
+    } else {
+      for (const id of plan.ids) localUpdate<ActivityLog>(TABLES.ACTIVITY_LOGS, id, { custom_organization_name: plan.name });
+    }
+    toast({ title: `Merged into ${plan.name}` });
     refreshDerived();
     await loadLogs();
   };
@@ -468,9 +554,12 @@ const HourTracker = () => {
     if (!logId) return;
     if (logId.startsWith("supabase-") && user) {
       const combined = [data.what_happened, data.what_stood_out, data.what_learned].filter(Boolean).join(" — ");
+      // Notes typed in the Log hours dialog live in the same field: add to them, never replace them.
+      const existing = (all.find((l) => l.id === logId)?.notes ?? "").trim();
+      const moment = existing && combined && !existing.includes(combined) ? `${existing}\n\n${combined}` : combined || existing;
       const { error } = await supabase
         .from("experience_entries")
-        .update({ moment: combined || null })
+        .update({ moment: moment || null })
         .eq("id", logId.replace("supabase-", ""))
         .eq("user_id", user.id);
       if (error) {
@@ -529,16 +618,30 @@ const HourTracker = () => {
   }, [all, filterType, searchQuery]);
 
   const placeTotals = useMemo(() => groupHoursByPlace(all), [all]);
+  const ownClinicNames = useMemo(() => trackerRows.filter((r) => r.kind === "custom").map((r) => r.name), [trackerRows]);
 
   const usedTypes = useMemo(() => new Set(all.map((l) => l.activity_type)), [all]);
 
   // ── Exports ────────────────────────────────────────────────────────────────
 
   const exportCsv = () => {
-    const header = ["Date", "Organization", "Activity", isAmcas ? "AMCAS experience type" : "Experience category", "Hours", "Supervisor", "Notes"];
+    const header = ["Date", "Organization", "Activity", isAmcas ? "AMCAS experience type" : "Experience category", ...(careTracking ? ["Care level"] : []), "Hours", "Supervisor", "Notes"];
+    const levelLabel = (l: EnrichedLog) => {
+      const lv = l.source === "supabase" ? careLevels.get(l.rawId) : undefined;
+      return lv ? CARE_LEVELS.find((c) => c.key === lv)?.label ?? lv : "";
+    };
     const rows = [...all]
       .sort((a, b) => a.session_date.localeCompare(b.session_date))
-      .map((l) => [l.session_date, l.organization, hourTypeLabel(l.activity_type), amcasCategory(l.activity_type), l.hours, l.supervisor_name ?? "", l.notes ?? ""]);
+      .map((l) => [
+        l.session_date,
+        safeCell(l.organization),
+        hourTypeLabel(l.activity_type),
+        amcasCategory(l.activity_type),
+        ...(careTracking ? [levelLabel(l)] : []),
+        l.hours,
+        safeCell(l.supervisor_name ?? ""),
+        safeCell(l.notes ?? ""),
+      ]);
     const csv = [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
     download(`clinical-hours-${new Date().toLocaleDateString("en-CA")}.csv`, csv, "text/csv;charset=utf-8");
   };
@@ -654,7 +757,7 @@ const HourTracker = () => {
             <BookOpen className="mr-2 h-4 w-4" /> Add reflection
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onSelect={() => setDeleting(log)} className="text-destructive focus:text-destructive">
+        <DropdownMenuItem onSelect={() => void deleteSession(log)} className="text-destructive focus:text-destructive">
           <Trash2 className="mr-2 h-4 w-4" /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -769,6 +872,13 @@ const HourTracker = () => {
           </div>
           <TableSkeleton rows={6} cols={4} />
         </div>
+      ) : loadError && all.length === 0 ? (
+        <EmptyState
+          headingLevel="h2"
+          title="Couldn't load your hours"
+          description="Your data is safe."
+          action={<Button onClick={() => void loadLogs()}>Try again</Button>}
+        />
       ) : all.length === 0 ? (
         <EmptyState
           headingLevel="h2"
@@ -785,6 +895,16 @@ const HourTracker = () => {
         />
       ) : (
         <div className="space-y-12">
+          {loadError && (
+            <Callout>
+              <p className="text-ui">
+                Couldn't refresh your hours. Your data is safe.{" "}
+                <button type="button" className="link font-medium" onClick={() => void loadLogs()}>
+                  Try again
+                </button>
+              </p>
+            </Callout>
+          )}
           {/* Summary: ring + total + secondary stats, then the category legend */}
           <section aria-labelledby="summary-title" className="grid gap-8 lg:grid-cols-12">
             <h2 id="summary-title" className="sr-only">
@@ -843,8 +963,23 @@ const HourTracker = () => {
                           : `${dateLabel(p.firstDate, { month: "short", year: "numeric" })} to ${dateLabel(p.lastDate, { month: "short", year: "numeric" })}`}
                       </span>
                     </div>
-                    <span className="shrink-0 font-semibold tabular-nums text-foreground">
-                      {formatHours(p.hours)} <span className="font-normal text-muted-foreground">hrs</span>
+                    <span className="flex shrink-0 items-baseline gap-3">
+                      {placeTotals.length > 1 && (
+                        <button
+                          type="button"
+                          className="link text-meta"
+                          aria-label={`Merge ${p.name} into another place`}
+                          onClick={() => {
+                            setMergeFrom(p);
+                            setMergeTo("");
+                          }}
+                        >
+                          Merge
+                        </button>
+                      )}
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {formatHours(p.hours)} <span className="font-normal text-muted-foreground">hrs</span>
+                      </span>
                     </span>
                   </li>
                 ))}
@@ -1043,6 +1178,8 @@ const HourTracker = () => {
         prefill={prefill}
         prefillNote={prefillNote}
         trackedOpportunities={trackedOpportunities}
+        extraPlaceNames={ownClinicNames}
+        editingId={editing?.id ?? null}
         canReflect={isPremium}
         showDepartment={!signedIn}
         showCareLevel={careTracking}
@@ -1059,24 +1196,48 @@ const HourTracker = () => {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete this session?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleting
-                ? `${formatHours(deleting.hours)} hours at ${deleting.organization} on ${dateLabel(deleting.session_date)} will be removed, along with its notes. This can't be undone.`
-                : ""}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void confirmDelete()} className={buttonVariants({ variant: "destructive" })}>
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <Dialog open={!!mergeFrom} onOpenChange={(o) => !o && setMergeFrom(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Merge places</DialogTitle>
+            <DialogDescription>
+              {mergeFrom ? `Move all ${mergeFrom.sessions} ${mergeFrom.sessions === 1 ? "session" : "sessions"} (${formatHours(mergeFrom.hours)} hrs) from ${mergeFrom.name} into:` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <Select value={mergeTo} onValueChange={setMergeTo}>
+            <SelectTrigger aria-label="Merge into">
+              <SelectValue placeholder="Pick a place" />
+            </SelectTrigger>
+            <SelectContent>
+              {placeTotals
+                .filter((p) => p.key !== mergeFrom?.key)
+                .map((p) => (
+                  <SelectItem key={p.key} value={p.key}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <p className="text-meta text-muted-foreground">
+            {mergeFrom && mergeTo ? `${mergeFrom.name} will no longer be listed; its sessions will show as ${placeTotals.find((p) => p.key === mergeTo)?.name}.` : "Dates, hours and notes stay the same."}
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setMergeFrom(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!mergeTo}
+              onClick={() => {
+                const from = mergeFrom;
+                setMergeFrom(null);
+                if (from) void mergePlaces(from, mergeTo);
+              }}
+            >
+              Merge
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </PageShell>
   );
 };

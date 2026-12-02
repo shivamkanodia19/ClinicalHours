@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Lightbulb, Shuffle } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { trackFeature } from "@/lib/tracking";
 import { overLimitBy } from "@/lib/journal/types";
@@ -32,6 +33,15 @@ function saveDraft(userId: string, value: JournalInput | null) {
 
 const isBlank = (v: JournalInput) => !v.body.trim() && !v.title.trim();
 
+/** /journal?site=<name>&date=YYYY-MM-DD&opp=<id> (from "Hours logged. Write down what you saw?") starts a new entry for that place and day. */
+function prefillFromSearch(params: URLSearchParams): JournalInput | null {
+  const site = params.get("site")?.trim().slice(0, 150) || null;
+  const date = params.get("date");
+  const validDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+  if (!site && !validDate) return null;
+  return { ...emptyInput(validDate ?? todayISO()), experience_label: site, opportunity_id: params.get("opp") || null };
+}
+
 interface JournalComposerProps {
   userId: string;
   sites: SiteOption[];
@@ -41,7 +51,12 @@ interface JournalComposerProps {
 /** Fast entry composer with a rotating reflection prompt and an autosaved local draft. */
 export function JournalComposer({ userId, sites, meaningfulCount }: JournalComposerProps) {
   const { create } = useJournalMutations();
-  const [value, setValue] = useState<JournalInput>(() => loadDraft(userId) ?? emptyInput(todayISO()));
+  const [searchParams] = useSearchParams();
+  // A half-written draft wins over the prefill, so nothing the student typed is replaced.
+  const [value, setValue] = useState<JournalInput>(() => {
+    const draft = loadDraft(userId);
+    return draft && !isBlank(draft) ? draft : prefillFromSearch(searchParams) ?? draft ?? emptyInput(todayISO());
+  });
   const [restored] = useState(() => !!loadDraft(userId));
   const [promptIdx, setPromptIdx] = useState(() => promptIndexForDay());
   const timer = useRef<number | undefined>(undefined);
