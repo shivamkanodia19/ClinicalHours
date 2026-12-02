@@ -22,6 +22,9 @@ export function HoursLogMoments({ moments, defaultOpen }: { moments: HoursLogMom
         <span className="text-meta font-normal text-muted-foreground group-open:hidden">Show</span>
         <span className="hidden text-meta font-normal text-muted-foreground group-open:inline">Hide</span>
       </summary>
+      <p className="border-t border-border px-3 py-2 text-meta text-muted-foreground">
+        Read-only here. Edit these notes in your hours log; journal exports leave them out.
+      </p>
       <ul className="divide-y divide-border border-t border-border">
         {moments.slice(0, SHOWN).map((m) => (
           <li key={m.id} className="px-3 py-2.5">
@@ -45,9 +48,9 @@ export function HoursLogMoments({ moments, defaultOpen }: { moments: HoursLogMom
           </li>
         ))}
       </ul>
-      <p className="border-t border-border px-3 py-2 text-meta text-muted-foreground">
-        {moments.length > SHOWN ? `Showing the ${SHOWN} most recent. ` : ""}Notes are edited in your hours log and are not included in journal exports.
-      </p>
+      {moments.length > SHOWN && (
+        <p className="border-t border-border px-3 py-2 text-meta text-muted-foreground">Showing the {SHOWN} most recent.</p>
+      )}
     </details>
   );
 }

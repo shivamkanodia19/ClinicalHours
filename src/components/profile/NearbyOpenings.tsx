@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CityAutocomplete } from "@/components/CityAutocomplete";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
-import { lastCheckedLabel, pickNearby, splitCityState } from "@/components/dashboard/dashboardValue";
+import { checkedOnLabel, nearestOpenings, pickNearby, splitCityState, type WithMiles } from "@/components/dashboard/dashboardValue";
+import { geocodeCity } from "@/lib/api/placeLookup";
+import { STATE_NAME_BY_ABBR, formatDistance } from "@/components/opportunities/opportunityUtils";
 import { tagBase } from "@/components/dashboard/types";
 import { toISODate } from "@/lib/tracker/rows";
 import { trackFeature } from "@/lib/tracking";
@@ -107,25 +109,43 @@ export function NearbyOpenings({ className }: { className?: string }) {
   const city = (profile?.city ?? "").trim();
   const enabled = canEdit && !!code && !!city;
 
-  const { data, isLoading: loadingRows, isError } = useQuery({
-    queryKey: ["nearby-openings", code, city.toLowerCase()],
+  // Same origin as Explore's default sort (the geocoded profile city, same query key and cache), so both screens measure
+  // from one point. The directory's own distance is measured from a city centroid and banded, so it is not used when
+  // the geocode works.
+  const originQuery = useQuery({
+    queryKey: ["geocode-city", city.toLowerCase(), code],
     enabled,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => geocodeCity(city, STATE_NAME_BY_ABBR[code!]),
+  });
+  const origin = originQuery.data ?? null;
+  const originPending = enabled && originQuery.isLoading;
+
+  const { data, isLoading: loadingRows, isError } = useQuery({
+    queryKey: ["nearby-openings", code, city.toLowerCase(), origin?.lat ?? null, origin?.lng ?? null],
+    enabled: enabled && !originPending,
     staleTime: 5 * 60_000,
-    queryFn: async (): Promise<DirectoryRow[]> => {
+    queryFn: async (): Promise<Array<WithMiles<DirectoryRow>>> => {
       const { data, error } = await supabase.rpc("mcp_search_opportunities", {
         p_state: code!,
         p_city: city,
         p_statuses: ["accepting", "rolling", "opening_soon"],
-        p_limit: 5,
+        p_limit: 25,
       });
       if (error) throw error;
       const rows = (data as { results?: DirectoryRow[] } | null)?.results;
-      const picked = pickNearby(Array.isArray(rows) ? rows : [], 3);
-      if (picked.length === 0) return [];
-      // One small lookup (3 slugs) so Save can use the same saved-state hook as the listing pages.
-      const { data: ids } = await supabase.from("opportunities").select("id, slug").in("slug", picked.map((r) => r.slug));
+      const open = pickNearby(Array.isArray(rows) ? rows : [], 25);
+      if (open.length === 0) return [];
+      // One small lookup so Save can use the same saved-state hook as the listing pages, and so each place can be
+      // measured from the origin with the same formula Explore uses.
+      const { data: ids } = await supabase.from("opportunities").select("id, slug, latitude, longitude").in("slug", open.map((r) => r.slug));
       const idBySlug = new Map((ids ?? []).map((o) => [o.slug as string, o.id as string]));
-      return picked.map((r) => ({ ...r, id: idBySlug.get(r.slug) }));
+      const coords = new Map<string, { lat: number; lng: number }>();
+      for (const o of ids ?? []) {
+        if (o.latitude != null && o.longitude != null) coords.set(o.slug as string, { lat: Number(o.latitude), lng: Number(o.longitude) });
+      }
+      return nearestOpenings(open, coords, origin, 3).map((r) => ({ ...r, id: idBySlug.get(r.slug) }));
     },
   });
 
@@ -176,7 +196,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
             }}
           />
         </div>
-      ) : loadingRows ? (
+      ) : loadingRows || originPending ? (
         <NearbySkeleton />
       ) : isError ? (
         <p className="text-ui text-muted-foreground">Could not load openings right now.</p>
@@ -190,7 +210,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
           {data.map((r) => {
             const st = STATUS_LABEL[r.application?.status ?? ""] ?? { label: "Check site", cls: "bg-muted text-foreground" };
             const applyHref = safeHref(r.application?.apply_url) ?? safeHref(r.links?.facility_website);
-            const checked = lastCheckedLabel(r.application?.checked_on, today, r.application?.stale === true);
+            const checked = checkedOnLabel(r.application?.checked_on, today, r.application?.stale === true);
             const opens = r.application?.status === "opening_soon" ? shortDate(r.application?.opens_on) : null;
             const isSaved = !!r.id && savedIds.has(r.id);
             return (
@@ -200,7 +220,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
                     {r.name}
                   </Link>
                   <p className="truncate text-meta text-muted-foreground">
-                    {r.distance_miles != null ? `${Math.round(r.distance_miles)} mi` : r.city}
+                    {formatDistance(r.miles) ?? r.city}
                     {checked ? ` · ${checked}` : ""}
                     {opens ? ` · opens ${opens}` : ""}
                   </p>

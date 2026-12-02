@@ -2,6 +2,7 @@
 
 import { addDaysISO, type TrackerRow } from "@/lib/tracker/rows";
 import { normalizeOrgName } from "@/lib/hoursMatching";
+import { haversineMiles, type LatLng } from "@/components/opportunities/opportunityUtils";
 
 // ── Near you ────────────────────────────────────────────────────────────────
 
@@ -29,6 +30,39 @@ export function pickNearby<T extends NearbyRowLike>(rows: T[], max = 3): T[] {
   return out;
 }
 
+export type WithMiles<T> = T & { miles: number | null };
+
+/**
+ * Order open places nearest first from the same origin Explore uses (the geocoded profile city) and measure each with
+ * the same haversine formula, so a place shows the same distance on the dashboard and in Explore. Places without
+ * coordinates keep the directory's order after the measured ones. With no origin the directory order is kept and the
+ * directory's own distance is used.
+ */
+export function nearestOpenings<T extends NearbyRowLike & { distance_miles?: number | null }>(
+  rows: T[],
+  coords: Map<string, LatLng>,
+  origin: LatLng | null,
+  max = 3,
+): Array<WithMiles<T>> {
+  if (!origin) return rows.slice(0, max).map((r) => ({ ...r, miles: r.distance_miles ?? null }));
+  const withMiles = rows.map((r, i) => {
+    const c = coords.get(r.slug);
+    const miles = c ? haversineMiles(origin.lat, origin.lng, c.lat, c.lng) : null;
+    return { r: { ...r, miles }, i };
+  });
+  return withMiles
+    .sort((a, b) => {
+      const am = a.r.miles;
+      const bm = b.r.miles;
+      if (am != null && bm != null) return am - bm || a.i - b.i;
+      if (am != null) return -1;
+      if (bm != null) return 1;
+      return a.i - b.i;
+    })
+    .slice(0, max)
+    .map((x) => x.r);
+}
+
 const DAY_MS = 86_400_000;
 
 /** Whole days between two YYYY-MM-DD dates (b - a), timezone-safe. */
@@ -51,6 +85,16 @@ export function lastCheckedLabel(checkedOn: string | null | undefined, today: st
   return `Checked ${when}${stale ? ", may be out of date" : ""}`;
 }
 
+/** "Checked Dec 1" (year added when it is not this year): the real date of the status check, never "today" by default. */
+export function checkedOnLabel(checkedOn: string | null | undefined, today: string, stale = false): string | null {
+  if (!checkedOn || !/^\d{4}-\d{2}-\d{2}/.test(checkedOn)) return null;
+  const [y, m, d] = checkedOn.slice(0, 10).split("-").map(Number);
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  if (m < 1 || m > 12) return null;
+  const sameYear = y === Number(today.slice(0, 4));
+  return `Checked ${MONTHS[m - 1]} ${d}${sameYear ? "" : `, ${y}`}${stale ? ", may be out of date" : ""}`;
+}
+
 /** "Dallas, Texas" (CityAutocomplete output) -> city and state. State is whatever follows the last comma. */
 export function splitCityState(value: string): { city: string; state: string } | null {
   const i = value.lastIndexOf(",");
@@ -64,13 +108,24 @@ export function splitCityState(value: string): { city: string; state: string } |
 
 const INACTIVE = new Set(["Rejected", "Archived"]);
 
-/** Up to `max` saved ClinicalHours places worth logging hours at: not closed out, accepted ones first. */
+/**
+ * Up to `max` saved ClinicalHours places worth logging hours at: not closed out, accepted ones first, then the most
+ * recently active (latest activity = newest of a follow-up/applied date or when it was saved), places with hours
+ * logged ahead of those without. `total` is every live saved place, for "Showing 3 of 4".
+ */
 export function pickSavedPlaces(rows: TrackerRow[], max = 3): TrackerRow[] {
   const live = rows.filter((r) => r.kind === "clinicalhours" && !!r.opportunityId && !INACTIVE.has(r.status));
   const rank = (r: TrackerRow) => (r.status === "Accepted" ? 0 : 1);
+  const active = (r: TrackerRow) => [r.followUp, r.appliedOn, r.createdAt].filter(Boolean).map((d) => String(d).slice(0, 10)).sort().pop() ?? "";
   return live
     .map((r, i) => ({ r, i }))
-    .sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i)
+    .sort(
+      (a, b) =>
+        rank(a.r) - rank(b.r) ||
+        Number((b.r.hours ?? 0) > 0) - Number((a.r.hours ?? 0) > 0) ||
+        active(b.r).localeCompare(active(a.r)) ||
+        a.i - b.i,
+    )
     .slice(0, max)
     .map((x) => x.r);
 }

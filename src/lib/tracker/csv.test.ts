@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Papa from "papaparse";
-import { parseDateCell, parseImport, rowsToCsv, safeCell } from "./csv";
+import { flagAlreadyTracked, parseDateCell, parseImport, rowsToCsv, safeCell } from "./csv";
 import { mergeRows } from "./rows";
 
 describe("parseDateCell", () => {
@@ -85,5 +85,17 @@ describe("rowsToCsv", () => {
     expect(back[1][0]).toBe("'=cmd");
     expect(back[1][1]).toBe("Scribe, night");
     expect(back[1][8]).toBe("3");
+  });
+});
+
+describe("flagAlreadyTracked", () => {
+  it("flags rows whose place is already in the tracker, ignoring case, punctuation and import suffixes", () => {
+    const rows = [
+      { organization_name: "Massachusetts General Hospital" },
+      { organization_name: "the Valle del Sol_502" },
+      { organization_name: "Brand New Clinic" },
+    ];
+    expect(flagAlreadyTracked(rows, ["massachusetts general hospital", "Valle del Sol", "Other"])).toEqual([true, true, false]);
+    expect(flagAlreadyTracked(rows, [])).toEqual([false, false, false]);
   });
 });

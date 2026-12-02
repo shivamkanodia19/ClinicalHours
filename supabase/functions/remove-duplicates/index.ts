@@ -86,13 +86,51 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    // Delete duplicates in batches
+    // Student data (saved places, logged hours, reviews, ...) must move to the kept listing before any delete.
+    let dryRun = false;
+    try {
+      const body = await req.json();
+      dryRun = body?.dry_run === true;
+    } catch { /* no body = real run */ }
+
+    if (dryRun) {
+      const { data: impact, error: impactError } = await supabase.rpc("admin_opportunity_student_impact", { p_ids: idsToRemove });
+      if (impactError) throw impactError;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          dry_run: true,
+          would_remove: idsToRemove.length,
+          duplicateGroups: duplicateGroups.length,
+          impact,
+        }),
+        { headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    // Merge student rows into the kept listing, one removed id at a time. An id whose merge fails is NOT deleted.
+    const moved = { saved_places: 0, hour_entries: 0 };
+    const errors: string[] = [];
+    const mergedIds: string[] = [];
+    for (const g of duplicateGroups) {
+      for (const removeId of g.remove) {
+        const { data, error: mergeError } = await supabase.rpc("merge_opportunity", { p_keep: g.keep, p_remove: removeId });
+        if (mergeError) {
+          errors.push(`Merge ${removeId} into ${g.keep} failed, not deleted: ${mergeError.message}`);
+          continue;
+        }
+        moved.saved_places += Number(data?.saved_places ?? 0);
+        moved.hour_entries += Number(data?.hour_entries ?? 0);
+        mergedIds.push(removeId);
+      }
+    }
+
+    // Delete the merged duplicates in batches
     const BATCH_SIZE = 100;
     let removed = 0;
-    const errors: string[] = [];
 
-    for (let i = 0; i < idsToRemove.length; i += BATCH_SIZE) {
-      const batch = idsToRemove.slice(i, i + BATCH_SIZE);
+    for (let i = 0; i < mergedIds.length; i += BATCH_SIZE) {
+      const batch = mergedIds.slice(i, i + BATCH_SIZE);
       const { error: deleteError } = await supabase
         .from("opportunities")
         .delete()
@@ -110,6 +148,7 @@ const handler = async (req: Request): Promise<Response> => {
         success: true,
         removed,
         duplicateGroups: duplicateGroups.length,
+        moved,
         errors: errors.length > 0 ? errors : undefined,
       }),
       { headers: { "Content-Type": "application/json", ...corsHeaders } }

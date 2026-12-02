@@ -157,7 +157,7 @@ export default function Tracker() {
               </Select>
               <div className="ml-auto flex flex-wrap items-center gap-1">
                 <AddFromClinicalHours existingOpportunityIds={existingOppIds} onAdd={actions.addSaved} />
-                <ImportButton onImport={actions.importRows} />
+                <ImportButton onImport={actions.importRows} existingNames={rows.map((r) => r.name)} />
                 <Button size="sm" variant="ghost" onClick={exportCsv} disabled={visible.length === 0}>
                   <Download className="mr-1 h-3.5 w-3.5" aria-hidden />
                   Export CSV
