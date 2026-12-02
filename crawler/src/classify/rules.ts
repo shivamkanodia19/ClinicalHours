@@ -72,7 +72,7 @@ const FUTURE_LEADS: RegExp[] = [
   // "applications are anticipated to open on December 2", "will reopen for a brief period beginning August 1"
   /\bapplications?\s+(?:\w+\s+){0,3}?(?:is|are)\s+(?:currently\s+)?(?:anticipated|expected|scheduled|planned|set)\s+to\s+(?:re)?(?:open|begin|start)(?:\s+(?:on|in|beginning|starting|from))?[\s:,]+/gi,
   /\bapplications?\s+(?:\w+\s+){0,6}?will\s+(?:re)?open\s+(?:for\s+[\w\s]{0,30}?)?(?:on|beginning|starting|from)[\s:,]+/gi,
-  /\bapplications?\s+(?:for\s+[\w\s'’-]{0,40}?)?(?:will\s+)?(?:open|reopen|be available|become available|begin|start|be accepted)s?(?:\s+(?:on|in|beginning|starting|from))?[\s:,]+/gi,
+  /\bapplications?\s+(?:for\s+[\w\s'’-]{0,40}?)?(?:will\s+)?(?:open|reopen|be available|become available|begin|start|be accepted)s?(?:\s+(?:on|in|beginning|starting|from)){0,2}[\s:,]+/gi,
 ];
 // "new volunteer applications are temporarily paused ... until January 8, 2027": a dated end of a pause is an opening date.
 const UNTIL_LEADS: RegExp[] = [
@@ -81,7 +81,7 @@ const UNTIL_LEADS: RegExp[] = [
 /** Scholarships, awards, councils and fundraisers carry dates that are not program windows. */
 const OFF_TOPIC = /scholarship|\baward|\bgrant\b|fundrais|\bgala\b|\bcouncil\b|donat|\braffle|\bfellowship\b|\bboard\s+(?:of\s+)?(?:directors|trustees|members?)\b|\bboard\s+members?\b|sheriff|\bpolice\b|law enforcement|licensed clinicians|\bvaccin/i;
 /** A "will open/reopen <time>" promise. The date is checked separately (hasUndatedFuture). */
-const UNDATED_FUTURE_RE = /\b(?:will|to)\s+(?:be\s+)?(?:re)?open(?:ed)?\s+(?:for\s+[\w\s]{0,30}?)?(?:in|by|on|mid|early|late|around|beginning|starting|this|next|spring|summer|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december)\b|\bopens?\s+(?:in|by|mid|early|late|around)\s+\w+/gi;
+const UNDATED_FUTURE_RE = /\b(?:will|to)\s+(?:be\s+)?(?:re)?open(?:ed)?\s+(?:for\s+[\w\s]{0,30}?)?(?:in|by|on|mid|early|late|around|beginning|starting|this|next|spring|summer|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december)\b|\bopens?\s+(?:in|by|mid|early|late|around)\s+\w+|\bwill\s+be\s+accepted\s+(?:beginning|starting)\s+(?:in|on)\b/gi;
 
 const PERIOD_LEADS: RegExp[] = [/\bapplication\s+(?:period|window)\s*(?:is|:|-|–|—)?\s*/gi];
 

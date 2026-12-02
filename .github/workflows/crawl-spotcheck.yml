@@ -1,0 +1,55 @@
+# Weekly accuracy spot-check (no LLM, no new secrets). Re-fetches about 25 random pages that currently back a positive status,
+# re-runs the classifier and the "is this page about this facility" check, and reports in the job summary:
+#   - status flips since the last crawl
+#   - "source page no longer about this facility"
+# Fails above the limits in crawler/src/health.ts and opens or updates ONE issue. Writes nothing to the database.
+name: Crawl accuracy spot-check
+
+on:
+  schedule:
+    - cron: "41 9 * * 3"       # Wednesdays 09:41 UTC, away from the 07:17 crawl
+  workflow_dispatch:
+    inputs:
+      sample:
+        description: "Pages to re-check (max 60)"
+        default: "25"
+
+concurrency:
+  group: crawl-spotcheck
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  spotcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CRAWLER_DATABASE_URL: ${{ secrets.CRAWLER_DATABASE_URL }}
+      CRAWLER_CONTACT: ${{ vars.CRAWLER_CONTACT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Spot-check
+        env:
+          SAMPLE: ${{ inputs.sample || '25' }}
+        run: |
+          case "$SAMPLE" in ''|*[!0-9]*) echo "::error::sample must be a positive integer"; exit 1 ;; esac
+          npx tsx crawler/scripts/spotcheck.ts --sample "$SAMPLE"
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Crawler accuracy spot-check failed"
+          body="The weekly spot-check found stale or mismatched statuses: ${RUN_URL} (the job summary lists each page). Runbook: docs/crawler/status-2026-12.md."
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty' || true)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body" || true
+          else gh issue create --title "$title" --body "$body" || true; fi

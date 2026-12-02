@@ -5,7 +5,8 @@
 import "./env.ts";                       // must stay first: loads .env.local before types.ts reads CRAWLER_CONTACT
 import { pathToFileURL } from "node:url";
 import { CLASSIFIER_VERSION, classify } from "./classify/index.ts";
-import { DryStore, emptyStats, pgDb, PgStore, type PageCheck, type PagePatch, type PageRow, type Db, type RunStats, type Store, type SystemRow } from "./db.ts";
+import { computeCoverage } from "./coverage.ts";
+import { DryStore, emptyStats, type CoverageRow, pgDb, PgStore, type PageCheck, type PagePatch, type PageRow, type Db, type RunStats, type Store, type SystemRow } from "./db.ts";
 import { discoverSystem } from "./discover.ts";
 import { extract } from "./extract.ts";
 import { hostChanged } from "./fanout.ts";
@@ -50,6 +51,7 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Prom
 }
 
 const INTO_OR_OUT_OF: AppStatus[] = ["accepting", "closed"];
+const POSITIVE: AppStatus[] = ["accepting", "opening_soon", "rolling"];
 
 export async function runCrawl(store: Store, fetcher: Fetcher, opts: RunOpts): Promise<RunStats> {
   const log = opts.log ?? (() => {});
@@ -126,6 +128,13 @@ async function crawlPhases(
   });
 }
 
+async function coverageOf(store: Store, page: PageRow, text: string, title: string): Promise<CoverageRow[] | undefined> {
+  if (!store.membersOfPage) return undefined;
+  const members = await store.membersOfPage(page.id);
+  if (!members.length) return undefined;
+  return [...computeCoverage(members, text, title, page.system_key, page.host)].map(([opportunity_id, coverage]) => ({ opportunity_id, coverage }));
+}
+
 async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats: RunStats, now: Date, log: (s: string) => void): Promise<void> {
   const sameVersion = page.classifier_version === CLASSIFIER_VERSION;
   const r = await fetcher.get(page.url, sameVersion ? { etag: page.etag, lastModified: page.last_modified } : {});
@@ -135,6 +144,7 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
       page_kind: p.page_kind ?? page.page_kind, raw_status: p.raw_status ?? page.raw_status,
       opens_on: p.opens_on ?? page.opens_on, closes_on: p.closes_on ?? page.closes_on, partner_linked: partner,
       last_changed_at: p.last_changed_at ?? page.last_changed_at, created_at: page.created_at,
+      priority: !!page.priority || POSITIVE.includes((p.raw_status ?? page.raw_status) as AppStatus),
       blocked: !!extra.blocked, not_found: !!extra.not_found,
     }, now);
   const errCheck = (error: string): PageCheck => ({
@@ -194,6 +204,8 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
   stats.fetched++;
   if (hostChanged(page.host, r.finalUrl) && page.system_key) await store.requestRediscovery(page.system_key);
   const ex = extract(r.body ?? "", r.finalUrl);
+  // Which of the facilities this page was fanned out to does it actually speak for? (see coverage.ts)
+  const coverage = await coverageOf(store, page, ex.text, ex.title);
   const hashChanged = ex.hash !== page.content_hash;
   const base: PagePatch = {
     etag: r.etag, last_modified: r.lastModified, final_url: r.finalUrl, http_status: r.status, last_fetched_at: now,
@@ -203,7 +215,7 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
   if (!hashChanged && sameVersion) {
     stats.unchanged_hash++;
     const tier = tierOf({});
-    await store.savePage(page.id, { ...base, checked_at: now, tier, next_check_at: nextCheckAt(tier, page.id, now) }, null, null);
+    await store.savePage(page.id, { ...base, checked_at: now, tier, next_check_at: nextCheckAt(tier, page.id, now) }, null, null, coverage);
     return;
   }
 
@@ -245,7 +257,7 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
     else if ((tier === 1 || page.tier === 1) && statusChanged && page.raw_status !== "unknown"
       && (INTO_OR_OUT_OF.includes(page.raw_status) || INTO_OR_OUT_OF.includes(res.status))) review = "tier1_status_change";
   }
-  await store.savePage(page.id, patch, check, review);
+  await store.savePage(page.id, patch, check, review, coverage);
   log(`  ${page.url} -> ${res.status}/${res.confidence} kind=${kind}${res.opens_on ? ` opens=${res.opens_on}` : ""}${res.closes_on ? ` closes=${res.closes_on}` : ""}${res.min_age ? ` age=${res.min_age}` : ""}${res.platform ? ` platform=${res.platform}` : ""} | ${res.evidence ?? ""} [${res.reasons.join(",")}]`);
 }
 

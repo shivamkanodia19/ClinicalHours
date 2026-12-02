@@ -40,14 +40,36 @@ describe("tool results validate against their output schemas", () => {
   it("search_opportunities", async () => {
     const out = await sc("search_opportunities", { state: "TX" });
     expect(SearchOutput.safeParse(out).success).toBe(true);
-    expect(out.results[0].application.status).toBe("rolling");
+    expect(out.results[0].application.status).toBe("opening_soon");
     expect(out.results[0].application.checked_on).toBe("2026-12-01");
-    expect(out.total).toBe(49);
+    expect(out.results[0].application.scope).toBe("facility");
+    expect(out.total).toBe(2504);
+  });
+  it("an unverified system-page status shows unknown, the check date, and the system page link labelled system-wide", async () => {
+    const out = await sc("search_opportunities", { state: "MA" });
+    const row = out.results.find((r: any) => r.application.scope === "unverified");
+    expect(row.application.status).toBe("unknown");
+    expect(row.application.evidence).toBeNull();
+    expect(row.application.apply_url).toBeNull();
+    expect(row.application.checked_on).toBe("2026-12-01");
+    expect(row.links.system_volunteer_page).toBe("https://beverlyhospital.org/volunteer");
+    const h = handlerFor(fixtureRepo);
+    const r = await rpc(h, "tools/call", { name: "search_opportunities", arguments: { state: "MA" } });
+    const text: string = r.result.content[0].text;
+    expect(text).toContain("only a system-wide page was found");
+    expect(text).toContain("system-wide volunteer page (not specific to this location)");
+  });
+  it("a facility-scope status says so in the text", async () => {
+    const r = await rpc(handlerFor(fixtureRepo), "tools/call", { name: "search_opportunities", arguments: { state: "TX" } });
+    expect(r.result.content[0].text).toContain("page about this facility");
   });
   it("get_opportunity keeps programs, per-program checked dates and the source page", async () => {
     const out = await sc("get_opportunity", { slug: "ascension-providence" });
     expect(DetailOutput.safeParse(out).success).toBe(true);
     expect(out.opportunity.programs[0].checked_on).toBe("2026-12-01");
+    expect(out.opportunity.programs[0].scope).toBe("unverified");
+    expect(out.opportunity.application.status).toBe("unknown");
+    expect(out.opportunity.links.system_volunteer_page).toBeNull();   // Ascension pages are all location pages: no generic hub to offer
   });
   it("list_upcoming_openings", async () => {
     const out = await sc("list_upcoming_openings", { limit: 5 });
@@ -58,6 +80,7 @@ describe("tool results validate against their output schemas", () => {
     const out = await sc("get_directory_stats", {});
     expect(StatsOutput.safeParse(out).success).toBe(true);
     expect(out.facilities).toBe(26025);
+    expect(out.by_status.unknown).toBeGreaterThan(25000);
   });
   it("search and fetch (deep research pair) return plain id/title/url/text JSON", async () => {
     const s = await sc("search", { query: "volunteer in TX" });
