@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  benchmarkView, completenessPercent, dedupeContacts, googleFill, groupExperiences, journeyToProfile,
+  benchmarkView, completenessPercent, dedupeContacts, googleFill, groupExperiences, applicationChoiceToProfile, applicationYearOptions,
   normalizeLinkedIn, profileUnlocks, stageForCycle, stateToCode, tallyBy, thisCycleYear, totalHours,
   type KitEntry,
 } from "./profileLogic";
@@ -22,12 +22,21 @@ describe("journey", () => {
     expect(thisCycleYear(dec)).toBe(2027);
     expect(thisCycleYear(mar)).toBe(2026);
   });
-  it("maps choices", () => {
-    expect(journeyToProfile("this", dec)).toEqual({ application_cycle: 2027, journey_stage: "applying" });
-    expect(journeyToProfile("next", dec)).toEqual({ application_cycle: 2028, journey_stage: "building" });
-    expect(journeyToProfile("later", dec)).toEqual({ application_cycle: 2029, journey_stage: "building" });
-    expect(journeyToProfile("exploring", dec)).toEqual({ application_cycle: null, journey_stage: "exploring" });
-    expect(journeyToProfile("accepted", dec)).toEqual({ application_cycle: null, journey_stage: "accepted" });
+  it("one option list: explicit years then Not sure yet and Already accepted", () => {
+    expect(applicationYearOptions(dec)).toEqual([
+      { key: "2027", label: "2027" },
+      { key: "2028", label: "2028" },
+      { key: "2029", label: "2029" },
+      { key: "2030", label: "2030" },
+      { key: "exploring", label: "Not sure yet" },
+      { key: "accepted", label: "Already accepted" },
+    ]);
+  });
+  it("maps choices to profile columns", () => {
+    expect(applicationChoiceToProfile("2027", dec)).toEqual({ application_cycle: 2027, journey_stage: "applying" });
+    expect(applicationChoiceToProfile("2029", dec)).toEqual({ application_cycle: 2029, journey_stage: "building" });
+    expect(applicationChoiceToProfile("exploring", dec)).toEqual({ application_cycle: null, journey_stage: "exploring" });
+    expect(applicationChoiceToProfile("accepted", dec)).toEqual({ application_cycle: null, journey_stage: "accepted" });
   });
   it("stage for year", () => {
     expect(stageForCycle(2027, dec)).toBe("applying");

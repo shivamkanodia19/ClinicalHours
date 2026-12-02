@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { formatPercent, hoursLabel, parseGoalInput, perWeekLabel, readHoursGoal, DEFAULT_HOURS_GOAL } from "./goals";
+import { formatDeadline, goalProgressText, paceStatus, formatPercent, hoursLabel, parseGoalInput, perWeekLabel, readHoursGoal, DEFAULT_HOURS_GOAL } from "./goals";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { splitCityState } from "@/components/onboarding/onboardingLogic";
 
@@ -27,6 +27,49 @@ describe("parseGoalInput", () => {
   });
   it("reads the default goal when nothing is stored", () => {
     expect(readHoursGoal()).toBe(DEFAULT_HOURS_GOAL);
+  });
+});
+
+describe("goal wording", () => {
+  it("non-numbers ask for a number of hours", () => {
+    expect(parseGoalInput("abc", 0)).toEqual({ ok: false, error: "Enter a number of hours" });
+    expect(parseGoalInput("", 0)).toEqual({ ok: false, error: "Enter a number of hours" });
+  });
+  it("a goal below logged hours reads as reached", () => {
+    expect(goalProgressText(5, 3)).toBe("Goal reached: 5 of 3 hours");
+    expect(goalProgressText(3, 3)).toBe("Goal reached: 3 of 3 hours");
+    expect(goalProgressText(5, 10)).toBe("5 of 10 hour goal logged (50%)");
+  });
+});
+
+describe("paceStatus", () => {
+  const now = new Date(2026, 11, 1);
+  const base = { goal: 150, applyYear: 2027, now };
+  it("is never behind at 0 recent hours", () => {
+    expect(paceStatus({ ...base, totalHours: 0, recentPace: 0 }).kind).toBe("no_recent");
+    expect(paceStatus({ ...base, totalHours: 40, recentPace: 0 }).kind).toBe("no_recent");
+  });
+  it("is behind only when the recent rate is below the needed rate", () => {
+    expect(paceStatus({ ...base, totalHours: 10, recentPace: 0.5 }).kind).toBe("behind");
+    expect(paceStatus({ ...base, totalHours: 10, recentPace: 50 }).kind).toBe("on_pace");
+  });
+  it("is not behind when current equals needed", () => {
+    const first = paceStatus({ ...base, totalHours: 10, recentPace: 1 });
+    if (first.kind === "no_recent" || first.kind === "behind" || first.kind === "on_pace") {
+      expect(paceStatus({ ...base, totalHours: 10, recentPace: first.needed }).kind).toBe("on_pace");
+      // equal at the displayed 0.1 precision
+      expect(paceStatus({ ...base, totalHours: 10, recentPace: first.needed + 0.01 }).kind).toBe("on_pace");
+    } else throw new Error("expected a pace");
+  });
+  it("needs a deadline", () => {
+    expect(paceStatus({ ...base, applyYear: null, totalHours: 10, recentPace: 1 }).kind).toBe("no_deadline");
+  });
+  it("handles a reached goal and a passed deadline", () => {
+    expect(paceStatus({ ...base, totalHours: 200, recentPace: 1 }).kind).toBe("goal_reached");
+    expect(paceStatus({ ...base, applyYear: 2026, totalHours: 10, recentPace: 1 }).kind).toBe("deadline_passed");
+  });
+  it("names the deadline date", () => {
+    expect(formatDeadline(2027)).toBe("June 1, 2027");
   });
 });
 

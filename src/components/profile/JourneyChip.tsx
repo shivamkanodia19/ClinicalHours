@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
-import { JOURNEY_CHOICES, journeyAnswered, journeyToProfile, type JourneyChoice } from "./profileLogic";
+import { applicationChoiceToProfile, applicationYearOptions, journeyAnswered } from "./profileLogic";
 import { useStudentProfile } from "./useStudentProfile";
 
 const DISMISS_KEY = "ch_journey_chip_dismissed";
@@ -34,10 +34,10 @@ export function JourneyChip({ className }: { className?: string }) {
     trackFeature("onboarding", "journey_dismissed");
   };
 
-  const answer = async (choice: JourneyChoice) => {
+  const answer = async (choice: string) => {
     if (busy) return;
     setBusy(true);
-    const patch = journeyToProfile(choice);
+    const patch = applicationChoiceToProfile(choice);
     const ok = await update(patch);
     setBusy(false);
     if (ok) trackFeature("onboarding", "journey_answered", { stage: patch.journey_stage, choice });
@@ -51,7 +51,7 @@ export function JourneyChip({ className }: { className?: string }) {
     >
       <p className="text-ui font-medium text-foreground">When are you applying?</p>
       <div className="flex flex-1 flex-wrap gap-1.5">
-        {JOURNEY_CHOICES.map((c) => (
+        {applicationYearOptions().map((c) => (
           <Button key={c.key} type="button" variant="outline" size="sm" className="h-7 px-2.5 text-meta" disabled={busy} onClick={() => answer(c.key)}>
             {c.label}
           </Button>

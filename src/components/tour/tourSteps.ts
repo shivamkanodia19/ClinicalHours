@@ -2,6 +2,8 @@ import type { DriveStep } from "driver.js";
 
 export interface TourStepOptions {
   isMobile: boolean;
+  /** Touch device (coarse pointer): no keyboard shortcut hints even on a wide screen such as a tablet. */
+  isTouch?: boolean;
 }
 
 interface StepDef {
@@ -18,7 +20,7 @@ export function isElementVisible(el: Element): boolean {
   return h.offsetParent !== null || el.getClientRects().length > 0;
 }
 
-function definitions({ isMobile }: TourStepOptions): StepDef[] {
+function definitions({ isMobile, isTouch = false }: TourStepOptions): StepDef[] {
   return [
     {
       selectors: [],
@@ -34,7 +36,7 @@ function definitions({ isMobile }: TourStepOptions): StepDef[] {
     {
       selectors: ['[data-tour="nav-search"]'],
       title: "Search from anywhere",
-      description: isMobile
+      description: isMobile || isTouch
         ? "Tap here to jump to any hospital, city or page."
         : "Press Ctrl K or Cmd K, or click here, to jump to any hospital, city or page.",
       side: "bottom",

@@ -33,33 +33,34 @@ export function thisCycleYear(now = new Date()): number {
   return now.getMonth() <= 5 ? now.getFullYear() : now.getFullYear() + 1;
 }
 
-export type JourneyChoice = "this" | "next" | "later" | "exploring" | "accepted";
+export type ApplicationChoice = string;
 
-export const JOURNEY_CHOICES: { key: JourneyChoice; label: string }[] = [
-  { key: "this", label: "This cycle" },
-  { key: "next", label: "Next year" },
-  { key: "later", label: "2+ years" },
-  { key: "exploring", label: "Just exploring" },
-  { key: "accepted", label: "Already accepted" },
-];
+/** Hint shown wherever the application year is asked, so the years are not mistaken for graduation years. */
+export const APPLICATION_YEAR_HINT =
+  "The year you plan to submit applications. Applications open around June 1 of that year. Separate from your graduation year.";
 
-export function journeyToProfile(
-  choice: JourneyChoice,
+/**
+ * One option list for every place that asks "When are you applying?" (onboarding, the dashboard prompt, Settings):
+ * explicit years, then "Not sure yet" and "Already accepted". Keys are the year as a string, "exploring" or "accepted".
+ */
+export function applicationYearOptions(now = new Date()): { key: string; label: string }[] {
+  const base = thisCycleYear(now);
+  return [
+    ...Array.from({ length: 4 }, (_, i) => ({ key: String(base + i), label: String(base + i) })),
+    { key: "exploring", label: "Not sure yet" },
+    { key: "accepted", label: "Already accepted" },
+  ];
+}
+
+/** Profile columns for a picked option. Only this choice ever sets the application year, never the graduation year. */
+export function applicationChoiceToProfile(
+  choice: ApplicationChoice,
   now = new Date(),
 ): { application_cycle: number | null; journey_stage: JourneyStage } {
-  const base = thisCycleYear(now);
-  switch (choice) {
-    case "this":
-      return { application_cycle: base, journey_stage: "applying" };
-    case "next":
-      return { application_cycle: base + 1, journey_stage: "building" };
-    case "later":
-      return { application_cycle: base + 2, journey_stage: "building" };
-    case "accepted":
-      return { application_cycle: null, journey_stage: "accepted" };
-    default:
-      return { application_cycle: null, journey_stage: "exploring" };
-  }
+  if (choice === "accepted") return { application_cycle: null, journey_stage: "accepted" };
+  const y = parseInt(choice, 10);
+  if (!Number.isFinite(y)) return { application_cycle: null, journey_stage: "exploring" };
+  return { application_cycle: y, journey_stage: stageForCycle(y, now) };
 }
 
 /** Stage implied by picking a specific cycle year in the profile editor. */

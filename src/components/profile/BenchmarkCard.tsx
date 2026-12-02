@@ -3,6 +3,7 @@ import { trackFeature } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { benchmarkView, ADVISOR_BANDS, type BenchmarkData } from "./profileLogic";
+import { formatHours, useHoursGoal } from "@/components/dashboard/goals";
 import { SignInPrompt } from "./SignInPrompt";
 import { useStudentProfile } from "./useStudentProfile";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +13,7 @@ import { cn } from "@/lib/utils";
 export function BenchmarkCard({ className }: { className?: string }) {
   const { canEdit, userId, update, isLoading: profileLoading } = useStudentProfile();
   const qc = useQueryClient();
+  const { goal } = useHoursGoal();
   const key = ["hours-benchmark", userId] as const;
 
   const { data, isLoading, isError } = useQuery({
@@ -69,7 +71,7 @@ export function BenchmarkCard({ className }: { className?: string }) {
         <div className="space-y-1">
           <p className="text-ui text-foreground">
             <span className="font-semibold tabular-nums">{view.hours}</span> hrs logged
-            {view.nextBand ? `. ${Math.max(0, view.nextBand - view.hours)} more to reach ${view.nextBand} hours.` : ". You are past every common target."}
+            {view.hours >= goal ? `. You have reached your ${goal}-hour goal.` : `. ${formatHours(goal - view.hours)} more to reach your ${goal}-hour goal.`}
           </p>
           <ul className="flex flex-wrap gap-1.5" aria-label="Common advisor targets">
             {ADVISOR_BANDS.map((b) => (
@@ -84,7 +86,7 @@ export function BenchmarkCard({ className }: { className?: string }) {
               </li>
             ))}
           </ul>
-          <p className="text-meta text-muted-foreground">Common advisor targets. Class comparison appears once enough classmates log hours.</p>
+          <p className="text-meta text-muted-foreground">These are common advisor targets, shown for reference. They are not your goal. Class comparison appears once enough classmates log hours.</p>
         </div>
       )}
     </section>

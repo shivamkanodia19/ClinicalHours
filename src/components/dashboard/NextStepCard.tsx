@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { setupProgress, setupSummary } from "./setupChecklist";
 
 interface NextStepCardProps {
   isGuest: boolean;
@@ -49,8 +50,7 @@ export function NextStepCard({
 }: NextStepCardProps) {
   const [hidden, setHidden] = useState(false);
 
-  const setupDone = [hasLocation, savedCount > 0, totalHours > 0, reflectionCount > 0];
-  const setupCount = setupDone.filter(Boolean).length;
+  const progress = setupProgress([hasLocation, savedCount > 0, totalHours > 0, reflectionCount > 0]);
 
   const step = useMemo<Step | null>(() => {
     const steps: Step[] = [];
@@ -63,6 +63,14 @@ export function NextStepCard({
         href: "/auth?mode=signup",
       });
     } else {
+      if (progress.complete)
+        steps.push({
+          id: "setup-done",
+          title: "Setup complete",
+          body: "You have a place saved, a shift logged and a journal entry started. Keep logging each shift the day you do it.",
+          cta: "Open your tracker",
+          href: "/tracker",
+        });
       if (!hasLocation)
         steps.push({
           id: "location",
@@ -116,7 +124,7 @@ export function NextStepCard({
       });
     }
     return steps.find((s) => !isDismissed(s.id)) ?? null;
-  }, [isGuest, hasLocation, savedCount, totalHours, reflectionCount, isPremium]);
+  }, [isGuest, hasLocation, savedCount, totalHours, reflectionCount, isPremium, progress.complete]);
 
   if (!step || hidden) return null;
 
@@ -140,7 +148,7 @@ export function NextStepCard({
             {step.cta}
           </Link>
           {step.setup && (
-            <span className="text-meta text-muted-foreground tabular-nums">{setupCount} of 4 setup steps done</span>
+            <span className="text-meta text-muted-foreground">{setupSummary(progress)}</span>
           )}
         </p>
       </div>

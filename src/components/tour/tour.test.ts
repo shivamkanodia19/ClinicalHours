@@ -64,6 +64,16 @@ describe("buildTourSteps", () => {
   });
 });
 
+describe("tour shortcut hint", () => {
+  it("drops the Ctrl K hint on touch devices even on a wide screen", () => {
+    document.body.innerHTML = `<button data-tour="nav-search"></button>`;
+    const touch = buildTourSteps({ isMobile: false, isTouch: true }, () => true);
+    expect(touch[2].popover?.description).not.toMatch(/Ctrl|Cmd/);
+    const desktop = buildTourSteps({ isMobile: false }, () => true);
+    expect(desktop[2].popover?.description).toMatch(/Ctrl K/);
+  });
+});
+
 describe("tour storage and auto-start rules", () => {
   beforeEach(() => stubStorage());
   afterEach(() => vi.unstubAllGlobals());

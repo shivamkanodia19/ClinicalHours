@@ -76,11 +76,12 @@ function readLocal<T extends { id: string }>(table: string): T[] {
  * (guest) hour-tracker data in localStorage is merged in for both.
  */
 export function useDashboardData() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const signedIn = !!user && !isGuest;
 
-  const [loading, setLoading] = useState(signedIn);
+  // True until the first fetch settles. Starting false would flash the empty state while auth is still resolving.
+  const [dataLoaded, setDataLoaded] = useState(false);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [dbEntries, setDbEntries] = useState<EntryRow[]>([]);
   const [applications, setApplications] = useState<DashboardApplication[]>([]);
@@ -102,10 +103,7 @@ export function useDashboardData() {
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
-    if (!signedIn || !user) {
-      setLoading(false);
-      return;
-    }
+    if (!signedIn || !user) return;
     let cancelled = false;
     const userId = user.id;
 
@@ -197,7 +195,7 @@ export function useDashboardData() {
           variant: "destructive",
         });
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setDataLoaded(true);
       }
     })();
 
@@ -329,7 +327,7 @@ export function useDashboardData() {
 
   return {
     signedIn,
-    loading: loading || profileLoading,
+    loading: authLoading || (signedIn && (!dataLoaded || profileLoading)),
     profile,
     opportunities,
     applications,
