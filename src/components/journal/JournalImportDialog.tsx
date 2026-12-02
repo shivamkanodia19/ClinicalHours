@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { trackFeature } from "@/lib/tracking";
 import { formatDisplayDate } from "@/lib/journal/dates";
+import { LlmPromptHelper } from "@/components/import/LlmPromptHelper";
+import { JOURNAL_IMPORT_PROMPT } from "@/lib/import/llmPrompts";
 import { kindFromFilename, readFileText } from "@/lib/journal/fileText";
 import {
   detectCsvMapping,
@@ -73,7 +75,7 @@ export function JournalImportDialog() {
 
   const previewPaste = () => {
     setError(null);
-    const out = splitDocument(text);
+    const out = splitDocument(text.trim().replace(/^```[a-z]*\s*\n?|\n?```\s*$/gi, ""));
     if (!out.length) {
       setError("Nothing to import yet. Paste some text first.");
       return;
@@ -210,6 +212,11 @@ export function JournalImportDialog() {
                 {error}
               </p>
             )}
+            <LlmPromptHelper
+              prompt={JOURNAL_IMPORT_PROMPT}
+              then="Paste what it gives you in the box above and press Preview."
+              feature="journal"
+            />
           </div>
         ) : (
           <div className="space-y-3">

@@ -1,6 +1,10 @@
 import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { LlmPromptHelper } from "@/components/import/LlmPromptHelper";
+import { TRACKER_IMPORT_PROMPT } from "@/lib/import/llmPrompts";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { parseImport, type ImportResult } from "@/lib/tracker/csv";
 import { formatShortDate } from "@/lib/tracker/rows";
@@ -14,6 +18,8 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
   const { toast } = useToast();
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chooser, setChooser] = useState(false);
+  const [pasted, setPasted] = useState("");
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
@@ -21,7 +27,11 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
       toast({ title: "That file is too large (1 MB max)", variant: "destructive" });
       return;
     }
-    const r = parseImport(await file.text());
+    load(await file.text());
+  };
+
+  const load = (text: string) => {
+    const r = parseImport(text.trim().replace(/^```[a-z]*\s*\n?|\n?```\s*$/gi, ""));
     if (r.missingSiteColumn) {
       toast({ title: "Couldn't find a Site column", description: "Add a header row with Site, Role, Status, Applied, Deadline, Follow-up, Contact, Hours, Notes.", variant: "destructive" });
       return;
@@ -30,6 +40,7 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
       toast({ title: "No rows to import", variant: "destructive" });
       return;
     }
+    setChooser(false);
     setResult({ ...r, rows: r.rows.slice(0, MAX_ROWS), skipped: r.skipped + Math.max(0, r.rows.length - MAX_ROWS) });
   };
 
@@ -41,6 +52,7 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
     if (n > 0) {
       toast({ title: `Imported ${n} ${n === 1 ? "row" : "rows"}` });
       setResult(null);
+      setPasted("");
     }
   };
 
@@ -58,10 +70,49 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
           e.target.value = "";
         }}
       />
-      <Button size="sm" variant="ghost" onClick={() => input.current?.click()}>
+      <Button size="sm" variant="ghost" onClick={() => setChooser(true)}>
         <Upload className="mr-1 h-3.5 w-3.5" aria-hidden />
-        Import CSV
+        Import
       </Button>
+      <Dialog open={chooser} onOpenChange={setChooser}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Import your clinics</DialogTitle>
+            <DialogDescription>
+              Upload a CSV or paste one. Columns: Site, Role, Status, Applied, Deadline, Follow-up, Contact, Hours, Notes. Only Site is required.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label htmlFor="tracker-import-text" className="mb-1 block text-sm">
+                Paste CSV
+              </Label>
+              <Textarea
+                id="tracker-import-text"
+                rows={6}
+                value={pasted}
+                onChange={(e) => setPasted(e.target.value)}
+                placeholder={"Site,Role,Status,Applied,Hours\nSt. David's Medical Center,Volunteer,Applied,2025-09-02,\nPeople's Community Clinic,Scribe,Accepted,,120"}
+                className="font-mono text-meta"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" onClick={() => load(pasted)} disabled={!pasted.trim()}>
+                Preview
+              </Button>
+              <span className="text-meta text-muted-foreground">or</span>
+              <Button type="button" size="sm" variant="outline" onClick={() => input.current?.click()}>
+                Choose a CSV file
+              </Button>
+            </div>
+            <LlmPromptHelper
+              prompt={TRACKER_IMPORT_PROMPT}
+              then="Paste the CSV it gives you in the box above and press Preview."
+              feature="tracker"
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!result} onOpenChange={(o) => !o && !busy && setResult(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>

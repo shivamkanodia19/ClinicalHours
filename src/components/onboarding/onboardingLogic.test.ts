@@ -24,7 +24,7 @@ const created = new Date(NOW.getTime() - 3 * 86_400_000).toISOString();
 const empty: OnboardingProfile = { onboarding_complete: null };
 const full: OnboardingProfile = {
   onboarding_complete: null, application_cycle: 2027, journey_stage: "building",
-  city: "Austin", state: "TX", university: "UT Austin", graduation_year: 2028,
+  city: "Austin", state: "TX", university: "UT Austin", graduation_year: 2028, heard_about: "A friend",
 };
 const input = (over: Partial<Parameters<typeof onboardingEligible>[0]> = {}) => ({
   profile: empty, userCreatedAt: created, storageFlag: null, now: NOW, ...over,
@@ -54,6 +54,10 @@ describe("onboardingEligible", () => {
     expect(onboardingEligible(input({ profile: { ...full, university: "" } }))).toBe(true);
     expect(onboardingEligible(input({ profile: { ...full, state: null } }))).toBe(true);
     expect(onboardingEligible(input({ profile: { ...full, application_cycle: null, journey_stage: null } }))).toBe(true);
+  });
+  it("still shows to a new account that has not said how it heard about us", () => {
+    expect(onboardingMissing({ ...full, heard_about: null })).toBe(true);
+    expect(onboardingDecision(input({ profile: { ...full, heard_about: null } }))).toBe("show");
   });
   it("marks a complete new profile done silently instead of showing", () => {
     expect(onboardingMissing(full)).toBe(false);

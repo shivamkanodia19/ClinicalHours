@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { CityAutocomplete } from "@/components/CityAutocomplete";
@@ -68,6 +69,8 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
   const [school, setSchool] = useState(profile.university ?? "");
   const [gradYear, setGradYear] = useState<number | null>(profile.graduation_year);
   const [savedCity, setSavedCity] = useState<string | null>(null);
+  const askHeard = !profile.heard_about;
+  const [heard, setHeard] = useState("");
 
   const years = getGraduationYears().map((y) => ({ key: y, label: String(y) }));
 
@@ -120,6 +123,11 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
       const patch: Parameters<typeof update>[0] = {};
       if (u) patch.university = u;
       if (gradYear) patch.graduation_year = gradYear;
+      const h = askHeard ? sanitizeTextInput(heard).trim().slice(0, 500) : "";
+      if (h) {
+        patch.heard_about = h;
+        patch.heard_about_at = new Date().toISOString();
+      }
       if (Object.keys(patch).length) {
         setBusy(true);
         const ok = await update(patch);
@@ -209,6 +217,21 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
                 />
               </div>
               <Chips<number> label="Graduation year" items={years} selected={gradYear} onPick={setGradYear} />
+              {askHeard && (
+                <div className="space-y-1">
+                  <Label htmlFor="ob-heard" className="text-meta font-medium text-foreground">
+                    How did you hear about ClinicalHours? <span className="font-normal text-muted-foreground">(optional)</span>
+                  </Label>
+                  <Input
+                    id="ob-heard"
+                    value={heard}
+                    onChange={(e) => setHeard(e.target.value)}
+                    maxLength={500}
+                    placeholder="A friend, my advisor, TikTok, a Google search..."
+                    className="h-10"
+                  />
+                </div>
+              )}
             </>
           )}
         </div>
