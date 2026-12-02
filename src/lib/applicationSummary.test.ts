@@ -81,9 +81,55 @@ describe("buildApplicationSummary", () => {
     expect(g[0].name).toBe("Mercy Hospital"); // oldest first
   });
 
-  it("a single session counts as one week", () => {
+  it("a single day has no weekly average (never 'hours per week = total')", () => {
     const [g] = buildApplicationSummary([e({ hours: 5 })], [], "AMCAS", today);
-    expect(g.avgPerWeek).toBe(5);
+    expect(g.avgPerWeek).toBeNull();
+    expect(groupFields(g).find((f) => f.label === "Average hours per week")?.value).toBe("");
+    // Total hours 5, then an empty weekly-average column.
+    expect(summaryToCsv([g])).toContain("Sep 2026,Sep 2026,5,,");
+  });
+
+  it("an imported total averages over the period it names (Diego: 120 h over Jan 1 to Feb 28 is not 120 a week)", () => {
+    const [g] = buildApplicationSummary(
+      [e({ organization: "Mercy Hospital", session_date: "2026-02-28", hours: 120, notes: "Imported total for Jan 1, 2026 to Feb 28, 2026" })],
+      [],
+      "CASPA",
+      today,
+    );
+    expect(g).toMatchObject({ start: "2026-01-01", end: "2026-02-28", totalHours: 120, hasImportedTotal: true });
+    // Jan 1 to Feb 28 = 59 days = 9 weeks: 120 / 9
+    expect(g.avgPerWeek).toBe(13.3);
+  });
+
+  it("a total with only one known day has no weekly average", () => {
+    const [g] = buildApplicationSummary([e({ session_date: "2026-02-28", hours: 120, notes: "Imported total for Feb 28, 2026" })], [], "CASPA", today);
+    expect(g.avgPerWeek).toBeNull();
+    expect(g.hasImportedTotal).toBe(true);
+  });
+
+  it("a total next to dated sessions spans both", () => {
+    const [g] = buildApplicationSummary(
+      [
+        e({ session_date: "2026-02-28", hours: 90, notes: "Imported total for Jan 1, 2026 to Feb 28, 2026" }),
+        e({ session_date: "2026-03-10", hours: 10 }),
+      ],
+      [],
+      "CASPA",
+      today,
+    );
+    expect(g).toMatchObject({ start: "2026-01-01", end: "2026-03-10", totalHours: 100 });
+    // Jan 1 to Mar 10 = 69 days = 10 weeks
+    expect(g.avgPerWeek).toBe(10);
+  });
+
+  it("'All places' is not a place in the place count", () => {
+    const groups = buildApplicationSummary(
+      [e({ organization: "Mercy Hospital" }), e({ organization: "All places", session_date: "2026-02-28", hours: 120, notes: "Imported total for Jan 1, 2026 to Feb 28, 2026" }), e({ organization: "Unspecified place", session_date: "2026-03-01" })],
+      [],
+      "CASPA",
+      today,
+    );
+    expect(summaryTotals(groups)).toMatchObject({ places: 1, experiences: 3 });
   });
 
   it("matches the same place typed differently and by saved id", () => {

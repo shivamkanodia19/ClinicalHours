@@ -15,7 +15,7 @@ export const DEFINITIONS = {
   visitor_to_signup_rate:
     "New signups ÷ anonymous visitors in the same range. A ratio of two counts, not a tracked per-person conversion.",
   active_students: "Distinct students (non-internal accounts) with at least one clean event in the range.",
-  returning_students: "Students with clean events on 2 or more distinct UTC days in the range.",
+  returning_students: "Students with clean events on 2 or more distinct Central-time days in the range.",
   opportunity_views:
     "Clean opportunity_viewed events (list, detail page, dialog, map). Zero before the v2 tracking call sites shipped.",
   opportunity_page_views:

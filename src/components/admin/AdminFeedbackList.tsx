@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fmtCentral } from "@/lib/analytics/centralTime";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Download } from "lucide-react";
@@ -10,7 +11,7 @@ import { FEEDBACK_KINDS, FEEDBACK_KIND_LABEL, downloadCsv, feedbackToCsv, type A
 import { adminListFeedback, adminMarkFeedbackRead } from "@/lib/feedbackApi";
 import { cn } from "@/lib/utils";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (iso: string) => fmtCentral(iso, { dateStyle: "medium", timeStyle: "short" });
 
 function Row({ r, hideStudent, onToggle, busy }: { r: AdminFeedbackRow; hideStudent?: boolean; onToggle: () => void; busy: boolean }) {
   return (

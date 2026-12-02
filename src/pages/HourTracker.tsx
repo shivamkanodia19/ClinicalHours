@@ -22,7 +22,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
-import { shouldOfferTrackerAdd } from "@/lib/hoursMatching";
+import { isGenericPlace, shouldOfferTrackerAdd } from "@/lib/hoursMatching";
+import { editOutcome } from "@/lib/hoursEditConflict";
 import { offerSurveyAfterHours } from "@/components/stickiness/hoursFollowUp";
 import { safeCell } from "@/lib/tracker/csv";
 import { offerUndo } from "@/lib/undoRemove";
@@ -46,6 +47,7 @@ import { SITE_URL } from "@/lib/site";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { cn } from "@/lib/utils";
 import { usePath } from "@/components/profile/usePath";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { UnderEighteenTip } from "@/components/path/UnderEighteenTip";
 import { fetchCareLevels, saveCareLevel } from "@/lib/careLevelData";
 import { CARE_LEVELS, applicationSystem, careLevelTotals, tracksCareLevel, type CareLevel } from "@/lib/path";
@@ -202,7 +204,9 @@ const HourTracker = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const signedIn = !!user && !isGuest;
   const path = usePath();
-  const sys = applicationSystem(path);
+  const { isLoading: profileLoading } = useStudentProfile();
+  // While the profile loads the path is unknown, and "no path" reads as AMCAS: say "your application" until it is known.
+  const sys = profileLoading ? { name: "your application", named: false } : applicationSystem(path);
   const isAmcas = sys.name === "AMCAS";
   const careTracking = signedIn && tracksCareLevel(path);
   const [careLevels, setCareLevels] = useState<Map<string, CareLevel>>(new Map());
@@ -232,6 +236,8 @@ const HourTracker = () => {
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [editing, setEditing] = useState<EnrichedLog | null>(null);
   const [reflectFor, setReflectFor] = useState<string | null>(null);
+  /** updated_at of the entry being edited, as read when the edit began (see lib/hoursEditConflict). */
+  const editStamp = useRef<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState("all");
@@ -410,7 +416,7 @@ const HourTracker = () => {
     }
   };
 
-  const handleSubmit = async (v: HourLogValues, addReflection: boolean): Promise<boolean> => {
+  const handleSubmit = async (v: HourLogValues, addReflection: boolean, overwrite = false): Promise<boolean> => {
     const isEdit = !!editing;
     if (!signedIn && wasSignedIn.current) {
       // The session ended while this form was open. Keep the dialog and its values; saving to this browser would
@@ -432,17 +438,43 @@ const HourTracker = () => {
         moment: v.notes || null,
       };
       if (isEdit && editing) {
-        const { data: updated, error } = await supabase
-          .from("experience_entries")
-          .update(payload)
-          .eq("id", editing.rawId)
-          .eq("user_id", user.id)
-          .select("id");
+        // Guard on the row's updated_at from when the edit began: another tab saving meanwhile must not be overwritten silently.
+        const stamp = overwrite ? null : editStamp.current;
+        let query = supabase.from("experience_entries").update(payload).eq("id", editing.rawId).eq("user_id", user.id);
+        if (stamp) query = query.eq("updated_at", stamp);
+        const { data: updated, error } = await query.select("id");
         if (error) {
           toast({ title: "Couldn't save changes", description: "Try again in a moment.", variant: "destructive" });
           return false;
         }
+        let stillExists: boolean | null = null;
         if (!updated || updated.length === 0) {
+          const { data: row } = await supabase.from("experience_entries").select("id").eq("id", editing.rawId).eq("user_id", user.id).maybeSingle();
+          stillExists = !!row;
+        }
+        const outcome = editOutcome(updated?.length ?? 0, !!stamp, stillExists);
+        if (outcome === "changed_elsewhere") {
+          sonnerToast.warning("This session changed in another tab.", {
+            duration: 30000,
+            description: "Reload to see the newer version, or save yours over it.",
+            action: {
+              label: "Reload",
+              onClick: () => {
+                setLogDialogOpen(false);
+                setEditing(null);
+                void loadLogs();
+              },
+            },
+            cancel: {
+              label: "Save anyway",
+              onClick: () => {
+                void handleSubmit(v, addReflection, true).then((ok) => ok && setLogDialogOpen(false));
+              },
+            },
+          });
+          return false;
+        }
+        if (outcome === "deleted") {
           // Deleted elsewhere: a silent "success" here would lose the edit.
           sonnerToast.error("This session was deleted on another device.", {
             duration: 15000,
@@ -666,7 +698,8 @@ const HourTracker = () => {
 
   const all = useMemo(() => logs ?? [], [logs]);
   const totalHours = all.reduce((s, l) => s + l.hours, 0);
-  const orgCount = new Set(all.map((l) => l.organization.toLowerCase())).size;
+  // "All places" / "Unspecified place" hold hours but are not a place.
+  const orgCount = new Set(all.filter((l) => !isGenericPlace(l.organization)).map((l) => l.organization.toLowerCase())).size;
   const last30 = useMemo(() => {
     const since = new Date();
     since.setDate(since.getDate() - 30);
@@ -697,7 +730,9 @@ const HourTracker = () => {
     return r;
   }, [all, filterType, searchQuery]);
 
-  const placeTotals = useMemo(() => groupHoursByPlace(all), [all]);
+  const allPlaceTotals = useMemo(() => groupHoursByPlace(all), [all]);
+  const placeTotals = useMemo(() => allPlaceTotals.filter((p) => !isGenericPlace(p.name)), [allPlaceTotals]);
+  const unplacedHours = useMemo(() => Math.round(allPlaceTotals.filter((p) => isGenericPlace(p.name)).reduce((s, p) => s + p.hours, 0) * 100) / 100, [allPlaceTotals]);
   const ownClinicNames = useMemo(() => trackerRows.filter((r) => r.kind === "custom").map((r) => r.name), [trackerRows]);
 
   const usedTypes = useMemo(() => new Set(all.map((l) => l.activity_type)), [all]);
@@ -849,7 +884,20 @@ const HourTracker = () => {
 
   const openEdit = (log: EnrichedLog) => {
     setEditing(log);
+    editStamp.current = null;
     setLogDialogOpen(true);
+    // The row's version when the edit begins, read now (not from the list, which may be a little stale).
+    if (log.source === "supabase" && user) {
+      void supabase
+        .from("experience_entries")
+        .select("updated_at")
+        .eq("id", log.rawId)
+        .eq("user_id", user.id)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.updated_at) editStamp.current = data.updated_at;
+        });
+    }
   };
 
   const editInitial = useMemo<Partial<HourLogValues> | null>(
@@ -1008,6 +1056,7 @@ const HourTracker = () => {
           <ShiftsToConfirmCard onChanged={() => void loadLogs()} />
           <RecurringShiftsSection
             schedules={shifts.schedules}
+            pending={shifts.pending}
             onAdd={() => {
               setEditingSchedule(null);
               setSchedulePrefill(null);
@@ -1146,6 +1195,12 @@ const HourTracker = () => {
                     </span>
                   </li>
                 ))}
+                {unplacedHours > 0 && (
+                  <li className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-ui text-muted-foreground">
+                    <span>Not tied to one place (for example an imported total)</span>
+                    <span className="tabular-nums">{formatHours(unplacedHours)} hrs</span>
+                  </li>
+                )}
               </ul>
             </details>
           </section>

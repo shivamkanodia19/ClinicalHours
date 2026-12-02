@@ -23,6 +23,7 @@ import {
 import { SEGMENT_INFO } from "@/lib/analytics/definitions";
 import { exportToCsv } from "@/lib/analytics/exportCsv";
 import { fmtDate, fmtInt, fmtNumber, fmtRelative } from "@/lib/analytics/format";
+import { centralDayOf, centralStamp } from "@/lib/analytics/centralTime";
 import { useStudentList } from "@/lib/analytics/hooks";
 
 const PAGE_SIZE = 50;
@@ -62,8 +63,8 @@ const CSV_COLUMNS: { key: keyof StudentListRow; label: string }[] = [
   { key: "university", label: "University" },
   { key: "graduation_year", label: "Graduation year" },
   { key: "state", label: "State" },
-  { key: "joined_at", label: "Joined" },
-  { key: "last_seen_at", label: "Last seen" },
+  { key: "joined_at", label: "Joined (CT)" },
+  { key: "last_seen_at", label: "Last seen (CT)" },
   { key: "segment", label: "Segment" },
   { key: "sessions_30d", label: "Sessions (30d)" },
   { key: "saves", label: "Saves" },
@@ -153,8 +154,10 @@ export default function StudentsPage() {
         toast.info("No students match these filters.");
         return;
       }
-      const stamp = new Date().toISOString().slice(0, 10);
-      exportToCsv(all, CSV_COLUMNS, `clinicalhours-students-${segment}-${stamp}.csv`);
+      const stamp = centralDayOf(new Date());
+      exportToCsv(
+        all.map((r) => ({ ...r, joined_at: centralStamp(r.joined_at), last_seen_at: centralStamp(r.last_seen_at) })),
+        CSV_COLUMNS, `clinicalhours-students-${segment}-${stamp}.csv`);
       toast.success(`Exported ${fmtInt(all.length)} students`);
     } catch (e) {
       toast.error(`Export failed: ${analyticsErrorMessage(e)}`);

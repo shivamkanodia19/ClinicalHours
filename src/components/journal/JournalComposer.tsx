@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lightbulb, Shuffle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { trackFeature } from "@/lib/tracking";
 import { overLimitBy } from "@/lib/journal/types";
 import { todayISO } from "@/lib/journal/dates";
-import { REFLECTION_PROMPTS, promptIndexForDay } from "@/lib/journal/prompts";
+import { usePath } from "@/components/profile/usePath";
+import { promptIndexForDay, reflectionPrompts } from "@/lib/journal/prompts";
 import { EntryForm } from "./EntryForm";
+import { inputFromShift } from "./startFromShift";
 import { emptyInput, useJournalMutations, type JournalInput, type SiteOption } from "./useJournal";
 
 const draftKey = (userId: string) => `clinicalhours:journal-draft:${userId}`;
@@ -47,6 +49,8 @@ export interface StartFromShift {
   key: number;
   site: string | null;
   date: string;
+  /** The shift's hours, carried into the entry so "Start from a shift" does not drop them. */
+  hours?: number | null;
 }
 
 interface JournalComposerProps {
@@ -67,9 +71,11 @@ export function JournalComposer({ userId, sites, meaningfulCount, startFrom }: J
     return draft && !isBlank(draft) ? draft : prefillFromSearch(searchParams) ?? draft ?? emptyInput(todayISO());
   });
   const [restored] = useState(() => !!loadDraft(userId));
+  const path = usePath();
+  const prompts = useMemo(() => reflectionPrompts(path), [path]);
   const [promptIdx, setPromptIdx] = useState(() => promptIndexForDay());
   const timer = useRef<number | undefined>(undefined);
-  const prompt = REFLECTION_PROMPTS[promptIdx];
+  const prompt = prompts[promptIdx % prompts.length];
 
   // Autosave the draft (debounced).
   useEffect(() => {
@@ -84,13 +90,7 @@ export function JournalComposer({ userId, sites, meaningfulCount, startFrom }: J
   useEffect(() => {
     if (!startFrom || lastStart.current === startFrom.key) return;
     lastStart.current = startFrom.key;
-    const match = sites.find((s) => s.label.toLowerCase() === (startFrom.site ?? "").toLowerCase());
-    patch({
-      entry_date: startFrom.date,
-      experience_label: match?.label ?? startFrom.site,
-      opportunity_id: match?.opportunity_id ?? null,
-      tracker_item_id: match?.tracker_item_id ?? null,
-    });
+    patch(inputFromShift(startFrom, sites));
   }, [startFrom, sites, patch]);
 
   const submit = useCallback(() => {
@@ -138,7 +138,7 @@ export function JournalComposer({ userId, sites, meaningfulCount, startFrom }: J
             </button>
             <button
               type="button"
-              onClick={() => setPromptIdx((i) => (i + 1) % REFLECTION_PROMPTS.length)}
+              onClick={() => setPromptIdx((i) => (i + 1) % prompts.length)}
               className="shrink-0 text-muted-foreground hover:text-foreground"
               aria-label="Show another prompt"
             >

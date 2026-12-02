@@ -89,11 +89,19 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
   const confirmOne = (p: PendingShift, hours?: number) =>
     withBusy([p.key], async () => {
       if (!user) return;
-      const ids = await confirmShifts(user.id, [{ shift: p, hours }]);
-      if (!ids) {
+      const res = await confirmShifts(user.id, [{ shift: p, hours }]);
+      if (!res) {
         sonner.error("Couldn't confirm that shift. Try again in a moment.");
         return;
       }
+      if (res.ids.length === 0) {
+        // Another tab or device already logged this shift.
+        setChanging(null);
+        sonner.message("That shift was already confirmed, maybe in another tab.");
+        await changed();
+        return;
+      }
+      const ids = res.ids;
       trackFeature("hours", "shift_confirmed", { changed_hours: hours != null && hours !== p.hours });
       setChanging(null);
       setJustConfirmed((j) => [...j, { entryId: ids[0], label: `${shiftDateLabel(p.date)} · ${label(p, hours)}` }]);
@@ -116,14 +124,20 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
       async () => {
         if (!user) return;
         const batch = [...pending];
-        const ids = await confirmShifts(user.id, batch.map((shift) => ({ shift })));
-        if (!ids) {
+        const res = await confirmShifts(user.id, batch.map((shift) => ({ shift })));
+        if (!res) {
           sonner.error("Couldn't confirm those shifts. Try again in a moment.");
           return;
         }
-        trackFeature("hours", "confirm_all", { count: batch.length });
+        const ids = res.ids;
+        if (ids.length === 0) {
+          sonner.message("Those shifts were already confirmed, maybe in another tab.");
+          await changed();
+          return;
+        }
+        trackFeature("hours", "confirm_all", { count: ids.length });
         offerUndo(
-          `Confirmed ${batch.length} shifts.`,
+          `Confirmed ${ids.length} ${ids.length === 1 ? "shift" : "shifts"}.`,
           async () => {
             const ok = await deleteEntries(user.id, ids);
             await changed();
@@ -259,6 +273,7 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
               <p className="min-w-0 text-ui text-foreground">
                 <span className="tabular-nums">{shiftDateLabel(p.date)}</span> · <span className="font-medium">{displayName(p.organization_name) || p.organization_name}</span> ·{" "}
                 <span className="tabular-nums">{formatHours(p.hours)} hrs</span>
+                {p.paused ? <span className="text-muted-foreground"> · paused schedule</span> : null}
               </p>
               {editing ? (
                 <form

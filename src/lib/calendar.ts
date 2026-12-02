@@ -117,7 +117,7 @@ export interface WeeklyShiftEvent {
   weekday: number;
   /** "YYYY-MM-DD" of the first occurrence (a date that falls on `weekday`). */
   firstDate: string;
-  /** "HH:MM" or "HH:MM:SS". Without it the event is all-day and the alert comes at 6 PM. */
+  /** "HH:MM" or "HH:MM:SS". Without it the event is timed at DEFAULT_SHIFT_START (5 PM). */
   startTime: string | null;
   hours: number;
   /** Last day of the recurrence, "YYYY-MM-DD", or null for no end. */
@@ -163,13 +163,23 @@ function fold(line: string): string {
   return out.join("\r\n ");
 }
 
+/** Without a start time the event is a timed one at 5 PM, so the end-of-shift alert still fires at a sensible hour. */
+export const DEFAULT_SHIFT_START = "17:00";
+
+/** False when the recurrence ends before its first date: such a file would be malformed (UNTIL before DTSTART). */
+export function weeklyShiftHasOccurrence(ev: Pick<WeeklyShiftEvent, "firstDate" | "untilDate">): boolean {
+  return !ev.untilDate || ev.untilDate.slice(0, 10) >= ev.firstDate.slice(0, 10);
+}
+
 /**
  * One repeating weekly event for a recurring shift, with an alert at the end of the shift titled
  * "Log your shift at {place}" that links to the hours page. Opening the .ics adds it to the student's own calendar.
+ * Returns "" when the schedule has no shift left (its end date is before the first date): never emits a bad file.
  */
 export function generateWeeklyShiftIcs(ev: WeeklyShiftEvent, now: Date = new Date()): string {
-  const m = /^(\d{1,2}):(\d{2})/.exec(ev.startTime ?? "");
-  const start = m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  if (!weeklyShiftHasOccurrence(ev)) return "";
+  const m = /^(\d{1,2}):(\d{2})/.exec(ev.startTime || DEFAULT_SHIFT_START);
+  const start = m ? Number(m[1]) * 60 + Number(m[2]) : 17 * 60;
   const alertTitle = `Log your shift at ${ev.place}`;
   const lines = [
     "BEGIN:VCALENDAR",
@@ -178,15 +188,12 @@ export function generateWeeklyShiftIcs(ev: WeeklyShiftEvent, now: Date = new Dat
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",
-    `UID:shift-${ev.id}@clinicalhours.com`,
+    `UID:shift-${ev.id}@clinicalhours.org`,
     `DTSTAMP:${formatDate(now)}`,
+    `DTSTART:${floating(ev.firstDate, start)}`,
+    `DTEND:${floating(ev.firstDate, start + Math.round(ev.hours * 60))}`,
   ];
-  if (start != null) {
-    lines.push(`DTSTART:${floating(ev.firstDate, start)}`, `DTEND:${floating(ev.firstDate, start + Math.round(ev.hours * 60))}`);
-  } else {
-    lines.push(`DTSTART;VALUE=DATE:${compactDate(ev.firstDate)}`, `DTEND;VALUE=DATE:${compactDate(plusDays(ev.firstDate, 1))}`);
-  }
-  const until = ev.untilDate ? (start != null ? `${compactDate(ev.untilDate)}T235959` : compactDate(ev.untilDate)) : null;
+  const until = ev.untilDate ? `${compactDate(ev.untilDate)}T235959` : null;
   lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${ICS_DAYS[ev.weekday]}${until ? `;UNTIL=${until}` : ""}`);
   lines.push(
     `SUMMARY:${escapeIcs(`Shift at ${ev.place}`)}`,
@@ -195,7 +202,7 @@ export function generateWeeklyShiftIcs(ev: WeeklyShiftEvent, now: Date = new Dat
     "BEGIN:VALARM",
     "ACTION:DISPLAY",
     `DESCRIPTION:${escapeIcs(alertTitle)}`,
-    start != null ? "TRIGGER;RELATED=END:PT0S" : "TRIGGER:PT18H",
+    "TRIGGER;RELATED=END:PT0S",
     "END:VALARM",
     "END:VEVENT",
     "END:VCALENDAR",
@@ -203,8 +210,11 @@ export function generateWeeklyShiftIcs(ev: WeeklyShiftEvent, now: Date = new Dat
   return lines.map(fold).join("\r\n");
 }
 
-export function downloadWeeklyShiftIcs(ev: WeeklyShiftEvent): void {
-  const blob = new Blob([generateWeeklyShiftIcs(ev)], { type: "text/calendar;charset=utf-8" });
+/** Downloads the .ics. Returns false (and downloads nothing) when the schedule has no shift left. */
+export function downloadWeeklyShiftIcs(ev: WeeklyShiftEvent): boolean {
+  const ics = generateWeeklyShiftIcs(ev);
+  if (!ics) return false;
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -213,4 +223,5 @@ export function downloadWeeklyShiftIcs(ev: WeeklyShiftEvent): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  return true;
 }

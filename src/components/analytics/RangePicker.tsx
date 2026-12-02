@@ -10,7 +10,7 @@ import { useAnalyticsRange } from "@/lib/analytics/range";
 import { RANGE_PRESETS, toIsoDay, parseIsoDay } from "@/lib/analytics/timeRanges";
 import { analyticsKeys } from "@/lib/analytics/hooks";
 
-/** Segmented 7D / 30D / 90D presets plus a custom UTC date range. */
+/** Segmented 7D / 30D / 90D presets plus a custom Central-time date range. */
 export function RangePicker({ showPresets = true }: { showPresets?: boolean }) {
   const { state, range, setRange, refresh } = useAnalyticsRange();
   const queryClient = useQueryClient();
@@ -70,7 +70,7 @@ export function RangePicker({ showPresets = true }: { showPresets?: boolean }) {
           <PopoverContent align="end" className="w-72 space-y-4">
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">Custom range</p>
-              <p className="text-xs text-muted-foreground">Inclusive UTC days. Compared with the same number of days before.</p>
+              <p className="text-xs text-muted-foreground">Inclusive Central-time days. Compared with the same number of days before.</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">

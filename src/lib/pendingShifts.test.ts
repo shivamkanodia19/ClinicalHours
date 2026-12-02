@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   firstOnOrAfter,
+  isScheduleEnded,
+  isShiftLogged,
   localDate,
   localMinutes,
   pendingShifts,
@@ -74,8 +76,11 @@ describe("pendingShifts", () => {
     expect(dates(r)).toEqual(["2026-11-24", "2026-12-01"]);
   });
 
-  it("paused schedules produce nothing", () => {
-    expect(pendingShifts([sched({ paused: true })], [], "2026-12-01")).toEqual([]);
+  it("paused schedules only offer shifts from the last two weeks, flagged paused", () => {
+    const out = pendingShifts([sched({ paused: true })], [], "2026-12-01");
+    expect(out.length).toBeGreaterThan(0);
+    expect(out.length).toBeLessThanOrEqual(2);
+    expect(out.every((p) => p.paused)).toBe(true);
   });
 
   it("drops dates that already have an entry for the place (name match is forgiving)", () => {
@@ -236,5 +241,32 @@ describe("labels", () => {
     expect(timeLabel(null)).toBe("");
     expect(timeToMinutes("25:00")).toBeNull();
     expect(timeToMinutes("9:05")).toBe(545);
+  });
+});
+
+describe("isScheduleEnded", () => {
+  // 2026-12-02 is a Wednesday; Lena's Tuesday shift, ended on Wed Dec 2.
+  it("a schedule ended today is ended at once (the round-5 'Ended but still listed' bug)", () => {
+    expect(isScheduleEnded({ weekday: 2, starts_on: "2026-10-01", ends_on: "2026-12-02" }, "2026-12-02")).toBe(true);
+  });
+  it("an end date before the next occurrence counts as ended", () => {
+    expect(isScheduleEnded({ weekday: 2, starts_on: "2026-10-01", ends_on: "2026-12-04" }, "2026-12-02")).toBe(true);
+  });
+  it("an end date on or after the next occurrence is still live", () => {
+    expect(isScheduleEnded({ weekday: 2, starts_on: "2026-10-01", ends_on: "2026-12-08" }, "2026-12-02")).toBe(false);
+    expect(isScheduleEnded({ weekday: 2, starts_on: "2026-10-01", ends_on: null }, "2026-12-02")).toBe(false);
+  });
+  it("a schedule that has not started yet is live when its first shift is on or before the end", () => {
+    expect(isScheduleEnded({ weekday: 2, starts_on: "2026-12-08", ends_on: "2026-12-08" }, "2026-12-02")).toBe(false);
+  });
+});
+
+describe("isShiftLogged", () => {
+  const shift = { opportunity_id: null, organization_name: "Mercy Hospital", date: "2026-12-01" };
+  it("is true for an entry on the same date at the same place", () => {
+    expect(isShiftLogged(shift, [entry("2026-12-01", "mercy hospital")])).toBe(true);
+  });
+  it("is false for another date or another place", () => {
+    expect(isShiftLogged(shift, [entry("2026-11-24"), entry("2026-12-01", "St Luke's")])).toBe(false);
   });
 });
