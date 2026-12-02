@@ -163,13 +163,13 @@ export function SearchDemo({ className }: { className?: string }) {
   const data = CITIES[city];
 
   return (
-    <figure ref={rootRef} className={cn("w-full", className)}>
-      <div
-        aria-hidden="true"
-        onPointerEnter={() => setHovered(true)}
-        onPointerLeave={() => setHovered(false)}
-        className="select-none overflow-hidden rounded-lg border border-border bg-surface shadow-lg"
-      >
+    <figure
+      ref={rootRef}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      className={cn("w-full overflow-hidden rounded-lg border border-border bg-surface shadow-lg", className)}
+    >
+      <div aria-hidden="true" className="select-none">
         <div className="flex h-14 items-center gap-3 border-b border-border px-4 md:px-5">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="flex min-w-0 flex-1 items-center text-body text-foreground">
@@ -187,7 +187,7 @@ export function SearchDemo({ className }: { className?: string }) {
               transition={{ duration: 0.32, ease: EASE }}
               className={cn(
                 "flex h-[4.25rem] items-center gap-3 border-b border-border px-4 last:border-b-0 md:h-[4.75rem] md:px-5",
-                i === 3 && "max-sm:hidden",
+                i >= 2 && "max-sm:hidden",
               )}
             >
               <div className="min-w-0 flex-1">
@@ -199,8 +199,11 @@ export function SearchDemo({ className }: { className?: string }) {
           ))}
         </ul>
       </div>
-      <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-meta text-muted-foreground">
-        <span>Example results. Each status is read from the program's own site, with the date we checked.</span>
+      <figcaption className="flex flex-wrap items-center border-t border-border px-4 py-2.5 md:px-5 justify-between gap-x-4 gap-y-1 text-meta text-muted-foreground">
+        <span>
+          Example results. Each status is read from the program's own site
+          <span className="max-sm:hidden">, with the date we checked</span>.
+        </span>
         {!reduce && (
           <button
             type="button"

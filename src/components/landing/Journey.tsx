@@ -237,8 +237,8 @@ export function Journey({ steps }: { steps: JourneyStep[] }) {
               "py-10 first:pt-0",
               reduce
                 ? "lg:grid lg:grid-cols-12 lg:items-center lg:gap-x-12 lg:py-14"
-                : "lg:flex lg:min-h-[50vh] lg:flex-col lg:justify-center lg:py-0",
-              !reduce && i === steps.length - 1 && "lg:min-h-[40vh]",
+                : "lg:flex lg:min-h-[32vh] lg:flex-col lg:justify-center lg:py-0",
+              !reduce && i === steps.length - 1 && "lg:min-h-[26vh]",
             )}
           >
             <div className={reduce ? "lg:col-span-5" : undefined}>

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { FaqList } from "@/components/seo/SeoParts";
 import { useSiteStats } from "@/components/marketing/useSiteStats";
 import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
+import { BackgroundHeroVideo, type BackgroundClip } from "@/components/media/BackgroundHeroVideo";
 import { SearchDemo } from "@/components/landing/SearchDemo";
 import { Journey, type JourneyStep } from "@/components/landing/Journey";
 import { DrawnRule } from "@/components/landing/demoParts";
@@ -23,6 +24,9 @@ import { cn } from "@/lib/utils";
 /* ------------------------------------------------------------------------- */
 /* Content                                                                    */
 /* ------------------------------------------------------------------------- */
+
+/** Footage for the hero frame: hospital atrium, color-graded and dimmed at encode time (public/media/old-2.*). */
+const HERO_BACKGROUND: BackgroundClip = { name: "old-2", description: "People crossing a sunlit hospital atrium" };
 
 const POPULAR_SEARCHES = ["Houston, TX", "Los Angeles, CA", "Chicago, IL"];
 
@@ -266,11 +270,18 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
   return (
     <section
       aria-labelledby="hero-title"
-      className="pb-10 pt-[calc(var(--nav-height)+1.75rem)] md:pb-24 md:pt-[calc(var(--nav-height)+4.5rem)]"
+      className="pb-8 pt-[calc(var(--nav-height)+0.75rem)] md:pb-24 md:pt-[calc(var(--nav-height)+3rem)]"
     >
-      <div className="container grid grid-cols-[minmax(0,1fr)] items-center gap-8 md:gap-10 lg:grid-cols-12 lg:gap-x-14">
-        <div className="lg:col-span-6">
-          <h1 id="hero-title" className="font-display text-display font-medium text-foreground">
+      <div className="container grid grid-cols-[minmax(0,1fr)] gap-6 md:gap-8 lg:grid-cols-12 lg:items-center lg:gap-x-14 lg:gap-y-0">
+        {/* Footage, framed. Text never sits on it; the example sheet below overlaps its lower edge. */}
+        <div className="relative isolate h-24 overflow-hidden rounded-lg border border-border sm:h-44 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:h-auto lg:min-h-[38rem] lg:self-stretch">
+          <BackgroundHeroVideo clip={HERO_BACKGROUND} />
+        </div>
+        <div className="lg:col-span-6 lg:col-start-1 lg:row-start-1">
+          <h1
+            id="hero-title"
+            className="font-display text-display font-medium text-foreground max-sm:text-[2.25rem] max-sm:leading-[1.08]"
+          >
             Find clinical volunteering near you. Track every hour.
           </h1>
           <p className="mt-5 max-w-[34rem] text-body-lg text-muted-foreground md:mt-6">
@@ -290,13 +301,12 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
             )}
           </p>
         </div>
-        <div className="lg:col-span-6">
-          <SearchDemo />
-        </div>
+        <SearchDemo className="z-10 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:-ml-10 lg:mb-8 lg:w-[84%] lg:self-end lg:justify-self-start" />
       </div>
     </section>
   );
 }
+
 /* ------------------------------------------------------------------------- */
 /* Answer block: a short, quotable definition for readers and answer engines  */
 /* ------------------------------------------------------------------------- */
