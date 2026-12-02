@@ -11,8 +11,10 @@ import { Badge } from "@/components/ui/badge";
 import { useOpportunityCount } from "@/hooks/useOpportunityCount";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { absoluteUrl } from "@/lib/site";
+import { MAP_AVAILABLE } from "@/lib/mapbox";
 
-const FREE_TOOLS = TOOLS.filter((t) => t.tier !== "premium");
+// Don't advertise the map while it can't render.
+const FREE_TOOLS = TOOLS.filter((t) => t.tier !== "premium" && (t.id !== "map" || MAP_AVAILABLE));
 const PREMIUM_TOOLS = TOOLS.filter((t) => t.tier === "premium");
 
 const DESCRIPTION =

@@ -358,7 +358,7 @@ const HOME_FAQS: Faq[] = [
   },
   {
     q: "How do I find clinical volunteering near me?",
-    a: "Search your city or ZIP on ClinicalHours. Results are sorted by distance and show whether each hospital, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
+    a: "Search your city or ZIP on ClinicalHours. Add your city, ZIP code or location and results sort by distance; otherwise they are A to Z. Each one shows whether, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
   },
   {
     q: "Does ClinicalHours show if a hospital is accepting volunteers?",

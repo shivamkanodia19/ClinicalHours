@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { logger } from "@/lib/logger";
+import { MAP_AVAILABLE } from "@/lib/mapbox";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
@@ -140,8 +141,16 @@ const ImmersiveMap = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SelectedDetail | null>(null);
 
+  // The map can't render without a valid token (or if Mapbox rejects it). Don't download 26k points for nothing,
+  // and don't leave "Loading sites…" on screen under the fallback message.
+  const [mapDown, setMapDown] = useState(!MAP_AVAILABLE);
+
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (!MAP_AVAILABLE) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -334,7 +343,14 @@ const ImmersiveMap = () => {
         </Button>
       </div>
       <p className="text-ui text-muted-foreground" aria-live="polite">
-        {loading ? (
+        {mapDown ? (
+          <>
+            The map is unavailable right now.{" "}
+            <Link to="/opportunities" className="link">
+              Browse the list
+            </Link>
+          </>
+        ) : loading ? (
           "Loading sites…"
         ) : (
           <>
@@ -387,8 +403,15 @@ const ImmersiveMap = () => {
           disabled={saved.pendingIds.has(selected.id)}
           aria-pressed={saved.savedIds.has(selected.id)}
           aria-label={saved.savedIds.has(selected.id) ? "Remove from saved" : "Save"}
+          title={saved.savedIds.has(selected.id) ? "Saved" : "Save"}
         >
-          {saved.savedIds.has(selected.id) ? <BookmarkCheck className="text-primary" strokeWidth={1.75} /> : <Bookmark strokeWidth={1.75} />}
+          {saved.pendingIds.has(selected.id) ? (
+            <Loader2 className="animate-spin" />
+          ) : saved.savedIds.has(selected.id) ? (
+            <BookmarkCheck className="text-primary" strokeWidth={1.75} />
+          ) : (
+            <Bookmark strokeWidth={1.75} />
+          )}
         </Button>
         <Button asChild>
           <Link to={opportunityPath(selected)} state={{ from: "map" }}>
@@ -423,6 +446,7 @@ const ImmersiveMap = () => {
           selectedId={selectedId}
           onSelect={handleSelect}
           center={near}
+          onUnavailable={() => setMapDown(true)}
           fitKey={fitKey}
           padding={{ top: 64, right: 64, bottom: 64, left: 64 }}
         />

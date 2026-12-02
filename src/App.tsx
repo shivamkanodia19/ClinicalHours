@@ -3,7 +3,7 @@ import type React from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { HelmetProvider } from "react-helmet-async";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -169,6 +169,12 @@ function ApplyRedirect() {
   return <Navigate to={slug ? `/opportunities/${slug}` : "/opportunities"} replace />;
 }
 
+/** /explore is an alias for /opportunities; keep the query string (?q=Houston) and hash. */
+function ExploreRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={`/opportunities${search}${hash}`} replace />;
+}
+
 function AppContent() {
   return (
     <>
@@ -199,7 +205,7 @@ function AppContent() {
               <Route path="/my-applications" element={<Navigate to="/tracker" replace />} />
               <Route path="/unsubscribe" element={<Unsubscribe />} />
               <Route path="/map" element={<MapView />} />
-              <Route path="/explore" element={<Navigate to="/opportunities" replace />} />
+              <Route path="/explore" element={<ExploreRedirect />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/connect" element={<Connect />} />

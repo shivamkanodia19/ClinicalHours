@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, List, Loader2, LocateFixed, Map as MapIcon, Search, X } from "lucide-react";
 import { Callout, EmptyState, PageHeader, PageShell, RowList } from "@/components/layout";
@@ -11,6 +12,10 @@ import { HospitalCard, HospitalCardSkeleton } from "@/components/HospitalCard";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import { useOpportunitySearch, type OpportunityFilters } from "@/components/opportunities/useOpportunitySearch";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { stateToCode } from "@/components/profile/profileLogic";
+import { geocodeCity, geocodeZip } from "@/lib/api/placeLookup";
+import { MAP_AVAILABLE } from "@/lib/mapbox";
 import {
   DEFAULT_RADIUS,
   OPPORTUNITY_TYPES,
@@ -22,6 +27,8 @@ import {
   formatLocation,
   opportunityPath,
   parseNear,
+  parseZip,
+  resolveNear,
   typeLabel,
 } from "@/components/opportunities/opportunityUtils";
 import { supabase } from "@/integrations/supabase/client";
@@ -75,13 +82,55 @@ const Opportunities = () => {
   const radiusParam = Number(params.get("radius"));
   const radius = (RADIUS_OPTIONS as readonly number[]).includes(radiusParam) ? radiusParam : DEFAULT_RADIUS;
   const q = (params.get("q") ?? "").slice(0, 100);
-  const view = params.get("view") === "map" ? "map" : "list";
+  const sortAz = params.get("sort") === "az";
+  // Set when the map turns out to be unusable at runtime (rejected token), so its entry points disappear.
+  const [mapDown, setMapDown] = useState(false);
+  const mapOk = MAP_AVAILABLE && !mapDown;
+  const view = mapOk && params.get("view") === "map" ? "map" : "list";
+
+  // A ZIP in the search box sorts by distance from that ZIP. There is no ZIP column, so geocode it.
+  const zip = parseZip(q);
+  const zipQuery = useQuery({
+    queryKey: ["geocode-zip", zip],
+    enabled: !!zip && !near,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => geocodeZip(zip!),
+  });
+  const zipLoc = zip && !near ? (zipQuery.data ?? null) : null;
+  const zipFailed = !!zip && !near && !zipQuery.isLoading && !zipLoc;
+
+  // Signed-in students with a saved city get distance order from it by default.
+  const { profile, canEdit, isLoading: profileLoading } = useStudentProfile();
+  const homeCode = stateToCode(profile?.state);
+  const homeCity = (profile?.city ?? "").trim();
+  const wantsHome = canEdit && !near && !zip && !stateCode && !sortAz;
+  const homeQuery = useQuery({
+    queryKey: ["geocode-city", homeCity.toLowerCase(), homeCode],
+    enabled: wantsHome && !!homeCity && !!homeCode,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => geocodeCity(homeCity, STATE_NAME_BY_ABBR[homeCode!]),
+  });
+  const homeLoc = wantsHome ? (homeQuery.data ?? null) : null;
+  const { near: sortFrom, kind: nearKind } = resolveNear({ urlNear: near, zip, zipLoc, homeLoc, stateCode, sortAz });
+  const homeLabel = homeCity && homeCode ? `${homeCity}, ${homeCode}` : "";
+  // Hold the first query until we know where to sort from, so the list doesn't reshuffle.
+  const originPending =
+    (!!zip && !near && zipQuery.isLoading) ||
+    (wantsHome && (profileLoading || (!!homeCity && !!homeCode && homeQuery.isLoading)));
 
   const filters: OpportunityFilters = useMemo(
-    () => ({ q, type, state: near ? "" : stateCode, near, radius }),
-    // near is a fresh object per render; key on its string form
+    () => ({
+      q: zipLoc ? "" : q,
+      type,
+      state: sortFrom ? "" : stateCode,
+      near: sortFrom,
+      radius: nearKind === "home" ? null : radius,
+    }),
+    // sortFrom is a fresh object per render; key on its coordinates
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [q, type, stateCode, params.get("near"), radius],
+    [q, type, stateCode, sortFrom?.lat, sortFrom?.lng, nearKind, radius, zipLoc],
   );
   const filterKey = JSON.stringify(filters);
   const hasFilters = Boolean(q || type || stateCode || near);
@@ -124,7 +173,7 @@ const Opportunities = () => {
   }, [searchInput, q, updateParams]);
 
   // ── Data ───────────────────────────────────────────────────────────
-  const { results, total, loading, loadingMore, hasMore, error, loadMore, retry } = useOpportunitySearch(filters);
+  const { results, total, loading, loadingMore, hasMore, error, loadMore, retry } = useOpportunitySearch(filters, !originPending);
   const { ensure, gate } = useAccountGate();
   const { user, isGuest } = useAuth();
   const hasTabBar = !!user || isGuest;
@@ -154,7 +203,7 @@ const Opportunities = () => {
   const [showMapPref, setShowMapPref] = useState(readMapPref);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const mapVisible = isDesktop ? showMapPref : view === "map";
+  const mapVisible = mapOk && (isDesktop ? showMapPref : view === "map");
   const selected = results.find((r) => r.id === selectedId) ?? null;
 
   useEffect(() => setSelectedId(null), [filterKey]);
@@ -244,13 +293,15 @@ const Opportunities = () => {
   );
 
   // ── Copy ───────────────────────────────────────────────────────────
+  const sortOrigin = nearKind === "zip" ? `ZIP ${zip}` : "you";
   const countLabel = (() => {
-    if (loading && !results.length) return "Searching…";
-    if (near) return `${results.length}${hasMore ? "+" : ""} within ${radius} mi of you`;
+    if ((loading || originPending) && !results.length) return "Searching…";
+    if (sortFrom && nearKind !== "home") return `${results.length}${hasMore ? "+" : ""} within ${radius} mi of ${sortOrigin}`;
+    if (nearKind === "home") return `${results.length}${hasMore ? "+" : ""} ${results.length === 1 && !hasMore ? "place" : "places"}`;
     const n = total ?? results.length;
     return `${n.toLocaleString()} ${n === 1 ? "place" : "places"}`;
   })();
-  const sortLabel = near ? "Nearest first" : "A to Z";
+  const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : "A to Z";
   const activeFilterCount = [q, type, near ? "near" : stateCode].filter(Boolean).length;
 
   const headline = stateCode
@@ -258,7 +309,7 @@ const Opportunities = () => {
     : "Find a hospital, clinic or hospice that takes student volunteers";
 
   const mapPoints = results;
-  const splitWithMap = isDesktop && showMapPref;
+  const splitWithMap = mapOk && isDesktop && showMapPref;
 
   return (
     <PageShell contained={false} footer={view !== "map" || isDesktop} mainClassName="!pb-24 md:!pb-12">
@@ -373,12 +424,12 @@ const Opportunities = () => {
               </Select>
             </div>
 
-            <div className={cn("flex gap-2 lg:flex-col lg:gap-2", near ? "shrink-0" : "min-w-0 flex-[1.4] lg:flex-none")}>
+            <div className={cn("flex gap-2 lg:flex-col lg:gap-2", near || zipLoc ? "shrink-0" : "min-w-0 flex-[1.4] lg:flex-none")}>
               <span className="mb-[-0.125rem] hidden text-ui font-medium text-foreground lg:block">Location</span>
-              {near ? (
+              {near || zipLoc ? (
                 <div className="flex shrink-0 items-center gap-1 rounded-md border border-border-strong bg-primary-soft pl-3 text-ui text-foreground">
                   <LocateFixed className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                  <span className="whitespace-nowrap">Near you</span>
+                  <span className="whitespace-nowrap">{near ? "Near you" : `Near ${zip}`}</span>
                   <Select value={String(radius)} onValueChange={setRadius}>
                     <SelectTrigger className="h-9 w-[5.75rem] border-0 bg-transparent px-2 shadow-none" aria-label="Search radius">
                       <SelectValue />
@@ -393,9 +444,9 @@ const Opportunities = () => {
                   </Select>
                   <button
                     type="button"
-                    onClick={clearNear}
+                    onClick={near ? clearNear : () => { setSearchInput(""); lastPushedQ.current = ""; updateParams({ q: null }); }}
                     className="ml-auto mr-1 inline-flex h-7 w-7 items-center justify-center rounded-sm hover:bg-accent"
-                    aria-label="Stop searching near your location"
+                    aria-label={near ? "Stop searching near your location" : "Clear ZIP code"}
                   >
                     <X className="h-4 w-4" strokeWidth={1.75} />
                   </button>
@@ -439,6 +490,7 @@ const Opportunities = () => {
               <span className="font-semibold text-foreground tabular-nums">{countLabel}</span>
               {!loading && results.length > 0 && <span> · {sortLabel}</span>}
             </p>
+            {mapOk && (
             <div
               role="group"
               aria-label="Map"
@@ -462,7 +514,52 @@ const Opportunities = () => {
                 </button>
               ))}
             </div>
+            )}
           </div>
+
+          {zipFailed && (
+            <p className="mb-3 text-ui text-muted-foreground">
+              We couldn't find ZIP {zip}. Try a city name instead, or check the digits.
+            </p>
+          )}
+          {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (
+            <p className="mb-3 text-meta text-muted-foreground">
+              Sorted A to Z. To sort by distance, use your location, enter a ZIP code
+              {canEdit && !homeCity ? (
+                <>
+                  , or{" "}
+                  <Link to="/settings" className="link">
+                    add your city
+                  </Link>
+                </>
+              ) : !canEdit ? ", or sign in and add your city" : ""}
+              .
+            </p>
+          )}
+          {nearKind === "home" && (
+            <p className="mb-3 text-meta text-muted-foreground">
+              Nearest to {homeLabel}, from your profile.{" "}
+              <button
+                type="button"
+                onClick={() => updateParams({ sort: "az" })}
+                className="text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]"
+              >
+                Sort A to Z
+              </button>
+            </p>
+          )}
+          {sortAz && !sortFrom && (
+            <p className="mb-3 text-meta text-muted-foreground">
+              Sorted A to Z.{" "}
+              <button
+                type="button"
+                onClick={() => updateParams({ sort: null })}
+                className="text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]"
+              >
+                Sort by distance
+              </button>
+            </p>
+          )}
 
           {hasFilters && (
             <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -505,7 +602,7 @@ const Opportunities = () => {
               description="Try a nearby city, a wider radius, or drop a filter."
               action={
                 <>
-                  {near && radius < 250 && (
+                  {sortFrom && nearKind !== "home" && radius < 250 && (
                     <Button
                       variant="outline"
                       onClick={() => setRadius(String(RADIUS_OPTIONS.find((r) => r > radius) ?? 250))}
@@ -585,11 +682,12 @@ const Opportunities = () => {
                 selectedId={selectedId}
                 hoveredId={hoveredId}
                 onSelect={handleMapSelect}
-                center={near}
+                center={nearKind === "home" ? null : sortFrom}
+                onUnavailable={() => setMapDown(true)}
                 fitKey={`${filterKey}|${results.length > 0 ? results[0].id : ""}`}
               />
             </Suspense>
-            {near && hasMore && (
+            {sortFrom && hasMore && (
               <div className="pointer-events-none absolute left-3 top-3 rounded-sm border border-border bg-background px-2 py-1 text-meta text-muted-foreground">
                 Showing the <span className="tabular-nums">{results.length}</span> nearest
               </div>
@@ -600,7 +698,7 @@ const Opportunities = () => {
       </div>
 
       {/* ── Mobile list/map toggle ───────────────────────────────── */}
-      {!isDesktop && (
+      {!isDesktop && mapOk && (
         <div
           className="pointer-events-none fixed inset-x-0 z-40 flex justify-center"
           style={{ bottom: hasTabBar ? "calc(56px + 1rem + env(safe-area-inset-bottom))" : "calc(1.25rem + env(safe-area-inset-bottom))" }}

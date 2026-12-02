@@ -22,6 +22,7 @@ import { ScrollSteps, type ScrollStep } from "@/components/landing/ScrollSteps";
 import { hasStoredSession } from "@/components/marketing/storedSession";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SUPPORT_EMAIL, HOME_LAST_UPDATED } from "@/lib/site";
 import { trackOpportunitySearch } from "@/lib/tracking";
+import { MAP_AVAILABLE } from "@/lib/mapbox";
 import { cn } from "@/lib/utils";
 import logoMark from "@/assets/logo.png";
 
@@ -38,7 +39,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "How do I find clinical volunteering near me?",
-    a: "Search your city or ZIP on ClinicalHours. Results are sorted by distance and show whether each hospital, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
+    a: "Search your city or ZIP on ClinicalHours. Add your city, ZIP code or location and results sort by distance; otherwise they are A to Z. Each one shows whether each hospital, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
   },
   {
     q: "Does ClinicalHours show if a hospital is accepting volunteers?",
@@ -82,7 +83,7 @@ const STEPS: {
 }[] = [
   {
     title: "Search your city",
-    body: "Closest first, with application links.",
+    body: "Add your city or ZIP to sort by distance, with application links.",
     screen: PRODUCT_SCREENS.search,
     link: { to: "/opportunities", label: "Search opportunities" },
   },
@@ -90,7 +91,7 @@ const STEPS: {
     title: "Save and apply",
     body: "Track who you contacted and what they said.",
     screen: PRODUCT_SCREENS.detail,
-    link: { to: "/map", label: "Or browse the map" },
+    link: MAP_AVAILABLE ? { to: "/map", label: "Or browse the map" } : { to: "/opportunities", label: "Search opportunities" },
   },
   {
     title: "Log each shift",
@@ -286,9 +287,11 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
             <Link to="/opportunities?tour=1" className="link text-ui">
               Take a 30-second tour
             </Link>
-            <Link to="/map" className="link text-ui">
-              Or browse the map
-            </Link>
+            {MAP_AVAILABLE && (
+              <Link to="/map" className="link text-ui">
+                Or browse the map
+              </Link>
+            )}
           </div>
         </div>
         <div className="lg:col-span-5 lg:justify-self-end">
