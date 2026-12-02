@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { identify, initTracking, trackPageView } from "@/lib/tracking";
+import { recordSignupContext } from "@/lib/signupContext";
 
 /**
  * Records exactly one page_view per pathname change, after auth has resolved
@@ -25,7 +26,9 @@ export default function PageViewTracker() {
   useEffect(() => {
     if (!isReady) return;
     identify(userId);
-  }, [isReady, userId]);
+    // Catch-up for sign-ups that had no session at sign-up time (email accounts that verify first). Only recent accounts.
+    if (user) void recordSignupContext(user);
+  }, [isReady, userId, user]);
 
   useEffect(() => {
     if (!isReady) return;

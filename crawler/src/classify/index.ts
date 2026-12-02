@@ -2,6 +2,7 @@
 import { extractRequirements } from "./requirements.ts";
 import type { ClassifyResult, ClosedReason, Confidence, Link, ProgramKind } from "../types.ts";
 import { extractAge } from "./age.ts";
+import { applyGuards } from "./guards.ts";
 import { bestApplyLink, detectPlatforms, PLATFORM_SIGNALS, platformOfUrl } from "./platforms.ts";
 import { evidenceFor, findSignals, isInjection, sentenceSpans, hasLiveApplyInstruction, hasUndatedFuture, type Signal } from "./rules.ts";
 
@@ -73,6 +74,10 @@ function platformTextSignals(url: string, text: string): Signal[] {
 
 // ---------------------------------------------------------------- classify
 export function classify(text: string, url: string, links: Link[], fetchedOn: string, title = ""): ClassifyResult {
+  return applyGuards(classifyCore(text, url, links, fetchedOn, title), url, fetchedOn);
+}
+
+function classifyCore(text: string, url: string, links: Link[], fetchedOn: string, title: string): ClassifyResult {
   const spans = sentenceSpans(text);
   const signals = [...findSignals(text, fetchedOn), ...platformTextSignals(url, text)];
   const of = (k: Signal["kind"]) => signals.filter((s) => s.kind === k);

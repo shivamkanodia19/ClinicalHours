@@ -5,7 +5,7 @@ name: Crawl
 
 on:
   schedule:
-    - cron: "17 7 * * *"        # 07:17 UTC daily, off-peak minute (tiers need about 570 fetches a day)
+    - cron: "17 7 * * *"        # 07:17 UTC daily, off-peak minute. Daily, not weekly: see "Schedule decision" in docs/crawler/status-2026-12.md (about 530 pages a day, cap 700)
   workflow_dispatch:
     inputs:
       limit:

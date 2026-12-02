@@ -42,7 +42,7 @@ User-Agent: `ClinicalHoursBot/1.0 (+https://www.clinicalhours.org/bot; <contact>
    - `age.ts`: `min_age` only when exactly one age (13-21) appears; several are noted in `evidence`.
    - Decision order: FUTURE date => `opening_soon` (conflicts with a plain OPEN phrase); OPEN => `accepting` (`rolling` if a rolling phrase and no deadline); CLOSED => `closed`; CLOSED with OPEN or ROLLING => `unknown` + review `conflict`; ROLLING phrase => `rolling` high; platform only => `rolling` medium; else `unknown`/`low`. A bare "Apply Now" is never an OPEN signal. Evidence <= 200 chars, dropped if it matches the injection deny-list (a status without a safe quote becomes `unknown`).
 7. Write: one transaction per page (`pages` update, `page_checks` only on hash change / status change / error, `review_queue`). `manual_lock` pages never get status columns overwritten.
-8. Schedule (`scheduler.ts`), all day-aligned: Tier 1 daily (opening within 21 days, accepting closing within 14 days, partner), Tier 2 twice weekly (student/teen/shadowing), Tier 3 weekly by `id % 7` shard, Tier 4 monthly (unchanged 12+ weeks, blocked, not found).
+8. Schedule (`scheduler.ts`), all day-aligned: Priority pages (saved by students or currently positive) are fetched first and at least weekly except on blocked hosts; then Tier 1 daily (opening within 21 days, accepting closing within 14 days, partner), Tier 2 twice weekly (student/teen/shadowing), Tier 3 weekly by `id % 7` shard, Tier 4 monthly (unchanged 12+ weeks, blocked, not found).
 
 ## Tables (migration `20261202000010_crawl_schema.sql`)
 

@@ -1,0 +1,955 @@
+{
+"note": "96-listing sample (95 usable) re-read by an AI reader on 2026-12-02; judgments, not ground truth. No page text stored.",
+"rows": [
+{
+"slug": "addison-gilbert-hospital",
+"state": "MA",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "apla-health-3741-s-la-brea-los-angeles",
+"state": "CA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "apla-health-and-wellness-center-baldwin-hills-los-angeles",
+"state": "CA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "apla-health-and-wellness-long-beach-center",
+"state": "CA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "bayridge-hospital",
+"state": "MA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "bladen-county-hospital",
+"state": "NC",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "boston-medical-center",
+"state": "MA",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "boston-medical-center---east-newton-campus",
+"state": "MA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "cape-fear-valley-health-hoke-hospital",
+"state": "NC",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "coordinated-health-orthopedic-hospital",
+"state": "PA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "elica-health-centers-arden-arcade-sacramento",
+"state": "CA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "elliot-hospital-city-of-manchester",
+"state": "NH",
+"stored": "accepting",
+"mine": "rolling",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "forsyth-medical-center",
+"state": "NC",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "froedtert-mem-luth-hospital-chw",
+"state": "WI",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "froedtert-pleasant-prairie-hospital",
+"state": "WI",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "highsmith-rainey-memorial-hospital",
+"state": "NC",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "hillsboro-medical-center",
+"state": "OR",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "tuality-community-hospital",
+"state": "OR",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "holy-cross-germantown-hospital",
+"state": "MD",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "insight-hospital-medical-center",
+"state": "IL",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "lehigh-valley-hospital-hazleton",
+"state": "PA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "lehigh-valley-hospitalschuylkill-e-norwegian-street",
+"state": "PA",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "mequon-health-center",
+"state": "WI",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "new-hanover-regional-medical-center-orthopedic-hospital",
+"state": "NC",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "northeast-hospital-corporation---beverly-campus",
+"state": "MA",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "rowan-regional-medical-center",
+"state": "NC",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "the-childrens-institute",
+"state": "PA",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "the-elliot-at-rivers-edge",
+"state": "NH",
+"stored": "accepting",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "yuma-regional-medical-center",
+"state": "AZ",
+"stored": "accepting",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "huntsville-memorial-hospital",
+"state": "TX",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "university-of-texas-southwestern-medical-center",
+"state": "TX",
+"stored": "closed",
+"mine": "closed",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "baystate-brightwood-health-center-springfield",
+"state": "MA",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "boone-hospital-center",
+"state": "MO",
+"stored": "closed",
+"mine": "opening_soon",
+"verdict": "stored_underclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "community-health-centers-riverside-burlington",
+"state": "VT",
+"stored": "closed",
+"mine": "closed",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "cook-childrens-northeast",
+"state": "TX",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "unclear",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "hennepin-county-catholic-charities-higher-ground-minneapolis",
+"state": "MN",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "hospital-for-sick-children-pediatric-center",
+"state": "DC",
+"stored": "closed",
+"mine": "closed",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "mercy-family-medicine-of-tipton",
+"state": "IA",
+"stored": "closed",
+"mine": "closed",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "pekin-memorial-hospital",
+"state": "IL",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "unclear",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "broken"
+},
+{
+"slug": "saint-catherine-of-sienna-medical-center",
+"state": "NY",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "saint-nicholas-hospital",
+"state": "WI",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "valley-medical-center",
+"state": "WA",
+"stored": "closed",
+"mine": "closed",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "villa-coronado-convalescent-dpsnf",
+"state": "CA",
+"stored": "closed",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "altru-hospital",
+"state": "ND",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "bayhealth-kent-general",
+"state": "DE",
+"stored": "opening_soon",
+"mine": "opening_soon",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "carrollton-regional-medical-center",
+"state": "TX",
+"stored": "opening_soon",
+"mine": "opening_soon",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "broken"
+},
+{
+"slug": "childrens-of-alabama",
+"state": "AL",
+"stored": "opening_soon",
+"mine": "opening_soon",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "dayton-childrens-hospital",
+"state": "OH",
+"stored": "opening_soon",
+"mine": "opening_soon",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "johnston-memorial-hospital",
+"state": "VA",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "wrong_place"
+},
+{
+"slug": "mariners-hospital",
+"state": "FL",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "wrong_place"
+},
+{
+"slug": "mount-nittany-medical-center",
+"state": "PA",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "pullman-regional-hospital",
+"state": "WA",
+"stored": "opening_soon",
+"mine": "accepting",
+"verdict": "stored_underclaims",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "saints-medical-center",
+"state": "MA",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "texas-health-presbyterian-hospital-allen",
+"state": "TX",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "unicoi-county-hospital",
+"state": "TN",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "wrong_place"
+},
+{
+"slug": "wellstar-douglas-hospital",
+"state": "GA",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "west-kendall-baptist-hospital",
+"state": "FL",
+"stored": "opening_soon",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "wrong_place"
+},
+{
+"slug": "parkland-memorial-hospital",
+"state": "TX",
+"stored": "rolling",
+"mine": "rolling",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "st-vincent-doctors-hospital",
+"state": "AR",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "university-of-arkansas-medical-sciences-medical-center",
+"state": "AR",
+"stored": "rolling",
+"mine": "rolling",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "altamed-general-pediatrics-childrens-hospital-los-angeles",
+"state": "CA",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "baptist-memorial-hospital---tipton",
+"state": "TN",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "wrong_place"
+},
+{
+"slug": "bay-area-med-ctr",
+"state": "WI",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "depaul-community-health-centers-algiers-new-orleans",
+"state": "LA",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "stored_overclaims",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "east-morgan-county-hospital",
+"state": "CO",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "unreachable",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "morgan-county-arh-hospital",
+"state": "KY",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "sanford-hillsboro-medical-center",
+"state": "ND",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "sentara-rmh-medical-center",
+"state": "VA",
+"stored": "rolling",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "wrong_place"
+},
+{
+"slug": "shepherd-center",
+"state": "GA",
+"stored": "rolling",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "university-of-cincinnati-cancer-center-radiotherapy",
+"state": "OH",
+"stored": "rolling",
+"mine": "rolling",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "waverly-municipal-hospital",
+"state": "IA",
+"stored": "rolling",
+"mine": "accepting",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "yes",
+"apply_link": "yes"
+},
+{
+"slug": "abbeville-area-medical-center",
+"state": "SC",
+"stored": "unknown",
+"mine": "rolling",
+"verdict": "stored_underclaims",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "arise-austin-medical-center",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "arkansas-heart-hospital",
+"state": "AR",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "aspire-behavioral-health-of-conroe",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "austin-lakes-hospital",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "brenham-state-supported-living-center",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "bricolage-behavioral-health",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "danbury-hospital",
+"state": "CT",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "eugene-j-towbin-healthcare-center",
+"state": "AR",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "nexus-specialty-hospital-shenandoah-campus",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "saline-co-medical-center",
+"state": "AR",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "st-joseph-bryan",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "texas-health-presbyterian-hospital-flower-mound",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "yes",
+"apply_link": "none"
+},
+{
+"slug": "the-hospital-at-westlake-medical-center",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "united-methodist-behavioral-health-systems",
+"state": "AR",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "own_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "chi-health-schuyler",
+"state": "NE",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "east-texas-medical-center-rehabilitation-hospital",
+"state": "TX",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "genesis-family-health-care-center-and-medical-clinic-garden-city",
+"state": "KS",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "high-plains-wiley-clinic",
+"state": "CO",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "north-east-medical-services-san-bruno-avenue-san-francisco",
+"state": "CA",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "yes"
+},
+{
+"slug": "northern-nevada-hiv-outpatient-program-education-and-services-change-point-reno",
+"state": "NV",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+},
+{
+"slug": "regional-medical-center-of-hopkins-county",
+"state": "KY",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "unreachable",
+"status_from": "system_page",
+"page_about": "unknown",
+"apply_link": "none"
+},
+{
+"slug": "sun-river-health-inwood-health-center-bronx",
+"state": "NY",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "match",
+"status_from": "system_page",
+"page_about": "system_wide",
+"apply_link": "none"
+},
+{
+"slug": "western-maryland-center",
+"state": "MD",
+"stored": "unknown",
+"mine": "unknown",
+"verdict": "wrong_place",
+"status_from": "system_page",
+"page_about": "no",
+"apply_link": "none"
+}
+]
+}

@@ -8,8 +8,19 @@ import { TrendChart } from "@/components/analytics/TrendChart";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RankedListing } from "@/lib/analytics/api";
 import { fmtDate, fmtInt, fmtPct, fmtRelative, safeRatio } from "@/lib/analytics/format";
-import { activationSteps, fillRows, listingStatusLabel, signupsByWeek, type FillRow, type SignupBucket } from "@/lib/analytics/growth";
-import { useChartGaps, useGrowth, useListingHealth, useProductUsage } from "@/lib/analytics/hooks";
+import {
+  activationSteps,
+  breakdownRows,
+  fillRows,
+  groupFeatureActions,
+  listingStatusLabel,
+  signupsByWeek,
+  week2Headline,
+  type BreakdownRow,
+  type FillRow,
+  type SignupBucket,
+} from "@/lib/analytics/growth";
+import { useChartGaps, useGrowth, useGrowthBreakdown, useListingHealth, useProductUsage } from "@/lib/analytics/hooks";
 import { useAnalyticsRange } from "@/lib/analytics/range";
 
 const FEATURES: { key: string; label: string; note: string }[] = [
@@ -40,6 +51,63 @@ const fillCols: BarListColumn<FillRow>[] = [
   { key: "n", label: "Students", value: (r) => r.filled, hideOnMobile: true },
 ];
 
+const pct = (v: number | null) => fmtPct(v, 0);
+
+/** One row per segment: how many signed up, then the share who reached each step. Sample sizes stay visible. */
+function BreakdownTable({ rows, firstHeader }: { rows: BreakdownRow[]; firstHeader: string }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            <th scope="col" className="px-1 pb-1 text-left font-medium">{firstHeader}</th>
+            <th scope="col" className="px-2 pb-1 text-right font-medium">Signed up</th>
+            <th scope="col" className="px-2 pb-1 text-right font-medium">Onboarded</th>
+            <th scope="col" className="px-2 pb-1 text-right font-medium">Saved</th>
+            <th scope="col" className="px-2 pb-1 text-right font-medium">Hours</th>
+            <th scope="col" className="px-2 pb-1 text-right font-medium">Journal</th>
+            <th scope="col" className="px-2 pb-1 text-right font-medium">Back 7d+</th>
+            <th scope="col" className="px-1 pb-1 text-right font-medium">Week 2</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} className="border-t border-border/60">
+              <th scope="row" className="px-1 py-2 text-left font-normal text-foreground">{r.label}</th>
+              <td className="px-2 py-2 text-right tabular-nums">{fmtInt(r.signedUp)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{pct(r.onboarded)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{pct(r.saved)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{pct(r.hours)}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{pct(r.journal)}</td>
+              <td className="px-2 py-2 text-right tabular-nums" title={`Out of ${fmtInt(r.returnedEligible)} signed up 7+ days ago`}>{pct(r.returned)}</td>
+              <td className="px-1 py-2 text-right tabular-nums" title={`Out of ${fmtInt(r.week2Eligible)} signed up 14+ days ago`}>{pct(r.week2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function FeatureGroupRows({ feature, uses, actions }: { feature: string; uses: number; actions: { action: string; count: number; users: number }[] }) {
+  return (
+    <>
+      <tr className="border-t border-border/60 bg-muted/30">
+        <th scope="row" className="px-5 py-1.5 text-left font-medium text-foreground">{feature}</th>
+        <td className="px-2 py-1.5 text-right tabular-nums">{fmtInt(uses)}</td>
+        <td className="px-5 py-1.5" />
+      </tr>
+      {actions.map((a) => (
+        <tr key={a.action}>
+          <td className="py-1 pl-9 pr-2 text-left text-muted-foreground">{a.action}</td>
+          <td className="px-2 py-1 text-right tabular-nums">{fmtInt(a.count)}</td>
+          <td className="px-5 py-1 text-right tabular-nums text-muted-foreground">{fmtInt(a.users)}</td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
 function listingName(r: RankedListing) {
   if (!r.name) return "Unknown listing";
   const where = [r.city, r.state].filter(Boolean).join(", ");
@@ -50,6 +118,8 @@ export default function GrowthPage() {
   const { range } = useAnalyticsRange();
   const growth = useGrowth(range);
   const usage = useProductUsage(range);
+  const breakdown = useGrowthBreakdown(range);
+  const week2 = week2Headline(breakdown.data?.segments ?? []);
   const listings = useListingHealth();
   const gaps = useChartGaps();
   const g = growth.data;
@@ -71,7 +141,16 @@ export default function GrowthPage() {
         description="Who signed up, how far they got, what they use, and whether the listings are healthy. Test and staff accounts are excluded."
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <KpiCard
+          label="Returned in week 2"
+          loading={!breakdown.data}
+          value={fmtPct(week2.rate, 0)}
+          current={null}
+          previous={null}
+          definition="Of students who signed up in the range at least 14 days ago: the share who did anything signed in (a sign-in, a tracked event, a save, an hours entry or a journal entry) between 7 and 14 days after signing up. Tracked events do not exist for 2026-10-30 to 11-24, so October sign-ups are understated."
+          sub={breakdown.data ? `${fmtInt(week2.returned)} of ${fmtInt(week2.eligible)} eligible students` : undefined}
+        />
         <KpiCard
           label="New signups"
           loading={!g}
@@ -108,6 +187,30 @@ export default function GrowthPage() {
           definition="Students who answered the optional signup question. The question is recent, so compare against students who joined since it launched, not all students."
           sub={g ? `${fmtInt(g.heard_about.students_since_launch)} students joined since it launched` : undefined}
         />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ReportCard
+          title="Funnel by sign-up method"
+          info="The same steps as the activation funnel, one row per sign-in method. Google is the account's sign-in provider. Shares are of the students who signed up in the range; 'Back 7d+' and 'Week 2' only count students old enough (hover for the denominator). Read small rows as a hint, not a result."
+          description="Google vs email, students signed up in this range"
+          bodyClassName="px-4 pb-4 pt-4"
+        >
+          <ReportState query={breakdown} skeleton={<BodySkeleton rows={3} />}>
+            {(d) => <BreakdownTable rows={breakdownRows(d.segments, "method")} firstHeader="Method" />}
+          </ReportState>
+        </ReportCard>
+
+        <ReportCard
+          title="Funnel by entry page"
+          info="Where the student first landed on the site, before signing up (first touch, recorded once per browser). Only accounts created after first-touch capture shipped have one; everyone else is 'Not recorded'. Listing page = /opportunities/<place>; State or city hub = /clinical-volunteering/...; Guide = /guides/...."
+          description="First page the student saw"
+          bodyClassName="px-4 pb-4 pt-4"
+        >
+          <ReportState query={breakdown} skeleton={<BodySkeleton rows={4} />}>
+            {(d) => <BreakdownTable rows={breakdownRows(d.segments, "entry")} firstHeader="Entry page" />}
+          </ReportState>
+        </ReportCard>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -191,6 +294,32 @@ export default function GrowthPage() {
                       </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            )}
+          </ReportState>
+        </ReportCard>
+
+        <ReportCard
+          title="Feature actions"
+          info="Every product action students trigger, grouped by feature and action, from tracked tool_used events in the range (students only, bots and staff excluded). New features appear here as soon as they send an event; nothing to configure."
+          description="Uses and distinct students per action"
+          bodyClassName="px-0 pb-2"
+        >
+          <ReportState query={usage} skeleton={<div className="px-5 pb-3"><BodySkeleton rows={6} /></div>} isEmpty={(d) => d.actions.length === 0}>
+            {(d) => (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-muted-foreground">
+                    <th scope="col" className="px-5 pb-1 text-left font-medium">Feature / action</th>
+                    <th scope="col" className="px-2 pb-1 text-right font-medium">Uses</th>
+                    <th scope="col" className="px-5 pb-1 text-right font-medium">Students</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groupFeatureActions(d.actions).map((g) => (
+                    <FeatureGroupRows key={g.feature} feature={g.feature} uses={g.uses} actions={g.actions} />
+                  ))}
                 </tbody>
               </table>
             )}
