@@ -31,11 +31,9 @@ import type { AuthField, FieldErrors, HospitalOption } from "@/components/auth/t
 import { SUPPORT_EMAIL } from "@/lib/site";
 import { RESET_PAUSED_COPY, SIGN_IN_FAILED_COPY, resetOutcome, signupEmailCopy } from "@/lib/email/clientLogic";
 import { sendVerificationEmail } from "@/lib/email/sendVerification";
+import { markSignupTracked, oauthReturnKind, recordSignupContext, wasSignupTracked } from "@/lib/signupContext";
 
 type AuthMode = "signin" | "signup";
-
-/** A Google user created this recently is treated as a new sign-up. */
-const NEW_USER_WINDOW_MS = 2 * 60 * 1000;
 
 const emailField = z.string().trim().email({ message: "Enter a valid email address." }).max(255);
 const fieldSchemas: Record<AuthField, z.ZodTypeAny> = {
@@ -211,19 +209,29 @@ const Auth = () => {
     if (first) document.getElementById(`${prefix}-${first === "fullName" ? "name" : first}`)?.focus();
   };
 
-  const trackOAuthReturn = (user: { id: string; created_at?: string }) => {
-    let pending: string | null = null;
+  const trackOAuthReturn = (user: { id: string; created_at?: string; app_metadata?: Record<string, unknown> }) => {
+    let pending = false;
     try {
-      pending = sessionStorage.getItem(OAUTH_PENDING_KEY);
+      pending = !!sessionStorage.getItem(OAUTH_PENDING_KEY);
       sessionStorage.removeItem(OAUTH_PENDING_KEY);
     } catch {
       /* storage unavailable */
     }
-    if (!pending) return;
-    const created = user.created_at ? Date.parse(user.created_at) : NaN;
-    const isNew = Number.isFinite(created) && Date.now() - created < NEW_USER_WINDOW_MS;
-    if (isNew) trackSignupCompleted("google");
-    else trackLogin(user.id, "google");
+    const providers = Array.isArray(user.app_metadata?.providers) ? (user.app_metadata?.providers as string[]) : [];
+    const kind = oauthReturnKind({
+      pending,
+      createdAtMs: user.created_at ? Date.parse(user.created_at) : NaN,
+      nowMs: Date.now(),
+      isGoogle: user.app_metadata?.provider === "google" || providers.includes("google"),
+      alreadyTracked: wasSignupTracked(user.id),
+    });
+    if (kind === "signup") {
+      trackSignupCompleted("google");
+      markSignupTracked(user.id);
+      void recordSignupContext(user);
+    } else if (kind === "login") {
+      trackLogin(user.id, "google");
+    }
   };
 
   /** After Google sign-in, fill a blank name/avatar from Google's profile. Never blocks or asks anything. */
@@ -577,6 +585,7 @@ const Auth = () => {
         const convertedFromGuest = isGuest;
         logAuthEvent("signup", { email: validatedData.email });
         trackSignupCompleted(isHospitalSignup ? "hospital" : "email");
+        void recordSignupContext(data.user); // no-op without a session; PageViewTracker retries after the first sign-in
         await migrateGuestDataToUser(userId, { convertedFromGuest });
 
         if (isHospitalSignup) {

@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CityPrompt } from "@/components/profile/NearbyOpenings";
 import { normalizePath, PATH_CHOICES, type Path } from "@/lib/path";
-import { sanitizeTextInput } from "@/lib/inputValidation";
+import { HeardAboutField } from "@/components/feedback/HeardAboutField";
+import { EMPTY_HEARD, encodeHeard, type HeardValue } from "@/lib/heardAbout";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { useSetupCard, type SetupAnswers, type SetupCardState } from "./useSetupCard";
@@ -23,7 +23,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   const path = chosen ?? normalizePath(profile?.pre_med_track);
   const [picked, setPicked] = useState<SetupAnswers>({ path: false, city: false });
   const [savedCity, setSavedCity] = useState<string | null>(null);
-  const [heard, setHeard] = useState("");
+  const [heard, setHeard] = useState<HeardValue>(EMPTY_HEARD);
   const askHeard = !compact && !!profile && !profile.heard_about;
   const closing = useRef(false);
 
@@ -32,7 +32,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   const finish = async (status: "done" | "skipped") => {
     if (closing.current) return;
     closing.current = true;
-    const h = askHeard ? sanitizeTextInput(heard).trim().slice(0, 500) : "";
+    const h = askHeard ? encodeHeard(heard) : null;
     if (h) await update({ heard_about: h, heard_about_at: new Date().toISOString() });
     close(status, picked);
   };
@@ -49,7 +49,8 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
     <section
       aria-labelledby={headingId}
       onKeyDown={(e) => {
-        if (e.key === "Escape") void finish("skipped");
+        // Escape inside the open "How did you hear" list only closes the list.
+        if (e.key === "Escape" && !(e.target as HTMLElement).closest?.('[role="listbox"]')) void finish("skipped");
       }}
       className={cn(
         "rounded-lg border border-border bg-surface",
@@ -121,18 +122,11 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
       </div>
 
       {askHeard && (
-        <div className="mt-3 space-y-1">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Label htmlFor={heardId} className="text-meta font-normal text-muted-foreground">
             How did you hear about us? (optional)
           </Label>
-          <Input
-            id={heardId}
-            value={heard}
-            onChange={(e) => setHeard(e.target.value)}
-            maxLength={500}
-            placeholder="A friend, my advisor, TikTok, Google..."
-            className="h-9 max-w-md"
-          />
+          <HeardAboutField id={heardId} value={heard} onChange={setHeard} />
         </div>
       )}
 

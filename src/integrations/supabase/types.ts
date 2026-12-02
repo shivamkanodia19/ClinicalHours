@@ -3367,6 +3367,101 @@ export type Database = {
           },
         ]
       }
+      shift_schedules: {
+        Row: {
+          activity_type: string
+          care_level: string | null
+          created_at: string
+          ends_on: string | null
+          hours: number
+          id: string
+          opportunity_id: string | null
+          organization_name: string
+          paused: boolean
+          start_time: string | null
+          starts_on: string
+          user_id: string
+          weekday: number
+        }
+        ComputedFields: never
+        Insert: {
+          activity_type?: string
+          care_level?: string | null
+          created_at?: string
+          ends_on?: string | null
+          hours: number
+          id?: string
+          opportunity_id?: string | null
+          organization_name: string
+          paused?: boolean
+          start_time?: string | null
+          starts_on?: string
+          user_id: string
+          weekday: number
+        }
+        Update: {
+          activity_type?: string
+          care_level?: string | null
+          created_at?: string
+          ends_on?: string | null
+          hours?: number
+          id?: string
+          opportunity_id?: string | null
+          organization_name?: string
+          paused?: boolean
+          start_time?: string | null
+          starts_on?: string
+          user_id?: string
+          weekday?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedules_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities_with_ratings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_skips: {
+        Row: {
+          schedule_id: string
+          shift_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          schedule_id: string
+          shift_date: string
+        }
+        Update: {
+          schedule_id?: string
+          shift_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_skips_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       student_applications: {
         Row: {
           applicant_email: string | null

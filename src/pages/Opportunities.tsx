@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SearchMissAsk } from "@/components/feedback/SearchMissAsk";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -629,6 +630,7 @@ const Opportunities = () => {
               ))}
             </RowList>
           ) : !results.length ? (
+            <>
             <EmptyState
               title={
                 q
@@ -662,6 +664,11 @@ const Opportunities = () => {
                 </>
               }
             />
+            <SearchMissAsk
+              query={q}
+              filters={{ type, state: stateCode, near: Boolean(near), radius: near ? radius : null }}
+            />
+            </>
           ) : (
             <>
               <RowList

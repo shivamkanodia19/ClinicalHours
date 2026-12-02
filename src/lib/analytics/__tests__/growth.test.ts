@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationSteps, fillRows, listingStatusLabel, signupsByWeek, weekStart } from "../growth";
+import { activationSteps, breakdownRows, fillRows, groupFeatureActions, listingStatusLabel, signupsByWeek, week2Headline, weekStart } from "../growth";
 
 describe("growth helpers", () => {
   it("weekStart returns the UTC Monday", () => {
@@ -50,6 +50,58 @@ describe("growth helpers", () => {
     });
     expect(rows.map((r) => r.label)).toEqual(["Name", "GPA", "LinkedIn"]);
     expect(rows[1].rate).toBeCloseTo(0.4);
+  });
+
+  const seg = (dim: "all" | "method" | "entry", key: string, o: Partial<Record<string, number>> = {}) => ({
+    dim,
+    key,
+    signed_up: 0,
+    onboarded: 0,
+    saved: 0,
+    hours: 0,
+    journal: 0,
+    returned_eligible: 0,
+    returned: 0,
+    week2_eligible: 0,
+    week2_returned: 0,
+    ...o,
+  });
+
+  it("breakdownRows gives Google then email with shares, and zero rows instead of NaN", () => {
+    const rows = breakdownRows(
+      [seg("method", "email", { signed_up: 10, saved: 2, week2_eligible: 5, week2_returned: 1 }), seg("method", "google", { signed_up: 20, saved: 1 })],
+      "method",
+    );
+    expect(rows.map((r) => r.label)).toEqual(["Google", "Email and password"]);
+    expect(rows[0].saved).toBeCloseTo(0.05);
+    expect(rows[1].saved).toBeCloseTo(0.2);
+    expect(rows[1].week2).toBeCloseTo(0.2);
+    expect(rows[0].week2).toBeNull();
+    expect(breakdownRows([], "method").every((r) => r.signedUp === 0 && r.saved === null)).toBe(true);
+  });
+
+  it("breakdownRows keeps entry types in fixed order, drops empty ones, always shows 'Not recorded'", () => {
+    const rows = breakdownRows(
+      [seg("entry", "not_recorded", { signed_up: 90 }), seg("entry", "home", { signed_up: 6 }), seg("entry", "listing", { signed_up: 3 }), seg("entry", "guide", { signed_up: 0 })],
+      "entry",
+    );
+    expect(rows.map((r) => r.key)).toEqual(["listing", "home", "not_recorded"]);
+    expect(breakdownRows([], "entry").map((r) => r.key)).toEqual(["not_recorded"]);
+  });
+
+  it("week2Headline reads the 'all' segment", () => {
+    expect(week2Headline([seg("all", "all", { week2_eligible: 40, week2_returned: 6 })])).toEqual({ returned: 6, eligible: 40, rate: 0.15 });
+    expect(week2Headline([])).toEqual({ returned: 0, eligible: 0, rate: null });
+  });
+
+  it("groupFeatureActions groups any feature/action strings, busiest first, with no allow-list", () => {
+    const groups = groupFeatureActions([
+      { tool: "hours", action: "import_completed", count: 2, users: 2 },
+      { tool: "brand_new", action: "x", count: 9, users: 4 },
+      { tool: "hours", action: "import_opened", count: 5, users: 3 },
+    ]);
+    expect(groups.map((g) => [g.feature, g.uses])).toEqual([["brand_new", 9], ["hours", 7]]);
+    expect(groups[1].actions.map((a) => a.action)).toEqual(["import_opened", "import_completed"]);
   });
 
   it("listingStatusLabel falls back to the raw status", () => {

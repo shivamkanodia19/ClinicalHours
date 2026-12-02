@@ -49,6 +49,15 @@ import { usePath } from "@/components/profile/usePath";
 import { UnderEighteenTip } from "@/components/path/UnderEighteenTip";
 import { fetchCareLevels, saveCareLevel } from "@/lib/careLevelData";
 import { CARE_LEVELS, applicationSystem, careLevelTotals, tracksCareLevel, type CareLevel } from "@/lib/path";
+import { ScheduleDialog, type SchedulePrefill } from "@/components/shifts/ScheduleDialog";
+import { RecurringShiftsSection } from "@/components/shifts/RecurringShiftsSection";
+import { ShiftsToConfirmCard } from "@/components/shifts/ShiftsToConfirmCard";
+import { useShifts } from "@/components/shifts/useShifts";
+import { ApplicationSummaryDialog } from "@/components/hours/ApplicationSummaryDialog";
+import { updateSchedule, type ShiftSchedule } from "@/lib/shiftSchedules";
+import { localDate, weekdayOf } from "@/lib/pendingShifts";
+import { buildApplicationSummary, type SummaryEntry, type SummaryGroup } from "@/lib/applicationSummary";
+import { normalizeOrgName } from "@/lib/hoursMatching";
 
 interface ActivityLog {
   id: string;
@@ -215,6 +224,12 @@ const HourTracker = () => {
   const { rows: trackerRows } = useTrackerRows();
   const [logDialogOpen, setLogDialogOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const shifts = useShifts();
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState<ShiftSchedule | null>(null);
+  const [schedulePrefill, setSchedulePrefill] = useState<SchedulePrefill | null>(null);
+  const [scheduleSource, setScheduleSource] = useState("hours_page");
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [editing, setEditing] = useState<EnrichedLog | null>(null);
   const [reflectFor, setReflectFor] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -353,6 +368,29 @@ const HourTracker = () => {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, isReady, trackedLoaded, trackedOpportunities]);
 
+  // /hours?schedule=1 opens the weekly-shift form (dashboard card, tracker "Accepted" offer).
+  // &opp=<opportunity id> or &org=<name> preselects the place; &src= says where the student came from.
+  useEffect(() => {
+    if (searchParams.get("schedule") !== "1") return;
+    const opp = searchParams.get("opp");
+    // Wait for auth, the saved-places list and the shift tables, so the form opens once and can save.
+    if (!isReady || !trackedLoaded) return;
+    if (signedIn && shifts.loading) return;
+    const org = searchParams.get("org");
+    const next = new URLSearchParams(searchParams);
+    ["schedule", "opp", "org", "src"].forEach((k) => next.delete(k));
+    setSearchParams(next, { replace: true });
+    if (!signedIn) {
+      sonnerToast.message("Sign in to set up a weekly shift.", { action: { label: "Sign in", onClick: () => navigate("/auth?redirect=/hours") } });
+      return;
+    }
+    if (!shifts.available) return;
+    setEditingSchedule(null);
+    setSchedulePrefill(opp && trackedOpportunities.some((t) => t.id === opp) ? { opportunity_id: opp } : org ? { organization: org.slice(0, 150) } : null);
+    setScheduleSource(searchParams.get("src") || (opp || org ? "tracker_accepted" : "hours_page"));
+    setScheduleOpen(true);
+  }, [searchParams, setSearchParams, isReady, trackedLoaded, trackedOpportunities, signedIn, shifts.loading, shifts.available, navigate]);
+
   // /hours?import=1 opens the import dialog (used by links from the dashboard and emails).
   useEffect(() => {
     if (searchParams.get("import") !== "1") return;
@@ -460,22 +498,51 @@ const HourTracker = () => {
       action: isEdit ? "edited" : "created",
     });
     const orgName = v.organization.trim();
+    // "Same time every week?": offered once per new shift, unless a live schedule already covers that weekday and place.
+    const weekday = weekdayOf(v.session_date);
+    const alreadyRecurring = shifts.schedules.some(
+      (s) =>
+        s.weekday === weekday &&
+        (!s.ends_on || s.ends_on >= localDate()) &&
+        (s.opportunity_id && v.opportunity_id ? s.opportunity_id === v.opportunity_id : normalizeOrgName(s.organization_name) === normalizeOrgName(orgName)),
+    );
+    const recurring =
+      signedIn && !isEdit && shifts.available && !alreadyRecurring && orgName
+        ? {
+            label: "Make it recurring",
+            onClick: () => {
+              setEditingSchedule(null);
+              setSchedulePrefill({
+                organization: orgName,
+                opportunity_id: v.opportunity_id || null,
+                activity_type: v.activity_type,
+                care_level: v.care_level || null,
+                weekday,
+                hours: v.hours,
+                starts_on: v.session_date,
+              });
+              setScheduleSource("logged_shift");
+              setScheduleOpen(true);
+            },
+          }
+        : null;
     if (signedIn && !isEdit && shouldOfferTrackerAdd(orgName, !!v.opportunity_id, trackerRows.map((r) => r.name))) {
       // One small follow-up for a place that is not on the tracker yet: it adds the student's own tracker row.
-      sonnerToast.success("Hours logged", {
-        duration: 8000,
-        action: {
-          label: `Add ${orgName.length > 28 ? `${orgName.slice(0, 27)}…` : orgName} to your tracker`,
-          onClick: () => void trackerActions.addCustom(orgName).then((ok) => ok && sonnerToast.success("Added to your tracker")),
-        },
-      });
+      const add = {
+        label: `Add ${orgName.length > 28 ? `${orgName.slice(0, 27)}…` : orgName} to your tracker`,
+        onClick: () => void trackerActions.addCustom(orgName).then((ok) => ok && sonnerToast.success("Added to your tracker")),
+      };
+      sonnerToast.success("Hours logged", recurring ? { duration: 12000, description: "Same time every week?", action: recurring, cancel: add } : { duration: 8000, action: add });
     } else if (signedIn && !isEdit && !isPremium) {
       const q = new URLSearchParams({ date: v.session_date, site: orgName });
       if (v.opportunity_id) q.set("opp", v.opportunity_id);
-      sonnerToast.success("Hours logged. Write down what you saw?", {
-        duration: 8000,
-        action: { label: "Open journal", onClick: () => navigate(`/journal?${q.toString()}`) },
-      });
+      const journal = { label: "Open journal", onClick: () => navigate(`/journal?${q.toString()}`) };
+      sonnerToast.success(
+        recurring ? "Hours logged" : "Hours logged. Write down what you saw?",
+        recurring ? { duration: 12000, description: "Same time every week?", action: recurring, cancel: journal } : { duration: 8000, action: journal },
+      );
+    } else if (recurring) {
+      sonnerToast.success("Hours logged", { duration: 12000, description: "Same time every week?", action: recurring });
     } else {
       toast({ title: isEdit ? "Session updated" : "Hours logged" });
     }
@@ -634,6 +701,60 @@ const HourTracker = () => {
   const ownClinicNames = useMemo(() => trackerRows.filter((r) => r.kind === "custom").map((r) => r.name), [trackerRows]);
 
   const usedTypes = useMemo(() => new Set(all.map((l) => l.activity_type)), [all]);
+
+  // ── Application summary ────────────────────────────────────────────────────
+
+  const summaryGroups = useMemo(() => {
+    const entries: SummaryEntry[] = all.map((l) => ({
+      id: l.rawId,
+      organization: l.organization,
+      organization_id: l.organization_id,
+      activity_type: l.activity_type,
+      care_level: l.source === "supabase" ? careLevels.get(l.rawId) ?? null : null,
+      session_date: l.session_date,
+      hours: l.hours,
+      supervisor_name: l.supervisor_name,
+      notes: l.notes || (l.reflection ? [l.reflection.what_happened, l.reflection.what_stood_out, l.reflection.what_learned].filter(Boolean).join(" — ") : null),
+    }));
+    return buildApplicationSummary(entries, shifts.schedules, sys.name, localDate());
+  }, [all, careLevels, shifts.schedules, sys.name]);
+
+  const summaryAddContact = async (g: SummaryGroup, name: string): Promise<boolean> => {
+    if (signedIn && user) {
+      const { error } = await supabase.from("experience_entries").update({ supervisor_name: name }).in("id", g.entryIdsWithoutContact).eq("user_id", user.id);
+      if (error) return false;
+    } else {
+      for (const id of g.entryIdsWithoutContact) localUpdate<ActivityLog>(TABLES.ACTIVITY_LOGS, id, { supervisor_name: name });
+    }
+    refreshDerived();
+    await loadLogs();
+    return true;
+  };
+
+  const summaryTagCare = async (g: SummaryGroup, level: CareLevel): Promise<boolean> => {
+    if (!user) return false;
+    const results = await Promise.all(g.entryIdsUntagged.map((id) => saveCareLevel(user.id, id, level)));
+    await loadCareLevels();
+    return results.every(Boolean);
+  };
+
+  const summarySetEnd = async (g: SummaryGroup, date: string): Promise<boolean> => {
+    if (!user) return false;
+    const names = new Set(g.entryIds.length ? [normalizeOrgName(g.name)] : []);
+    const mine = shifts.schedules.filter(
+      (s) =>
+        !s.paused &&
+        !s.ends_on &&
+        (s.opportunity_id && g.opportunityId ? s.opportunity_id === g.opportunityId : names.has(normalizeOrgName(s.organization_name))),
+    );
+    if (mine.length === 0 || mine.some((s) => date < s.starts_on)) {
+      sonnerToast.error("The end date can't be before the shift started.");
+      return true;
+    }
+    const results = await Promise.all(mine.map((s) => updateSchedule(user.id, s.id, { ends_on: date })));
+    await shifts.refresh();
+    return results.every(Boolean);
+  };
 
   // ── Exports ────────────────────────────────────────────────────────────────
 
@@ -827,6 +948,11 @@ const HourTracker = () => {
         actions={
           <>
             {all.length > 0 && (
+              <Button variant="outline" onClick={() => setSummaryOpen(true)}>
+                <FileText className="mr-1.5 h-4 w-4" aria-hidden /> Application summary
+              </Button>
+            )}
+            {all.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline">
@@ -875,6 +1001,26 @@ const HourTracker = () => {
             </Link>
           </p>
         </Callout>
+      )}
+
+      {signedIn && shifts.available && (
+        <div className="mb-12 space-y-8">
+          <ShiftsToConfirmCard onChanged={() => void loadLogs()} />
+          <RecurringShiftsSection
+            schedules={shifts.schedules}
+            onAdd={() => {
+              setEditingSchedule(null);
+              setSchedulePrefill(null);
+              setScheduleSource("hours_page");
+              setScheduleOpen(true);
+            }}
+            onEdit={(s) => {
+              setEditingSchedule(s);
+              setScheduleOpen(true);
+            }}
+            onChanged={shifts.refresh}
+          />
+        </div>
       )}
 
       {loading ? (
@@ -1208,6 +1354,39 @@ const HourTracker = () => {
       />
 
       <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source="hours_page" onImported={() => void loadLogs()} />
+
+      <ScheduleDialog
+        open={scheduleOpen}
+        onOpenChange={(o) => {
+          setScheduleOpen(o);
+          if (!o) {
+            setEditingSchedule(null);
+            setSchedulePrefill(null);
+          }
+        }}
+        schedule={editingSchedule}
+        prefill={schedulePrefill}
+        places={trackedOpportunities}
+        ownPlaceNames={ownClinicNames}
+        showCareLevel={careTracking}
+        source={scheduleSource}
+        onSaved={(s, created) => {
+          void shifts.refresh();
+          if (created && s) sonnerToast.success("Weekly shift set up. It will show up here to confirm each week.");
+        }}
+      />
+
+      <ApplicationSummaryDialog
+        open={summaryOpen}
+        onOpenChange={setSummaryOpen}
+        groups={summaryGroups}
+        systemName={sys.name}
+        systemNamed={sys.named}
+        careTracking={careTracking}
+        onAddContact={summaryAddContact}
+        onTagCare={summaryTagCare}
+        onSetEnd={signedIn && shifts.available ? summarySetEnd : undefined}
+      />
 
       <Dialog open={!!reflectFor} onOpenChange={(o) => !o && setReflectFor(null)}>
         <DialogContent className="max-w-lg">

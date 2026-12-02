@@ -1,0 +1,54 @@
+# Daily check that analytics is recording. Nothing was stored from 2026-10-30 to 11-24 and nobody noticed.
+# Needs no secrets: it calls the public RPC analytics_heartbeat() (counts only) with the public anon key, same key as ci.yml.
+# Fails, and opens or updates ONE issue titled "Analytics: no events in 48h", when there are no clean page views in 48 hours
+# or sign-ups in the database do not match sign-up events. Closes that issue when a later run is healthy.
+name: Analytics heartbeat
+
+on:
+  schedule:
+    - cron: "43 14 * * *"       # 14:43 UTC daily
+  workflow_dispatch:
+
+concurrency:
+  group: analytics-heartbeat
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: https://txtzthvqbmcfciujrbpk.supabase.co
+      SUPABASE_ANON_KEY: sb_publishable_XkfhqysMkjJOWNI1f7Q5vw_OTJoffNv   # public anon key, same as ci.yml and crawl.yml
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: "Analytics: no events in 48h"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the last 48 hours
+        id: check
+        env:
+          OUT_FILE: ${{ runner.temp }}/heartbeat-issue.md
+        run: node scripts/analytics-heartbeat.mjs
+      - name: Open or update the issue
+        if: failure() && steps.check.outcome == 'failure'
+        run: |
+          # One open issue; later failures add a comment instead of a new issue. Counts only, no secrets.
+          body_file="${{ runner.temp }}/heartbeat-issue.md"
+          [ -f "$body_file" ] || echo "The heartbeat script failed before it could describe the problem." > "$body_file"
+          printf '\nRun: %s\n' "$RUN_URL" >> "$body_file"
+          n=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty' || true)
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file "$body_file"
+          else gh issue create --title "$TITLE" --body-file "$body_file"; fi
+      - name: Close the issue when healthy
+        if: success()
+        run: |
+          n=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty' || true)
+          if [ -n "$n" ]; then gh issue close "$n" --comment "Heartbeat is healthy again: $RUN_URL"; fi

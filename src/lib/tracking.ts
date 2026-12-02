@@ -16,6 +16,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
+import { captureFirstTouch, firstTouchMetadata, readFirstTouch, type FirstTouch } from "@/lib/firstTouch";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -431,6 +432,7 @@ function cleanMetadata(md: TrackingMetadata): TrackingMetadata {
 export function initTracking(): void {
   if (initialized || !isBrowser()) return;
   initialized = true;
+  recordFirstTouch();
 
   try {
     supabase.auth.onAuthStateChange((_event, session) => {
@@ -544,6 +546,34 @@ export function identify(userId: string | null | undefined): void {
   enqueue("identify", {});
 }
 
+/**
+ * The visitor's first arrival (landing path, referrer host, utm_*), kept across sessions and the OAuth
+ * redirect. Captured once on the first page load. See src/lib/firstTouch.ts.
+ */
+export function getFirstTouch(): FirstTouch | null {
+  if (!isBrowser()) return null;
+  return readFirstTouch(Date.now(), { local: local(), session: sessionStore() });
+}
+
+function recordFirstTouch(): void {
+  try {
+    captureFirstTouch(
+      {
+        pathname: window.location.pathname,
+        search: window.location.search,
+        referrer: document.referrer,
+        host: window.location.hostname,
+        now: Date.now(),
+        // Returning from Google: the page is /auth, not an arrival (the original landing was stored before the redirect).
+        oauthReturn: safeGet(sessionStore(), OAUTH_PENDING_KEY) !== null,
+      },
+      { local: local(), session: sessionStore() },
+    );
+  } catch {
+    /* tracking must never break the app */
+  }
+}
+
 /** For call sites that need it (e.g. to skip work for signed-out users). */
 export function getTrackedUserId(): string | null {
   return currentUserId;
@@ -562,7 +592,8 @@ export function trackSignupStarted(method: AuthMethod, props: TrackingMetadata =
 }
 
 export function trackSignupCompleted(method: AuthMethod, props: TrackingMetadata = {}): void {
-  enqueue("signup_completed", { method, ...props });
+  // Entry page / referrer / utm of the visitor's first touch, so a sign-up row carries its own source.
+  enqueue("signup_completed", { method, ...firstTouchMetadata(getFirstTouch()), ...props });
 }
 
 /** Legacy: Auth.tsx calls trackSignup(userId, source). Emits signup_completed. */
@@ -712,7 +743,10 @@ export type FeatureName =
   | "reminder"
   | "map"
   | "school"
-  | "dashboard";
+  | "dashboard"
+  | "feedback"
+  // Any new product area works without a code change here: the server accepts arbitrary feature/action strings in `tool_used`.
+  | (string & {});
 
 /**
  * Product action in a student feature, e.g. trackFeature("journal", "entry_created", { words: 120 }).

@@ -954,6 +954,44 @@ export async function fetchProductUsage(since: Date, until: Date): Promise<Produ
   };
 }
 
+// get_growth_breakdown (migration 20261214000300_analytics_gaps.sql)
+export interface GrowthSegment {
+  dim: "all" | "method" | "entry";
+  key: string;
+  signed_up: number;
+  onboarded: number;
+  saved: number;
+  hours: number;
+  journal: number;
+  returned_eligible: number;
+  returned: number;
+  week2_eligible: number;
+  week2_returned: number;
+}
+
+export interface GrowthBreakdown {
+  segments: GrowthSegment[];
+}
+
+export async function fetchGrowthBreakdown(since: Date, until: Date): Promise<GrowthBreakdown> {
+  const raw = await callRpc<Record<string, unknown>>("get_growth_breakdown", { p_since: iso(since), p_until: iso(until) });
+  return {
+    segments: arr(raw?.segments).map((s) => ({
+      dim: (s.dim === "method" || s.dim === "entry" ? s.dim : "all") as GrowthSegment["dim"],
+      key: String(s.key ?? ""),
+      signed_up: num(s.signed_up),
+      onboarded: num(s.onboarded),
+      saved: num(s.saved),
+      hours: num(s.hours),
+      journal: num(s.journal),
+      returned_eligible: num(s.returned_eligible),
+      returned: num(s.returned),
+      week2_eligible: num(s.week2_eligible),
+      week2_returned: num(s.week2_returned),
+    })),
+  };
+}
+
 export interface ListingHealth {
   generated_at: string | null;
   total: number;
