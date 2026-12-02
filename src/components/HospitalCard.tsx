@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 import type { Opportunity } from "@/types";
 import {
   cleanHours,
+  displayName,
+  formatLocation,
   formatChecked,
   formatDistance,
   opportunityPath,
@@ -66,13 +68,13 @@ export const HospitalCard = memo(function HospitalCard({
             state={{ from: "list", position }}
             className="decoration-1 underline-offset-[0.16em] after:absolute after:inset-0 after:content-[''] group-hover:underline focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
           >
-            {opp.name}
+            {displayName(opp.name)}
           </Link>
         </h3>
 
         <p className="mt-0.5 text-meta text-muted-foreground">
           <span className="text-indigo">{typeLabel(opp.type)}</span>
-          {opp.location && <> · {opp.location}</>}
+          {opp.location && <> · {formatLocation(opp.location, opp.state_code)}</>}
           {distance && <> · <span className="tabular-nums">{distance}</span></>}
         </p>
 
@@ -100,7 +102,7 @@ export const HospitalCard = memo(function HospitalCard({
         onClick={() => onToggleSave(opp.id)}
         disabled={isSavedLoading || isSaving}
         aria-pressed={isSaved}
-        aria-label={isSaved ? `Remove ${opp.name} from saved` : `Save ${opp.name}`}
+        aria-label={isSaved ? `Remove ${displayName(opp.name)} from saved` : `Save ${displayName(opp.name)}`}
         title={isSaved ? "Saved" : "Save"}
         className={cn(
           "relative z-10 -mr-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-[background-color,color] duration-150",

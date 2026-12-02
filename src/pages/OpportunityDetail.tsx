@@ -23,7 +23,10 @@ import { useSavedOpportunities } from "@/components/opportunities/useSavedOpport
 import {
   STATE_NAME_BY_ABBR,
   cleanHours,
+  displayName,
   ensureHttps,
+  formatLocation,
+  humanizeDescription,
   formatDistance,
   hostOf,
   opportunityPath,
@@ -69,6 +72,7 @@ interface DetailOpportunity {
   application_method?: string | null;
   seasonality?: string | null;
   link_status?: string | null;
+  state_code?: string | null;
 }
 
 interface NearbyOpportunity {
@@ -104,7 +108,7 @@ function toDetail(row: Record<string, unknown>): DetailOpportunity {
   const num = (v: unknown) => (v == null ? null : Number(v));
   return {
     id: String(row.id),
-    name: String(row.name ?? ""),
+    name: displayName(String(row.name ?? "")),
     type: String(row.type ?? ""),
     slug: (row.slug as string) ?? null,
     location: String(row.location ?? ""),
@@ -113,7 +117,7 @@ function toDetail(row: Record<string, unknown>): DetailOpportunity {
     longitude: num(row.longitude),
     hours_required: (row.hours_required as string) ?? null,
     acceptance_likelihood: (row.acceptance_likelihood as string) ?? null,
-    description: (row.description as string) ?? null,
+    description: humanizeDescription(row.description as string | null) || null,
     requirements: ((row.requirements as string[] | null) ?? []).filter(Boolean),
     phone: (row.phone as string) ?? null,
     email: (row.email as string) ?? null,
@@ -239,7 +243,7 @@ const OpportunityDetail = () => {
         // Trust fields live on the base table only.
         const { data: extra } = await supabase
           .from("opportunities")
-          .select("last_verified_at, verification_source, application_method, seasonality, link_status")
+          .select("last_verified_at, verification_source, application_method, seasonality, link_status, state_code")
           .eq("id", detail.id)
           .maybeSingle();
         if (!cancelled && extra) setOpportunity((prev) => (prev && prev.id === detail.id ? { ...prev, ...extra } : prev));
@@ -302,7 +306,7 @@ const OpportunityDetail = () => {
       setNearby(
         rows.map((r) => ({
           id: r.id,
-          name: r.name,
+          name: displayName(r.name),
           type: r.type,
           location: r.location,
           slug: slugMap.get(r.id) ?? null,
@@ -328,7 +332,8 @@ const OpportunityDetail = () => {
   };
 
   // ── Derived ────────────────────────────────────────────────────────
-  const place = useMemo(() => parseLocation(opportunity?.location), [opportunity?.location]);
+  const fullLocation = formatLocation(opportunity?.location, opportunity?.state_code);
+  const place = useMemo(() => parseLocation(fullLocation), [fullLocation]);
   const placeLabel = opportunity ? (place.state ? `${place.city}, ${place.state}` : opportunity.location) : "";
   const isSaved = oppId ? saved.savedIds.has(oppId) : false;
   const websiteUrl = opportunity?.website ? ensureHttps(opportunity.website) : null;
@@ -499,7 +504,6 @@ const OpportunityDetail = () => {
             value: (
               <span className="tabular-nums">
                 {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
-                {opportunity.verification_source ? ` · ${opportunity.verification_source}` : ""}
               </span>
             ),
           },

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
 import type { Opportunity } from "@/types";
+import { parseLocation } from "@/components/opportunities/opportunityUtils";
 
 export interface OpportunityFilters {
   q: string;
@@ -64,13 +65,13 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     if (error) throw error;
     const rows = (data ?? []) as DistanceRow[];
     // The RPC does not return slug / hospital_id; fetch them so links stay canonical.
-    const slugs = new Map<string, { slug: string | null; hospital_id: string | null }>();
+    const slugs = new Map<string, { slug: string | null; hospital_id: string | null; state_code: string | null }>();
     if (rows.length) {
       const { data: extra } = await supabase
         .from("opportunities")
-        .select("id, slug, hospital_id")
+        .select("id, slug, hospital_id, state_code")
         .in("id", rows.map((r) => r.id));
-      (extra ?? []).forEach((r) => slugs.set(r.id, { slug: r.slug, hospital_id: r.hospital_id }));
+      (extra ?? []).forEach((r) => slugs.set(r.id, { slug: r.slug, hospital_id: r.hospital_id, state_code: r.state_code }));
     }
     const results: Opportunity[] = rows.map((r) => ({
       id: r.id,
@@ -90,6 +91,7 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
       distance: r.distance_miles != null ? Number(r.distance_miles) : undefined,
       slug: slugs.get(r.id)?.slug ?? null,
       hospital_id: slugs.get(r.id)?.hospital_id ?? null,
+      state_code: slugs.get(r.id)?.state_code ?? null,
     }));
     return { results, total: null as number | null, hasMore: rows.length === PAGE_SIZE };
   }
@@ -123,6 +125,13 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     avg_rating: r.avg_rating != null ? Number(r.avg_rating) : undefined,
     review_count: r.review_count != null ? Number(r.review_count) : undefined,
   }));
+  // The ratings view has no state column; look it up only for rows whose location text lacks one.
+  const missing = results.filter((r) => !parseLocation(r.location).state).map((r) => r.id);
+  if (missing.length) {
+    const { data: states } = await supabase.from("opportunities").select("id, state_code").in("id", missing);
+    const byId = new Map((states ?? []).map((s) => [s.id, s.state_code]));
+    for (const r of results) if (byId.has(r.id)) r.state_code = byId.get(r.id) ?? null;
+  }
   const total = count ?? results.length;
   return { results, total, hasMore: offset + results.length < total };
 }
