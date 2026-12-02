@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { useProductTour } from "@/components/tour/useProductTour";
 import { tourStorageKey } from "@/components/tour/tourLogic";
 import { clearDismissedTips, writeKey } from "@/lib/deviceKeys";
+import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -56,6 +57,7 @@ const Settings = () => {
   );
 
   // Delete account modal
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -336,9 +338,13 @@ const Settings = () => {
                   >
                     Show dismissed tips again
                   </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFeedbackOpen(true)}>
+                    Send feedback
+                  </Button>
                   <Button type="button" variant="outline" size="sm" asChild>
                     <Link to="/contact">Contact us</Link>
                   </Button>
+                  <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
                 </div>
               </section>
 

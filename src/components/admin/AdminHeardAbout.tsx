@@ -1,6 +1,10 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { decodeHeard, groupHeard, heardShortLabel } from "@/lib/heardAbout";
+import { downloadCsv } from "@/lib/feedback";
+import { safeCell } from "@/lib/tracker/csv";
 
 interface HeardRow {
   answered_at: string | null;
@@ -8,7 +12,9 @@ interface HeardRow {
   heard_about: string;
 }
 
-/** Free-text answers to "How did you hear about ClinicalHours?", newest first. */
+const cell = (v: string) => `"${safeCell(v).replace(/"/g, '""')}"`;
+
+/** "How did you hear about ClinicalHours?" by category, with the typed details under each. Internal/test accounts are left out by the RPC. */
 export function AdminHeardAbout() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin-heard-about"],
@@ -16,7 +22,7 @@ export function AdminHeardAbout() {
       // admin_heard_about is not in the generated types yet.
       const { data, error } = await (supabase.rpc as unknown as (fn: string, args: object) => Promise<{ data: HeardRow[] | null; error: Error | null }>)(
         "admin_heard_about",
-        { p_limit: 500 },
+        { p_limit: 2000 },
       );
       if (error) throw error;
       return data ?? [];
@@ -24,14 +30,17 @@ export function AdminHeardAbout() {
     staleTime: 60_000,
   });
 
+  const groups = useMemo(() => groupHeard(data ?? []), [data]);
+
   const csv = () => {
-    const rows = [["answered_at", "joined_at", "heard_about"], ...(data ?? []).map((r) => [r.answered_at ?? "", r.joined_at ?? "", r.heard_about])];
-    const text = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
-    a.download = "how-students-heard-about-us.csv";
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const rows = [
+      ["answered_at", "joined_at", "category", "detail"],
+      ...(data ?? []).map((r) => {
+        const v = decodeHeard(r.heard_about);
+        return [r.answered_at ?? "", r.joined_at ?? "", v.key ? heardShortLabel(v.key) : "", v.detail];
+      }),
+    ];
+    downloadCsv(rows.map((r) => r.map(cell).join(",")).join("\n"), "how-students-heard-about-us.csv");
   };
 
   return (
@@ -39,7 +48,7 @@ export function AdminHeardAbout() {
       <CardHeader>
         <CardTitle>How students heard about us</CardTitle>
         <CardDescription>
-          Free-text answers from the setup dialog. {data ? `${data.length} so far.` : ""}{" "}
+          By category, from the setup card and Settings. Internal and test accounts are not counted. {data ? `${data.length} answers.` : ""}{" "}
           {data && data.length > 0 && (
             <button type="button" className="link" onClick={csv}>
               Download CSV
@@ -51,12 +60,24 @@ export function AdminHeardAbout() {
         {isLoading && <p className="text-meta text-muted-foreground">Loading...</p>}
         {error && <p className="text-meta text-destructive">Couldn't load answers.</p>}
         {data && data.length === 0 && <p className="text-meta text-muted-foreground">No answers yet.</p>}
-        {data && data.length > 0 && (
-          <ul className="max-h-80 divide-y divide-border overflow-y-auto text-ui">
-            {data.map((r, i) => (
-              <li key={i} className="flex gap-4 py-2">
-                <span className="w-24 shrink-0 text-meta text-muted-foreground">{(r.answered_at ?? r.joined_at ?? "").slice(0, 10)}</span>
-                <span className="break-words">{r.heard_about}</span>
+        {groups.length > 0 && (
+          <ul className="max-h-96 divide-y divide-border overflow-y-auto text-ui">
+            {groups.map((g) => (
+              <li key={g.key} className="py-2">
+                <div className="flex items-baseline justify-between gap-4">
+                  <span className="font-medium">{g.label}</span>
+                  <span className="tabular-nums text-muted-foreground">{g.count}</span>
+                </div>
+                {g.details.length > 0 && (
+                  <ul className="mt-1 space-y-0.5 pl-3 text-meta text-muted-foreground">
+                    {g.details.map((d) => (
+                      <li key={d.text} className="break-words">
+                        {d.text}
+                        {d.count > 1 ? ` (${d.count})` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>

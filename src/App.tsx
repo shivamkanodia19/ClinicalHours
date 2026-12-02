@@ -101,6 +101,7 @@ const Tracker = lazyRetry(() => import("./pages/Tracker"));
 const ApplicationKit = lazyRetry(() => import("./pages/ApplicationKit"));
 const Unsubscribe = lazyRetry(() => import("./pages/Unsubscribe"));
 const AnalyticsEmailPage = lazyRetry(() => import("./pages/analytics/EmailPage"));
+const AnalyticsFeedbackPage = lazyRetry(() => import("./pages/analytics/FeedbackPage"));
 const AnalyticsStudentWorkspacePage = lazyRetry(() => import("./pages/analytics/StudentWorkspacePage"));
 const PendingApproval = lazyRetry(() => import("./pages/PendingApproval"));
 const NotFound = lazyRetry(() => import("./pages/NotFound"));
@@ -240,6 +241,7 @@ function AppContent() {
                 <Route path="students/:id" element={<AnalyticsStudentDetailPage />} />
                 <Route path="students/:id/view" element={<AnalyticsStudentWorkspacePage />} />
                 <Route path="email" element={<AnalyticsEmailPage />} />
+                <Route path="feedback" element={<AnalyticsFeedbackPage />} />
                 <Route path="acquisition" element={<AnalyticsAcquisitionPage />} />
                 <Route path="content" element={<AnalyticsContentPage />} />
                 <Route path="retention" element={<AnalyticsRetentionPage />} />
