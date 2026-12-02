@@ -14,11 +14,11 @@ import { AlertCircle, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
-import { sanitizeErrorMessage } from "@/lib/errorUtils";
 import { useAutoSave } from "@/hooks/useAutoSave";
 import { useAuth } from "@/hooks/useAuth";
 import { MAX_LENGTHS, validateEmail } from "@/lib/inputValidation";
 import { SUPPORT_EMAIL } from "@/lib/site";
+import { contactMailto } from "@/lib/contactMailto";
 // CSRF protection is handled by Supabase's built-in JWT token validation
 
 const CONTACT_FAQS: { q: string; a: string }[] = [
@@ -61,6 +61,7 @@ const Contact = () => {
   const navState = (location.state ?? null) as { topic?: string; opportunityId?: string; opportunityName?: string } | null;
   const correctionFor = navState?.topic === "correction" ? navState : null;
   const [loading, setLoading] = useState(false);
+  const [sendFailed, setSendFailed] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -126,6 +127,7 @@ const Contact = () => {
     
     isSubmittingRef.current = true;
     setLoading(true);
+    setSendFailed(false);
 
     try {
       const { data, error } = await supabase.functions.invoke("send-contact-email", {
@@ -143,11 +145,8 @@ const Contact = () => {
       clearSavedData();
     } catch (error: unknown) {
       logger.error("Error sending message", error);
-      toast({
-        title: "Error",
-        description: sanitizeErrorMessage(error) || "Failed to send message. Please try again later.",
-        variant: "destructive",
-      });
+      // Keep what they typed; offer a way to send it from their own email app.
+      setSendFailed(true);
     } finally {
       setLoading(false);
       isSubmittingRef.current = false;
@@ -286,6 +285,14 @@ const Contact = () => {
                 maxLength={MAX_LENGTHS.CONTACT_MESSAGE}
               />
             </div>
+            {sendFailed && (
+              <p role="alert" className="text-ui text-destructive">
+                We couldn't send this.{" "}
+                <a href={contactMailto(formData)} className="link font-medium">
+                  Open in your email app
+                </a>
+              </p>
+            )}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
               <Button type="submit" className="gap-2 sm:w-auto" disabled={loading}>
                 {loading ? (

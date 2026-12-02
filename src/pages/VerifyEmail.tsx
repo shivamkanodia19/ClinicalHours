@@ -8,6 +8,7 @@ import { trackEmailVerified } from "@/lib/tracking";
 import { useAuth } from "@/hooks/useAuth";
 import { SEO } from "@/components/SEO";
 import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 const VerifyEmail = () => {
   const navigate = useNavigate();
@@ -130,13 +131,13 @@ const VerifyEmail = () => {
         <div className="mt-6 space-y-2">
           {status === "error" ? (
             <>
-              <Button onClick={() => navigate(user ? "/settings" : "/auth")} className="w-full">
+              <Button onClick={() => navigate(user ? "/settings?tab=notifications" : "/auth")} className="w-full">
                 {user ? "Resend from settings" : "Back to sign in"}
               </Button>
               <p className="pt-1 text-center text-meta text-muted-foreground">
                 Need help? Email{" "}
-                <a href="mailto:support@clinicalhours.org" className="link">
-                  support@clinicalhours.org
+                <a href={`mailto:${SUPPORT_EMAIL}`} className="link">
+                  {SUPPORT_EMAIL}
                 </a>
               </p>
             </>

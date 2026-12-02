@@ -5,7 +5,10 @@ export const SITE_TAGLINE = "Find clinical volunteering, shadowing and clinical 
 export const SITE_DESCRIPTION =
   "ClinicalHours is a free platform for pre-med, pre-PA and pre-nursing students to find clinical volunteering, shadowing and clinical-hour opportunities at hospitals, clinics, hospices and EMT programs, then track hours and write AMCAS descriptions.";
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
-export const SUPPORT_EMAIL = "support@clinicalhours.org";
+/** Where people can reach us. The support@ address has no inbox yet, so this is the one to show. */
+export const SUPPORT_EMAIL = "clinicalhours.org@gmail.com";
+/** Organization email in structured data; left on the public address. */
+export const SCHEMA_EMAIL = "support@clinicalhours.org";
 export const TWITTER_HANDLE: string | undefined = undefined;
 
 /** Absolute canonical URL for a path ("/opportunities" → "https://www.clinicalhours.org/opportunities"). */
