@@ -34,6 +34,7 @@ export function EditableCell({
 }: EditableCellProps) {
   const [draft, setDraft] = useState(value);
   const focused = useRef(false);
+  const [hasFocus, setHasFocus] = useState(false);
   // Set by Enter/Escape so the blur that follows doesn't commit a second time (or commit a reverted edit).
   const skipBlur = useRef(false);
 
@@ -49,7 +50,8 @@ export function EditableCell({
     void onCommit(next);
   };
 
-  return (
+  const showAddDate = type === "date" && !draft && !hasFocus;
+  const input = (
     <input
       type={type}
       value={draft}
@@ -62,13 +64,20 @@ export function EditableCell({
       data-tcell={column}
       onFocus={() => {
         focused.current = true;
+        setHasFocus(true);
         skipBlur.current = false;
       }}
       onChange={(e) => {
         setDraft(e.target.value);
+        // A complete, valid date (picker choice or the last typed digit) saves right away so closing the tab
+        // before blur can't lose it. Partial years like 0202 fail the range check in toDbPatch and wait for blur.
+        if (type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && Number(e.target.value.slice(0, 4)) >= 1990) {
+          commit(e.target.value);
+        }
       }}
       onBlur={() => {
         focused.current = false;
+        setHasFocus(false);
         if (skipBlur.current) {
           skipBlur.current = false;
           return;
@@ -97,8 +106,20 @@ export function EditableCell({
         "hover:border-border focus:border-primary focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary",
         align === "right" && "text-right tabular-nums",
         type === "date" && "tabular-nums",
+        showAddDate && "[&::-webkit-datetime-edit]:opacity-0",
         className,
       )}
     />
+  );
+  if (type !== "date") return input;
+  return (
+    <div className="relative">
+      {input}
+      {showAddDate && (
+        <span aria-hidden className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-ui text-muted-foreground/70">
+          Add date
+        </span>
+      )}
+    </div>
   );
 }

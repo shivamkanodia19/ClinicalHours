@@ -5,6 +5,7 @@ import { MapPinOff } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { logger } from "@/lib/logger";
+import { MAPBOX_TOKEN } from "@/lib/mapbox";
 import { tokenColor } from "./opportunityUtils";
 
 export interface MapPoint {
@@ -29,11 +30,10 @@ interface MapCanvasProps {
   padding?: { top: number; right: number; bottom: number; left: number };
   className?: string;
   ariaLabel?: string;
+  /** Called when the map can't render (no token, or the token was rejected). */
+  onUnavailable?: () => void;
 }
 
-const RAW_TOKEN = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN || "";
-// A valid public token is pk.<payload>.<signature>; a truncated one only produces 401s, so treat it as missing.
-const MAPBOX_TOKEN = RAW_TOKEN.split(".").length === 3 ? RAW_TOKEN : "";
 const UNAVAILABLE = "The map is unavailable right now. Use the list view to browse places.";
 const US_CENTER: [number, number] = [-98.58, 39.83];
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -71,6 +71,7 @@ export default function MapCanvas({
   padding = { top: 48, right: 48, bottom: 48, left: 48 },
   className,
   ariaLabel = "Map of clinical opportunities",
+  onUnavailable,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapboxMap | null>(null);
@@ -78,6 +79,11 @@ export default function MapCanvas({
   const [error, setError] = useState<string | null>(MAPBOX_TOKEN ? null : UNAVAILABLE);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onUnavailableRef = useRef(onUnavailable);
+  onUnavailableRef.current = onUnavailable;
+  useEffect(() => {
+    if (error) onUnavailableRef.current?.();
+  }, [error]);
   const paddingRef = useRef(padding);
   paddingRef.current = padding;
   // Basemap follows the site theme: light-v11 on paper, dark-v11 in dark mode.

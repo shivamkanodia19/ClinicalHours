@@ -44,6 +44,7 @@ import {
 import { localDelete, localInsert, localSelect, localUpdate, TABLES } from "@/lib/localStore";
 import { trackHoursLogged } from "@/lib/tracking";
 import { SITE_URL } from "@/lib/site";
+import { displayName } from "@/components/opportunities/opportunityUtils";
 import { cn } from "@/lib/utils";
 
 interface ActivityLog {
@@ -202,7 +203,7 @@ const HourTracker = () => {
             rawId: row.id,
             source: "supabase" as const,
             organization_id: row.opportunity_id,
-            organization: oppName || row.custom_organization_name || "Unnamed organization",
+            organization: (oppName ? displayName(oppName) : "") || row.custom_organization_name || "Unnamed organization",
             activity_type: row.activity_type || "clinical_volunteering",
             session_date: row.entry_date,
             hours: Number(row.hours) || 0,
@@ -258,7 +259,7 @@ const HourTracker = () => {
       setTrackedOpportunities(
         (data ?? []).map((row) => ({
           id: row.opportunity_id,
-          name: (row.opportunities as { name?: string } | null)?.name || "Saved opportunity",
+          name: displayName((row.opportunities as { name?: string } | null)?.name) || "Saved opportunity",
         })),
       );
     })();

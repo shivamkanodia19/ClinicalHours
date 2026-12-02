@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countByStatus,
+  dateOnly,
   filterRows,
   isOverdue,
   mergeRows,
@@ -129,5 +130,19 @@ describe("summaries", () => {
   it("finds the next future deadline", () => {
     expect(nextDeadline(rows, "2026-02-15")?.date).toBe("2026-02-20");
     expect(nextDeadline([], "2026-02-15")).toBeNull();
+  });
+});
+
+describe("dateOnly / timestamptz follow-up", () => {
+  it("trims timestamps to a date input value", () => {
+    expect(dateOnly("2026-12-08T00:00:00+00:00")).toBe("2026-12-08");
+    expect(dateOnly("2026-12-08")).toBe("2026-12-08");
+    expect(dateOnly("")).toBeNull();
+    expect(dateOnly(null)).toBeNull();
+    expect(dateOnly("garbage")).toBeNull();
+  });
+  it("mergeRows exposes a saved row's timestamptz reminder as a plain date", () => {
+    const [row] = mergeRows([saved({ reminder_date: "2026-12-08T00:00:00+00:00" })], []);
+    expect(row.followUp).toBe("2026-12-08");
   });
 });

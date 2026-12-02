@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Upload } from "lucide-react";
+import { Sparkles, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,6 +20,7 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
   const [busy, setBusy] = useState(false);
   const [chooser, setChooser] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [fromHelper, setFromHelper] = useState(false);
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
@@ -70,9 +71,27 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
           e.target.value = "";
         }}
       />
-      <Button size="sm" variant="ghost" onClick={() => setChooser(true)}>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          setFromHelper(false);
+          setChooser(true);
+        }}
+      >
         <Upload className="mr-1 h-3.5 w-3.5" aria-hidden />
         Import
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => {
+          setFromHelper(true);
+          setChooser(true);
+        }}
+      >
+        <Sparkles className="mr-1 h-3.5 w-3.5" aria-hidden />
+        Format with ChatGPT
       </Button>
       <Dialog open={chooser} onOpenChange={setChooser}>
         <DialogContent className="max-w-xl">
@@ -83,9 +102,15 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            <LlmPromptHelper
+              prompt={TRACKER_IMPORT_PROMPT}
+              then="Paste the CSV it gives you in the box below and press Preview."
+              feature="tracker"
+              focusCopy={fromHelper}
+            />
             <div>
               <Label htmlFor="tracker-import-text" className="mb-1 block text-sm">
-                Paste CSV
+                Step 2: Paste CSV
               </Label>
               <Textarea
                 id="tracker-import-text"
@@ -105,11 +130,6 @@ export function ImportButton({ onImport }: { onImport: (rows: ImportResult["rows
                 Choose a CSV file
               </Button>
             </div>
-            <LlmPromptHelper
-              prompt={TRACKER_IMPORT_PROMPT}
-              then="Paste the CSV it gives you in the box above and press Preview."
-              feature="tracker"
-            />
           </div>
         </DialogContent>
       </Dialog>

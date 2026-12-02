@@ -10,6 +10,25 @@ import {
 } from "@/lib/tracking";
 
 /**
+ * Combine a server snapshot with local writes made after that snapshot was requested.
+ * A SELECT that started before an INSERT/DELETE committed can return after the optimistic flip;
+ * without this it would overwrite the flip and the button would silently revert.
+ */
+export function mergeSavedSnapshot(
+  serverIds: Iterable<string>,
+  localWrites: Map<string, { t: number; saved: boolean }>,
+  requestedAt: number,
+): Set<string> {
+  const next = new Set(serverIds);
+  for (const [id, w] of localWrites) {
+    if (w.t <= requestedAt) continue;
+    if (w.saved) next.add(id);
+    else next.delete(id);
+  }
+  return next;
+}
+
+/**
  * The signed-in student's saved opportunity ids, with optimistic save / unsave.
  * Anonymous visitors get an empty set and `loading=false` immediately.
  * Callers must gate `toggle` behind useAccountGate().ensure first.
@@ -17,34 +36,41 @@ import {
 export function useSavedOpportunities(source: OpportunityViewSource) {
   const { user, isReady } = useAuth();
   const { toast } = useToast();
+  // Key on the id, not the user object: token refreshes hand back a new object and would refetch mid-click.
+  const userId = user?.id ?? null;
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const pendingRef = useRef(new Set<string>());
+  const savedRef = useRef(savedIds);
+  savedRef.current = savedIds;
+  const clock = useRef(0);
+  const localWrites = useRef(new Map<string, { t: number; saved: boolean }>());
 
   useEffect(() => {
     let cancelled = false;
     if (!isReady) return;
-    if (!user) {
+    if (!userId) {
       setSavedIds(new Set());
       setLoading(false);
       return;
     }
     setLoading(true);
+    const requestedAt = ++clock.current;
     supabase
       .from("saved_opportunities")
       .select("opportunity_id")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .then(({ data, error }) => {
         if (cancelled) return;
         if (error) logger.error("Error fetching saved opportunities", error);
-        setSavedIds(new Set((data ?? []).map((r) => r.opportunity_id)));
+        setSavedIds(mergeSavedSnapshot((data ?? []).map((r) => r.opportunity_id), localWrites.current, requestedAt));
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [user, isReady]);
+  }, [userId, isReady]);
 
   const setPending = (id: string, on: boolean) => {
     if (on) pendingRef.current.add(id);
@@ -52,13 +78,15 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
     setPendingIds(new Set(pendingRef.current));
   };
 
-  const flip = (id: string, saved: boolean) =>
+  const flip = (id: string, saved: boolean) => {
+    localWrites.current.set(id, { t: ++clock.current, saved });
     setSavedIds((prev) => {
       const next = new Set(prev);
       if (saved) next.add(id);
       else next.delete(id);
       return next;
     });
+  };
 
   const save = useCallback(
     async (id: string) => {
@@ -102,13 +130,15 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
         return;
       }
       trackOpportunityUnsaved(id, { source });
+      toast({ title: "Removed from your tracker" });
     },
     [user, source, toast],
   );
 
+  // Reads the latest set from a ref so a stale render can't flip the wrong way; save/unsave ignore ids already in flight.
   const toggle = useCallback(
-    (id: string) => (savedIds.has(id) ? unsave(id) : save(id)),
-    [savedIds, save, unsave],
+    (id: string) => (savedRef.current.has(id) ? unsave(id) : save(id)),
+    [save, unsave],
   );
 
   return { savedIds, loading, pendingIds, save, unsave, toggle };

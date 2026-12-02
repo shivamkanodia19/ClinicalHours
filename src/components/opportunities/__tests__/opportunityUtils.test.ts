@@ -12,6 +12,8 @@ import {
   opportunityPath,
   parseLocation,
   parseNear,
+  parseZip,
+  resolveNear,
 } from "../opportunityUtils";
 
 describe("opportunityUtils", () => {
@@ -67,7 +69,10 @@ describe("opportunityUtils", () => {
 
 describe("display cleanup", () => {
   it("cleans names", () => {
-    expect(displayName("@heart Hospice")).toBe("heart Hospice");
+    expect(displayName("@heart Hospice")).toBe("Heart Hospice");
+    expect(displayName("_bluestone Health Center")).toBe("Bluestone Health Center");
+    expect(displayName("1 Care Hospice")).toBe("1 Care Hospice");
+    expect(displayName(null)).toBe("");
     expect(displayName("10Th Medical Group")).toBe("10th Medical Group");
   });
   it("adds the state only when missing", () => {
@@ -83,5 +88,33 @@ describe("display cleanup", () => {
       "General Acute Care Hospital. Non-profit.",
     );
     expect(humanizeDescription("Plain text.")).toBe("Plain text.");
+  });
+
+  it("parseZip accepts only 5-digit ZIPs (optionally ZIP+4)", () => {
+    expect(parseZip("08540")).toBe("08540");
+    expect(parseZip(" 08540-1234 ")).toBe("08540");
+    expect(parseZip("0854")).toBeNull();
+    expect(parseZip("Houston 77030")).toBeNull();
+    expect(parseZip(null)).toBeNull();
+  });
+
+  describe("resolveNear", () => {
+    const a = { lat: 1, lng: 2 };
+    const b = { lat: 3, lng: 4 };
+    const c = { lat: 5, lng: 6 };
+    const base = { urlNear: null, zip: null, zipLoc: null, homeLoc: null, stateCode: "", sortAz: false };
+    it("prefers an explicit ?near, then a ZIP, then the profile city", () => {
+      expect(resolveNear({ ...base, urlNear: a, zip: "08540", zipLoc: b, homeLoc: c })).toEqual({ near: a, kind: "you" });
+      expect(resolveNear({ ...base, zip: "08540", zipLoc: b, homeLoc: c })).toEqual({ near: b, kind: "zip" });
+      expect(resolveNear({ ...base, homeLoc: c })).toEqual({ near: c, kind: "home" });
+    });
+    it("does not fall back to the profile city when the ZIP is unresolved, a state is picked, or A to Z is chosen", () => {
+      expect(resolveNear({ ...base, zip: "08540", homeLoc: c }).near).toBeNull();
+      expect(resolveNear({ ...base, stateCode: "TX", homeLoc: c }).near).toBeNull();
+      expect(resolveNear({ ...base, sortAz: true, homeLoc: c }).near).toBeNull();
+    });
+    it("is A to Z with no location at all", () => {
+      expect(resolveNear(base)).toEqual({ near: null, kind: null });
+    });
   });
 });

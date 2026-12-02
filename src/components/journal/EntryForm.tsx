@@ -11,6 +11,8 @@ import {
   MAX_LABEL,
   MAX_MEANINGFUL,
   MAX_TITLE,
+  bodyLimit,
+  overLimitBy,
   PRESET_TAGS,
 } from "@/lib/journal/types";
 import type { JournalInput, SiteOption } from "./useJournal";
@@ -58,6 +60,7 @@ export function EntryForm({
   const uid = useId();
   const [customTag, setCustomTag] = useState("");
   const chars = value.body.trim().length;
+  const over = overLimitBy(value.body, value.is_most_meaningful);
   const limitReached = !value.is_most_meaningful && meaningfulOthers >= MAX_MEANINGFUL;
   const tagOptions = [...PRESET_TAGS, ...value.tags.filter((t) => !(PRESET_TAGS as readonly string[]).includes(t))];
 
@@ -168,8 +171,15 @@ export function EntryForm({
             }
           }}
           placeholder="What happened? What did you see, do, feel, learn?"
-          className="min-h-[7rem] resize-y"
+          aria-invalid={over > 0}
+          className={cn("min-h-[7rem] resize-y", over > 0 && "border-destructive focus-visible:ring-destructive")}
         />
+        {over > 0 && (
+          <p role="alert" className="mt-1 text-meta font-medium text-destructive">
+            {over.toLocaleString()} over the {bodyLimit(value.is_most_meaningful).toLocaleString()}-character limit. Trim it to save
+            {value.is_most_meaningful ? "." : `, or turn on Most Meaningful for ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()}.`}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tags">

@@ -1,5 +1,7 @@
 /** Pure row model for the application tracker (saved ClinicalHours sites + the student's own clinics). */
 
+import { displayName } from "@/components/opportunities/opportunityUtils";
+
 export const TRACKER_STATUSES = [
   "Saved",
   "Researching",
@@ -79,6 +81,16 @@ export function normalizeStatus(value: string | null | undefined): TrackerStatus
   return hit ?? "Saved";
 }
 
+/**
+ * YYYY-MM-DD from a date or timestamp string. saved_opportunities.reminder_date is a timestamptz, so it
+ * reads back as "2026-12-08T00:00:00+00:00", which a date input rejects (the cell showed blank).
+ */
+export function dateOnly(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const m = /^\d{4}-\d{2}-\d{2}/.exec(v);
+  return m ? m[0] : null;
+}
+
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
 export function mergeRows(
@@ -95,15 +107,15 @@ export function mergeRows(
       kind: "clinicalhours",
       opportunityId: s.opportunity_id,
       slug: opp?.slug ?? null,
-      name: opp?.name ?? "Unknown site",
+      name: opp?.name ? displayName(opp.name) : "Unknown site",
       type: opp?.type ?? null,
       location: opp?.location ?? null,
       website: opp?.website ?? null,
       role: s.role_title ?? "",
       status: normalizeStatus(s.status),
-      appliedOn: s.applied_on,
-      deadline: s.deadline,
-      followUp: s.reminder_date,
+      appliedOn: dateOnly(s.applied_on),
+      deadline: dateOnly(s.deadline),
+      followUp: dateOnly(s.reminder_date),
       contactName: s.contact_name ?? "",
       contactEmail: s.contact_email ?? "",
       hours: hoursByOpportunity[s.opportunity_id] ?? 0,
@@ -124,9 +136,9 @@ export function mergeRows(
       website: c.website,
       role: c.role_title ?? "",
       status: normalizeStatus(c.status),
-      appliedOn: c.applied_on,
-      deadline: c.deadline,
-      followUp: c.follow_up_on,
+      appliedOn: dateOnly(c.applied_on),
+      deadline: dateOnly(c.deadline),
+      followUp: dateOnly(c.follow_up_on),
       contactName: c.contact_name ?? "",
       contactEmail: c.contact_email ?? "",
       hours: c.hours,

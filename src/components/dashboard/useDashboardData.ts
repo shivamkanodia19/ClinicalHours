@@ -165,7 +165,7 @@ export function useDashboardData() {
             reflectionCount: reflByOpp[row.opportunity_id] ?? 0,
             logo_url: opp?.logo_url ?? null,
             notes: row.notes ?? null,
-            reminder_date: row.reminder_date ?? null,
+            reminder_date: row.reminder_date ? row.reminder_date.slice(0, 10) : null,
             last_contact_date: row.last_contact_date ?? null,
           };
         });

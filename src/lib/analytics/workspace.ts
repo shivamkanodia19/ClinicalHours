@@ -4,6 +4,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import type { TimelineItem } from "./api";
+import { dateOnly } from "@/lib/tracker/rows";
 
 export interface WorkspaceProfile {
   id: string;
@@ -201,7 +202,7 @@ export function unifyTracker(saved: WorkspaceSaved[], own: WorkspaceTrackerItem[
       status: s.status,
       appliedOn: s.applied_on,
       deadline: s.deadline,
-      followUp: s.reminder_date,
+      followUp: dateOnly(s.reminder_date),
       contact: contactOf(s.contact_name, s.contact_email),
       slug: s.opportunity?.slug ?? null,
       at: s.created_at,
