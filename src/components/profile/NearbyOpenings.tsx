@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +17,10 @@ import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { stateToCode } from "./profileLogic";
 import { SignInPrompt } from "./SignInPrompt";
+import { EmailReachHint } from "./EmailReachHint";
+import { isPrefOn } from "./emailPrefsState";
+import { useEmailPreferences } from "./useEmailPreferences";
+import { useEmailVerified } from "@/hooks/useEmailVerified";
 import { useStudentProfile } from "./useStudentProfile";
 
 interface DirectoryRow {
@@ -60,7 +65,7 @@ function safeHref(u: string | null | undefined): string | null {
   }
 }
 
-function CityPrompt({ onSave }: { onSave: (city: string, state: string) => Promise<boolean> }) {
+export function CityPrompt({ onSave }: { onSave: (city: string, state: string) => Promise<boolean> }) {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   return (
@@ -104,6 +109,8 @@ function NearbySkeleton() {
 export function NearbyOpenings({ className }: { className?: string }) {
   const { profile, canEdit, isLoading, update } = useStudentProfile();
   const { savedIds, pendingIds, toggle } = useSavedOpportunities("dashboard");
+  const emailPrefs = useEmailPreferences();
+  const wantsOpeningsEmail = !emailPrefs.isLoading && isPrefOn(emailPrefs.prefs, "openings");
 
   const code = stateToCode(profile?.state);
   const city = (profile?.city ?? "").trim();
@@ -187,7 +194,11 @@ export function NearbyOpenings({ className }: { className?: string }) {
 
       {!enabled ? (
         <div className="space-y-1.5">
-          <p className="text-ui text-muted-foreground">Add your city to see places accepting volunteers near you.</p>
+          <p className="text-ui text-muted-foreground">
+            {wantsOpeningsEmail
+              ? "You asked for emails about new places. Add your city so we know where."
+              : "Add your city to see places accepting volunteers near you."}
+          </p>
           <CityPrompt
             onSave={async (c, s) => {
               const ok = await update({ city: c, state: s });
@@ -260,7 +271,59 @@ export function NearbyOpenings({ className }: { className?: string }) {
           })}
         </ul>
       )}
+      {enabled && <OpeningsEmailOffer city={city} />}
     </section>
+  );
+}
+
+const OFFER_DISMISSED_KEY = "ch_nearby_email_offer_dismissed";
+
+/** One dismissible line under the list, offered right when a city is set and the person has not asked for these emails. */
+function OpeningsEmailOffer({ city }: { city: string }) {
+  const { userId } = useStudentProfile();
+  const { prefs, isLoading, enabled, setPref } = useEmailPreferences();
+  const { needsVerification, loading: verifying } = useEmailVerified();
+  const storageKey = `${OFFER_DISMISSED_KEY}:${userId ?? ""}`;
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [busy, setBusy] = useState(false);
+
+  if (!enabled || isLoading || verifying || dismissed || isPrefOn(prefs, "openings")) return null;
+  // Unconfirmed email sign-ups get the confirm prompt instead (it stays hidden while sending is off).
+  if (needsVerification) return <EmailReachHint kind="openings" verifyOnly className="pt-1" />;
+
+  const yes = async () => {
+    setBusy(true);
+    if (await setPref("openings", true)) {
+      trackFeature("nearby", "email_offer_yes", {});
+      toast.success("Turned on. You can change this in Settings.");
+    }
+    setBusy(false);
+  };
+  const no = () => {
+    try {
+      localStorage.setItem(storageKey, "1");
+    } catch {
+      /* storage unavailable */
+    }
+    setDismissed(true);
+  };
+
+  return (
+    <p className="pt-1 text-meta text-muted-foreground">
+      Want an email when a new place opens in {city}?{" "}
+      <button type="button" className="link font-medium disabled:opacity-60" onClick={() => void yes()} disabled={busy}>
+        Yes, email me
+      </button>{" "}
+      <button type="button" className="link disabled:opacity-60" onClick={no} disabled={busy}>
+        No thanks
+      </button>
+    </p>
   );
 }
 

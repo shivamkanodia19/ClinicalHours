@@ -168,9 +168,10 @@ const handler = async (req: Request): Promise<Response> => {
     // Validate API key before attempting to send
     if (!RESEND_API_KEY) {
       console.error("RESEND_API_KEY is not configured");
+      // 200 with a flag, so the app can show "sending is paused" instead of a generic failure.
       return new Response(
-        JSON.stringify({ error: "Email service is not configured. Please contact support." }),
-        { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        JSON.stringify({ success: false, configured: false }),
+        { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
     }
 

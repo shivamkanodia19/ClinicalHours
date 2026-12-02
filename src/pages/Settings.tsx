@@ -33,6 +33,7 @@ import { logger } from "@/lib/logger";
 import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { EmailPreferences } from "@/components/profile/EmailPreferences";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 const Settings = () => {
   const { startTour } = useProductTour();
@@ -63,9 +64,10 @@ const Settings = () => {
   useEffect(() => {
     if (!isReady) return;
     if (!user || isGuest) {
-      navigate(`/auth?redirect=${encodeURIComponent(location.pathname)}`);
+      // Keep ?tab=... so the same tab opens after sign-in.
+      navigate(`/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`);
     }
-  }, [user, isReady, isGuest, navigate, location.pathname]);
+  }, [user, isReady, isGuest, navigate, location.pathname, location.search]);
 
   const handleSignOut = async () => {
     trackLogout();
@@ -86,7 +88,7 @@ const Settings = () => {
     } catch (error: unknown) {
       logger.error("Error deleting account", error);
       toast.error(
-        "Failed to delete account. Please contact support at support@clinicalhours.org."
+        `Failed to delete account. Please contact support at ${SUPPORT_EMAIL}.`
       );
     } finally {
       setDeleting(false);

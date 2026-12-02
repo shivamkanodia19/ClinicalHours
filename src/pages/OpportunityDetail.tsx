@@ -828,18 +828,16 @@ const OpportunityDetail = () => {
                     onRequireAuth={() => ensure("find the application link")}
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
-                {user && (
-                  <Suspense fallback={<Skeleton className="h-10 w-full" />}>
-                    <ReminderDialog
-                      opportunityId={opportunity.id}
-                      opportunityName={opportunity.name}
-                      opportunityLocation={opportunity.location}
-                      opportunityDescription={opportunity.description || undefined}
-                      opportunityWebsite={opportunity.website || undefined}
-                      userId={user.id}
-                    />
-                  </Suspense>
-                )}
+                <Suspense fallback={<Skeleton className="h-10 w-full" />}>
+                  <ReminderDialog
+                    opportunityId={opportunity.id}
+                    opportunityName={opportunity.name}
+                    opportunityLocation={opportunity.location}
+                    opportunityDescription={opportunity.description || undefined}
+                    opportunityWebsite={opportunity.website || undefined}
+                    userId={user?.id}
+                  />
+                </Suspense>
               </div>
             </div>
           </aside>

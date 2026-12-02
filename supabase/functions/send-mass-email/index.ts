@@ -117,6 +117,21 @@ async function hospitalUserIds(admin: Admin): Promise<Set<string>> {
   return ids;
 }
 
+/** Everyone who may get announcements: email_eligible() applies unsubscribes, unverified addresses, toggles and staff exclusions. */
+async function announcementEligibleIds(admin: Admin): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (let offset = 0; ; offset += PAGE) {
+    const { data, error } = await admin
+      .rpc("email_eligible", { p_kind: "announcement" })
+      .order("user_id")
+      .range(offset, offset + PAGE - 1);
+    if (error) throw new Error("Failed to load eligible recipients");
+    for (const r of (data ?? []) as Array<{ user_id: string }>) ids.add(r.user_id);
+    if (!data || data.length < PAGE) break;
+  }
+  return ids;
+}
+
 async function activeUserIds(admin: Admin, days: number): Promise<Set<string>> {
   const { data, error } = await admin.rpc("admin_active_user_ids", { p_days: days });
   if (error) throw new Error("Failed to load activity");
@@ -134,16 +149,16 @@ async function unsubscribeTokens(admin: Admin, ids: string[]): Promise<Map<strin
 }
 
 async function resolveRecipients(admin: Admin, a: Audience): Promise<Recipient[]> {
-  const [admins, hospitals, active] = await Promise.all([
+  const [admins, hospitals, active, eligible] = await Promise.all([
     userIdsWithRole(admin, "admin"),
     hospitalUserIds(admin),
     a.active_within_days ? activeUserIds(admin, a.active_within_days) : Promise.resolve(null),
+    a.base === "opted_in" ? announcementEligibleIds(admin) : Promise.resolve(null),
   ]);
 
   const profiles: Array<{ id: string; full_name: string | null }> = [];
   for (let offset = 0; ; offset += PAGE) {
     let q = admin.from("profiles").select("id, full_name").order("id");
-    if (a.base === "opted_in") q = q.eq("email_opt_in", true);
     if (a.graduation_years?.length) q = q.in("graduation_year", a.graduation_years);
     if (a.application_cycles?.length) q = q.in("application_cycle", a.application_cycles);
     if (a.has_school) q = q.not("university", "is", null).neq("university", "");
@@ -159,7 +174,7 @@ async function resolveRecipients(admin: Admin, a: Audience): Promise<Recipient[]
   }
 
   const wanted = new Map(
-    profiles.filter((p) => !admins.has(p.id) && !hospitals.has(p.id) && (!active || active.has(p.id))).map((p) => [p.id, p]),
+    profiles.filter((p) => !admins.has(p.id) && !hospitals.has(p.id) && (!active || active.has(p.id)) && (!eligible || eligible.has(p.id))).map((p) => [p.id, p]),
   );
   if (wanted.size === 0) return [];
 
