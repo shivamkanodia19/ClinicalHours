@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { cn } from "@/lib/utils";
+import { trackFeature } from "@/lib/tracking";
 import { CARE_LEVELS, normalizeCareLevel, type CareLevel } from "@/lib/path";
 import { matchSavedPlace, normalizeOrgName } from "@/lib/hoursMatching";
 import { MAX_SESSION_HOURS, validateSessionDate, validateSessionHours } from "@/lib/hourLogValidation";
@@ -56,6 +57,8 @@ interface LogHoursDialogProps {
   /** Pre-PA students tag each session PCE or HCE. */
   showCareLevel?: boolean;
   onSubmit: (values: HourLogValues, addReflection: boolean) => Promise<boolean> | boolean;
+  /** When set, a small "Have many to add? Import instead" link shows under the form for a new session. */
+  onImportInstead?: () => void;
 }
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
@@ -73,6 +76,7 @@ export function LogHoursDialog({
   showDepartment,
   showCareLevel,
   onSubmit,
+  onImportInstead,
 }: LogHoursDialogProps) {
   const uid = useId();
   const editing = !!initial;
@@ -407,6 +411,21 @@ export function LogHoursDialog({
             </Button>
           </div>
         </form>
+        {!editing && onImportInstead && (
+          <p className="text-center text-meta text-muted-foreground">
+            Have many to add?{" "}
+            <button
+              type="button"
+              className="link font-medium"
+              onClick={() => {
+                trackFeature("hours", "import_instead_clicked");
+                onImportInstead();
+              }}
+            >
+              Import instead
+            </button>
+          </p>
+        )}
       </DialogContent>
     </Dialog>
     <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>

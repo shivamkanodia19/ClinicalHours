@@ -18,6 +18,8 @@ interface NextStepCardProps {
   totalHours: number;
   /** Journal entries only. Notes on hours-log sessions are not journal entries. */
   journalCount: number;
+  /** The setup card is up and asks for path and city itself, so those two steps wait. */
+  hideSetupSteps?: boolean;
 }
 
 interface Step {
@@ -42,6 +44,7 @@ export function NextStepCard({
   savedCount,
   totalHours,
   journalCount,
+  hideSetupSteps = false,
 }: NextStepCardProps) {
   const [hidden, setHidden] = useState(false);
   const path = usePath();
@@ -68,7 +71,7 @@ export function NextStepCard({
       });
     } else {
       // Most accounts never picked a path, and goal, wording and cost estimates all follow it.
-      if (canEdit && profile && !path)
+      if (canEdit && profile && !path && !hideSetupSteps)
         steps.push({
           id: "path",
           title: "Tell us your path",
@@ -85,7 +88,7 @@ export function NextStepCard({
           cta: "Open your tracker",
           href: "/tracker",
         });
-      if (!hasCity && canEdit)
+      if (!hasCity && canEdit && !hideSetupSteps)
         steps.push({
           id: "location",
           title: "Add your city",
@@ -132,7 +135,7 @@ export function NextStepCard({
       });
     }
     return steps.find((s) => !isDismissed(isGuest ? null : userId, s.id)) ?? null;
-  }, [isGuest, hasLocation, hasCity, canEdit, profile, path, userId, savedCount, totalHours, journalCount, progress.complete, sys.name]);
+  }, [isGuest, hasLocation, hasCity, canEdit, profile, path, userId, savedCount, totalHours, journalCount, progress.complete, sys.name, hideSetupSteps]);
 
   if (!step || hidden) return null;
 

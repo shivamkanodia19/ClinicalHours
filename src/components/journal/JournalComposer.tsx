@@ -42,14 +42,23 @@ function prefillFromSearch(params: URLSearchParams): JournalInput | null {
   return { ...emptyInput(validDate ?? todayISO()), experience_label: site, opportunity_id: params.get("opp") || null };
 }
 
+export interface StartFromShift {
+  /** Changes on every request so the same shift can be asked for twice. */
+  key: number;
+  site: string | null;
+  date: string;
+}
+
 interface JournalComposerProps {
   userId: string;
   sites: SiteOption[];
   meaningfulCount: number;
+  /** "Start from a shift you logged": fills in that shift's place and date and moves focus to the text box. */
+  startFrom?: StartFromShift | null;
 }
 
 /** Fast entry composer with a rotating reflection prompt and an autosaved local draft. */
-export function JournalComposer({ userId, sites, meaningfulCount }: JournalComposerProps) {
+export function JournalComposer({ userId, sites, meaningfulCount, startFrom }: JournalComposerProps) {
   const { create } = useJournalMutations();
   const [searchParams] = useSearchParams();
   // A half-written draft wins over the prefill, so nothing the student typed is replaced.
@@ -70,6 +79,19 @@ export function JournalComposer({ userId, sites, meaningfulCount }: JournalCompo
   }, [value, userId]);
 
   const patch = useCallback((p: Partial<JournalInput>) => setValue((v) => ({ ...v, ...p })), []);
+
+  const lastStart = useRef<number | null>(null);
+  useEffect(() => {
+    if (!startFrom || lastStart.current === startFrom.key) return;
+    lastStart.current = startFrom.key;
+    const match = sites.find((s) => s.label.toLowerCase() === (startFrom.site ?? "").toLowerCase());
+    patch({
+      entry_date: startFrom.date,
+      experience_label: match?.label ?? startFrom.site,
+      opportunity_id: match?.opportunity_id ?? null,
+      tracker_item_id: match?.tracker_item_id ?? null,
+    });
+  }, [startFrom, sites, patch]);
 
   const submit = useCallback(() => {
     if (!value.body.trim() || create.isPending || overLimitBy(value.body, value.is_most_meaningful) > 0) return;
@@ -95,7 +117,7 @@ export function JournalComposer({ userId, sites, meaningfulCount }: JournalCompo
     <section aria-labelledby="journal-new" className="rounded-lg border border-border bg-surface p-3 md:p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h2 id="journal-new" className="text-base font-semibold">
-          New entry
+          Write an entry
         </h2>
         {restored && !isBlank(value) && <span className="text-meta text-muted-foreground">Draft restored</span>}
       </div>
@@ -105,6 +127,8 @@ export function JournalComposer({ userId, sites, meaningfulCount }: JournalCompo
         sites={sites}
         meaningfulOthers={meaningfulCount}
         onSubmitShortcut={submit}
+        compact
+        focusSignal={startFrom?.key}
         aboveBody={
           <div className="mb-1.5 flex items-start gap-2 text-sm text-muted-foreground">
             <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
