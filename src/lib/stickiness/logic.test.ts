@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  appFromCheck, daysSince, isValidAnswer, needsCheck, nextSurveyQuestion, primaryAction, shouldQueue, statusLine, viewForCheck,
+  SIGNED_OUT_CHECK_MESSAGE, appFromCheck, daysSince, isValidAnswer, needsCheck, nextSurveyQuestion, primaryAction, shouldQueue, statusLine, viewForCheck,
   SURVEY, SURVEY_QUESTIONS, csvCell, disagreesWithCrawler, type ListingApp,
 } from "./logic";
 
@@ -79,6 +79,15 @@ describe("check response handling", () => {
   it("fails softly", () => {
     expect(viewForCheck(null).kind).toBe("failed");
     expect(viewForCheck({ ok: false }).kind).toBe("failed");
+  });
+  it("uses the exact signed-out copy (live checks need an account)", () => {
+    expect(SIGNED_OUT_CHECK_MESSAGE).toBe("We'll check this in the next day or so. Create a free account to check instantly and get told when it changes.");
+    // the function's own signin_required answer asks the page to queue, and the page treats it like any other queued denial
+    expect(shouldQueue({ ok: true, outcome: "denied", reason: "signin_required", queue: true })).toBe(true);
+  });
+  it("treats a function-side 'queued' (newer rules) as already filed", () => {
+    expect(viewForCheck({ ok: true, outcome: "queued" })).toMatchObject({ kind: "denied", queued: true });
+    expect(shouldQueue({ ok: true, outcome: "queued" })).toBe(false);
   });
   it("queues only when the function says so", () => {
     expect(shouldQueue({ outcome: "denied", queue: true })).toBe(true);

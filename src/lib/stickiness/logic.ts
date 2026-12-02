@@ -107,6 +107,10 @@ export function appFromCheck(res: CheckResponse["result"]): ListingApp | null {
   };
 }
 
+/** What a signed-out visitor sees: live checks need an account, so the ask goes to the queue instead. */
+export const SIGNED_OUT_CHECK_MESSAGE =
+  "We'll check this in the next day or so. Create a free account to check instantly and get told when it changes.";
+
 export type CheckView =
   | { kind: "result"; app: ListingApp; changed: boolean }
   | { kind: "still_unknown"; message: string }
@@ -127,6 +131,8 @@ export function viewForCheck(res: CheckResponse | null): CheckView {
     if (app && app.status !== "unknown") return { kind: "result", app, changed: res.changed === true };
     return { kind: "still_unknown", message: "We read their page and still can't tell." };
   }
+  // The function left this one to the scheduled crawl (its rules are newer than the function's) and filed the request itself.
+  if (res.outcome === "queued") return { kind: "denied", message: "We'll check this one with our next scheduled read.", queued: true };
   // unreachable, robots, timeout, error: their site wouldn't answer, so say that and link to it.
   return { kind: "still_unknown", message: "We couldn't read their page just now." };
 }

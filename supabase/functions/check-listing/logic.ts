@@ -1,5 +1,7 @@
 // Pure helpers for the check-listing function (no Deno globals, so vitest imports this file too).
 import { isNonPublicHostname } from "../_shared/crawler/fetch.ts";
+import { registrableDomain } from "../_shared/crawler/fanout.ts";
+import { platformOfUrl } from "../_shared/crawler/classify/platforms.ts";
 import { CLASSIFIER_VERSION, type AppStatus, type ClassifyResult } from "../_shared/crawler/types.ts";
 import type { Coverage } from "../_shared/crawler/coverage.ts";
 
@@ -58,7 +60,8 @@ export function fetchablePages(pages: StoredPage[], max = MAX_PAGES): StoredPage
     } catch {
       continue;
     }
-    if (u.protocol !== "https:" || u.username || u.password) continue;
+    // https only, default port only (the stored URLs are https; the Fetcher enforces the same on every redirect hop).
+    if (u.protocol !== "https:" || u.username || u.password || (u.port !== "" && u.port !== "443")) continue;
     const host = u.hostname.toLowerCase();
     if (host !== (p.host ?? "").toLowerCase() || isNonPublicHostname(host)) continue;
     if (seen.has(u.href)) continue;
@@ -81,6 +84,16 @@ export function denialFor(reason: string, retryAfter?: number): Denial {
   switch (reason) {
     case "cached":
       return { message: "Checked today.", queue: false, checkedToday: true };
+    case "signin_required":
+      return {
+        message: "We'll check this in the next day or so. Create a free account to check instantly and get told when it changes.",
+        queue: true,
+        checkedToday: false,
+      };
+    case "recent_attempt":
+      return { message: "We couldn't read their site a little while ago. We've queued this one.", queue: true, checkedToday: false };
+    case "claim_busy":
+      return { message: "A lot of checks are starting at once. Try again in a few seconds.", queue: false, checkedToday: false };
     case "listing_busy":
       return { message: "Someone just asked us to check this place. Give it a few seconds.", queue: false, checkedToday: false };
     case "host_busy":
@@ -104,21 +117,72 @@ export function denialFor(reason: string, retryAfter?: number): Denial {
   }
 }
 
-/** Visitor key: a salted hash, never the address itself. */
-export async function requesterKey(userId: string | null, ip: string | null, pepper: string): Promise<string> {
-  if (userId) return `u:${userId}`;
-  const data = new TextEncoder().encode(`${pepper}|${(ip ?? "unknown").trim().slice(0, 64)}`);
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
-  return `ip:${[...digest]
-    .slice(0, 12)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("")}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Live checks require a signed-in student, so the requester is the verified auth user id and nothing else. No header (forwarded
+ * address, user agent, ...) ever identifies a requester: those are client-controlled. Null means "not a verified user".
+ */
+export function requesterKey(userId: string | null | undefined): string | null {
+  return userId && UUID.test(userId) ? `u:${userId.toLowerCase()}` : null;
 }
 
-/** First address of the forwarded chain. */
-export function clientIp(headers: { get(name: string): string | null }): string | null {
-  const v = headers.get("cf-connecting-ip") ?? headers.get("x-real-ip") ?? headers.get("x-forwarded-for");
-  return v ? v.split(",")[0].trim() || null : null;
+/** A page whose stored rules are newer than this deployed code must not be re-judged by it (it could flip good results). */
+export function storedRulesAreNewer(page: Pick<StoredPage, "classifier_version">): boolean {
+  return page.classifier_version !== null && page.classifier_version > CLASSIFIER_VERSION;
+}
+
+/**
+ * An apply link is only kept when it is on the page's own registrable domain or on an application platform the crawler already
+ * knows (platforms.ts). Anything else is dropped (the status is still saved, without a link).
+ */
+export function applyUrlAllowed(applyUrl: string | null, pageHost: string, finalUrl: string): boolean {
+  if (!applyUrl) return false;
+  let u: URL;
+  try {
+    u = new URL(applyUrl);
+  } catch {
+    return false;
+  }
+  if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password) return false;
+  const host = u.hostname.toLowerCase();
+  const own = new Set<string>([registrableDomain(pageHost)]);
+  try {
+    own.add(registrableDomain(new URL(finalUrl).hostname));
+  } catch { /* keep the stored host only */ }
+  // The platform check looks at the registrable domain only: platformOfUrl() matches anywhere in a URL, so a query string or a
+  // look-alike subdomain ("volgistics.com.evil.example") must not pass.
+  const reg = registrableDomain(host);
+  return own.has(reg) || platformOfUrl(`https://${reg}/`) !== null;
+}
+
+export interface HostSnap {
+  robotsTxt: string | null;
+  robotsFetchedAt: Date | null;
+  crawlDelayS: number | null;
+  disallowAll: boolean;
+}
+
+export interface HostWrite {
+  robots: { txt: string; fetchedAt: string; crawlDelayS: number | null; disallowAll: boolean } | null;
+  resetFailures: boolean;
+}
+
+/**
+ * What this function may write to crawl.hosts. NEVER a failure count or blocked_until (an on-demand miss must not be able to
+ * pause the scheduled crawler for 30 days). Only: a robots.txt snapshot that was read successfully and is newer than the stored
+ * one, and a reset of the failure counter to 0 after a page was read successfully.
+ */
+export function planHostWrite(before: StoredPage["host_state"], snap: HostSnap, pageOk: boolean): HostWrite | null {
+  const newer =
+    snap.robotsTxt !== null &&
+    snap.robotsFetchedAt !== null &&
+    snap.robotsFetchedAt.getTime() !== (before?.robots_fetched_at ? new Date(before.robots_fetched_at).getTime() : NaN);
+  const robots = newer
+    ? { txt: snap.robotsTxt as string, fetchedAt: (snap.robotsFetchedAt as Date).toISOString(), crawlDelayS: snap.crawlDelayS, disallowAll: snap.disallowAll }
+    : null;
+  const resetFailures = pageOk && (before?.failures ?? 0) > 0;
+  return robots || resetFailures ? { robots, resetFailures } : null;
 }
 
 export interface Plan {
@@ -158,7 +222,9 @@ export function planSuccess(page: StoredPage, r: FetchedPage, ex: { hash: string
   if (!hashChanged && sameVersion) {
     return { patch: { ...base, checked_at: now.toISOString() }, check: null, review: null, classified: false, statusChanged: false };
   }
-  const res = classifyFn();
+  const classified = classifyFn();
+  // A link that is not on the page's own domain or a known application platform is dropped; the status itself is kept.
+  const res: ClassifyResult = applyUrlAllowed(classified.apply_url, page.host, r.finalUrl) ? classified : { ...classified, apply_url: null };
   const statusChanged = res.status !== page.raw_status;
   const patch: Record<string, unknown> = {
     ...base,

@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SIGNED_OUT_CHECK_MESSAGE } from "@/lib/stickiness/logic";
 import type { LiveCheckState } from "./useLiveCheck";
 
 function hostOf(url: string): string {
@@ -50,7 +51,9 @@ export function CheckOutcome({
   const offer = signedIn && !isSaved && onSave && (view.kind === "result" || view.kind === "still_unknown" || queued);
   return (
     <div role="status" aria-live="polite" className={className}>
-      {queued ? (
+      {queued && !signedIn ? (
+        <p>{SIGNED_OUT_CHECK_MESSAGE}</p>
+      ) : queued ? (
         <p>
           Requested. We'll check their site in the next few days and show the result here
           {signedIn && isSaved ? " and on your dashboard" : ""}.

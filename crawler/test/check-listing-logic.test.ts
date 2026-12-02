@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  clientIp, denialFor, fetchablePages, planSuccess, requesterKey, resultChanged, type StoredPage,
+  applyUrlAllowed, denialFor, fetchablePages, planHostWrite, planSuccess, requesterKey, resultChanged, storedRulesAreNewer, type StoredPage,
 } from "../../supabase/functions/check-listing/logic.ts";
 import { classify } from "../../supabase/functions/_shared/crawler/classify/index.ts";
 import { extract } from "../../supabase/functions/_shared/crawler/extract.ts";
@@ -25,6 +25,11 @@ describe("fetchablePages (what the function may ever fetch)", () => {
     ];
     expect(fetchablePages(bad)).toEqual([]);
   });
+  it("only the default https port (443)", () => {
+    expect(fetchablePages([page({ url: "https://hospital.org:8443/v" })])).toEqual([]);
+    expect(fetchablePages([page({ url: "https://hospital.org:22/v" })])).toEqual([]);
+    expect(fetchablePages([page({ url: "https://hospital.org:443/v" })])).toHaveLength(1);
+  });
   it("never fetches non-public hosts", () => {
     const hosts = ["localhost", "127.0.0.1", "10.0.0.5", "192.168.1.1", "169.254.169.254", "[::1]", "metadata.google.internal", "foo.internal", "foo.local"];
     for (const h of hosts) expect(fetchablePages([page({ url: `https://${h}/x`, host: h.replace(/^\[|\]$/g, "") })]), h).toEqual([]);
@@ -42,42 +47,82 @@ describe("denialFor", () => {
   });
   it("does not queue transient busy states", () => {
     expect(denialFor("listing_busy").queue).toBe(false);
+    expect(denialFor("claim_busy").queue).toBe(false);
     expect(denialFor("host_busy", 7).message).toContain("7 seconds");
+  });
+  it("tells a signed-out visitor to expect a check soon and to create an account", () => {
+    expect(denialFor("signin_required").message).toBe("We'll check this in the next day or so. Create a free account to check instantly and get told when it changes.");
   });
   it("clamps the host-busy wait", () => {
     expect(denialFor("host_busy", 9999).message).toContain("60 seconds");
     expect(denialFor("host_busy", 0).message).toContain("1 seconds");
   });
   it("queues paused, no page, caps and unknown reasons", () => {
-    for (const r of ["paused", "no_page", "requester_hour", "requester_day", "global_hour", "global_day", "error", "anything_else"]) {
+    for (const r of ["paused", "no_page", "requester_hour", "requester_day", "global_hour", "global_day", "recent_attempt", "signin_required", "error", "anything_else"]) {
       expect(denialFor(r).queue, r).toBe(true);
     }
     expect(denialFor("paused").message).toBe("Live checks are paused right now. We've queued this one.");
   });
 });
 
-describe("requesterKey", () => {
-  it("uses the user id when signed in", async () => {
-    expect(await requesterKey("abc", "1.2.3.4", "pepper")).toBe("u:abc");
+describe("requesterKey (signed-in users only; nothing client-controlled)", () => {
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+  it("is u:<auth user id>", () => {
+    expect(requesterKey(id)).toBe(`u:${id}`);
+    expect(requesterKey(id.toUpperCase())).toBe(`u:${id}`);
   });
-  it("hashes the address with the pepper and never leaks it", async () => {
-    const k = await requesterKey(null, "1.2.3.4", "pepper");
-    expect(k).toMatch(/^ip:[0-9a-f]{24}$/);
-    expect(k).not.toContain("1.2.3.4");
-    expect(await requesterKey(null, "1.2.3.4", "pepper")).toBe(k);
-    expect(await requesterKey(null, "1.2.3.4", "other")).not.toBe(k);
-    expect(await requesterKey(null, "1.2.3.5", "pepper")).not.toBe(k);
-  });
-  it("still returns a stable key without an address", async () => {
-    expect(await requesterKey(null, null, "p")).toMatch(/^ip:/);
+  it("is null for anything that is not a user id (no IP, no header, no anon)", () => {
+    for (const bad of [null, undefined, "", "abc", "1.2.3.4", "ip:abc", "u:abc"]) expect(requesterKey(bad as string | null), String(bad)).toBeNull();
   });
 });
 
-describe("clientIp", () => {
-  const h = (o: Record<string, string>) => ({ get: (n: string) => o[n] ?? null });
-  it("takes the first address in the chain", () => {
-    expect(clientIp(h({ "x-forwarded-for": "9.9.9.9, 10.0.0.1" }))).toBe("9.9.9.9");
-    expect(clientIp(h({}))).toBeNull();
+describe("storedRulesAreNewer", () => {
+  it("is true only for a stored classifier_version newer than this code", () => {
+    expect(storedRulesAreNewer({ classifier_version: "2099-01-01.1" })).toBe(true);
+    expect(storedRulesAreNewer({ classifier_version: CLASSIFIER_VERSION })).toBe(false);
+    expect(storedRulesAreNewer({ classifier_version: "2020-01-01.1" })).toBe(false);
+    expect(storedRulesAreNewer({ classifier_version: null })).toBe(false);
+  });
+});
+
+describe("applyUrlAllowed (MEDIUM 6)", () => {
+  const own = (u: string | null) => applyUrlAllowed(u, "hospital.org", "https://hospital.org/volunteer");
+  it("allows the page's own registrable domain and subdomains", () => {
+    expect(own("https://hospital.org/apply")).toBe(true);
+    expect(own("https://careers.hospital.org/apply")).toBe(true);
+  });
+  it("allows a known application platform", () => {
+    expect(own("https://www.volgistics.com/ex/portal.dll/ap?FROM=1")).toBe(true);
+  });
+  it("refuses other sites, look-alikes, credentials, odd schemes and empty links", () => {
+    expect(own("https://evil.example/apply")).toBe(false);
+    expect(own("https://hospital.org.evil.example/apply")).toBe(false);
+    expect(own("https://evil.example/?next=volgistics.com")).toBe(false);
+    expect(own("https://volgistics.com.evil.example/x")).toBe(false);
+    expect(own("https://user:pw@hospital.org/apply")).toBe(false);
+    expect(own("javascript:alert(1)")).toBe(false);
+    expect(own(null)).toBe(false);
+  });
+});
+
+describe("planHostWrite (HIGH 2: never failure counters or blocked_until)", () => {
+  const before = { robots_txt: "old", robots_fetched_at: "2026-12-01T00:00:00Z", crawl_delay_s: null, disallow_all: false, failures: 3, blocked_until: null, block_reason: null };
+  const snap = (over = {}) => ({ robotsTxt: "User-agent: *", robotsFetchedAt: new Date("2026-12-02T00:00:00Z"), crawlDelayS: 2, disallowAll: false, ...over });
+  it("a failed page with no new robots snapshot writes nothing", () => {
+    expect(planHostWrite(before, snap({ robotsTxt: null, robotsFetchedAt: null }), false)).toBeNull();
+  });
+  it("a failed page still stores a robots snapshot that was read, but no counters", () => {
+    const w = planHostWrite(before, snap(), false);
+    expect(w?.robots?.txt).toBe("User-agent: *");
+    expect(w?.resetFailures).toBe(false);
+    expect(Object.keys(w ?? {}).sort()).toEqual(["resetFailures", "robots"]);
+  });
+  it("a successful read resets failures only when there were some", () => {
+    expect(planHostWrite(before, snap({ robotsTxt: null, robotsFetchedAt: null }), true)?.resetFailures).toBe(true);
+    expect(planHostWrite({ ...before, failures: 0 }, snap({ robotsTxt: null, robotsFetchedAt: null }), true)).toBeNull();
+  });
+  it("an unchanged snapshot is not rewritten", () => {
+    expect(planHostWrite({ ...before, failures: 0 }, snap({ robotsFetchedAt: new Date("2026-12-01T00:00:00Z") }), true)).toBeNull();
   });
 });
 

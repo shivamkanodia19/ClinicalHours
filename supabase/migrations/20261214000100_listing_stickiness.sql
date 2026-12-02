@@ -11,6 +11,8 @@
 --
 -- No email, no scheduling, no change to the crawler code or to any directory view. Safe to re-run.
 
+SET lock_timeout = '5s';      -- a migration step that cannot get its lock in 5 s fails instead of queueing behind live traffic
+
 -- ── 0. Limits and kill switch (change the numbers here, re-run this function) ──────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.listing_check_limits()
 RETURNS jsonb
@@ -18,9 +20,10 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = '' AS $$
   SELECT jsonb_build_object(
     'global_hour',     30,    -- live checks across everyone, per rolling hour
     'global_day',      200,   -- ... and per rolling 24 hours
-    'requester_hour',  5,     -- per signed-in student or per (salted-hash) visitor
+    'requester_hour',  5,     -- per signed-in student (live checks need an account)
     'requester_day',   20,
     'listing_hours',   24,    -- one live check per listing per this many hours (else the cached result)
+    'failure_hours',   6,     -- ... and a check that did NOT read the page (unreachable, robots, timeout, error) also blocks a retry this long
     'host_gap_seconds', 10,   -- one live fetch per target host per this many seconds
     'inflight_seconds', 60)   -- a "started" row younger than this counts as a check still running
 $$;
@@ -37,10 +40,10 @@ REVOKE ALL ON public.listing_check_settings FROM PUBLIC, anon, authenticated;
 CREATE TABLE IF NOT EXISTS public.check_listing_log (
   id             bigserial PRIMARY KEY,
   opportunity_id uuid NOT NULL REFERENCES public.opportunities(id) ON DELETE CASCADE,
-  requester      text NOT NULL CHECK (length(requester) <= 80),       -- 'u:<user id>' or 'ip:<salted hash>'; never a raw IP
+  requester      text NOT NULL CHECK (length(requester) <= 80),       -- 'u:<auth user id>'; no IP or header is ever stored
   hosts          text[] NOT NULL DEFAULT '{}',
   created_at     timestamptz NOT NULL DEFAULT now(),
-  outcome        text NOT NULL DEFAULT 'started' CHECK (outcome IN ('started', 'ok', 'unchanged', 'unreachable', 'robots', 'error', 'timeout')),
+  outcome        text NOT NULL DEFAULT 'started' CHECK (outcome IN ('started', 'ok', 'unchanged', 'unreachable', 'robots', 'error', 'timeout', 'queued')),
   ms             int
 );
 CREATE INDEX IF NOT EXISTS check_listing_log_created_idx ON public.check_listing_log (created_at);
@@ -75,10 +78,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' SET statement_timeout 
 $$;
 
 -- ── 2. claim_listing_check: ONE decision point. Allow = a "started" log row and everything the function needs to read. ─
--- Deny paths cost indexed counts only, write nothing and never lead to a fetch. A global advisory lock makes the decision atomic
--- across edge instances (the lock is held for these few indexed queries only). The function fails closed: any error is a deny.
--- Returns {allow, reason, ...}. reasons: ok, paused, unknown_listing, no_page, cached, listing_busy, requester_hour, requester_day,
--- global_hour, global_day, host_busy. On allow also: log_id, before (result now), listing {slug,name}, pages[] (≤2, https, with members), hosts{}.
+-- Order matters for the connection pool: (1) cheap, lock-free refusals first (kill switch, listing, requester and global counts);
+-- (2) only then pg_try_advisory_xact_lock (never a blocking lock: if another claim holds it the caller is told "claim_busy");
+-- (3) under the lock the counts are checked again and the claim row is inserted; (4) the page list (the heavy part) is built only
+-- after the claim succeeded. Deny paths write nothing and never lead to a fetch. Any error is a deny (fail closed).
+-- Returns {allow, reason, ...}. reasons: ok, paused, unknown_listing, no_page, cached, recent_attempt, listing_busy, claim_busy,
+-- requester_hour, requester_day, global_hour, global_day, host_busy, error. On allow also: log_id, before (result now), listing, pages[].
 CREATE OR REPLACE FUNCTION public.claim_listing_check(p_opportunity_id uuid, p_requester text)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET statement_timeout = '5s' AS $$
@@ -89,27 +94,99 @@ DECLARE
   v_name   text;
   v_pages  jsonb;
   v_hosts  text[];
+  v_npages int;
   v_busy   int;
   v_log    bigint;
   v_last   timestamptz;
-  v_cached jsonb;
 BEGIN
-  IF req = '' THEN RETURN jsonb_build_object('allow', false, 'reason', 'error'); END IF;
-  PERFORM pg_advisory_xact_lock(hashtext('claim_listing_check'));
+  -- Live checks are for signed-in students only: the requester is 'u:<auth user id>' and nothing else.
+  IF req !~ '^u:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RETURN jsonb_build_object('allow', false, 'reason', 'error'); END IF;
 
-  IF NOT coalesce((SELECT s.enabled FROM public.listing_check_settings s WHERE s.id), true) THEN
+  -- (1) cheap and lock-free. The kill switch fails closed: a missing settings row means paused.
+  IF NOT coalesce((SELECT s.enabled FROM public.listing_check_settings s WHERE s.id), false) THEN
     RETURN jsonb_build_object('allow', false, 'reason', 'paused');
   END IF;
-
   SELECT o.slug, o.name INTO v_slug, v_name FROM public.opportunities o WHERE o.id = p_opportunity_id;
   IF NOT FOUND THEN RETURN jsonb_build_object('allow', false, 'reason', 'unknown_listing'); END IF;
 
-  -- The stored pages for this listing (https only; covered before unverified; at most 2). No URL ever comes from the caller.
-  SELECT coalesce(jsonb_agg(t.page ORDER BY t.ord), '[]'::jsonb), coalesce(array_agg(DISTINCT t.host), '{}')
-    INTO v_pages, v_hosts
+  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.requester = req AND l.created_at > now() - interval '1 hour') >= (lim ->> 'requester_hour')::int THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'requester_hour', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.requester = req AND l.created_at > now() - interval '1 day') >= (lim ->> 'requester_day')::int THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'requester_day', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.created_at > now() - interval '1 hour') >= (lim ->> 'global_hour')::int THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'global_hour', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.created_at > now() - interval '1 day') >= (lim ->> 'global_day')::int THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'global_day', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+
+  -- (2) never wait for the lock: a held lock is an immediate, cheap refusal
+  IF NOT pg_try_advisory_xact_lock(hashtext('claim_listing_check')) THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'claim_busy');
+  END IF;
+
+  -- (3) under the lock: the same counts again (another claim may have just landed), then the per-listing and per-host rules
+  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.requester = req AND l.created_at > now() - interval '1 hour') >= (lim ->> 'requester_hour')::int
+     OR (SELECT count(*) FROM public.check_listing_log l WHERE l.requester = req AND l.created_at > now() - interval '1 day') >= (lim ->> 'requester_day')::int THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'requester_hour', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.created_at > now() - interval '1 hour') >= (lim ->> 'global_hour')::int THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'global_hour', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.created_at > now() - interval '1 day') >= (lim ->> 'global_day')::int THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'global_day', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+
+  -- the hosts of the (at most 2) stored https pages: cheap, no JSON built yet
+  SELECT coalesce(array_agg(DISTINCT t.host), '{}'), count(*)::int INTO v_hosts, v_npages
+  FROM (
+    SELECT p.host
+    FROM crawl.page_opportunities po
+    JOIN crawl.pages p ON p.id = po.page_id
+    WHERE po.opportunity_id = p_opportunity_id AND p.url ~ '^https://' AND p.tier IS NOT NULL
+    ORDER BY (po.coverage <> 'unverified') DESC, (po.scope = 'facility') DESC, p.checked_at DESC NULLS LAST, p.id
+    LIMIT 2
+  ) t;
+  IF v_npages = 0 THEN RETURN jsonb_build_object('allow', false, 'reason', 'no_page'); END IF;
+
+  -- a check for this listing is running right now
+  IF EXISTS (SELECT 1 FROM public.check_listing_log l WHERE l.opportunity_id = p_opportunity_id AND l.outcome = 'started'
+             AND l.created_at > now() - make_interval(secs => (lim ->> 'inflight_seconds')::int)) THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'listing_busy', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+  -- a recent attempt that did not read the page (unreachable, robots, timeout, error, queued, or a claim that never finished)
+  -- counts toward the per-listing limit too, for failure_hours: a broken site cannot be hammered
+  IF EXISTS (SELECT 1 FROM public.check_listing_log l WHERE l.opportunity_id = p_opportunity_id
+             AND l.created_at > now() - make_interval(hours => (lim ->> 'failure_hours')::int)
+             AND (l.outcome IN ('unreachable', 'robots', 'timeout', 'error', 'queued')
+                  OR (l.outcome = 'started' AND l.created_at < now() - make_interval(secs => (lim ->> 'inflight_seconds')::int)))) THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'recent_attempt', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+  -- one live check per listing per 24 h, and the crawler's own recent read counts too
+  SELECT greatest(
+           (SELECT max(l.created_at) FROM public.check_listing_log l WHERE l.opportunity_id = p_opportunity_id AND l.outcome IN ('ok', 'unchanged')),
+           (SELECT max(p.checked_at) FROM crawl.page_opportunities po JOIN crawl.pages p ON p.id = po.page_id
+             WHERE po.opportunity_id = p_opportunity_id AND po.coverage <> 'unverified')) INTO v_last;
+  IF v_last IS NOT NULL AND v_last > now() - make_interval(hours => (lim ->> 'listing_hours')::int) THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'cached', 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+
+  -- per-host politeness: seconds until the most recently used host is free again
+  SELECT coalesce(max(ceil((lim ->> 'host_gap_seconds')::numeric - extract(epoch FROM now() - l.created_at))::int), 0) INTO v_busy
+  FROM public.check_listing_log l
+  WHERE l.created_at > now() - make_interval(secs => (lim ->> 'host_gap_seconds')::int) AND l.hosts && v_hosts;
+  IF v_busy > 0 THEN
+    RETURN jsonb_build_object('allow', false, 'reason', 'host_busy', 'retry_after', v_busy, 'result', public.check_listing_result(p_opportunity_id));
+  END IF;
+
+  INSERT INTO public.check_listing_log (opportunity_id, requester, hosts) VALUES (p_opportunity_id, req, v_hosts) RETURNING id INTO v_log;
+
+  -- (4) the claim is ours: only now build the page list the function will read
+  SELECT coalesce(jsonb_agg(t.page ORDER BY t.ord), '[]'::jsonb) INTO v_pages
   FROM (
     SELECT row_number() OVER (ORDER BY (po.coverage <> 'unverified') DESC, (po.scope = 'facility') DESC, p.checked_at DESC NULLS LAST, p.id) AS ord,
-           p.host,
            jsonb_build_object(
              'id', p.id, 'url', p.url, 'host', p.host, 'system_key', p.system_key, 'page_kind', p.page_kind,
              'etag', p.etag, 'last_modified', p.last_modified, 'content_hash', p.content_hash, 'raw_status', p.raw_status,
@@ -131,47 +208,7 @@ BEGIN
     WHERE po.opportunity_id = p_opportunity_id AND p.url ~ '^https://' AND p.tier IS NOT NULL
     ORDER BY 1 LIMIT 2
   ) t;
-  IF jsonb_array_length(v_pages) = 0 THEN RETURN jsonb_build_object('allow', false, 'reason', 'no_page'); END IF;
-
-  v_cached := public.check_listing_result(p_opportunity_id);
-
-  -- a check for this listing is running right now
-  IF EXISTS (SELECT 1 FROM public.check_listing_log l WHERE l.opportunity_id = p_opportunity_id AND l.outcome = 'started'
-             AND l.created_at > now() - make_interval(secs => (lim ->> 'inflight_seconds')::int)) THEN
-    RETURN jsonb_build_object('allow', false, 'reason', 'listing_busy', 'result', v_cached);
-  END IF;
-  -- one live check per listing per 24 h, and the crawler's own recent read counts too
-  SELECT greatest(
-           (SELECT max(l.created_at) FROM public.check_listing_log l WHERE l.opportunity_id = p_opportunity_id AND l.outcome IN ('ok', 'unchanged')),
-           (SELECT max(p.checked_at) FROM crawl.page_opportunities po JOIN crawl.pages p ON p.id = po.page_id
-             WHERE po.opportunity_id = p_opportunity_id AND po.coverage <> 'unverified')) INTO v_last;
-  IF v_last IS NOT NULL AND v_last > now() - make_interval(hours => (lim ->> 'listing_hours')::int) THEN
-    RETURN jsonb_build_object('allow', false, 'reason', 'cached', 'result', v_cached);
-  END IF;
-
-  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.requester = req AND l.created_at > now() - interval '1 hour') >= (lim ->> 'requester_hour')::int THEN
-    RETURN jsonb_build_object('allow', false, 'reason', 'requester_hour', 'result', v_cached);
-  END IF;
-  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.requester = req AND l.created_at > now() - interval '1 day') >= (lim ->> 'requester_day')::int THEN
-    RETURN jsonb_build_object('allow', false, 'reason', 'requester_day', 'result', v_cached);
-  END IF;
-  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.created_at > now() - interval '1 hour') >= (lim ->> 'global_hour')::int THEN
-    RETURN jsonb_build_object('allow', false, 'reason', 'global_hour', 'result', v_cached);
-  END IF;
-  IF (SELECT count(*) FROM public.check_listing_log l WHERE l.created_at > now() - interval '1 day') >= (lim ->> 'global_day')::int THEN
-    RETURN jsonb_build_object('allow', false, 'reason', 'global_day', 'result', v_cached);
-  END IF;
-
-  -- per-host politeness: seconds until the most recently used host is free again
-  SELECT coalesce(max(ceil((lim ->> 'host_gap_seconds')::numeric - extract(epoch FROM now() - l.created_at))::int), 0) INTO v_busy
-  FROM public.check_listing_log l
-  WHERE l.created_at > now() - make_interval(secs => (lim ->> 'host_gap_seconds')::int) AND l.hosts && v_hosts;
-  IF v_busy > 0 THEN
-    RETURN jsonb_build_object('allow', false, 'reason', 'host_busy', 'retry_after', v_busy, 'result', v_cached);
-  END IF;
-
-  INSERT INTO public.check_listing_log (opportunity_id, requester, hosts) VALUES (p_opportunity_id, req, v_hosts) RETURNING id INTO v_log;
-  RETURN jsonb_build_object('allow', true, 'reason', 'ok', 'log_id', v_log, 'before', v_cached,
+  RETURN jsonb_build_object('allow', true, 'reason', 'ok', 'log_id', v_log, 'before', public.check_listing_result(p_opportunity_id),
                             'listing', jsonb_build_object('slug', v_slug, 'name', v_name), 'pages', v_pages);
 EXCEPTION WHEN OTHERS THEN
   RETURN jsonb_build_object('allow', false, 'reason', 'error');     -- fail closed
@@ -181,8 +218,13 @@ CREATE OR REPLACE FUNCTION public.finish_listing_check(p_log_id bigint, p_outcom
 RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = '' SET statement_timeout = '5s' AS $$
   UPDATE public.check_listing_log SET outcome = p_outcome, ms = least(greatest(coalesce(p_ms, 0), 0), 600000)
-  WHERE id = p_log_id AND p_outcome IN ('ok', 'unchanged', 'unreachable', 'robots', 'error', 'timeout')
+  WHERE id = p_log_id AND p_outcome IN ('ok', 'unchanged', 'unreachable', 'robots', 'error', 'timeout', 'queued')
 $$;
+
+-- Provenance for live checks. NULL = written by the scheduled crawler; 'on_demand' = a student's "Ask us to check".
+-- Admins: select * from crawl.page_checks where source = 'on_demand' order by checked_at desc. The scheduled crawl overwrites the
+-- page's status columns on its next fetch and writes its own (NULL source) row, so it always supersedes a live result.
+ALTER TABLE crawl.page_checks ADD COLUMN IF NOT EXISTS source text;
 
 -- The one small write transaction: mirrors PgStore.savePage (crawler/src/db.ts) for a successful read. The patch may only
 -- name the columns the crawler itself writes after a fetch; a manual_lock page never gets status columns written.
@@ -219,11 +261,15 @@ BEGIN
     confidence = CASE WHEN p_patch ? 'confidence' THEN r.confidence ELSE p.confidence END,
     classifier_version = CASE WHEN p_patch ? 'classifier_version' THEN r.classifier_version ELSE p.classifier_version END,
     requirements = CASE WHEN p_patch ? 'requirements' THEN r.requirements ELSE p.requirements END
-  WHERE p.id = p_page_id AND (NOT has_status OR p.manual_lock IS NOT TRUE);
+  WHERE p.id = p_page_id AND (NOT has_status OR p.manual_lock IS NOT TRUE)
+    -- never let older rules overwrite what newer rules stored (a stale deployed function cannot flip results)
+    AND (NOT (p_patch ? 'classifier_version') OR p.classifier_version IS NULL OR p.classifier_version <= r.classifier_version);
+  IF NOT FOUND THEN RETURN; END IF;       -- nothing written to the page: no check row, coverage or review either
 
   IF p_check IS NOT NULL AND jsonb_typeof(p_check) = 'object' THEN
-    INSERT INTO crawl.page_checks (page_id, http_status, content_hash, prev_status, new_status, opens_on, closes_on, evidence, confidence, error, duration_ms)
-    SELECT p_page_id, c.http_status, c.content_hash, c.prev_status, c.new_status, c.opens_on, c.closes_on, c.evidence, c.confidence, c.error, c.duration_ms
+    INSERT INTO crawl.page_checks (page_id, http_status, content_hash, prev_status, new_status, opens_on, closes_on, evidence, confidence, error, duration_ms, source)
+    SELECT p_page_id, c.http_status, c.content_hash, c.prev_status, c.new_status, c.opens_on, c.closes_on, c.evidence, c.confidence, c.error, c.duration_ms,
+           'on_demand'                    -- provenance: a student-triggered check; the next scheduled crawl row supersedes it
     FROM jsonb_populate_record(NULL::crawl.page_checks, p_check) c;
   END IF;
 
@@ -240,18 +286,35 @@ BEGIN
   END IF;
 END $$;
 
--- Same upsert as PgStore.saveHost (robots snapshot and failure counters for the target host).
+-- What an on-demand check may write to crawl.hosts: a robots.txt snapshot that was read successfully, and a reset of the failure
+-- counter to 0 after a page was read successfully. It can NEVER raise consecutive_failures or set blocked_until / block_reason
+-- (a student's tap must not be able to pause the scheduled crawler for a host), and it never creates a host row.
 CREATE OR REPLACE FUNCTION public.check_listing_save_host(p_host text, p_robots_txt text, p_robots_fetched_at timestamptz, p_crawl_delay_s int,
-                                                         p_disallow_all boolean, p_failures int, p_blocked_until timestamptz, p_block_reason text)
+                                                         p_disallow_all boolean, p_reset_failures boolean)
 RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path = '' SET statement_timeout = '5s' AS $$
-  INSERT INTO crawl.hosts (host, robots_txt, robots_fetched_at, crawl_delay_s, disallow_all, consecutive_failures, blocked_until, block_reason)
-  SELECT p_host, p_robots_txt, p_robots_fetched_at, p_crawl_delay_s, p_disallow_all, p_failures, p_blocked_until, p_block_reason
-  WHERE EXISTS (SELECT 1 FROM crawl.hosts h WHERE h.host = p_host)         -- only hosts already stored: never creates one
-  ON CONFLICT (host) DO UPDATE SET robots_txt = EXCLUDED.robots_txt, robots_fetched_at = EXCLUDED.robots_fetched_at,
-    crawl_delay_s = EXCLUDED.crawl_delay_s, disallow_all = EXCLUDED.disallow_all,
-    consecutive_failures = EXCLUDED.consecutive_failures, blocked_until = EXCLUDED.blocked_until, block_reason = EXCLUDED.block_reason
+  UPDATE crawl.hosts h SET
+    robots_txt        = CASE WHEN p_robots_txt IS NOT NULL AND p_robots_fetched_at IS NOT NULL THEN p_robots_txt ELSE h.robots_txt END,
+    robots_fetched_at = CASE WHEN p_robots_txt IS NOT NULL AND p_robots_fetched_at IS NOT NULL THEN p_robots_fetched_at ELSE h.robots_fetched_at END,
+    crawl_delay_s     = CASE WHEN p_robots_txt IS NOT NULL AND p_robots_fetched_at IS NOT NULL THEN p_crawl_delay_s ELSE h.crawl_delay_s END,
+    disallow_all      = CASE WHEN p_robots_txt IS NOT NULL AND p_robots_fetched_at IS NOT NULL THEN coalesce(p_disallow_all, false) ELSE h.disallow_all END,
+    consecutive_failures = CASE WHEN coalesce(p_reset_failures, false) THEN 0 ELSE h.consecutive_failures END
+  WHERE h.host = p_host
 $$;
+
+-- A page whose stored rules are newer than the deployed function (or any case the function should leave to the scheduled crawl):
+-- file the listing in the queue on behalf of the signed-in student (once per place per 14 days). Service role only.
+CREATE OR REPLACE FUNCTION public.check_listing_queue(p_opportunity_id uuid, p_user_id uuid)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET statement_timeout = '5s' AS $$
+BEGIN       -- plpgsql: the table is created further down in this migration
+  INSERT INTO public.status_check_requests (opportunity_id, user_id)
+  SELECT p_opportunity_id, p_user_id
+  WHERE EXISTS (SELECT 1 FROM public.opportunities o WHERE o.id = p_opportunity_id)
+    AND NOT EXISTS (SELECT 1 FROM public.status_check_requests r
+                    WHERE r.opportunity_id = p_opportunity_id AND r.user_id IS NOT DISTINCT FROM p_user_id
+                      AND r.created_at > now() - interval '14 days');
+END $$;
 
 -- Admin: usage today against the caps, and the kill switch.
 CREATE OR REPLACE FUNCTION public.admin_listing_checks_usage()
@@ -307,7 +370,7 @@ GRANT SELECT ON public.status_check_requests TO authenticated;
 GRANT INSERT (opportunity_id, user_id) ON public.status_check_requests TO authenticated;
 
 -- One tap, with or without an account. Signed in: one request per place per 14 days (a repeat answers "already").
--- Signed out: 20 per place per day and 300 per hour overall. Stores nothing about the visitor.
+-- Signed out: 3 per place per day and 60 per hour overall. Stores nothing about the visitor.
 CREATE OR REPLACE FUNCTION public.request_status_check(p_opportunity_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -325,12 +388,14 @@ BEGIN
       RAISE EXCEPTION 'That is a lot of requests for one day. Please try again tomorrow.' USING ERRCODE = 'P0001', HINT = 'rate_limited';
     END IF;
   ELSE
-    IF (SELECT count(*) FROM public.status_check_requests r WHERE r.user_id IS NULL AND r.created_at > now() - interval '1 hour') >= 300 THEN
-      RAISE EXCEPTION 'Lots of people are asking right now. Please try again in a little while.' USING ERRCODE = 'P0001', HINT = 'rate_limited';
-    END IF;
+    -- Per place first (a repeat is "already" and costs nothing), then the global hourly cap. Nothing client-supplied (no header,
+    -- no address) is used as a key, so the caps are global and per listing only.
     IF (SELECT count(*) FROM public.status_check_requests r
-        WHERE r.user_id IS NULL AND r.opportunity_id = p_opportunity_id AND r.created_at > now() - interval '1 day') >= 20 THEN
+        WHERE r.user_id IS NULL AND r.opportunity_id = p_opportunity_id AND r.created_at > now() - interval '1 day') >= 3 THEN
       RETURN jsonb_build_object('ok', true, 'already', true);
+    END IF;
+    IF (SELECT count(*) FROM public.status_check_requests r WHERE r.user_id IS NULL AND r.created_at > now() - interval '1 hour') >= 60 THEN
+      RAISE EXCEPTION 'Lots of people are asking right now. Please try again in a little while.' USING ERRCODE = 'P0001', HINT = 'rate_limited';
     END IF;
   END IF;
   INSERT INTO public.status_check_requests (opportunity_id, user_id) VALUES (p_opportunity_id, uid);
@@ -484,6 +549,7 @@ DECLARE
   v_cron bigint := 0;
   v_rate bigint := 0;
   v_live bigint := 0;
+  v_req bigint := 0;
 BEGIN
   IF to_regclass('crawl.page_checks') IS NOT NULL THEN
     DELETE FROM crawl.page_checks
@@ -513,11 +579,19 @@ BEGIN
     GET DIAGNOSTICS v_live = ROW_COUNT;
   END IF;
 
+  -- Handled queue requests older than 90 days. Open ones stay until the crawler handles them.
+  -- listing_reports (the private survey) is deliberately NOT pruned here: the owner wants to keep those answers.
+  IF to_regclass('public.status_check_requests') IS NOT NULL THEN
+    DELETE FROM public.status_check_requests WHERE handled_at IS NOT NULL AND handled_at < now() - interval '90 days';
+    GET DIAGNOSTICS v_req = ROW_COUNT;
+  END IF;
+
   RETURN jsonb_build_object(
     'page_checks', v_checks,
     'cron_job_run_details', v_cron,
     'edge_function_rate_limits', v_rate,
-    'check_listing_log', v_live
+    'check_listing_log', v_live,
+    'status_check_requests', v_req
   );
 END;
 $$;
@@ -526,7 +600,7 @@ $$;
 REVOKE ALL ON FUNCTION
   public.listing_check_limits(), public.check_listing_result(uuid), public.claim_listing_check(uuid, text),
   public.finish_listing_check(bigint, text, int), public.check_listing_save(bigint, jsonb, jsonb, jsonb, text),
-  public.check_listing_save_host(text, text, timestamptz, int, boolean, int, timestamptz, text),
+  public.check_listing_save_host(text, text, timestamptz, int, boolean, boolean), public.check_listing_queue(uuid, uuid),
   public.admin_listing_checks_usage(), public.admin_set_live_checks(boolean),
   public.request_status_check(uuid), public.crawl_priority_requests(int, int), public.crawl_requests_mark_handled(uuid[]),
   public.admin_check_requests(int), public.listing_reports_validate(),
@@ -536,7 +610,7 @@ REVOKE ALL ON FUNCTION
 -- The check-listing edge function and the crawler (service role) only.
 GRANT EXECUTE ON FUNCTION public.listing_check_limits(), public.check_listing_result(uuid), public.claim_listing_check(uuid, text),
   public.finish_listing_check(bigint, text, int), public.check_listing_save(bigint, jsonb, jsonb, jsonb, text),
-  public.check_listing_save_host(text, text, timestamptz, int, boolean, int, timestamptz, text),
+  public.check_listing_save_host(text, text, timestamptz, int, boolean, boolean), public.check_listing_queue(uuid, uuid),
   public.crawl_priority_requests(int, int), public.crawl_requests_mark_handled(uuid[]) TO service_role;
 -- Visitors and students: the queue request (rate limited inside).
 GRANT EXECUTE ON FUNCTION public.request_status_check(uuid) TO anon, authenticated;
