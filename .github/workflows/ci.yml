@@ -23,3 +23,18 @@ jobs:
           VITE_SUPABASE_URL: https://txtzthvqbmcfciujrbpk.supabase.co
           VITE_SUPABASE_PROJECT_ID: txtzthvqbmcfciujrbpk
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_XkfhqysMkjJOWNI1f7Q5vw_OTJoffNv
+
+  # Crawler and MCP server tests. Without this job a regression in either only shows up in production.
+  crawler-and-mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit -p crawler/tsconfig.json
+      - run: npm run mcp:typecheck
+      - run: npm run crawl:test
+      - run: npm run mcp:test

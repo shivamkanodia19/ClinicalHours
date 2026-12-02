@@ -1,0 +1,44 @@
+{
+  "_comment": "Real responses of the four public RPCs captured from production on 2026-12-02 (public directory data, trimmed to 1-2 rows). The contract test feeds these through the MCP server and checks every tool output against its schema, so a change to an RPC's JSON shape that the server cannot map fails CI. To refresh: run the RPC in SQL (select public.mcp_...(...)::text) and paste the result.",
+  "search": {
+    "as_of": "2026-12-02", "total": 49,
+    "results": [{
+      "city": "Austin", "name": "Ascension Dell Children's Medical Center of Central Texas", "slug": "ascension-dell-childrens-medical-center-of-central-texas",
+      "tags": ["pediatric"], "links": {"facility_website": "https://www.dellchildrens.net/"}, "state": "TX", "min_age": null, "category": "hospital",
+      "application": {"stale": false, "source": "facility_website", "status": "rolling", "program": "general_volunteer", "evidence": "Links to volgistics application portal", "opens_on": null, "apply_url": null, "closes_on": null, "checked_on": "2026-12-01", "confidence": "medium", "closed_reason": null},
+      "distance_miles": null
+    }],
+    "next_offset": 1, "suggestions": [], "data_version": "20261202T121000Z",
+    "status_counts": {"closed": 0, "rolling": 49, "unknown": 0, "accepting": 0, "opening_soon": 0}
+  },
+  "get": {
+    "as_of": "2026-12-02",
+    "opportunity": {
+      "city": "Waco", "name": "Ascension Providence", "slug": "ascension-providence", "tags": [],
+      "links": {"facility_website": "https://healthcare.ascension.org/en/locations/texas/txwac/waco-ascension-providence"},
+      "phone": "+1 254 751 4000", "state": "TX", "min_age": null, "category": "hospital",
+      "programs": [
+        {"source": "facility_website", "status": "rolling", "program": "student_volunteer", "evidence": "Students new to our hospital volunteer program are accepted year-round.", "opens_on": null, "apply_url": "https://ascensionwi.vsyslive.com/pages/app/VOLUNTEER", "closes_on": null, "checked_on": "2026-12-01", "confidence": "high", "source_url": "https://healthcare.ascension.org/volunteer/student-program"}
+      ],
+      "application": {"stale": false, "source": "facility_website", "status": "rolling", "program": "general_volunteer", "evidence": "Links to volgistics application portal", "opens_on": null, "apply_url": null, "closes_on": null, "checked_on": "2026-12-01", "confidence": "medium", "closed_reason": null},
+      "requirements": null, "distance_miles": null, "status_history": []
+    },
+    "data_version": "20261202T121000Z"
+  },
+  "upcoming": {
+    "as_of": "2026-12-02", "total": 65,
+    "results": [{
+      "city": "State College", "name": "Mount Nittany Medical Center", "slug": "mount-nittany-medical-center", "tags": [],
+      "links": {"facility_website": "http://www.mountnittany.org"}, "state": "PA", "min_age": null, "category": "hospital",
+      "application": {"stale": false, "source": "facility_website", "status": "opening_soon", "program": "student_volunteer", "evidence": "Summer semester applications will be accepted from January 1st through February 15th.", "opens_on": "2027-01-01", "apply_url": null, "closes_on": null, "checked_on": "2026-12-01", "confidence": "high", "closed_reason": null},
+      "distance_miles": null
+    }],
+    "next_offset": 1, "data_version": "20261202T121000Z"
+  },
+  "stats": {
+    "scope": "US", "by_status": {"closed": 126, "rolling": 1055, "unknown": 24699, "accepting": 58, "opening_soon": 87},
+    "data_as_of": "2026-12-02", "facilities": 26025,
+    "by_category": {"other": 151, "clinic": 318, "hospice": 6445, "hospital": 8582, "free_clinic": 1, "community_health_center": 10528},
+    "data_version": "20261202T121000Z", "status_method": "Automated checks of facility websites, plus partner-reported positions.", "checked_last_30_days_pct": 19.3
+  }
+}

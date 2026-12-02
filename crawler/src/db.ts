@@ -16,6 +16,8 @@ export interface PageRow {
   platform: string | null; min_age: number | null; evidence: string | null; confidence: Confidence | null;
   classifier_version: string | null; manual_lock: boolean; tier: number | null; source: string;
   last_changed_at: Date | null; created_at: Date;
+  /** HTTP status of the previous fetch (null if never fetched). */
+  http_status: number | null;
 }
 export interface NewPage { url: string; host: string; system_key: string | null; page_kind: ProgramKind; via: DiscoveredVia }
 export interface PageCheck {
@@ -65,7 +67,14 @@ export interface Db {
 
 export function pgDb(url: string): Db {
   const local = /@(?:localhost|127\.0\.0\.1|\[::1\])[:/]/.test(url);
-  const pool = new pg.Pool({ connectionString: url, max: 4, ssl: local ? undefined : { rejectUnauthorized: false } });
+  // max 4 stays under crawler_writer's connection limit (5). connectionTimeoutMillis keeps a dead pooler from hanging the
+  // job; the role already carries statement_timeout=120s server-side.
+  const pool = new pg.Pool({
+    connectionString: url, max: 4, connectionTimeoutMillis: 20_000, idleTimeoutMillis: 30_000,
+    application_name: "clinicalhours-crawler", ssl: local ? undefined : { rejectUnauthorized: false },
+  });
+  // The pooler closes idle connections; without a handler an 'error' event on an idle client crashes the whole run.
+  pool.on("error", (e) => console.error(`warning: idle database connection error: ${e.message}`));
   return {
     async query(sql, params) { return (await pool.query(sql, params as any[])).rows; },
     async tx(fn) {
@@ -149,7 +158,7 @@ export class PgStore implements Store {
     return this.db.query<PageRow>(
       `SELECT id, url, host, system_key, page_kind, etag, last_modified, content_hash, raw_status,
               opens_on::text, closes_on::text, apply_url, platform, min_age, evidence, confidence, classifier_version,
-              manual_lock, tier, source::text, last_changed_at, created_at
+              manual_lock, tier, source::text, last_changed_at, created_at, http_status
          FROM crawl.pages WHERE tier IS NOT NULL AND next_check_at <= $1
         ORDER BY tier, next_check_at, id LIMIT $2`, [now, limit]);
   }
@@ -288,7 +297,7 @@ export class DryStore implements Store {
         id, url: p.url, host: p.host, system_key: p.system_key, page_kind: p.page_kind, etag: null, last_modified: null,
         content_hash: null, raw_status: "unknown", opens_on: null, closes_on: null, apply_url: null, platform: null,
         min_age: null, evidence: null, confidence: null, classifier_version: null, manual_lock: false, tier: 3,
-        source: "facility_website", last_changed_at: null, created_at: now,
+        source: "facility_website", last_changed_at: null, created_at: now, http_status: null,
       });
       return id;
     });

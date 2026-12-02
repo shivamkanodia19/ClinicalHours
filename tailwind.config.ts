@@ -223,9 +223,9 @@ export default {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
-        "ch-marquee": {
-          from: { transform: "translateX(0)" },
-          to: { transform: "translateX(-50%)" },
+        "ch-caret": {
+          "0%, 49%": { opacity: "1" },
+          "50%, 100%": { opacity: "0" },
         },
       },
       animation: {
@@ -234,8 +234,8 @@ export default {
         // A 150ms fade for state changes. Reveal-style names are retired no-ops so nothing can
         // sit at partial opacity.
         "fade-in": "fade-in 150ms ease-out",
-        // Landing state row: one slow, linear drift (paused on hover/focus, off for reduced motion).
-        "ch-marquee": "ch-marquee 60s linear infinite",
+        // Landing search demo caret.
+        "ch-caret": "ch-caret 1s steps(1) infinite",
         "fade-in-up": "none",
         "fade-in-left": "none",
         "fade-in-right": "none",

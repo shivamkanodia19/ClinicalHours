@@ -12,10 +12,12 @@ const page = (html: string, url = "https://hospital.org/volunteer") => {
 };
 
 describe.skipIf(!fixturesPresent())("golden set (real pages)", () => {
-  const rows = { tune: load("tune"), holdout: load("holdout") };
+  // Lazy: describe bodies run even when the block is skipped, and the gitignored pages may be absent (CI, fresh clones).
+  let cache: { tune: ReturnType<typeof load>; holdout: ReturnType<typeof load> } | null = null;
+  const data = () => (cache ??= { tune: load("tune"), holdout: load("holdout") });
   for (const split of ["tune", "holdout"] as const) {
     it(`${split}: precision >= 0.95 for accepting, opening_soon and closed`, () => {
-      const m = evaluate(rows[split]);
+      const m = evaluate(data()[split]);
       for (const s of GATED) {
         const p = m.perStatus[s].precision;
         expect(p === null || p >= 0.95, `${split} ${s} precision ${p}`).toBe(true);
@@ -23,7 +25,7 @@ describe.skipIf(!fixturesPresent())("golden set (real pages)", () => {
     });
   }
   it("no result ever carries an injection string or an over-long quote", () => {
-    for (const { res } of [...rows.tune, ...rows.holdout]) {
+    for (const { res } of [...data().tune, ...data().holdout]) {
       expect(res.evidence ?? "").not.toMatch(/ignore (all|previous)|system prompt/i);
       expect((res.evidence ?? "").length).toBeLessThanOrEqual(200);
     }
