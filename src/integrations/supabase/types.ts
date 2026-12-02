@@ -2890,6 +2890,8 @@ export type Database = {
           clinical_hours: number | null
           created_at: string
           dashboard_tutorial_complete: boolean
+          heard_about: string | null
+          heard_about_at: string | null
           email_opt_in: boolean | null
           email_verified: boolean | null
           full_name: string
@@ -2924,6 +2926,8 @@ export type Database = {
           clinical_hours?: number | null
           created_at?: string
           dashboard_tutorial_complete?: boolean
+          heard_about?: string | null
+          heard_about_at?: string | null
           email_opt_in?: boolean | null
           email_verified?: boolean | null
           full_name: string
@@ -2957,6 +2961,8 @@ export type Database = {
           clinical_hours?: number | null
           created_at?: string
           dashboard_tutorial_complete?: boolean
+          heard_about?: string | null
+          heard_about_at?: string | null
           email_opt_in?: boolean | null
           email_verified?: boolean | null
           full_name?: string

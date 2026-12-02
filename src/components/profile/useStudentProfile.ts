@@ -27,10 +27,11 @@ export interface StudentProfile {
   pre_med_track: string | null;
   onboarding_complete: boolean | null;
   dashboard_tutorial_complete: boolean | null;
+  heard_about?: string | null;
 }
 
 const COLUMNS =
-  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, journey_stage, email_opt_in, pre_med_track, onboarding_complete, dashboard_tutorial_complete";
+  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, journey_stage, email_opt_in, pre_med_track, onboarding_complete, dashboard_tutorial_complete, heard_about";
 
 export type ProfilePatch = TablesUpdate<"profiles">;
 

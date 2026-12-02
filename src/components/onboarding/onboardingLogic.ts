@@ -41,11 +41,12 @@ export interface OnboardingProfile extends ProfileLike {
   application_cycle?: number | null;
   journey_stage?: string | null;
   onboarding_complete?: boolean | null;
+  heard_about?: string | null;
 }
 
-/** True when at least one of journey, location, school or graduation year is missing. */
+/** True when journey, location, school, graduation year or "how did you hear about us" is missing. */
 export function onboardingMissing(p: OnboardingProfile): boolean {
-  return !(journeyAnswered(p) && !!p.city && !!p.state && !!p.university && !!p.graduation_year);
+  return !(journeyAnswered(p) && !!p.city && !!p.state && !!p.university && !!p.graduation_year && !!p.heard_about);
 }
 
 export interface OnboardingInput {
