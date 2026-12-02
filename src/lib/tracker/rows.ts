@@ -1,5 +1,7 @@
 /** Pure row model for the application tracker (saved ClinicalHours sites + the student's own clinics). */
 
+import { displayName } from "@/components/opportunities/opportunityUtils";
+
 export const TRACKER_STATUSES = [
   "Saved",
   "Researching",
@@ -105,7 +107,7 @@ export function mergeRows(
       kind: "clinicalhours",
       opportunityId: s.opportunity_id,
       slug: opp?.slug ?? null,
-      name: opp?.name ?? "Unknown site",
+      name: opp?.name ? displayName(opp.name) : "Unknown site",
       type: opp?.type ?? null,
       location: opp?.location ?? null,
       website: opp?.website ?? null,

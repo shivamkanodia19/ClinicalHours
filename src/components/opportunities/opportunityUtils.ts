@@ -65,11 +65,21 @@ export function parseLocation(location: string | null | undefined): { city: stri
   return { city: raw, state: null };
 }
 
-/** Display-only cleanup: drop a leading "@" and fix ordinal casing ("10Th" -> "10th"). Never written back. */
+/**
+ * Display-only cleanup: drop leading "@" / "_" markers, fix ordinal casing ("10Th" -> "10th") and
+ * capitalize the first letter ("heart Hospice" -> "Heart Hospice"). Never written back.
+ */
 export function displayName(name: string | null | undefined): string {
-  return (name ?? "")
-    .replace(/^[@\s]+/, "")
+  const cleaned = (name ?? "")
+    .replace(/^[@_\s]+/, "")
     .replace(/\b(\d+)(St|Nd|Rd|Th)\b/g, (_, n: string, suf: string) => n + suf.toLowerCase());
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
+/** A US ZIP typed into the search box ("08540" or "08540-1234"), or null. */
+export function parseZip(value: string | null | undefined): string | null {
+  const m = (value ?? "").trim().match(/^(\d{5})(?:-\d{4})?$/);
+  return m ? m[1] : null;
 }
 
 /** "Austin, TX" as stored; falls back to the state code when the location text has no state. */
@@ -140,6 +150,28 @@ export function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: n
   const dLon = toRad(lon2 - lon1);
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export type LatLng = { lat: number; lng: number };
+/** Where the sort origin came from: the browser ("you"), a ZIP in the search box, or the student's saved city. */
+export type NearKind = "you" | "zip" | "home";
+
+/**
+ * Pick the point results are sorted from. An explicit ?near wins, then a ZIP typed in the search box, then the
+ * student's saved profile city. The profile city only applies to an unfiltered list, and "A to Z" opts out.
+ */
+export function resolveNear(i: {
+  urlNear: LatLng | null;
+  zip: string | null;
+  zipLoc: LatLng | null;
+  homeLoc: LatLng | null;
+  stateCode: string;
+  sortAz: boolean;
+}): { near: LatLng | null; kind: NearKind | null } {
+  if (i.urlNear) return { near: i.urlNear, kind: "you" };
+  if (i.zip && i.zipLoc) return { near: i.zipLoc, kind: "zip" };
+  if (!i.zip && !i.stateCode && !i.sortAz && i.homeLoc) return { near: i.homeLoc, kind: "home" };
+  return { near: null, kind: null };
 }
 
 /** Parse "lat,lng" from a URL param. */

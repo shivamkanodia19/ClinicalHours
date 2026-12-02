@@ -523,6 +523,7 @@ const OpportunityDetail = () => {
       onClick={handleSave}
       disabled={saved.loading || saved.pendingIds.has(opportunity.id)}
       aria-pressed={isSaved}
+      title={isSaved ? "Saved. Click to remove from your tracker." : undefined}
       className={cn(full && "w-full", isSaved && "bg-primary-soft hover:bg-primary-soft")}
     >
       {saved.pendingIds.has(opportunity.id) ? (
@@ -532,7 +533,7 @@ const OpportunityDetail = () => {
       ) : (
         <Bookmark strokeWidth={1.75} />
       )}
-      {isSaved ? "Saved" : "Save place"}
+      {saved.pendingIds.has(opportunity.id) ? (isSaved ? "Saving…" : "Removing…") : isSaved ? "Saved" : "Save place"}
     </Button>
   );
 

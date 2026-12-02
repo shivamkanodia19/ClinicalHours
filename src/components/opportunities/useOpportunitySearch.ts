@@ -9,7 +9,8 @@ export interface OpportunityFilters {
   type: string; // "" = all
   state: string; // two-letter code, "" = any
   near: { lat: number; lng: number } | null;
-  radius: number; // miles, only used with `near`
+  /** Miles, only used with `near`. null = no cap: sort the whole directory by distance. */
+  radius: number | null;
 }
 
 interface SearchState {
@@ -60,7 +61,7 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
       search_term: q || null,
       page_limit: PAGE_SIZE,
       page_offset: offset,
-      max_distance_miles: filters.radius,
+      max_distance_miles: filters.radius ?? undefined,
     });
     if (error) throw error;
     const rows = (data ?? []) as DistanceRow[];
@@ -137,7 +138,7 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
 }
 
 /** Paged opportunity search driven by URL filters. Stale responses are dropped. */
-export function useOpportunitySearch(filters: OpportunityFilters) {
+export function useOpportunitySearch(filters: OpportunityFilters, enabled = true) {
   const [state, setState] = useState<SearchState>({
     results: [],
     total: null,
@@ -147,16 +148,30 @@ export function useOpportunitySearch(filters: OpportunityFilters) {
     error: null,
   });
   const requestRef = useRef(0);
+  const settledKeyRef = useRef<string | null>(null);
   const key = JSON.stringify(filters);
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
 
   const run = useCallback(async () => {
     const id = ++requestRef.current;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    const runKey = JSON.stringify(filtersRef.current);
+    // New filters: drop the previous list so rows from the old filter never sit under the new label.
+    // A plain retry (same filters) keeps what is on screen.
+    const sameFilters = settledKeyRef.current === runKey;
+    setState((s) => ({
+      ...s,
+      results: sameFilters ? s.results : [],
+      total: sameFilters ? s.total : null,
+      hasMore: sameFilters ? s.hasMore : false,
+      loadingMore: false,
+      loading: true,
+      error: null,
+    }));
     try {
       const page = await fetchPage(filtersRef.current, 0);
       if (id !== requestRef.current) return;
+      settledKeyRef.current = runKey;
       setState({ results: page.results, total: page.total, hasMore: page.hasMore, loading: false, loadingMore: false, error: null });
     } catch (err) {
       if (id !== requestRef.current) return;
@@ -166,8 +181,15 @@ export function useOpportunitySearch(filters: OpportunityFilters) {
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      // Waiting on something the query depends on (e.g. a geocoded ZIP): invalidate anything in flight and show loading.
+      requestRef.current++;
+      settledKeyRef.current = null;
+      setState((st) => ({ ...st, results: [], total: null, hasMore: false, loading: true, error: null }));
+      return;
+    }
     void run();
-  }, [key, run]);
+  }, [key, run, enabled]);
 
   const loadMore = useCallback(async () => {
     if (state.loading || state.loadingMore || !state.hasMore) return;
