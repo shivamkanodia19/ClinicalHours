@@ -47,7 +47,8 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
+import { fmtDate, fmtDateTime } from '@/lib/analytics/format';
 import { useDebounce } from '@/hooks/useDebounce';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -237,7 +238,7 @@ function HospitalNotificationsSection() {
                 {rows.map(row => (
                   <TableRow key={row.id}>
                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                      {format(new Date(row.sent_at), 'MMM d, yyyy h:mm a')}
+                      {fmtDateTime(row.sent_at)}
                     </TableCell>
                     <TableCell className="font-medium">{row.hospital_name}</TableCell>
                     <TableCell className="text-sm">{row.admin_email}</TableCell>
@@ -616,7 +617,7 @@ function HospitalPagesSection() {
                       </TableCell>
                       <TableCell>{statusBadge(page.page_status, page.is_claimed)}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">
-                        {format(new Date(page.created_at), 'MMM d, yyyy')}
+                        {fmtDate(page.created_at)}
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center gap-1 justify-end">
@@ -877,7 +878,7 @@ function HospitalAccountsSection() {
                     </TableCell>
                     <TableCell><div className="flex items-center gap-1"><Briefcase className="h-3 w-3 text-muted-foreground" /><span className="font-medium">{h.opportunityCount}</span></div></TableCell>
                     <TableCell><div className="flex items-center gap-1"><Users className="h-3 w-3 text-muted-foreground" /><span className="font-medium">{h.applicantCount}</span></div></TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{format(new Date(h.created_at), 'MMM d, yyyy')}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{fmtDate(h.created_at)}</TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => openDrawer(h)}><Eye className="h-4 w-4 mr-1" />View</Button>
                     </TableCell>
@@ -912,8 +913,8 @@ function HospitalAccountsSection() {
                 {selectedHospital.website && <div className="flex items-start gap-2 text-sm min-w-0"><Globe className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" /><a href={selectedHospital.website} target="_blank" rel="noopener noreferrer" className="min-w-0 break-all text-primary hover:underline">{selectedHospital.website}</a></div>}
                 {selectedHospital.description && <p className="text-sm text-muted-foreground mt-2">{selectedHospital.description}</p>}
                 <div className="flex items-center gap-4 pt-2 text-xs text-muted-foreground">
-                  <span>Registered: {format(new Date(selectedHospital.created_at), 'MMM d, yyyy')}</span>
-                  {selectedHospital.reviewed_at && <span>Approved: {format(new Date(selectedHospital.reviewed_at), 'MMM d, yyyy')}</span>}
+                  <span>Registered: {fmtDate(selectedHospital.created_at)}</span>
+                  {selectedHospital.reviewed_at && <span>Approved: {fmtDate(selectedHospital.reviewed_at)}</span>}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3 mb-6">
@@ -976,7 +977,7 @@ function HospitalAccountsSection() {
                             <TableCell className="min-w-0 font-medium break-words">{a.name}</TableCell>
                             <TableCell className="min-w-0"><a href={`mailto:${a.email}`} className="break-all text-primary hover:underline flex items-start gap-1"><Mail className="h-3 w-3 shrink-0 mt-0.5" />{a.email}</a></TableCell>
                             <TableCell className="min-w-0 break-words text-sm text-muted-foreground" title={a.opportunityName}>{a.opportunityName}</TableCell>
-                            <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{format(new Date(a.appliedAt), 'MMM d, yyyy')}</TableCell>
+                            <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{fmtDate(a.appliedAt)}</TableCell>
                             <TableCell><Badge variant="outline" className="text-xs">{a.status}</Badge></TableCell>
                           </TableRow>
                         ))}
@@ -1267,7 +1268,7 @@ function PendingApprovalsSection({ onPendingCountChange }: PendingApprovalsSecti
                       <p className="text-xs text-muted-foreground mt-0.5">{h.contact_email}</p>
                       {h.admin_note && <p className="text-xs text-muted-foreground mt-1 italic">Note: {h.admin_note}</p>}
                     </div>
-                    <p className="text-xs text-muted-foreground flex-shrink-0">{format(new Date(h.reviewed_at), 'MMM d, yyyy')}</p>
+                    <p className="text-xs text-muted-foreground flex-shrink-0">{fmtDate(h.reviewed_at)}</p>
                   </div>
                 ))}
               </div>

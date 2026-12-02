@@ -1,5 +1,6 @@
 import { sanitizeTextInput } from "@/lib/inputValidation";
 import { safeCell } from "@/lib/tracker/csv";
+import { centralStamp } from "@/lib/analytics/centralTime";
 
 export const FEEDBACK_MAX = 1000;
 export type FeedbackKind = "wish" | "milestone" | "search_miss";
@@ -62,9 +63,9 @@ const quote = (c: string) => `"${c.replace(/"/g, '""')}"`;
 
 /** CSV for the admin list. Cells that start with = + - @ are neutralized (formula injection). */
 export function feedbackToCsv(rows: AdminFeedbackRow[]): string {
-  const head = ["created_at", "student", "email", "page", "kind", "read", "body"];
+  const head = ["created_at_ct", "student", "email", "page", "kind", "read", "body"];
   const lines = rows.map((r) =>
-    [r.created_at, r.student_name ?? "", r.student_email ?? "", r.page ?? "", r.kind, r.read_at ? "yes" : "no", r.body]
+    [centralStamp(r.created_at), r.student_name ?? "", r.student_email ?? "", r.page ?? "", r.kind, r.read_at ? "yes" : "no", r.body]
       .map((c) => quote(safeCell(String(c))))
       .join(","),
   );

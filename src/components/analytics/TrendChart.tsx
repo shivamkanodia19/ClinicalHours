@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import type { Granularity, TimeseriesPoint } from "@/lib/analytics/api";
 import { fmtCompact, fmtNumber } from "@/lib/analytics/format";
-import { parseIsoDay } from "@/lib/analytics/timeRanges";
+import { addDays, fmtCentral, isDayString, startOfCentralDay } from "@/lib/analytics/centralTime";
 import { AXIS, SERIES } from "./chartTheme";
 
 export interface TrendSeries {
@@ -27,29 +27,25 @@ export interface TrendSeries {
 interface TrendChartProps {
   series: TrendSeries[];
   granularity: Granularity;
-  /** Inclusive UTC day ranges to shade (data gaps). */
+  /** Inclusive Central day ranges to shade (data gaps). */
   gaps?: { start: string; end: string }[];
   height?: number;
   format?: (n: number) => string;
   ariaLabel: string;
 }
 
-const DAY = 86_400_000;
-
+// Bucket instants are Central-midnight instants (hour buckets: the hour). Always label them in Central time.
 function tickLabel(t: number, g: Granularity): string {
-  const d = new Date(t);
-  if (g === "month") return d.toLocaleDateString(undefined, { month: "short", year: "2-digit", timeZone: "UTC" });
-  if (g === "hour") return d.toLocaleTimeString(undefined, { hour: "numeric", timeZone: "UTC" });
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  if (g === "month") return fmtCentral(t, { month: "short", year: "2-digit" });
+  if (g === "hour") return fmtCentral(t, { hour: "numeric" });
+  return fmtCentral(t, { month: "short", day: "numeric" });
 }
 
 function bucketLabel(t: number, g: Granularity): string {
-  const d = new Date(t);
-  const opts: Intl.DateTimeFormatOptions = { timeZone: "UTC" };
-  if (g === "month") return d.toLocaleDateString(undefined, { ...opts, month: "long", year: "numeric" });
-  if (g === "week") return `Week of ${d.toLocaleDateString(undefined, { ...opts, month: "short", day: "numeric", year: "numeric" })}`;
-  if (g === "hour") return d.toLocaleString(undefined, { ...opts, month: "short", day: "numeric", hour: "numeric" }) + " UTC";
-  return d.toLocaleDateString(undefined, { ...opts, weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  if (g === "month") return fmtCentral(t, { month: "long", year: "numeric" });
+  if (g === "week") return `Week of ${fmtCentral(t, { month: "short", day: "numeric", year: "numeric" })}`;
+  if (g === "hour") return fmtCentral(t, { month: "short", day: "numeric", hour: "numeric" }) + " CT";
+  return fmtCentral(t, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 }
 
 /**
@@ -78,12 +74,12 @@ export function TrendChart({ series, granularity, gaps = [], height = 220, forma
     () =>
       gaps
         .map((g) => {
-          const s = parseIsoDay(g.start);
-          const e = parseIsoDay(g.end);
-          if (!s || !e) return null;
-          const x1 = Math.max(s.getTime(), domain[0]);
-          const x2 = Math.min(e.getTime() + DAY, domain[1]);
-          return x2 > x1 ? { x1, x2, start: s.getTime(), end: e.getTime() + DAY } : null;
+          if (!isDayString(g.start) || !isDayString(g.end)) return null;
+          const s = startOfCentralDay(g.start).getTime();
+          const e = startOfCentralDay(addDays(g.end, 1)).getTime();
+          const x1 = Math.max(s, domain[0]);
+          const x2 = Math.min(e, domain[1]);
+          return x2 > x1 ? { x1, x2, start: s, end: e } : null;
         })
         .filter((g): g is { x1: number; x2: number; start: number; end: number } => g !== null),
     [gaps, domain],
