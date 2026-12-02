@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import pg from "pg";
 import type { HostSnapshot } from "./fetch.ts";
+import type { Coverage, Member } from "./coverage.ts";
 import { fanoutSystemPage } from "./fanout.ts";
 import { computeTier, nextCheckAt } from "./scheduler.ts";
 import type { AppStatus, ClassifyResult, ClosedReason, Confidence, DiscoveredVia, ProgramKind, Scope } from "./types.ts";
@@ -18,6 +19,8 @@ export interface PageRow {
   last_changed_at: Date | null; created_at: Date;
   /** HTTP status of the previous fetch (null if never fetched). */
   http_status: number | null;
+  /** Saved by a student or showing a positive status (crawl.priority_pages): fetched first, and at least weekly. */
+  priority?: boolean;
 }
 export interface NewPage { url: string; host: string; system_key: string | null; page_kind: ProgramKind; via: DiscoveredVia }
 export interface PageCheck {
@@ -35,6 +38,7 @@ export interface PagePatch {
   /** JSON text of a Requirements object (text so both PgStore and CliStore pass it through unchanged). */
   requirements?: string | null;
 }
+export interface CoverageRow { opportunity_id: string; coverage: Coverage }
 export interface RunStats {
   pages_due: number; fetched: number; not_modified: number; unchanged_hash: number; changed: number;
   status_changes: number; errors: number; blocked_hosts: number; systems_discovered: number; pages_discovered: number;
@@ -52,7 +56,9 @@ export interface Store {
   duePages(limit: number, now: Date): Promise<PageRow[]>;
   loadHost(host: string): Promise<HostSnapshot | null>;
   saveHost(h: HostSnapshot): Promise<void>;
-  savePage(pageId: number, patch: PagePatch, check: PageCheck | null, review: string | null): Promise<void>;
+  savePage(pageId: number, patch: PagePatch, check: PageCheck | null, review: string | null, coverage?: CoverageRow[]): Promise<void>;
+  /** Facilities a page was fanned out to, with what is needed to tell whether the page names them. Optional (dry runs have none). */
+  membersOfPage?(pageId: number): Promise<Member[]>;
   requestRediscovery(systemKey: string): Promise<void>;
   startRun(gitSha: string | null): Promise<number | null>;
   finishRun(id: number | null, s: RunStats): Promise<void>;
@@ -155,12 +161,26 @@ export class PgStore implements Store {
   }
 
   async duePages(limit: number, now: Date): Promise<PageRow[]> {
+    // Priority pages (saved by a student, or showing a positive status) go first and are re-fetched at least weekly even
+    // when their own schedule says later (an unchanged page used to fall to the monthly tier). Blocked hosts are never forced.
     return this.db.query<PageRow>(
-      `SELECT id, url, host, system_key, page_kind, etag, last_modified, content_hash, raw_status,
-              opens_on::text, closes_on::text, apply_url, platform, min_age, evidence, confidence, classifier_version,
-              manual_lock, tier, source::text, last_changed_at, created_at, http_status
-         FROM crawl.pages WHERE tier IS NOT NULL AND next_check_at <= $1
-        ORDER BY tier, next_check_at, id LIMIT $2`, [now, limit]);
+      `SELECT p.id, p.url, p.host, p.system_key, p.page_kind, p.etag, p.last_modified, p.content_hash, p.raw_status,
+              p.opens_on::text, p.closes_on::text, p.apply_url, p.platform, p.min_age, p.evidence, p.confidence, p.classifier_version,
+              p.manual_lock, p.tier, p.source::text, p.last_changed_at, p.created_at, p.http_status,
+              (pp.page_id IS NOT NULL) AS priority
+         FROM crawl.pages p LEFT JOIN crawl.priority_pages pp ON pp.page_id = p.id
+        WHERE p.tier IS NOT NULL
+          AND (p.next_check_at <= $1
+               OR (pp.page_id IS NOT NULL AND p.last_fetched_at <= $1::timestamptz - interval '7 days'
+                   AND NOT EXISTS (SELECT 1 FROM crawl.hosts h WHERE h.host = p.host AND h.blocked_until > $1)))
+        ORDER BY (pp.page_id IS NOT NULL) DESC, p.tier, p.next_check_at, p.id LIMIT $2`, [now, limit]);
+  }
+
+  async membersOfPage(pageId: number): Promise<Member[]> {
+    return this.db.query<Member>(
+      `SELECT po.opportunity_id::text AS id, po.scope, s.name, s.city, s.state_code::text AS state_code, s.website_host, s.system_key
+         FROM crawl.page_opportunities po JOIN crawl.opportunity_sites s ON s.id = po.opportunity_id
+        WHERE po.page_id = $1`, [pageId]);
   }
 
   async loadHost(host: string): Promise<HostSnapshot | null> {
@@ -184,7 +204,7 @@ export class PgStore implements Store {
   }
 
   /** One transaction per page: kill the process at any point and the next run sees a consistent row. */
-  async savePage(pageId: number, patch: PagePatch, check: PageCheck | null, review: string | null): Promise<void> {
+  async savePage(pageId: number, patch: PagePatch, check: PageCheck | null, review: string | null, coverage?: CoverageRow[]): Promise<void> {
     const cols = PATCH_COLS.filter((c) => c in patch);
     await this.db.tx(async (q) => {
       if (cols.length) {
@@ -199,6 +219,14 @@ export class PgStore implements Store {
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
           [pageId, check.http_status, check.content_hash, check.prev_status, check.new_status, check.opens_on,
            check.closes_on, check.evidence, check.confidence, check.error, check.duration_ms]);
+      }
+      // Which facilities this page speaks for. One statement per value (ids passed as one comma list so the CLI store can inline it).
+      const byValue = new Map<string, string[]>();
+      for (const c of coverage ?? []) byValue.set(c.coverage, [...(byValue.get(c.coverage) ?? []), c.opportunity_id]);
+      for (const [value, ids] of byValue) {
+        await q(`UPDATE crawl.page_opportunities SET coverage = $3, covered_at = now()
+                  WHERE page_id = $1 AND opportunity_id = ANY (string_to_array($2, ',')::uuid[])
+                    AND (coverage IS DISTINCT FROM $3)`, [pageId, ids.join(","), value]);
       }
       if (review) {
         await q(`INSERT INTO crawl.review_queue (page_id, reason) VALUES ($1,$2)

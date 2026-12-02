@@ -1,7 +1,7 @@
 // Output shaping. The RPC layer already returns an allowlisted shape; this layer rebuilds every
 // object key by key (defense in depth, so a future RPC change cannot leak a new field), adds the
 // UTM deep link, turns offsets into opaque cursors and drops internal fields (data_version).
-import { CATEGORIES, STATUSES, SOURCES, CONFIDENCES, CLOSED_REASONS, SCREENINGS, IMMUNIZATIONS } from "./schemas.js";
+import { CATEGORIES, STATUSES, SOURCES, SCOPES, CONFIDENCES, CLOSED_REASONS, SCREENINGS, IMMUNIZATIONS } from "./schemas.js";
 
 export const SITE_ORIGIN = "https://www.clinicalhours.org";
 export type Medium = "chatgpt" | "claude" | "other";
@@ -80,6 +80,7 @@ function application(a: unknown) {
     stale: x.stale === true,
     confidence: oneOf(x.confidence, CONFIDENCES),
     source: oneOf(x.source, SOURCES),
+    scope: oneOf(x.scope, SCOPES),
     evidence: unknown ? null : cleanEvidence(x.evidence),
     apply_url: cleanUrl(x.apply_url),
   };
@@ -99,7 +100,11 @@ export function summary(o: unknown, medium: Medium, tool: string) {
     distance_miles: num(x.distance_miles),
     application: application(x.application),
     min_age: num(x.min_age),
-    links: { clinicalhours: opportunityLink(slug, medium, tool), facility_website: cleanUrl(links.facility_website) },
+    links: {
+      clinicalhours: opportunityLink(slug, medium, tool), facility_website: cleanUrl(links.facility_website),
+      // only ever offered next to an unknown status, never beside a status or an apply link
+      system_volunteer_page: oneOf(x.application && isObj(x.application) ? x.application.status : null, STATUSES) === "unknown" ? cleanUrl(links.system_volunteer_page) : null,
+    },
   };
 }
 
@@ -171,6 +176,7 @@ export function detailOutput(raw: unknown, medium: Medium, today: string) {
       checked_on: a.checked_on,
       confidence: a.confidence,
       source: a.source,
+      scope: a.scope,
       evidence: unknown ? null : a.evidence,
       apply_url: a.apply_url,
       source_url: cleanUrl(p.source_url),
@@ -235,13 +241,16 @@ const statusWord = (s: string) => (s === "unknown" ? "not confirmed" : s.replace
 const oneLine = (v: string, max: number) => v.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 type AppRow = {
   status: string; program?: string | null; opens_on?: string | null; closes_on?: string | null; checked_on: string | null;
-  confidence?: string | null; apply_url?: string | null;
+  confidence?: string | null; apply_url?: string | null; scope?: string | null;
 };
-type Row = { slug: string; name: string; city: string | null; state: string | null; distance_miles?: number | null; application: AppRow; links?: { facility_website: string | null } };
+type Row = { slug: string; name: string; city: string | null; state: string | null; distance_miles?: number | null; application: AppRow; links?: { facility_website: string | null; system_volunteer_page?: string | null } };
 
 /** What the student needs from one application: status, dates, when it was checked, how sure we are. */
 function appBits(a: AppRow): string[] {
   if (a.status === "unknown") {
+    if (a.scope === "unverified") {
+      return [`status not confirmed for this location (only a system-wide page was found, and it does not name this facility; checked ${a.checked_on ?? "date unknown"})`];
+    }
     return [`status not confirmed - check the site (${a.checked_on ? `checked ${a.checked_on}, no status found` : "not checked yet"})`];
   }
   const label = a.status === "rolling" ? "rolling (year-round)" : statusWord(a.status);
@@ -249,6 +258,8 @@ function appBits(a: AppRow): string[] {
   if (a.opens_on) bits.push(`opens ${a.opens_on}`);
   if (a.closes_on) bits.push(`closes ${a.closes_on}`);
   bits.push(`${a.checked_on ? `checked ${a.checked_on}` : "check date unknown"}${a.confidence ? `, ${a.confidence.replace(/_/g, " ")} confidence` : ""}`);
+  if (a.scope === "system_wide") bits.push("system-wide page that says it covers all locations");
+  else if (a.scope === "facility") bits.push("page about this facility");
   return bits;
 }
 /** Compact list for clients that only show content[0].text. Labelled data, no free text beyond the name. */
@@ -257,7 +268,9 @@ function rowLines(rows: Row[], max = 10): string {
     const where = [r.city, r.state].filter(Boolean).join(", ");
     const a = r.application;
     const bits = appBits(a);
-    const link = a.apply_url ? `apply: ${a.apply_url}` : r.links?.facility_website ? `site: ${r.links.facility_website}` : "";
+    const link = a.apply_url ? `apply: ${a.apply_url}`
+      : r.links?.system_volunteer_page ? `system-wide volunteer page (not specific to this location): ${r.links.system_volunteer_page}`
+      : r.links?.facility_website ? `site: ${r.links.facility_website}` : "";
     if (link) bits.push(link);
     const dist = typeof r.distance_miles === "number" ? `, ${Math.round(r.distance_miles)} mi` : "";
     return `${i + 1}. ${oneLine(r.name, 70)}${where ? ` (${oneLine(where, 40)}${dist})` : ""} - ${bits.join("; ")} [${r.slug}]`;
@@ -317,7 +330,8 @@ export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): s
     ? ` Programs: ${o.programs.map((p) => `${oneLine(p.program.replace(/_/g, " "), 30)} - ${appBits({ ...p, program: null }).join("; ")}${p.apply_url ? `; apply: ${p.apply_url}` : ""}`).join(" | ")}.`
     : "";
   const applyUrl = a.apply_url ?? o.programs.find((p) => p.apply_url)?.apply_url ?? null;
-  const link = applyUrl ? ` Apply: ${applyUrl}.` : o.links.facility_website ? ` No direct apply link found; facility website: ${o.links.facility_website}.` : "";
+  const link = applyUrl ? ` Apply: ${applyUrl}.` : o.links.system_volunteer_page ? ` No apply link confirmed for this location. The health system's general volunteer page (system-wide, not specific to this location): ${o.links.system_volunteer_page}.`
+    : o.links.facility_website ? ` No direct apply link found; facility website: ${o.links.facility_website}.` : "";
   const q = o.requirements;
   let req = "";
   if (q) {
