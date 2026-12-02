@@ -585,7 +585,7 @@ const Auth = () => {
             validatedData.email,
             validatedData.fullName || "User"
           );
-          toast.success("Account created. Click the link we emailed you within 24 hours to keep it.");
+          toast.success("Account created. We also emailed you a link to confirm your address.");
           const checkEmailUrl = `/check-email?email=${encodeURIComponent(validatedData.email)}&uid=${encodeURIComponent(userId)}&name=${encodeURIComponent(validatedData.fullName || "User")}${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`;
           navigate(checkEmailUrl);
         }

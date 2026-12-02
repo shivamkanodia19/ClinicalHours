@@ -9,10 +9,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { VerificationGate } from "@/components/VerificationGate";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { useEmailVerified } from "@/hooks/useEmailVerified";
 import { trackSignupStarted } from "@/lib/tracking";
 import { logger } from "@/lib/logger";
 
@@ -109,40 +107,32 @@ export function SignInPrompt({ open, onOpenChange, action = "continue", returnTo
 
 /**
  * Gate auth-only actions in-page. `ensure("save this opportunity")` returns true when the
- * visitor may proceed, otherwise opens the sign-in prompt (or the verify-email gate).
+ * visitor may proceed, otherwise opens the sign-in prompt. Private actions (saving, tracking,
+ * opening application links) never need a verified email; only public posts (reviews, Q&A)
+ * and purchases check verification, in their own components.
  * Render `gate` once in the component tree.
  */
 export function useAccountGate() {
   const { user, isReady } = useAuth();
-  const { needsVerification } = useEmailVerified();
-  const [prompt, setPrompt] = useState<{ kind: "signin" | "verify"; action: string } | null>(null);
+  const [prompt, setPrompt] = useState<{ action: string } | null>(null);
 
   const ensure = useCallback(
     (action: string): boolean => {
       if (!isReady) return false;
       if (!user) {
-        setPrompt({ kind: "signin", action });
-        return false;
-      }
-      if (needsVerification) {
-        setPrompt({ kind: "verify", action });
+        setPrompt({ action });
         return false;
       }
       return true;
     },
-    [user, isReady, needsVerification],
+    [user, isReady],
   );
 
   const close = useCallback((open: boolean) => {
     if (!open) setPrompt(null);
   }, []);
 
-  const gate = (
-    <>
-      <SignInPrompt open={prompt?.kind === "signin"} onOpenChange={close} action={prompt?.action} />
-      <VerificationGate open={prompt?.kind === "verify"} onOpenChange={close} action={prompt?.action} />
-    </>
-  );
+  const gate = <SignInPrompt open={!!prompt} onOpenChange={close} action={prompt?.action} />;
 
   return { ensure, gate, user };
 }

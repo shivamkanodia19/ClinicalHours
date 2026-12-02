@@ -76,8 +76,8 @@ const CheckEmail = () => {
         </p>
       </div>
 
-      <Callout variant="warning" className="mt-6 text-left text-ui">
-        Click the link within 24 hours or we delete the account. You can keep using the site until then.
+      <Callout className="mt-6 text-left text-ui">
+        You can use everything now. The link only matters for posting reviews and buying Premium.
       </Callout>
 
       <div className="mt-6 space-y-2">
