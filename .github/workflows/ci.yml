@@ -38,3 +38,22 @@ jobs:
       - run: npm run mcp:typecheck
       - run: npm run crawl:test
       - run: npm run mcp:test
+
+  # Security guards. The migration test is static; the SQL lint reads the live catalog (read-only) and runs only
+  # when the repository secret CRAWLER_DATABASE_URL exists (any role works: it only reads pg_catalog).
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run scripts/migrationPolicies.test.ts src/lib/csvSafe.test.ts src/lib/safeRedirect.test.ts src/lib/sanitizeHtml.test.ts
+      - name: Live catalog lint
+        env:
+          DB_URL: ${{ secrets.CRAWLER_DATABASE_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then echo "CRAWLER_DATABASE_URL not set; skipping live lint"; exit 0; fi
+          psql "$(echo "$DB_URL" | sed -E 's/[?&]uselibpqcompat=[^&]*//')" -v ON_ERROR_STOP=1 -f scripts/security-lint.sql
