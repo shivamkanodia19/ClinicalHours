@@ -16,7 +16,7 @@ import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { ResumeDropzone } from "./ResumeDropzone";
 import {
-  completenessPercent, normalizeLinkedIn, profileFields, profileUnlocks, stageForCycle, stateToCode, thisCycleYear,
+  completenessPercent, normalizeLinkedIn, profileFields, profileUnlocks, stateToCode, applicationChoiceToProfile, applicationYearOptions, APPLICATION_YEAR_HINT,
 } from "./profileLogic";
 import { SignInPrompt } from "./SignInPrompt";
 import { useStudentProfile, type ProfilePatch } from "./useStudentProfile";
@@ -226,14 +226,7 @@ export function ProfileEditor() {
   useEffect(() => () => clearTimeout(fadeTimer.current), []);
 
   const years = useMemo(() => getGraduationYears(new Date(), profile?.graduation_year).map((y) => ({ key: y, label: String(y) })), [profile?.graduation_year]);
-  const cycleItems = useMemo(() => {
-    const base = thisCycleYear();
-    return [
-      ...Array.from({ length: 4 }, (_, i) => ({ key: String(base + i), label: String(base + i) })),
-      { key: "exploring", label: "Not sure yet" },
-      { key: "accepted", label: "Already accepted" },
-    ];
-  }, []);
+  const cycleItems = useMemo(() => applicationYearOptions(), []);
 
   if (!canEdit) return <SignInPrompt>Sign in to build your profile.</SignInPrompt>;
   if (isError && !profile) {
@@ -262,12 +255,7 @@ export function ProfileEditor() {
     profile.application_cycle != null ? String(profile.application_cycle) : profile.journey_stage === "exploring" || profile.journey_stage === "accepted" ? profile.journey_stage : null;
 
   const pickCycle = (key: string) => {
-    if (key === "exploring" || key === "accepted") {
-      void commit("application_cycle", { application_cycle: null, journey_stage: key });
-    } else {
-      const y = parseInt(key, 10);
-      void commit("application_cycle", { application_cycle: y, journey_stage: stageForCycle(y) });
-    }
+    void commit("application_cycle", applicationChoiceToProfile(key));
   };
 
   return (
@@ -293,6 +281,7 @@ export function ProfileEditor() {
 
         <Chips label="Graduation year" items={years} selected={profile.graduation_year} onPick={(y) => void commit("graduation_year", { graduation_year: y })} />
         <Chips label="Application year" items={cycleItems} selected={cycleSelected} onPick={pickCycle} />
+        <p className="-mt-2 text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">

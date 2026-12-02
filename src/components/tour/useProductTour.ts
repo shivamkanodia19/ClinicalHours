@@ -75,7 +75,8 @@ export function useProductTour() {
 
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       const isMobile = !(window.matchMedia?.("(min-width: 1024px)").matches ?? true);
-      const steps = buildTourSteps({ isMobile });
+      const isTouch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+      const steps = buildTourSteps({ isMobile, isTouch });
       let lastSeen = 0;
 
       const drv: Driver = driverFn({

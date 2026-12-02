@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { US_STATES } from "@/lib/data/usStates";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { sanitizeTextInput } from "@/lib/inputValidation";
 import { trackFeature } from "@/lib/tracking";
-import { JOURNEY_CHOICES, journeyToProfile, stateToCode, type JourneyChoice } from "@/components/profile/profileLogic";
+import { APPLICATION_YEAR_HINT, applicationChoiceToProfile, applicationYearOptions, stateToCode } from "@/components/profile/profileLogic";
 import { useStudentProfile, type StudentProfile } from "@/components/profile/useStudentProfile";
 import { TRACK_CHOICES, splitCityState, trackToColumn, type OnboardingFlag, type TrackChoice } from "./onboardingLogic";
 
@@ -63,7 +63,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
   const completed = useRef(false);
 
   const [track, setTrack] = useState<TrackChoice | null>(null);
-  const [journey, setJourney] = useState<JourneyChoice | null>(null);
+  const [journey, setJourney] = useState<string | null>(null);
   const [city, setCity] = useState(profile.city ?? "");
   const [stateText, setStateText] = useState(profile.state ?? "");
   const [school, setSchool] = useState(profile.university ?? "");
@@ -72,6 +72,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
   const askHeard = !profile.heard_about;
   const [heard, setHeard] = useState("");
 
+  const yearOptions = useMemo(() => applicationYearOptions(), []);
   const years = getGraduationYears(new Date(), profile.graduation_year).map((y) => ({ key: y, label: String(y) }));
 
   // A reopened dialog (Help menu) starts fresh and can finish again.
@@ -97,7 +98,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
     if (step === 0) {
       const patch: Parameters<typeof update>[0] = {};
       if (track) patch.pre_med_track = trackToColumn(track);
-      if (journey) Object.assign(patch, journeyToProfile(journey));
+      if (journey) Object.assign(patch, applicationChoiceToProfile(journey));
       if (Object.keys(patch).length) {
         setBusy(true);
         const ok = await update(patch);
@@ -169,7 +170,8 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
           {step === 0 && (
             <>
               <Chips<TrackChoice> label="Career path" items={TRACK_CHOICES} selected={track} onPick={setTrack} />
-              <Chips<JourneyChoice> label="Application year: when are you applying?" items={JOURNEY_CHOICES} selected={journey} onPick={setJourney} />
+              <Chips<string> label="Application year: when are you applying?" items={yearOptions} selected={journey} onPick={setJourney} />
+              <p className="text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
               <p className="text-meta text-muted-foreground">You can change this any time in Settings.</p>
             </>
           )}

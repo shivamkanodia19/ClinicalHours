@@ -45,7 +45,8 @@ const Dashboard = () => {
 
       <HeroBanner
         firstName={firstName}
-        isGuest={isGuest || !user}
+        isGuest={!data.loading && (isGuest || !user)}
+        loading={data.loading}
         totalHours={data.totalHours}
         savedCount={data.opportunities.length}
       />

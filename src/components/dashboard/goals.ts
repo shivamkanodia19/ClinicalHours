@@ -153,7 +153,7 @@ export type GoalParse = { ok: true; value: number; alreadyPassed: boolean } | { 
 export function parseGoalInput(raw: string, totalHours: number): GoalParse {
   const text = raw.trim();
   const n = text === "" ? NaN : Number(text);
-  if (!Number.isFinite(n)) return { ok: false, error: "Enter a number of hours, like 150." };
+  if (!Number.isFinite(n)) return { ok: false, error: "Enter a number of hours" };
   if (n < 1) return { ok: false, error: "Goal must be at least 1 hour." };
   if (n > MAX_HOURS_GOAL) return { ok: false, error: `Goal can be at most ${MAX_HOURS_GOAL} hours.` };
   const value = Math.round(n);
@@ -176,4 +176,50 @@ export function formatPercent(hours: number, goal: number): string {
   if (!(goal > 0) || !(hours > 0)) return "0%";
   const p = Math.min(hours / goal, 1) * 100;
   return p < 1 ? "<1%" : `${Math.round(p)}%`;
+}
+
+export type PaceStatus =
+  | { kind: "no_deadline" }
+  | { kind: "goal_reached" }
+  | { kind: "deadline_passed" }
+  | { kind: "no_recent"; needed: number; weeksLeft: number }
+  | { kind: "on_pace"; needed: number; weeksLeft: number; projected: number }
+  | { kind: "behind"; needed: number; weeksLeft: number; projected: number };
+
+/** The deadline date the pace is measured against: June 1 of the application year (AMCAS opens then). */
+export function deadlineDate(applyYear: number): Date {
+  return new Date(applyYear, 5, 1);
+}
+
+export function formatDeadline(applyYear: number): string {
+  return deadlineDate(applyYear).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * Pace verdict for the hours card. "Behind" needs a deadline, hours still to go, at least some recent
+ * hours, and a recent rate strictly below the needed rate (compared at the 0.1 hr/wk precision the card shows,
+ * so two equal-looking numbers are never "behind"). With no recent hours there is no pace to judge.
+ */
+export function paceStatus(args: { totalHours: number; goal: number; recentPace: number; applyYear: number | null; now?: Date }): PaceStatus {
+  const { totalHours, goal, recentPace, applyYear } = args;
+  if (!applyYear) return { kind: "no_deadline" };
+  const remaining = Math.max(goal - totalHours, 0);
+  if (remaining <= 0) return { kind: "goal_reached" };
+  const now = args.now ?? new Date();
+  const weeksLeft = Math.max(0, Math.ceil((deadlineDate(applyYear).getTime() - now.getTime()) / (7 * DAY_MS)));
+  if (weeksLeft <= 0) return { kind: "deadline_passed" };
+  const needed = remaining / weeksLeft;
+  const projected = totalHours + recentPace * weeksLeft;
+  if (!(recentPace > 0)) return { kind: "no_recent", needed, weeksLeft };
+  return round1(recentPace) < round1(needed)
+    ? { kind: "behind", needed, weeksLeft, projected }
+    : { kind: "on_pace", needed, weeksLeft, projected };
+}
+
+/** Status line under the ring. A goal below the logged hours reads as reached, never "5 of 3 hour goal (100%)". */
+export function goalProgressText(totalHours: number, goal: number): string {
+  if (totalHours >= goal) return `Goal reached: ${formatHours(totalHours)} of ${formatHours(goal)} hours`;
+  return `${formatHours(totalHours)} of ${formatHours(goal)} hour goal logged (${formatPercent(totalHours, goal)})`;
 }

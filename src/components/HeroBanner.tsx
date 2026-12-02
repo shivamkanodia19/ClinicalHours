@@ -8,6 +8,8 @@ interface HeroBannerProps {
   isGuest?: boolean;
   totalHours?: number;
   savedCount?: number;
+  /** Data still loading: never show the empty-state line, it would hide hours that are about to appear. */
+  loading?: boolean;
 }
 
 function greeting() {
@@ -23,7 +25,7 @@ function greeting() {
  * "Log hours" lives in the hours card as the page's one primary button.
  * Guests: a plain explanation plus a still of a real student volunteer.
  */
-const HeroBanner = ({ firstName, isGuest, totalHours = 0, savedCount = 0 }: HeroBannerProps) => {
+const HeroBanner = ({ firstName, isGuest, totalHours = 0, savedCount = 0, loading = false }: HeroBannerProps) => {
   if (isGuest) {
     const clip = getHumanClip("human-2");
     return (
@@ -61,8 +63,9 @@ const HeroBanner = ({ firstName, isGuest, totalHours = 0, savedCount = 0 }: Hero
     );
   }
 
-  const subtitle =
-    totalHours > 0
+  const subtitle = loading
+    ? "Loading your hours…"
+    : totalHours > 0
       ? `You've logged ${totalHours} ${totalHours === 1 ? "hour" : "hours"} so far.`
       : savedCount > 0
         ? `You've saved ${savedCount} ${savedCount === 1 ? "place" : "places"}. Log your first shift once you start.`
