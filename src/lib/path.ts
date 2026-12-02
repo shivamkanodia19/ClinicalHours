@@ -24,7 +24,7 @@ export function normalizePath(value: string | null | undefined): Path | null {
 /**
  * Old free-text values in profiles.pre_med_track that unambiguously mean one path ("Pre-PA Track", "Traditional").
  * Anything else, including long sentences, stays unrecognised. Mirrored by the SQL in
- * supabase/migrations/20261212000400_profiles_legacy_path.sql: keep the two in step.
+ * supabase/migrations/20261212000500_profiles_legacy_path.sql: keep the two in step.
  */
 export function legacyPath(value: string | null | undefined): Path | null {
   const v = (value ?? "").trim().toLowerCase();

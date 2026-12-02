@@ -6,8 +6,11 @@ import { exchangeTokenForCookie, logout as logoutCookie, restoreSessionFromCooki
 import { markGuestTutorialPending } from "@/lib/dashboardTutorial";
 import { clearUserDeviceKeys } from "@/lib/deviceKeys";
 
-// Session timeout: 30 minutes of inactivity
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+// Session timeout: 12 hours of inactivity
+const SESSION_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+
+/** sessionStorage flag set when we sign someone out for being away; the sign-in page explains it once. */
+export const IDLE_SIGNOUT_FLAG = "clinicalhours_idle_signout";
 
 // Store CSRF token in memory (not localStorage to prevent XSS)
 let csrfToken: string | null = null;
@@ -183,6 +186,11 @@ function useProvideAuth(): AuthContextValue {
       if (timeSinceActivity > SESSION_TIMEOUT_MS && currentSession) {
         // Log auth event (fire and forget)
         void logAuthEvent("logout", { reason: "session_timeout" });
+        try {
+          sessionStorage.setItem(IDLE_SIGNOUT_FLAG, "1");
+        } catch {
+          /* storage unavailable */
+        }
         await supabase.auth.signOut();
         setSession(null);
         setUser(null);

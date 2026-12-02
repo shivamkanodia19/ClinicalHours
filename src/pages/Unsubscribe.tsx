@@ -53,14 +53,24 @@ export default function Unsubscribe() {
           </h1>
           <p role="status" className="text-muted-foreground">
             {ok
-              ? "You won't get reminders, summaries or news from ClinicalHours anymore. Account and security emails (like password resets) still come through. You can turn any of them back on in Settings."
+              ? "You won't get reminders, summaries or news from ClinicalHours anymore. Account and security emails (like password resets) still come through. You can turn them back on any time."
               : state === "error"
                 ? "We couldn't update your preferences. Please try again, or turn emails off in your settings."
                 : "The unsubscribe link is invalid or expired. You can turn emails off in your settings."}
           </p>
-          <Button asChild variant="outline">
-            <Link to="/profile">Profile settings</Link>
-          </Button>
+          {ok && (
+            <p className="text-muted-foreground">
+              Changed your mind?{" "}
+              <Link to="/settings?tab=notifications" className="link font-medium">
+                Turn emails back on
+              </Link>
+            </p>
+          )}
+          {!ok && (
+            <Button asChild variant="outline">
+              <Link to="/settings?tab=notifications">Email settings</Link>
+            </Button>
+          )}
         </>
       )}
     </main>

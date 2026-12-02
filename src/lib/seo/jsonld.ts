@@ -2,7 +2,7 @@
  * schema.org JSON-LD builders shared by React pages (<SEO jsonLd={...} />) and the
  * build-time prerender (scripts/prerender-seo.ts). Relative imports only.
  */
-import { SITE_URL, SITE_NAME, SITE_DESCRIPTION, SUPPORT_EMAIL, absoluteUrl } from "../site";
+import { SITE_URL, SITE_NAME, SITE_DESCRIPTION, SCHEMA_EMAIL, absoluteUrl } from "../site";
 
 type Json = Record<string, unknown>;
 
@@ -20,7 +20,7 @@ export function organizationJsonLd(): Json {
     name: SITE_NAME,
     url: `${SITE_URL}/`,
     logo: { "@type": "ImageObject", url: LOGO_URL, width: 256, height: 256 },
-    email: SUPPORT_EMAIL,
+    email: SCHEMA_EMAIL,
     description: SITE_DESCRIPTION,
     sameAs: SAME_AS,
   };
