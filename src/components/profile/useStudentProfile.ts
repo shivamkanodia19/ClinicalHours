@@ -22,6 +22,7 @@ export interface StudentProfile {
   gpa: number | null;
   clinical_hours: number | null;
   application_cycle: number | null;
+  hours_goal: number | null;
   journey_stage: string | null;
   email_opt_in: boolean | null;
   pre_med_track: string | null;
@@ -31,7 +32,7 @@ export interface StudentProfile {
 }
 
 const COLUMNS =
-  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, journey_stage, email_opt_in, pre_med_track, onboarding_complete, dashboard_tutorial_complete, heard_about";
+  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, hours_goal, journey_stage, email_opt_in, pre_med_track, onboarding_complete, dashboard_tutorial_complete, heard_about";
 
 export type ProfilePatch = TablesUpdate<"profiles">;
 

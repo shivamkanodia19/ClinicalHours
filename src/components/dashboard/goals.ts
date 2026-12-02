@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import type { HourEntry } from "./types";
 import { parseDay } from "./types";
-import { defaultGoalForPath, type Path } from "@/lib/path";
-import { usePath } from "@/components/profile/usePath";
+import { defaultGoalForPath, normalizePath, type Path } from "@/lib/path";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
 
 const GOAL_KEY = "ch_hours_goal";
 const APPLY_YEAR_KEY = "ch_apply_year";
@@ -98,17 +98,54 @@ export function useApplyYear() {
   return { applyYear: year, setApplyYear: setYear };
 }
 
-/** Per-browser hours goal (localStorage), with a setter. */
+export interface GoalInputs {
+  /** profiles.hours_goal; null when never set. */
+  profileGoal: number | null | undefined;
+  /** The goal saved in this browser, or null. */
+  storedGoal: number | null;
+  path: Path | null;
+}
+
+/**
+ * Resolution order: the account value (signed in) wins, then this browser's saved goal, then the
+ * path default. `syncUp` is true when the account has no goal yet but this browser does, so the
+ * browser's goal should be written to the account once.
+ */
+export function resolveHoursGoal({ profileGoal, storedGoal, path }: GoalInputs): { goal: number; syncUp: boolean } {
+  if (profileGoal && profileGoal > 0) return { goal: profileGoal, syncUp: false };
+  if (storedGoal) return { goal: storedGoal, syncUp: profileGoal === null };
+  return { goal: defaultGoalForPath(path), syncUp: false };
+}
+
+/**
+ * Hours goal. Signed-in students: profiles.hours_goal (follows them across devices), migrating a
+ * goal saved in this browser up once. Guests: localStorage. Neither set: the path default.
+ */
 export function useHoursGoal() {
-  const path = usePath();
-  const [stored, setGoalState] = useState<number | null>(() => readStoredGoal());
-  const goal = stored ?? defaultGoalForPath(path);
-  const setGoal = useCallback((g: number) => {
-    if (!Number.isFinite(g) || g <= 0) return;
-    const v = Math.min(Math.round(g), 9999);
-    setGoalState(v);
-    writeInt(GOAL_KEY, v);
-  }, []);
+  const { profile, canEdit, update } = useStudentProfile();
+  const path = normalizePath(profile?.pre_med_track);
+  const [stored, setStored] = useState<number | null>(() => readStoredGoal());
+  // undefined while the profile is loading or for guests; null once loaded with no goal set.
+  const profileGoal = canEdit && profile ? profile.hours_goal ?? null : undefined;
+  const { goal, syncUp } = resolveHoursGoal({ profileGoal, storedGoal: stored, path });
+
+  const synced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!syncUp || !profile || synced.current === profile.id) return;
+    synced.current = profile.id;
+    void update({ hours_goal: goal });
+  }, [syncUp, profile, goal, update]);
+
+  const setGoal = useCallback(
+    (g: number) => {
+      if (!Number.isFinite(g) || g <= 0) return;
+      const v = Math.min(Math.round(g), 9999);
+      setStored(v);
+      writeInt(GOAL_KEY, v);
+      if (canEdit) void update({ hours_goal: v });
+    },
+    [canEdit, update],
+  );
   return { goal, setGoal };
 }
 

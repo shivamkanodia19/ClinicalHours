@@ -2900,6 +2900,7 @@ export type Database = {
           full_name: string
           gpa: number | null
           graduation_year: number | null
+          hours_goal: number | null
           id: string
           is_premium: boolean
           journey_stage: string | null
@@ -2936,6 +2937,7 @@ export type Database = {
           full_name: string
           gpa?: number | null
           graduation_year?: number | null
+          hours_goal?: number | null
           id: string
           is_premium?: boolean
           journey_stage?: string | null
@@ -2971,6 +2973,7 @@ export type Database = {
           full_name?: string
           gpa?: number | null
           graduation_year?: number | null
+          hours_goal?: number | null
           id?: string
           is_premium?: boolean
           journey_stage?: string | null
