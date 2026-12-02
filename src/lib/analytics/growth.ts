@@ -1,4 +1,4 @@
-import type { GrowthOverview, SignupDay } from "./api";
+import type { GrowthOverview, GrowthSegment, SignupDay } from "./api";
 
 export interface SignupBucket {
   /** yyyy-MM-dd (UTC) of the bucket start (the Monday for weeks). */
@@ -122,4 +122,102 @@ export const LISTING_STATUS_LABELS: Record<string, string> = {
 
 export function listingStatusLabel(status: string): string {
   return LISTING_STATUS_LABELS[status] ?? status;
+}
+
+// ---------------------------------------------------------------------------
+// Funnels split by sign-up method and by entry page type (get_growth_breakdown)
+// ---------------------------------------------------------------------------
+
+export const METHOD_LABELS: Record<string, string> = { google: "Google", email: "Email and password" };
+
+/** Entry page types in display order; the key is what analytics_entry_page_type() returns. */
+export const ENTRY_LABELS: Record<string, string> = {
+  listing: "A listing page",
+  home: "Home page",
+  guide: "A guide",
+  state_hub: "State or city hub",
+  other: "Other page",
+  not_recorded: "Not recorded",
+};
+const ENTRY_ORDER = Object.keys(ENTRY_LABELS);
+
+export interface BreakdownRow {
+  key: string;
+  label: string;
+  signedUp: number;
+  /** Shares of `signedUp` (null when the segment is empty). */
+  onboarded: number | null;
+  saved: number | null;
+  hours: number | null;
+  journal: number | null;
+  /** Share of the segment's sign-ups old enough to have had the chance (7 days / 14 days). */
+  returned: number | null;
+  returnedEligible: number;
+  week2: number | null;
+  week2Eligible: number;
+}
+
+const share = (n: number, d: number) => (d > 0 ? n / d : null);
+
+function emptySegment(dim: GrowthSegment["dim"], key: string): GrowthSegment {
+  return { dim, key, signed_up: 0, onboarded: 0, saved: 0, hours: 0, journal: 0, returned_eligible: 0, returned: 0, week2_eligible: 0, week2_returned: 0 };
+}
+
+function toRow(s: GrowthSegment, label: string): BreakdownRow {
+  return {
+    key: s.key,
+    label,
+    signedUp: s.signed_up,
+    onboarded: share(s.onboarded, s.signed_up),
+    saved: share(s.saved, s.signed_up),
+    hours: share(s.hours, s.signed_up),
+    journal: share(s.journal, s.signed_up),
+    returned: share(s.returned, s.returned_eligible),
+    returnedEligible: s.returned_eligible,
+    week2: share(s.week2_returned, s.week2_eligible),
+    week2Eligible: s.week2_eligible,
+  };
+}
+
+/** Rows for one dimension. Methods: Google then email. Entry types: fixed order, empty types dropped except "Not recorded". */
+export function breakdownRows(segments: GrowthSegment[], dim: "method" | "entry"): BreakdownRow[] {
+  const mine = segments.filter((s) => s.dim === dim);
+  if (dim === "method") {
+    return ["google", "email"].map((k) => toRow(mine.find((m) => m.key === k) ?? emptySegment("method", k), METHOD_LABELS[k]));
+  }
+  return ENTRY_ORDER.map((k) => ({ k, s: mine.find((m) => m.key === k) }))
+    .filter(({ k, s }) => (s && s.signed_up > 0) || k === "not_recorded")
+    .map(({ k, s }) => toRow(s ?? emptySegment("entry", k), ENTRY_LABELS[k]));
+}
+
+/** Headline: share of students (signed up at least 14 days ago) who were active 7 to 14 days after signing up. */
+export function week2Headline(segments: GrowthSegment[]): { returned: number; eligible: number; rate: number | null } {
+  const all = segments.find((s) => s.dim === "all");
+  const returned = all?.week2_returned ?? 0;
+  const eligible = all?.week2_eligible ?? 0;
+  return { returned, eligible, rate: share(returned, eligible) };
+}
+
+// ---------------------------------------------------------------------------
+// Feature usage from tool_used events: grouped by feature + action, no list to maintain
+// ---------------------------------------------------------------------------
+
+export interface FeatureActionGroup {
+  feature: string;
+  uses: number;
+  actions: { action: string; count: number; users: number }[];
+}
+
+/** Group get_product_usage().actions by feature (the `tool` value, which trackFeature sets to the feature). Busiest feature first. */
+export function groupFeatureActions(actions: { tool: string; action: string; count: number; users: number }[]): FeatureActionGroup[] {
+  const map = new Map<string, FeatureActionGroup>();
+  for (const a of actions) {
+    const g = map.get(a.tool) ?? { feature: a.tool, uses: 0, actions: [] };
+    g.uses += a.count;
+    g.actions.push({ action: a.action, count: a.count, users: a.users });
+    map.set(a.tool, g);
+  }
+  const out = [...map.values()];
+  for (const g of out) g.actions.sort((x, y) => y.count - x.count || x.action.localeCompare(y.action));
+  return out.sort((x, y) => y.uses - x.uses || x.feature.localeCompare(y.feature));
 }
