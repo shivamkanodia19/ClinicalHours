@@ -57,7 +57,7 @@ export function useStudentProfile() {
     queryFn: async (): Promise<StudentProfile | null> => {
       const { data, error } = await supabase.from("profiles").select(COLUMNS).eq("id", userId!).maybeSingle();
       if (error) throw error;
-      if (data?.application_cycle) writeApplyYear(data.application_cycle);
+      if (data?.application_cycle) writeApplyYear(data.application_cycle, userId);
       return (data as StudentProfile | null) ?? null;
     },
   });
@@ -85,7 +85,7 @@ export function useStudentProfile() {
         });
       }
       if ("graduation_year" in patch) void qc.invalidateQueries({ queryKey: ["hours-benchmark", userId] });
-      if ("application_cycle" in patch) writeApplyYear((patch.application_cycle as number | null) ?? null);
+      if ("application_cycle" in patch) writeApplyYear((patch.application_cycle as number | null) ?? null, userId);
       return true;
     },
     [qc, userId],

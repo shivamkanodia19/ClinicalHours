@@ -1,4 +1,4 @@
-import { journeyAnswered, stateToCode, type ProfileLike } from "@/components/profile/profileLogic";
+import { journeyAnswered, profileCityState, splitCityText, type ProfileLike } from "@/components/profile/profileLogic";
 import { isNewAccount } from "@/components/tour/tourLogic";
 import { PATH_CHOICES, asksApplicationYear, normalizePath, type Path } from "@/lib/path";
 
@@ -79,13 +79,7 @@ export function authSettled({ isReady, loading }: { isReady: boolean; loading: b
  * City search returns "Austin, Texas". Splits a trailing ", <US state>" off the city and returns it as a
  * state code, so the student never has to type the state twice. A city with no state suffix is returned as is.
  */
-export function splitCityState(city: string): { city: string; state: string | null } {
-  const i = city.lastIndexOf(",");
-  if (i < 0) return { city: city.trim(), state: null };
-  const code = stateToCode(city.slice(i + 1));
-  if (!code) return { city: city.trim(), state: null };
-  return { city: city.slice(0, i).trim(), state: code };
-}
+export const splitCityState = splitCityText;
 
 /** Reads ?setup=1 from a query string. `rest` is the query string without it ("" or "?a=b"). */
 export function parseSetupParam(search: string): { setup: boolean; rest: string } {
@@ -95,4 +89,26 @@ export function parseSetupParam(search: string): { setup: boolean; rest: string 
   params.delete("setup");
   const q = params.toString();
   return { setup: true, rest: q ? `?${q}` : "" };
+}
+
+/** Signed-in student pages where the slim "set up your path and city" strip may appear. Never marketing or SEO pages. */
+const STRIP_PATHS = ["/opportunities", "/map", "/journal", "/tracker", "/hours", "/kit"];
+
+export const SETUP_STRIP_ID = "setup-strip";
+
+export interface SetupStripInput {
+  pathname: string;
+  /** Signed-in student (not a guest, not a hospital or admin account). */
+  isStudent: boolean;
+  profile: OnboardingProfile | null;
+  dismissed: boolean;
+}
+
+/** True when the strip should show: setup not finished AND the path or the city (with its state) is missing. */
+export function setupStripEligible({ pathname, isStudent, profile, dismissed }: SetupStripInput): boolean {
+  if (!isStudent || !profile || dismissed) return false;
+  if (!STRIP_PATHS.includes(pathname)) return false;
+  if (profile.onboarding_complete === true) return false;
+  const loc = profileCityState(profile);
+  return !normalizePath(profile.pre_med_track) || !loc.city || !loc.state;
 }

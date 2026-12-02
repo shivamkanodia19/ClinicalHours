@@ -1,10 +1,9 @@
 import * as React from "react";
-import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Command,
-  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -24,6 +23,9 @@ interface CityAutocompleteProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  /** Lets a Label point at the trigger button (htmlFor). */
+  id?: string;
+  "aria-labelledby"?: string;
 }
 
 export function CityAutocomplete({
@@ -32,6 +34,8 @@ export function CityAutocomplete({
   placeholder = "Search for a city...",
   disabled = false,
   className,
+  id,
+  "aria-labelledby": ariaLabelledBy,
 }: CityAutocompleteProps) {
   const [open, setOpen] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState(value || "");
@@ -46,6 +50,7 @@ export function CityAutocomplete({
   }, [value]);
 
   const debouncedSearch = useDebounce(searchQuery, 500);
+  const typed = searchQuery.trim();
 
   React.useEffect(() => {
     if (debouncedSearch && debouncedSearch.length >= 2) {
@@ -69,7 +74,9 @@ export function CityAutocomplete({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
+          id={id}
           role="combobox"
+          aria-labelledby={ariaLabelledBy}
           aria-expanded={open}
           className={cn("w-full justify-between", className)}
           disabled={disabled}
@@ -79,7 +86,7 @@ export function CityAutocomplete({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
-        <Command>
+        <Command shouldFilter={false}>
           <CommandInput
             placeholder="Search for a city..."
             value={searchQuery}
@@ -91,23 +98,19 @@ export function CityAutocomplete({
                 <Loader2 className="h-4 w-4 animate-spin" />
               </div>
             )}
-            {!loading && cities.length === 0 && searchQuery.length >= 2 && (
-              <CommandEmpty>No cities found.</CommandEmpty>
-            )}
             {!loading && searchQuery.length < 2 && (
-              <CommandEmpty>Type at least 2 characters to search.</CommandEmpty>
+              <div className="px-3 py-3 text-ui text-muted-foreground">Type at least 2 characters to search.</div>
             )}
             <CommandGroup>
               {cities.map((city) => (
                 <CommandItem
                   key={city}
                   value={city}
-                  onSelect={(selectedValue) => {
-                    // CommandItem passes the value as a parameter
-                    const finalValue = selectedValue || city;
-                    onValueChange(finalValue);
+                  onSelect={() => {
+                    // Use the original text: cmdk lowercases the value it passes back.
+                    onValueChange(city);
                     setOpen(false);
-                    setSearchQuery(finalValue);
+                    setSearchQuery(city);
                   }}
                 >
                   <Check
@@ -120,6 +123,35 @@ export function CityAutocomplete({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {!loading && cities.length === 0 && typed.length >= 2 && debouncedSearch === searchQuery && (
+              <CommandGroup heading="No matching city found">
+                <CommandItem
+                  value={`custom-${typed}`}
+                  onSelect={() => {
+                    onValueChange(typed);
+                    setOpen(false);
+                  }}
+                >
+                  Can&apos;t find it? Use &ldquo;{typed}&rdquo;
+                </CommandItem>
+              </CommandGroup>
+            )}
+            {value && (
+              <CommandGroup>
+                <CommandItem
+                  value="clear-city"
+                  onSelect={() => {
+                    onValueChange("");
+                    setSearchQuery("");
+                    setCities([]);
+                    setOpen(false);
+                  }}
+                >
+                  <X className="mr-2 h-4 w-4" aria-hidden />
+                  Clear city
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

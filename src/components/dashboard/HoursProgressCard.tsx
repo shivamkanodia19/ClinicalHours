@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { BentoCard } from "./BentoCard";
 import { formatDeadline, formatHours, goalProgressText, goalReachedText, hoursLabel, paceStatus, parseGoalInput, perWeekLabel, recentWeeklyPace, useApplyYear, useHoursGoal } from "./goals";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
-import { applicationSystem, asksApplicationYear, normalizePath } from "@/lib/path";
+import { PATH_CHOICES, applicationSystem, asksApplicationYear, defaultGoalForPath, normalizePath } from "@/lib/path";
 import { applicationChoiceToProfile, applicationYearOptions, journeyAnswered } from "@/components/profile/profileLogic";
 import type { HourEntry } from "./types";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,7 @@ const C = 2 * Math.PI * R;
 
 /** The one real card on the Dashboard: total, ring, plain stat lines and the "Log hours" action. */
 export function HoursProgressCard({ totalHours, entries, className }: HoursProgressCardProps) {
-  const { goal, setGoal } = useHoursGoal();
+  const { goal, setGoal, source: goalSource } = useHoursGoal();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(String(goal));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -34,6 +34,9 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
   const { profile, update, canEdit } = useStudentProfile();
   const path = normalizePath(profile?.pre_med_track);
   const sys = applicationSystem(path);
+  const pathLabel = path ? PATH_CHOICES.find((c) => c.key === path)?.label ?? null : null;
+  const pathDefault = defaultGoalForPath(path);
+  const goalIsCustom = goalSource !== "default" && goal !== pathDefault;
   const showYear = asksApplicationYear(path);
   // The shared profile is fresh after onboarding or Settings; the stored year is the guest fallback.
   const applyYear = profile?.application_cycle ?? storedYear;
@@ -61,6 +64,20 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
     setEditing(false);
   };
 
+  const useDefault = async () => {
+    if (committing.current) return;
+    committing.current = true;
+    setGoalError(null);
+    setEditing(false);
+    clearTimeout(savedTimer.current);
+    setSaveState("saving");
+    const ok = await setGoal(null);
+    committing.current = false;
+    if (ok) trackFeature("goal", "default_restored", { path: path ?? "none" });
+    setSaveState(ok ? "saved" : "idle");
+    if (ok) savedTimer.current = setTimeout(() => setSaveState("idle"), 2500);
+  };
+
   const commit = async () => {
     if (committing.current) return;
     const r = parseGoalInput(draft, totalHours);
@@ -68,6 +85,12 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
       // Stay in the editor and say why, instead of quietly reverting.
       setGoalError(r.error);
       inputRef.current?.focus();
+      return;
+    }
+    // Leaving the field without changing the number must not turn the path default into a goal the student "set".
+    if (r.value === goal) {
+      setGoalError(null);
+      setEditing(false);
       return;
     }
     committing.current = true;
@@ -182,6 +205,18 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
               )}
             </dd>
           </div>
+          {editing && goalSource !== "default" && (
+            <div className="py-2 text-right text-meta">
+              <button
+                type="button"
+                className="link"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void useDefault()}
+              >
+                Use the {pathLabel ?? "standard"} default ({pathDefault})
+              </button>
+            </div>
+          )}
           {editing && (goalError || passedHint) && (
             <div id="goal-msg" className="py-2 text-right text-meta" role={goalError ? "alert" : "status"}>
               {goalError ? (
@@ -218,7 +253,7 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
               ) : yearAnswered ? (
                 <span className="font-semibold text-muted-foreground">
                   No deadline set
-                  <Link to="/settings?tab=academic" className="link ml-2 text-meta font-medium">
+                  <Link to="/settings?tab=profile#application-year" className="link ml-2 text-meta font-medium">
                     Change<span className="sr-only"> application year</span>
                   </Link>
                 </span>
@@ -256,10 +291,19 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
         </dl>
       </div>
 
+      {!editing && goalIsCustom && pathLabel && (
+        <p className="mt-3 text-meta text-muted-foreground">
+          Your goal is {goal}. The default for {pathLabel} is {pathDefault}.{" "}
+          <button type="button" className="link" onClick={() => void useDefault()}>
+            Use default
+          </button>
+        </p>
+      )}
+
       {showYear && applyYear && (
         <p className="mt-3 text-meta text-muted-foreground">
           Based on the application year in your profile ({applyYear}), so the date used is {formatDeadline(applyYear)}.{" "}
-          <Link to="/settings?tab=academic" className="link">
+          <Link to="/settings?tab=profile#application-year" className="link">
             Change it
           </Link>
         </p>

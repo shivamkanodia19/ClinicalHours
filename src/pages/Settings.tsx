@@ -18,6 +18,8 @@ import { SummaryList } from "@/components/layout/SummaryList";
 import { tagBase } from "@/components/dashboard/types";
 import { cn } from "@/lib/utils";
 import { useProductTour } from "@/components/tour/useProductTour";
+import { tourStorageKey } from "@/components/tour/tourLogic";
+import { clearDismissedTips, writeKey } from "@/lib/deviceKeys";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -306,6 +308,36 @@ const Settings = () => {
                       </Button>
                     )}
                   </div>
+                </div>
+              </section>
+
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Help</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Come back to anything you skipped.</p>
+                </header>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => void startTour("settings")}>
+                    Replay the tour
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => navigate("/dashboard?setup=1")}>
+                    Set up your profile
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      clearDismissedTips(user?.id);
+                      if (user?.id) writeKey(tourStorageKey(user.id, false), null);
+                      toast.success("Dismissed tips will show again on your dashboard.");
+                    }}
+                  >
+                    Show dismissed tips again
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" asChild>
+                    <Link to="/contact">Contact us</Link>
+                  </Button>
                 </div>
               </section>
 
