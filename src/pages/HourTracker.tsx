@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, ChevronDown, Download, FileSpreadsheet, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { BookOpen, ChevronDown, Copy, Download, FileSpreadsheet, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
@@ -13,6 +13,7 @@ import { HoursHeatmap } from "@/components/dashboard/HoursHeatmap";
 import { HoursRing } from "@/components/dashboard/HoursRing";
 import { HOUR_TYPES, HOUR_TYPE_COLOR, amcasCategory, hourTypeLabel } from "@/components/dashboard/hourTypes";
 import { formatHours } from "@/components/dashboard/goals";
+import { groupHoursByPlace, lastShift } from "@/components/dashboard/dashboardValue";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { supabase } from "@/integrations/supabase/client";
@@ -164,7 +165,7 @@ function ReflectionForm({
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 const HourTracker = () => {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, isReady } = useAuth();
   const { isPremium } = usePremiumStatus();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -172,6 +173,8 @@ const HourTracker = () => {
 
   const [logs, setLogs] = useState<EnrichedLog[] | null>(null);
   const [trackedOpportunities, setTrackedOpportunities] = useState<Array<{ id: string; name: string }>>([]);
+  const [trackedLoaded, setTrackedLoaded] = useState(false);
+  const [prefill, setPrefill] = useState<Partial<HourLogValues> | null>(null);
   const [logDialogOpen, setLogDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EnrichedLog | null>(null);
   const [deleting, setDeleting] = useState<EnrichedLog | null>(null);
@@ -247,6 +250,7 @@ const HourTracker = () => {
   useEffect(() => {
     if (!signedIn || !user) {
       setTrackedOpportunities([]);
+      setTrackedLoaded(true);
       return;
     }
     let cancelled = false;
@@ -255,7 +259,9 @@ const HourTracker = () => {
         .from("saved_opportunities")
         .select("opportunity_id, opportunities!inner(name)")
         .eq("user_id", user.id);
-      if (error || cancelled) return;
+      if (cancelled) return;
+      setTrackedLoaded(true);
+      if (error) return;
       setTrackedOpportunities(
         (data ?? []).map((row) => ({
           id: row.opportunity_id,
@@ -269,15 +275,20 @@ const HourTracker = () => {
   }, [signedIn, user]);
 
   // /hours?log=1 opens the log dialog (used by dashboard and nav shortcuts).
+  // /hours?log=1&opp=<opportunity id> also preselects that saved place ("Log hours here" on the dashboard).
   useEffect(() => {
-    if (searchParams.get("log") === "1") {
-      setEditing(null);
-      setLogDialogOpen(true);
-      const next = new URLSearchParams(searchParams);
-      next.delete("log");
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, setSearchParams]);
+    if (searchParams.get("log") !== "1") return;
+    const opp = searchParams.get("opp");
+    // Wait for auth and the saved-places list so the place can actually be preselected.
+    if (opp && (!isReady || !trackedLoaded)) return;
+    setEditing(null);
+    setPrefill(opp && trackedOpportunities.some((t) => t.id === opp) ? { opportunity_id: opp } : null);
+    setLogDialogOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("log");
+    next.delete("opp");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, isReady, trackedLoaded, trackedOpportunities]);
 
   // ── Mutations ──────────────────────────────────────────────────────────────
 
@@ -442,6 +453,8 @@ const HourTracker = () => {
     return r;
   }, [all, filterType, searchQuery]);
 
+  const placeTotals = useMemo(() => groupHoursByPlace(all), [all]);
+
   const usedTypes = useMemo(() => new Set(all.map((l) => l.activity_type)), [all]);
 
   // ── Exports ────────────────────────────────────────────────────────────────
@@ -500,6 +513,22 @@ const HourTracker = () => {
 
   const openNew = () => {
     setEditing(null);
+    setPrefill(null);
+    setLogDialogOpen(true);
+  };
+
+  /** New session with the most recent shift's place, activity and hours; the date is today. */
+  const openDuplicateLast = () => {
+    const last = lastShift(all);
+    if (!last) return;
+    const saved = !!last.organization_id && trackedOpportunities.some((t) => t.id === last.organization_id);
+    setEditing(null);
+    setPrefill({
+      activity_type: last.activity_type,
+      opportunity_id: saved ? last.organization_id! : "",
+      organization: saved ? "" : last.organization,
+      hours: last.hours,
+    });
     setLogDialogOpen(true);
   };
 
@@ -625,6 +654,11 @@ const HourTracker = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            {all.length > 0 && (
+              <Button variant="outline" onClick={openDuplicateLast}>
+                <Copy className="mr-1.5 h-4 w-4" aria-hidden /> Duplicate last shift
+              </Button>
+            )}
             <Button onClick={openNew} variant={all.length === 0 && !loading ? "outline" : "default"}>
               <Plus className="mr-1.5 h-4 w-4" aria-hidden /> Log hours
             </Button>
@@ -703,15 +737,37 @@ const HourTracker = () => {
                   </li>
                 ))}
               </ul>
-              {!isPremium && (
-                <p className="mt-3 text-meta text-muted-foreground">
-                  Premium can draft your AMCAS experience descriptions from these entries.{" "}
-                  <Link to="/premium" className="link">
-                    See what's included
-                  </Link>
-                </p>
-              )}
             </div>
+          </section>
+
+          {/* Per-place totals. Collapsed: the page is already long. */}
+          <section aria-labelledby="places-title">
+            <details className="group rounded-lg border border-border bg-surface">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                <h2 id="places-title" className="font-sans text-h4 font-semibold text-foreground">
+                  Hours by place <span className="font-normal text-muted-foreground tabular-nums">({placeTotals.length})</span>
+                </h2>
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180" aria-hidden />
+              </summary>
+              <ul className="divide-y divide-border border-t border-border">
+                {placeTotals.map((p) => (
+                  <li key={p.key} className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-ui">
+                    <div className="min-w-0">
+                      <span className="block truncate font-medium text-foreground">{p.name}</span>
+                      <span className="text-meta text-muted-foreground">
+                        {p.sessions} {p.sessions === 1 ? "session" : "sessions"} ·{" "}
+                        {p.firstDate === p.lastDate
+                          ? dateLabel(p.firstDate)
+                          : `${dateLabel(p.firstDate, { month: "short", year: "numeric" })} to ${dateLabel(p.lastDate, { month: "short", year: "numeric" })}`}
+                      </span>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                      {formatHours(p.hours)} <span className="font-normal text-muted-foreground">hrs</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           </section>
 
           <section aria-labelledby="activity-title">
@@ -876,6 +932,15 @@ const HourTracker = () => {
               </div>
             )}
           </section>
+
+          {!isPremium && (
+            <p className="text-meta text-muted-foreground">
+              Premium can draft your AMCAS experience descriptions from these entries.{" "}
+              <Link to="/premium" className="link">
+                See what's included
+              </Link>
+            </p>
+          )}
         </div>
       )}
 
@@ -883,9 +948,13 @@ const HourTracker = () => {
         open={logDialogOpen}
         onOpenChange={(o) => {
           setLogDialogOpen(o);
-          if (!o) setEditing(null);
+          if (!o) {
+            setEditing(null);
+            setPrefill(null);
+          }
         }}
         initial={editInitial}
+        prefill={prefill}
         trackedOpportunities={trackedOpportunities}
         canReflect={isPremium}
         showDepartment={!signedIn}

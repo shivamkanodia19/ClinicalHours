@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import type { TrackerRow } from "@/lib/tracker/rows";
+import {
+  dayDiff,
+  groupHoursByPlace,
+  lastCheckedLabel,
+  lastShift,
+  mergeComingUp,
+  pickNearby,
+  pickSavedPlaces,
+  splitCityState,
+  type HourLogLike,
+} from "./dashboardValue";
+
+const row = (p: Partial<TrackerRow>): TrackerRow => ({
+  key: `${p.kind ?? "clinicalhours"}:${p.id ?? "x"}`,
+  id: "x",
+  kind: "clinicalhours",
+  opportunityId: "o1",
+  slug: "s",
+  name: "Place",
+  type: null,
+  location: null,
+  website: null,
+  role: "",
+  status: "Saved",
+  appliedOn: null,
+  deadline: null,
+  followUp: null,
+  contactName: "",
+  contactEmail: "",
+  hours: 0,
+  notes: "",
+  createdAt: "2026-01-01",
+  ...p,
+});
+
+describe("pickNearby", () => {
+  it("keeps open statuses only, dedupes, caps at 3, preserves order", () => {
+    const rows = [
+      { slug: "a", application: { status: "closed" } },
+      { slug: "b", application: { status: "accepting" } },
+      { slug: "b", application: { status: "accepting" } },
+      { slug: "c", application: { status: "unknown" } },
+      { slug: "d", application: { status: "rolling" } },
+      { slug: "e", application: { status: "opening_soon" } },
+      { slug: "f", application: { status: "accepting" } },
+    ];
+    expect(pickNearby(rows).map((r) => r.slug)).toEqual(["b", "d", "e"]);
+  });
+  it("handles empty and missing application", () => {
+    expect(pickNearby([])).toEqual([]);
+    expect(pickNearby([{ slug: "a" }])).toEqual([]);
+  });
+});
+
+describe("lastCheckedLabel", () => {
+  it("speaks in plain words", () => {
+    expect(lastCheckedLabel("2026-12-01", "2026-12-01")).toBe("Checked today");
+    expect(lastCheckedLabel("2026-11-30", "2026-12-01")).toBe("Checked yesterday");
+    expect(lastCheckedLabel("2026-11-28", "2026-12-01")).toBe("Checked 3 days ago");
+    expect(lastCheckedLabel("2026-11-10", "2026-12-01")).toBe("Checked 3 weeks ago");
+    expect(lastCheckedLabel("2026-08-01", "2026-12-01", true)).toBe("Checked 4 months ago, may be out of date");
+  });
+  it("is null without a date", () => {
+    expect(lastCheckedLabel(null, "2026-12-01")).toBeNull();
+    expect(lastCheckedLabel("nope", "2026-12-01")).toBeNull();
+  });
+});
+
+describe("splitCityState", () => {
+  it("splits on the last comma", () => {
+    expect(splitCityState("Boston, Massachusetts")).toEqual({ city: "Boston", state: "Massachusetts" });
+    expect(splitCityState("Boston")).toBeNull();
+  });
+});
+
+describe("pickSavedPlaces", () => {
+  it("drops custom and closed rows, puts accepted first, caps at 3", () => {
+    const rows = [
+      row({ id: "1", status: "Saved" }),
+      row({ id: "2", kind: "custom", opportunityId: null }),
+      row({ id: "3", status: "Archived" }),
+      row({ id: "4", status: "Accepted" }),
+      row({ id: "5", status: "Applied" }),
+      row({ id: "6", status: "Saved" }),
+    ];
+    expect(pickSavedPlaces(rows).map((r) => r.id)).toEqual(["4", "1", "5"]);
+  });
+});
+
+describe("mergeComingUp", () => {
+  const today = "2026-12-01";
+  it("merges own-clinic and saved-site dates, soonest first, naming the place", () => {
+    const rows = [
+      row({ id: "a", name: "Saved Hosp", followUp: "2026-12-05" }),
+      row({ id: "b", kind: "custom", opportunityId: null, name: "My Clinic", followUp: "2026-12-02" }),
+      row({ id: "c", name: "Deadline Hosp", deadline: "2026-12-20" }),
+    ];
+    const out = mergeComingUp(rows, today);
+    expect(out.map((i) => [i.name, i.label, i.own])).toEqual([
+      ["My Clinic", "Follow up tomorrow", true],
+      ["Saved Hosp", "Follow up in 4 days", false],
+      ["Deadline Hosp", "Due in 19 days", false],
+    ]);
+    expect(out[0].date).toBe("2026-12-02");
+  });
+  it("skips past, far-off and finished rows", () => {
+    const rows = [
+      row({ id: "a", followUp: "2026-11-20" }),
+      row({ id: "b", followUp: "2026-12-30" }),
+      row({ id: "c", followUp: "2026-12-03", status: "Archived" }),
+      row({ id: "d", deadline: "2027-02-01" }),
+    ];
+    expect(mergeComingUp(rows, today)).toEqual([]);
+  });
+  it("caps the list", () => {
+    const rows = Array.from({ length: 6 }, (_, i) => row({ id: String(i), name: `P${i}`, followUp: "2026-12-03" }));
+    expect(mergeComingUp(rows, today, 4)).toHaveLength(4);
+  });
+});
+
+describe("groupHoursByPlace", () => {
+  const log = (o: Partial<HourLogLike>): HourLogLike => ({
+    organization_id: null,
+    organization: "A",
+    activity_type: "clinical_volunteering",
+    session_date: "2026-10-01",
+    hours: 2,
+    ...o,
+  });
+  it("totals sessions, hours and date range per place, biggest first", () => {
+    const out = groupHoursByPlace([
+      log({ organization: "Clinic", hours: 1.5, session_date: "2026-10-05" }),
+      log({ organization: "clinic ", hours: 2.5, session_date: "2026-09-01" }),
+      log({ organization_id: "o1", organization: "Hospital", hours: 10, session_date: "2026-11-01" }),
+    ]);
+    expect(out.map((p) => [p.name, p.hours, p.sessions, p.firstDate, p.lastDate])).toEqual([
+      ["Hospital", 10, 1, "2026-11-01", "2026-11-01"],
+      ["Clinic", 4, 2, "2026-09-01", "2026-10-05"],
+    ]);
+  });
+  it("groups a saved site by id even when names differ", () => {
+    const out = groupHoursByPlace([
+      log({ organization_id: "o1", organization: "St. Mary" }),
+      log({ organization_id: "o1", organization: "Saint Mary" }),
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0].sessions).toBe(2);
+  });
+  it("is empty for no logs", () => {
+    expect(groupHoursByPlace([])).toEqual([]);
+  });
+});
+
+describe("lastShift / dayDiff", () => {
+  it("finds the newest session", () => {
+    const a: HourLogLike = { organization_id: null, organization: "A", activity_type: "x", session_date: "2026-10-01", hours: 1 };
+    const b = { ...a, organization: "B", session_date: "2026-11-01" };
+    expect(lastShift([a, b])?.organization).toBe("B");
+    expect(lastShift([])).toBeNull();
+  });
+  it("counts days across month ends", () => {
+    expect(dayDiff("2026-11-30", "2026-12-02")).toBe(2);
+  });
+});

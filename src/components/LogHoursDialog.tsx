@@ -27,6 +27,8 @@ interface LogHoursDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Present when editing an entry. */
   initial?: Partial<HourLogValues> | null;
+  /** Starting values for a NEW session (e.g. "Log hours here", "Duplicate last shift"). Ignored when `initial` is set. */
+  prefill?: Partial<HourLogValues> | null;
   trackedOpportunities?: Array<{ id: string; name: string }>;
   canReflect?: boolean;
   /** Department is only stored for local (browser) logs. */
@@ -41,6 +43,7 @@ export function LogHoursDialog({
   open,
   onOpenChange,
   initial,
+  prefill,
   trackedOpportunities = [],
   canReflect,
   showDepartment,
@@ -65,11 +68,12 @@ export function LogHoursDialog({
   // Reset the form each time the dialog opens.
   useEffect(() => {
     if (!open) return;
-    setType(initial?.activity_type || "clinical_volunteering");
-    setOppId(initial?.opportunity_id || (initial ? CUSTOM : trackedOpportunities[0]?.id ?? CUSTOM));
-    setOrg(initial?.organization ?? "");
+    const seed = initial ?? prefill ?? null;
+    setType(seed?.activity_type || "clinical_volunteering");
+    setOppId(seed?.opportunity_id || (seed ? CUSTOM : trackedOpportunities[0]?.id ?? CUSTOM));
+    setOrg(seed?.organization ?? "");
     setDate(initial?.session_date || today());
-    setHours(initial?.hours != null ? String(initial.hours) : "2");
+    setHours(seed?.hours != null ? String(seed.hours) : "2");
     setSupervisor(initial?.supervisor_name ?? "");
     setDepartment(initial?.department ?? "");
     setNotes(initial?.notes ?? "");
@@ -79,7 +83,7 @@ export function LogHoursDialog({
     setSaving(false);
     // trackedOpportunities intentionally read only on open
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial]);
+  }, [open, initial, prefill]);
 
   const hoursNum = parseFloat(hours);
   const custom = oppId === CUSTOM;
