@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { StudentFeedbackList } from "@/components/admin/StudentFeedbackList";
 import {
   ArrowLeft,
   Bookmark,
@@ -373,6 +374,8 @@ export default function StudentDetailPage() {
           <FeatureActivitySection timeline={d.timeline} />
         </div>
       )}
+
+      <StudentFeedbackList userId={p.id} />
 
       <ReportCard title="Activity" bodyClassName="pt-2">
         <Tabs defaultValue="timeline">

@@ -18,6 +18,8 @@ import { US_STATES } from "@/lib/data/usStates";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { sanitizeTextInput, validateGPA, validateLinkedInURL, validatePhoneNumber } from "@/lib/inputValidation";
 import { trackFeature } from "@/lib/tracking";
+import { HeardAboutField } from "@/components/feedback/HeardAboutField";
+import { EMPTY_HEARD, decodeHeard, encodeHeard, type HeardValue } from "@/lib/heardAbout";
 import { cn } from "@/lib/utils";
 import { ResumeDropzone } from "./ResumeDropzone";
 import {
@@ -246,7 +248,9 @@ const validators = {
 export function ProfileEditor() {
   const { profile, canEdit, isLoading, isError, userId, update, refetch } = useStudentProfile();
   const { goal: currentGoal, source: goalSource, setGoal } = useHoursGoal();
-  const [heardText, setHeardText] = useState("");
+  const [heard, setHeard] = useState<HeardValue>(EMPTY_HEARD);
+  const savedHeard = profile?.heard_about ?? null;
+  useEffect(() => setHeard(decodeHeard(savedHeard)), [savedHeard]);
   const [status, setStatus] = useState<Status>("idle");
   const pending = useRef(0);
   const fadeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -433,23 +437,22 @@ export function ProfileEditor() {
           <p className="text-meta text-muted-foreground">{HOSPITAL_ONLY_PAYOFF}</p>
         </div>
 
-        {!profile.heard_about && (
-          <div className="space-y-1">
-            <Label htmlFor="pf-heard" className="text-meta">How did you hear about us? <span className="font-normal text-muted-foreground">(optional)</span></Label>
-            <Input
-              id="pf-heard"
-              className="h-9"
-              maxLength={500}
-              value={heardText}
-              placeholder="A friend, my advisor, TikTok, a Google search..."
-              onChange={(e) => setHeardText(e.target.value)}
-              onBlur={() => {
-                const h = sanitizeTextInput(heardText).trim().slice(0, 500);
-                if (h) void commit("heard_about", { heard_about: h, heard_about_at: new Date().toISOString() });
-              }}
-            />
-          </div>
-        )}
+        <div className="space-y-1">
+          <Label htmlFor="pf-heard" className="text-meta">How did you hear about us? <span className="font-normal text-muted-foreground">(optional)</span></Label>
+          <HeardAboutField
+            id="pf-heard"
+            value={heard}
+            onChange={(v) => {
+              setHeard(v);
+              const e = encodeHeard(v);
+              if (e && e !== savedHeard) void commit("heard_about", { heard_about: e, heard_about_at: new Date().toISOString() });
+            }}
+            onDetailBlur={(v) => {
+              const e = encodeHeard(v);
+              if (e && e !== savedHeard) void commit("heard_about", { heard_about: e, heard_about_at: new Date().toISOString() });
+            }}
+          />
+        </div>
       </div>
 
     </div>

@@ -18,11 +18,14 @@ import { InlineSetupCard } from "@/components/onboarding/SetupCard";
 import { useSetupCard } from "@/components/onboarding/useSetupCard";
 import { HoursImportDialog } from "@/components/hours/HoursImportDialog";
 import { ImportPrompt } from "@/components/hours/ImportPrompt";
+import { ShiftsToConfirmCard } from "@/components/shifts/ShiftsToConfirmCard";
 import { HoursStartCard } from "@/components/dashboard/HoursStartCard";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
 import { JournalQuickCard } from "@/components/journal/JournalQuickCard";
 import { useJournalSummary } from "@/components/journal/useJournal";
+import { FeedbackCard } from "@/components/feedback/FeedbackCard";
+import { FeedbackMilestone } from "@/components/feedback/FeedbackMilestone";
 import { normalizePath, usesAmcas } from "@/lib/path";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { pickFirstName } from "@/components/dashboard/dashboardValue";
@@ -72,6 +75,17 @@ const Dashboard = () => {
       />
 
       {!setup.visible && <TourPrompt />}
+
+      {!data.loading && !data.loadError && signedIn && !setup.visible && (
+        <FeedbackMilestone sessions={data.hourEntries.length} saved={savedCount} />
+      )}
+
+      {/* Recurring shifts waiting for one tap. Renders nothing without pending shifts (or before the migration). */}
+      {signedIn && !data.loading && !data.loadError && (
+        <div className="mb-6 empty:hidden">
+          <ShiftsToConfirmCard onChanged={data.refresh} />
+        </div>
+      )}
 
       {/* No hours yet: one clear choice, import first. Otherwise the usual next-step card. Guests get the hero CTA. */}
       {noHours && (
@@ -124,6 +138,8 @@ const Dashboard = () => {
         onImport={() => openImport("dashboard_popup")}
       />
       <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source={importSource} onImported={data.refresh} />
+
+      {!data.loading && !data.loadError && signedIn && !setup.visible && <FeedbackCard />}
 
       {/* Upsell stays below the core cards, as one quiet line. */}
       {!data.loading && signedIn && !isPremium && (

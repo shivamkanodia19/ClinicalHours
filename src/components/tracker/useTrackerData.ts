@@ -13,6 +13,7 @@ import { toDbPatch, type EditableField } from "@/lib/tracker/patch";
 import type { ImportRow } from "@/lib/tracker/csv";
 import { hoursBySite, type HoursEntryLike } from "@/lib/hoursMatching";
 import { displayName } from "@/components/opportunities/opportunityUtils";
+import { scheduleHref, shiftFeatureAvailable } from "@/lib/shiftSchedules";
 
 interface TrackerData {
   saved: SavedInput[];
@@ -111,6 +112,16 @@ export function useTrackerActions() {
           sonnerToast.success("Congrats. Log your first shift there?", {
             duration: 10000,
             action: { label: "Log hours", onClick: () => navigate(logHoursHref(row)) },
+          });
+        }
+        // Accepted: offer the weekly shift (only when the shift tables exist, so the button never leads nowhere).
+        if (res.patch.status === "Accepted") {
+          void shiftFeatureAvailable(user.id).then((ok) => {
+            if (!ok) return;
+            sonnerToast("When do you volunteer there? Set it once and confirm each shift with one tap.", {
+              duration: 12000,
+              action: { label: "Set a weekly shift", onClick: () => navigate(scheduleHref({ opportunityId: row.kind === "clinicalhours" ? row.opportunityId : null, name: row.name })) },
+            });
           });
         }
       } else {

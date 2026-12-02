@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { ArrowLeft, BarChart3, LayoutDashboard, Sprout, Mail, Megaphone, Repeat, Search, Users, Wrench } from "lucide-react";
+import { ArrowLeft, BarChart3, LayoutDashboard, Sprout, Mail, Megaphone, MessageSquare, Repeat, Search, Users, Wrench } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ const NAV = [
   { to: "/analytics/students", label: "Students", icon: Users },
   { to: "/analytics/retention", label: "Retention", icon: Repeat },
   { to: "/analytics/email", label: "Email", icon: Mail },
+  { to: "/analytics/feedback", label: "Feedback", icon: MessageSquare },
 ];
 
 export default function StudentAnalyticsLayout() {

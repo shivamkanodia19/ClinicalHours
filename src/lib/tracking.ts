@@ -744,6 +744,7 @@ export type FeatureName =
   | "map"
   | "school"
   | "dashboard"
+  | "feedback"
   // Any new product area works without a code change here: the server accepts arbitrary feature/action strings in `tool_used`.
   | (string & {});
 
