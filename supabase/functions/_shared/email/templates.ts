@@ -1,5 +1,5 @@
 import { cleanSubject, renderHtml, renderText } from "./layout.ts";
-import { fmtHours, hoursProgress } from "./policy.ts";
+import { fmtHours, hoursProgress, type SavedEvent } from "./policy.ts";
 import type { EmailContent, EmailFooter, RenderedEmail } from "./types.ts";
 
 /**
@@ -160,6 +160,51 @@ export function openingsEmail(firstName: string, city: string, places: OpeningPl
       bullets: shown.map((p) => `${p.name}${p.city ? `, ${p.city}` : ""} (${STATUS_WORDS[p.status] ?? p.status})`),
       button: { label: "See them on ClinicalHours", url: `${siteUrl}/opportunities` },
       closing: ["Status comes from each place's own page and may have changed since we last checked. Check before you apply."],
+    },
+  };
+}
+
+// ---------------------------------------------------------------- (f) a place you saved is taking applications
+
+const cleanName = (n: string) => n.replace(/_/g, " ").replace(/\s{2,}/g, " ").trim() || "A place you saved";
+
+function savedLine(e: SavedEvent): string {
+  const where = e.location ? `, ${e.location}` : "";
+  const checked = `We checked their page on ${prettyDate(e.checked_on)}.`;
+  if (e.to_status === "opening_soon") {
+    return `${cleanName(e.name)}${where}: opening soon${e.opens_on ? `, around ${prettyDate(e.opens_on)}` : ""}. ${checked}`;
+  }
+  const how = e.to_status === "rolling" ? "taking applications on a rolling basis" : "taking applications";
+  return `${cleanName(e.name)}${where}: ${how}. ${checked}`;
+}
+
+/** shown: the places to list (see batchForEmail). Several places for one student go in one email. */
+export function savedAlertEmail(firstName: string, shown: SavedEvent[], more: number, siteUrl: string): Template {
+  const total = shown.length + more;
+  const one = total === 1 ? shown[0] : null;
+  const soon = one?.to_status === "opening_soon";
+  const subject = one
+    ? soon
+      ? `${cleanName(one.name)} is opening soon`
+      : `${cleanName(one.name)} is taking applications`
+    : `${total} places you saved have opened`;
+  const bullets = shown.map(savedLine);
+  if (more > 0) bullets.push(`And ${more} more. They are on your dashboard.`);
+  const slugOk = one && /^[a-z0-9-]+$/.test(one.slug);
+  const placeUrl = slugOk ? `${siteUrl}/opportunities/${one.slug}` : `${siteUrl}/tracker`;
+  return {
+    subject,
+    content: {
+      preheader: bullets[0]?.slice(0, 90) ?? "A place you saved changed",
+      heading: one ? (soon ? "A place you saved is opening soon" : "A place you saved is taking applications") : "Places you saved have opened",
+      paragraphs: [`Hi ${firstName},`, one ? "You asked us to tell you when this place opens:" : "You asked us to tell you when these places open:"],
+      bullets,
+      button: one ? { label: "See how to apply", url: placeUrl } : { label: "See your saved places", url: `${siteUrl}/tracker` },
+      closing: [
+        "We check each site's own page. Confirm on their site before you apply.",
+        ...(one ? [] : ["To stop alerts for one place, turn off its bell in your tracker."]),
+      ],
+      quietLink: one && slugOk ? { label: "Stop alerts for this place", url: `${placeUrl}?alerts=off` } : undefined,
     },
   };
 }

@@ -1,6 +1,6 @@
 /** Shared email types. Pure TypeScript: no Deno or DOM globals, so vitest can import these files too. */
 
-export type EmailKind = "announcement" | "reminder" | "digest" | "openings" | "verification";
+export type EmailKind = "announcement" | "reminder" | "digest" | "openings" | "saved_alert" | "verification";
 
 /** Kinds that are service/account mail rather than a subscription: no unsubscribe header or link. */
 export const TRANSACTIONAL_KINDS: readonly EmailKind[] = ["verification"];
@@ -17,6 +17,8 @@ export interface EmailContent {
   button?: { label: string; url: string };
   /** Smaller paragraphs after the button. */
   closing?: string[];
+  /** One quiet text link after everything else (for example "Stop alerts for this place"). url must be http(s). */
+  quietLink?: { label: string; url: string };
 }
 
 export interface EmailFooter {

@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_EMAIL_PREFS, displayedPrefs, isPrefOn, keyNeedsCity, nextEmailPrefs, type EmailPrefs } from "./emailPrefsState";
 
 // The old bug: a row left by "unsubscribe from all" in the old format (flags still true, unsubscribed_all true).
-const legacyUnsub: EmailPrefs = { announcements: true, reminders: true, weekly_digest: true, openings: true, unsubscribed_all: true };
+const legacyUnsub: EmailPrefs = { announcements: true, reminders: true, weekly_digest: true, openings: true, saved_alerts: true, unsubscribed_all: true };
 
 describe("nextEmailPrefs", () => {
   it("turning one switch on after unsubscribe does not revive hidden ones", () => {
     const next = nextEmailPrefs(legacyUnsub, "weekly_digest", true);
-    expect(next).toEqual({ announcements: false, reminders: false, weekly_digest: true, openings: false, unsubscribed_all: false });
+    expect(next).toEqual({ announcements: false, reminders: false, weekly_digest: true, openings: false, saved_alerts: false, unsubscribed_all: false });
   });
   it("keeps unsubscribed_all when only turning a switch off", () => {
     const next = nextEmailPrefs(legacyUnsub, "openings", false);

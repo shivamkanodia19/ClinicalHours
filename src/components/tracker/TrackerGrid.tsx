@@ -11,6 +11,7 @@ import { EditableCell } from "./EditableCell";
 import { ReminderDateCell } from "./ReminderDateCell";
 import { StatusSelect } from "./StatusSelect";
 import { DirectoryStatusChip, useDirectoryStatus } from "./DirectoryStatus";
+import { SavedAlertToggle } from "./SavedAlertToggle";
 import { DeleteRowButton } from "./DeleteRowButton";
 import { TypedHoursNote } from "./TypedHoursNote";
 import { addDaysISO, toISODate } from "@/lib/tracker/rows";
@@ -228,6 +229,7 @@ export function ApplicationsCell({ row, actions }: { row: TrackerRow; actions?: 
   return (
     <div>
       <DirectoryStatusChip slug={row.slug} />
+      <SavedAlertToggle opportunityId={row.opportunityId} slug={row.slug} trackerStatus={row.status} />
       {closed && actions && (
         <span className="mt-1 flex flex-wrap gap-x-2 text-meta">
           <button type="button" className="link" onClick={() => void actions.updateCell(row, "status", "Archived")}>

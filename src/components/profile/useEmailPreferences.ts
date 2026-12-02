@@ -11,6 +11,7 @@ export type { EmailPrefKey, EmailPrefs } from "./emailPrefsState";
 
 /** One line each, shown in Settings. */
 export const EMAIL_PREF_ROWS: Array<{ key: EmailPrefKey; label: string; help: string }> = [
+  { key: "saved_alerts", label: "When a place you saved opens applications", help: "One email when a place you saved starts taking applications. You can turn it off for a single place in your tracker." },
   { key: "reminders", label: "Follow-up and deadline reminders", help: "An email on the day a follow-up or deadline you set in your tracker comes up." },
   { key: "weekly_digest", label: "Weekly summary", help: "Monday: hours logged against your goal, places to follow up on, and openings near you. We skip weeks with nothing to report." },
   { key: "openings", label: "New places near you", help: "When a hospital or clinic near your city starts accepting volunteers." },
@@ -34,7 +35,7 @@ export function useEmailPreferences() {
 
   const load = useCallback(async (): Promise<EmailPrefs> => {
     const { data, error } = await table()
-      .select("announcements, reminders, weekly_digest, openings, unsubscribed_all")
+      .select("announcements, reminders, weekly_digest, openings, saved_alerts, unsubscribed_all")
       .eq("user_id", userId!)
       .maybeSingle();
     if (error) throw error;

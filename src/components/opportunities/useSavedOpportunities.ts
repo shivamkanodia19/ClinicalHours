@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { logger } from "@/lib/logger";
 import { displayName } from "@/components/opportunities/opportunityUtils";
+import { saveToastForOpportunity } from "@/lib/savedAlerts";
 import { insertableRow, isBareSavedRow, offerUndo } from "@/lib/undoRemove";
 import {
   trackOpportunitySaved,
@@ -111,7 +112,8 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
       }
       if (!error) {
         trackOpportunitySaved(id, { source });
-        toast({ title: "Saved to your tracker", description: "Find it on your dashboard." });
+        // "We'll tell you when it opens" only for a place that is not open right now (every new save has the bell on).
+        void saveToastForOpportunity(id).then((t) => toast(t));
       }
       // The tracker, dashboard cards and setup checklist read saved places from this cache.
       void qc.invalidateQueries({ queryKey: ["tracker"] });

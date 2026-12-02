@@ -3183,6 +3183,7 @@ export type Database = {
           is_active_experience: boolean | null
           last_contact_date: string | null
           notes: string | null
+          notify_on_open: boolean
           opportunity_id: string
           reminder_date: string | null
           role_title: string | null
@@ -3205,6 +3206,7 @@ export type Database = {
           is_active_experience?: boolean | null
           last_contact_date?: string | null
           notes?: string | null
+          notify_on_open?: boolean
           opportunity_id: string
           reminder_date?: string | null
           role_title?: string | null
@@ -3226,6 +3228,7 @@ export type Database = {
           is_active_experience?: boolean | null
           last_contact_date?: string | null
           notes?: string | null
+          notify_on_open?: boolean
           opportunity_id?: string
           reminder_date?: string | null
           role_title?: string | null
@@ -3247,6 +3250,34 @@ export type Database = {
             columns: ["opportunity_id"]
             isOneToOne: false
             referencedRelation: "opportunities_with_ratings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      saved_status_events: {
+        Row: {
+          checked_on: string
+          created_at: string
+          emailed_at: string | null
+          from_status: string | null
+          id: string
+          opens_on: string | null
+          opportunity_id: string
+          seen_at: string | null
+          to_status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: never
+        Update: {
+          seen_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_status_events_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
             referencedColumns: ["id"]
           },
         ]
@@ -4726,6 +4757,7 @@ export type Database = {
         }
         Returns: string
       }
+      admin_saved_alerts_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       tracker_directory_status: { Args: { p_slugs: string[] }; Returns: Json }
     }
     Enums: {
