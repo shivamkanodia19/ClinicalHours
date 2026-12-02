@@ -56,7 +56,7 @@ export function EmailReachHint({
     <p className={cn("text-meta text-muted-foreground", className)} role="status">
       {hint === "off" ? (
         <>
-          Email reminders are off.{" "}
+          {kind === "saved_alerts" ? "Email alerts are off." : "Email reminders are off."}{" "}
           <button type="button" className={FIX} onClick={() => void turnOn()} disabled={busy}>
             Turn on
           </button>

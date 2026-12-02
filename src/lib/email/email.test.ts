@@ -8,10 +8,15 @@ import {
   reminderEmail,
   weeklyDigest,
   openingsEmail,
+  savedAlertEmail,
   verificationEmail,
 } from "../../../supabase/functions/_shared/email/templates";
 import {
   announcementKey,
+  batchForEmail,
+  savedAlertKey,
+  savedTransition,
+  type SavedEvent,
   digestHasContent,
   digestKey,
   dayKey,
@@ -247,5 +252,106 @@ describe("sending", () => {
     });
     const res = await sendBatch(cfgFull, [msg(0), msg(1), msg(2)], { fetchImpl: f as unknown as typeof fetch, sleep: async () => {} });
     expect(res.map((r) => r.ok)).toEqual([true, false, true]);
+  });
+});
+
+describe("saved-place alerts", () => {
+  const ev = (o: Partial<SavedEvent> = {}): SavedEvent => ({
+    id: "e1", to_status: "accepting", from_status: "unknown", opens_on: null, checked_on: "2026-12-02",
+    name: "Mercy Hospital", location: "Austin, TX", slug: "mercy-hospital-austin", ...o,
+  });
+
+  it("alerts for moves up the ladder and for open -> closed, nothing else", () => {
+    expect(savedTransition("unknown", "accepting")).toBe("opened");
+    expect(savedTransition("closed", "rolling")).toBe("opened");
+    expect(savedTransition("unknown", "opening_soon")).toBe("opened");
+    expect(savedTransition("opening_soon", "accepting")).toBe("opened");
+    expect(savedTransition(null, "accepting")).toBe("opened");
+    expect(savedTransition("rolling", "accepting")).toBeNull();
+    expect(savedTransition("accepting", "opening_soon")).toBeNull();
+    expect(savedTransition("accepting", "closed")).toBe("closed");
+    expect(savedTransition("unknown", "closed")).toBeNull();
+    expect(savedTransition("rolling", "unknown")).toBeNull();
+  });
+
+  it("is eligible by default, and off for saved_alerts=false or unsubscribe", () => {
+    expect(isEligible("saved_alert", { emailConfirmed: true, internal: false })).toBe(true);
+    expect(isEligible("saved_alert", { emailConfirmed: true, internal: false, prefs: { saved_alerts: false } })).toBe(false);
+    expect(isEligible("saved_alert", { emailConfirmed: true, internal: false, prefs: { unsubscribed_all: true } })).toBe(false);
+    expect(isEligible("saved_alert", { emailConfirmed: false, internal: false })).toBe(false);
+  });
+
+  it("batches several places into one email, drops closed events, keeps the newest event per place", () => {
+    const b = batchForEmail([
+      ev({ id: "a", slug: "one", to_status: "opening_soon" }),
+      ev({ id: "b", slug: "one", to_status: "accepting" }),
+      ev({ id: "c", slug: "two" }),
+      ev({ id: "d", slug: "three", to_status: "closed" }),
+    ]);
+    expect(b.shown.map((e) => e.slug)).toEqual(["one", "two"]);
+    expect(b.shown[0].to_status).toBe("accepting");
+    expect(b.ids).toEqual(["a", "b", "c"]);
+    expect(b.more).toBe(0);
+  });
+
+  it("caps the list and counts the rest", () => {
+    const many = Array.from({ length: 11 }, (_, i) => ev({ id: `x${i}`, slug: `place-${i}` }));
+    const b = batchForEmail(many);
+    expect(b.shown).toHaveLength(8);
+    expect(b.more).toBe(3);
+  });
+
+  it("dedupe key depends on the set of events, not their order", () => {
+    expect(savedAlertKey(["b", "a"])).toBe(savedAlertKey(["a", "b"]));
+    expect(savedAlertKey(["a"])).not.toBe(savedAlertKey(["a", "b"]));
+    expect(savedAlertKey(["a"])).toMatch(/^saved:[0-9a-f]{8}$/);
+  });
+
+  it("single place: honest copy, one button to the listing, a quiet stop link, plain text part", () => {
+    const t = savedAlertEmail("Alex", [ev()], 0, "https://site.example");
+    const c = composeEmail(cfgFull, { kind: "saved_alert", to: "a@b.co", token: TOKEN, template: t });
+    expect(c.problems).toEqual([]);
+    expect(c.rendered.subject).toBe("Mercy Hospital is taking applications");
+    expect(c.rendered.html).toContain("See how to apply");
+    expect(c.rendered.html).toContain("https://site.example/opportunities/mercy-hospital-austin");
+    expect(c.rendered.html).toContain("Stop alerts for this place");
+    expect(c.rendered.html).toContain("alerts=off");
+    expect(c.rendered.html).toContain("We checked their page on Dec 2.");
+    expect(c.rendered.html).toContain("Confirm on their site before you apply.");
+    expect(c.rendered.text).toContain("See how to apply: https://site.example/opportunities/mercy-hospital-austin");
+    expect(c.rendered.text).toContain("Stop alerts for this place: https://site.example/opportunities/mercy-hospital-austin?alerts=off");
+    expect(c.message.headers?.["List-Unsubscribe"]).toContain(TOKEN);
+  });
+
+  it("opening soon shows the date when known", () => {
+    const t = savedAlertEmail("Alex", [ev({ to_status: "opening_soon", opens_on: "2027-01-15" })], 0, "https://site.example");
+    expect(t.subject).toBe("Mercy Hospital is opening soon");
+    expect(t.content.bullets?.[0]).toContain("around Jan 15");
+  });
+
+  it("several places: one email, button to the tracker, no per-place stop link, 'and N more'", () => {
+    const t = savedAlertEmail("Alex", [ev({ slug: "a" }), ev({ id: "e2", slug: "b", name: "Lakeview Clinic" })], 2, "https://site.example");
+    expect(t.subject).toBe("4 places you saved have opened");
+    expect(t.content.button?.url).toBe("https://site.example/tracker");
+    expect(t.content.quietLink).toBeUndefined();
+    expect(t.content.bullets?.at(-1)).toContain("And 2 more");
+  });
+
+  it("escapes place names and ignores unsafe slugs", () => {
+    const evil = ev({ name: '<script>alert(1)</script> "Clinic"', slug: 'x"><img src=1>' });
+    const t = savedAlertEmail("<b>Al</b>", [evil], 0, "https://site.example");
+    const html = renderHtml(t.content, { reason: "r" }, t.subject);
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;script&gt;");
+    expect(t.content.quietLink).toBeUndefined();
+    expect(t.content.button?.url).toBe("https://site.example/tracker");
+    expect(renderText(t.content, { reason: "r" })).not.toContain("javascript:");
+  });
+
+  it("a quiet link with a non-http url is not rendered", () => {
+    const html = renderHtml({ preheader: "p", heading: "h", paragraphs: ["x"], quietLink: { label: "Stop", url: "javascript:alert(1)" } }, { reason: "r" }, "s");
+    expect(html).not.toContain("javascript:");
+    expect(html).not.toContain("Stop");
   });
 });

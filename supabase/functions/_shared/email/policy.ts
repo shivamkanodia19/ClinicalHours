@@ -7,6 +7,7 @@ export interface EmailPrefs {
   reminders: boolean;
   weekly_digest: boolean;
   openings: boolean;
+  saved_alerts: boolean;
   unsubscribed_all: boolean;
 }
 
@@ -16,6 +17,7 @@ export const DEFAULT_PREFS: EmailPrefs = {
   reminders: true,
   weekly_digest: false,
   openings: false,
+  saved_alerts: true,
   unsubscribed_all: false,
 };
 
@@ -24,6 +26,7 @@ const PREF_FOR_KIND: Record<Exclude<EmailKind, "verification">, keyof EmailPrefs
   reminder: "reminders",
   digest: "weekly_digest",
   openings: "openings",
+  saved_alert: "saved_alerts",
 };
 
 export interface Candidate {
@@ -65,6 +68,9 @@ export const announcementKey = (slug: string) => `announcement:${slug.toLowerCas
 export const reminderKey = (d: Date) => `reminders:${dayKey(d)}`;
 export const digestKey = (d: Date) => `digest:${isoWeekKey(d)}`;
 export const openingsKey = (d: Date) => `openings:${isoWeekKey(d)}`;
+
+/** One email per set of events: the same events always give the same key, new events give a new one. */
+export const savedAlertKey = (eventIds: string[]) => `saved:${shortHash([...eventIds].sort().join(","))}`;
 
 /** Stable short hash (FNV-1a, 32-bit) for idempotency keys. Not for security. */
 export function shortHash(s: string): string {
@@ -185,4 +191,49 @@ export function firstNameOf(fullName: string | null | undefined): string {
   const n = (fullName ?? "").trim();
   if (!n || n.toLowerCase() === "anonymous user") return "there";
   return n.split(/\s+/)[0].slice(0, 40);
+}
+
+// ---------------------------------------------------------------- saved-place alerts
+
+/** One detected change at a place a student saved (a row of public.saved_status_events, joined with the place). */
+export interface SavedEvent {
+  id: string;
+  to_status: string;
+  from_status: string | null;
+  /** YYYY-MM-DD, only for opening_soon */
+  opens_on: string | null;
+  /** YYYY-MM-DD */
+  checked_on: string;
+  name: string;
+  location: string | null;
+  slug: string;
+}
+
+const OPENNESS: Record<string, number> = { accepting: 2, rolling: 2, opening_soon: 1 };
+
+/**
+ * Which status change is worth telling a student about. Mirrors public.saved_status_transition() in the migration.
+ * "opened": moved up (not open / opening soon -> opening soon / accepting / rolling). "closed": an open place closed.
+ */
+export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | null {
+  const f = OPENNESS[from ?? ""] ?? 0;
+  const t = OPENNESS[to] ?? 0;
+  if (t > 0 && t > f) return "opened";
+  if (to === "closed" && f > 0) return "closed";
+  return null;
+}
+
+/** Closed events are shown in the app but never mailed. */
+export const isMailableEvent = (e: Pick<SavedEvent, "to_status">) => e.to_status !== "closed" && savedTransition(null, e.to_status) === "opened";
+
+/** At most this many places are listed in one email; the rest are summarized as "and N more". */
+export const MAX_PLACES_PER_EMAIL = 8;
+
+/** Everything one student gets in one email: every mailable event, one entry per place (the newest), oldest place first. */
+export function batchForEmail(events: SavedEvent[]): { shown: SavedEvent[]; more: number; ids: string[] } {
+  const mailable = events.filter(isMailableEvent);
+  const bySlug = new Map<string, SavedEvent>();
+  for (const e of mailable) bySlug.set(e.slug, e);   // later events replace earlier ones for the same place
+  const all = [...bySlug.values()];
+  return { shown: all.slice(0, MAX_PLACES_PER_EMAIL), more: Math.max(0, all.length - MAX_PLACES_PER_EMAIL), ids: mailable.map((e) => e.id) };
 }

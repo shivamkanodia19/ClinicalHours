@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { SavedPlacesCard } from "@/components/dashboard/SavedPlacesCard";
+import { SavedChangesCard } from "@/components/dashboard/SavedChangesCard";
 import { PageShell } from "@/components/layout/PageShell";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -104,6 +105,7 @@ const Dashboard = () => {
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
           <div className="min-w-0 space-y-6 lg:col-span-8">
             <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} onImport={() => openImport("dashboard_progress")} />
+            <SavedChangesCard />
             <SavedPlacesCard />
             <JournalQuickCard />
             <TrackerSummaryCard />

@@ -1,10 +1,11 @@
-export type EmailPrefKey = "announcements" | "reminders" | "weekly_digest" | "openings";
+export type EmailPrefKey = "announcements" | "reminders" | "weekly_digest" | "openings" | "saved_alerts";
 
 export interface EmailPrefs {
   announcements: boolean;
   reminders: boolean;
   weekly_digest: boolean;
   openings: boolean;
+  saved_alerts: boolean;
   unsubscribed_all: boolean;
 }
 
@@ -14,15 +15,16 @@ export const DEFAULT_EMAIL_PREFS: EmailPrefs = {
   reminders: true,
   weekly_digest: false,
   openings: false,
+  saved_alerts: true,
   unsubscribed_all: false,
 };
 
-export const EMAIL_PREF_KEYS: EmailPrefKey[] = ["reminders", "weekly_digest", "openings", "announcements"];
+export const EMAIL_PREF_KEYS: EmailPrefKey[] = ["saved_alerts", "reminders", "weekly_digest", "openings", "announcements"];
 
 /** What the switches show: everything is off while "unsubscribed from all" is set. */
 export function displayedPrefs(prefs: EmailPrefs): EmailPrefs {
   if (!prefs.unsubscribed_all) return prefs;
-  return { announcements: false, reminders: false, weekly_digest: false, openings: false, unsubscribed_all: true };
+  return { announcements: false, reminders: false, weekly_digest: false, openings: false, saved_alerts: false, unsubscribed_all: true };
 }
 
 /**
