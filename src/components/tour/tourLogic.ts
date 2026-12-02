@@ -6,7 +6,7 @@ export const TOUR_VERSION = "v1";
 /** Accounts newer than this count as "new" for first-run prompts. */
 export const NEW_ACCOUNT_DAYS = 14;
 
-export type TourSource = "auto" | "help_menu" | "landing" | "account_menu" | "settings";
+export type TourSource = "prompt" | "help_menu" | "landing" | "account_menu" | "settings";
 export type TourStatus = "finished" | "skipped";
 
 /** The tour never runs (or auto-starts) on these routes. */
@@ -44,7 +44,7 @@ export function isNewAccount(createdAt: string | null | undefined, now: Date = n
   return now.getTime() - t <= NEW_ACCOUNT_DAYS * 86_400_000;
 }
 
-export interface AutoTourInput {
+export interface TourPromptInput {
   pathname: string;
   signedIn: boolean;
   isGuest: boolean;
@@ -59,8 +59,8 @@ export interface AutoTourInput {
   now?: Date;
 }
 
-/** Auto-start once per person: new signed-in students and first-time guests only. Never anonymous visitors. */
-export function autoTourEligible(i: AutoTourInput): boolean {
+/** Show the dashboard tour prompt once per person: new signed-in students and first-time guests only. Never anonymous visitors. The tour itself never starts on its own. */
+export function tourPromptEligible(i: TourPromptInput): boolean {
   if (!tourAllowedOnPath(i.pathname) || i.dialogOpen || i.storageFlag) return false;
   if (i.signedIn) return !i.serverDone && isNewAccount(i.accountCreatedAt, i.now);
   return i.isGuest;

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
 import type { Opportunity } from "@/types";
-import { rankByMatch, tokenFilter } from "@/lib/searchMatch";
-import { parseLocation } from "@/components/opportunities/opportunityUtils";
+import { matchesQuery, queryTokens, rankByMatch, tokenFilter } from "@/lib/searchMatch";
+import { parseLocation, sortByDisplayName } from "@/components/opportunities/opportunityUtils";
 
 export interface OpportunityFilters {
   q: string;
@@ -16,8 +16,10 @@ export interface OpportunityFilters {
 
 interface SearchState {
   results: Opportunity[];
-  /** Exact total when known (non-distance queries); null for radius searches. */
+  /** Exact total when known (list queries, and distance queries without a radius that are searched or filtered); null otherwise. */
   total: number | null;
+  /** Where the next page starts (a raw row offset; differs from results.length when rows are filtered client-side). */
+  next: number;
   loading: boolean;
   loadingMore: boolean;
   hasMore: boolean;
@@ -31,6 +33,19 @@ const LIST_COLUMNS =
 
 function escapeLike(term: string): string {
   return term.replace(/[%_\\]/g, "\\$&").replace(/,/g, "\\,").replace(/[()]/g, "");
+}
+
+/** Every word must match the name or the location, so "Austin TX" and "children's boston" work as well as "Austin, TX". */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function applyQuery<T extends { or: (filters: string) => any }>(query: T, q: string): T {
+  const tokens = q
+    .split(/[\s,]+/)
+    .map((t) => escapeLike(t.replace(/\.$/, "")))
+    .filter(Boolean)
+    .slice(0, 5);
+  if (tokens.length === 1) return query.or(tokenFilter(tokens[0]));
+  if (tokens.length > 1) return query.or(`and(${tokens.map((t) => `or(${tokenFilter(t)})`).join(",")})`);
+  return query;
 }
 
 interface DistanceRow {
@@ -55,17 +70,50 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
   const q = filters.q.trim().slice(0, 100);
 
   if (filters.near) {
-    const { data, error } = await supabase.rpc("get_opportunities_by_distance", {
-      user_lat: filters.near.lat,
-      user_lon: filters.near.lng,
-      filter_type: filters.type || null,
-      search_term: q || null,
-      page_limit: PAGE_SIZE,
-      page_offset: offset,
-      max_distance_miles: filters.radius ?? undefined,
-    });
-    if (error) throw error;
-    const rows = (data ?? []) as DistanceRow[];
+    // The distance RPC only does substring matching, so "osu" also returns "Urosurgical". Ask it for the longest word
+    // (a superset of the word-start matches) and apply the word-start rule here, scanning on until a page is full.
+    const tokens = queryTokens(q);
+    const rpcTerm = tokens.length ? tokens.reduce((a, b) => (b.length > a.length ? b : a)) : "";
+    const clientFilter = tokens.length > 0;
+    const batch = clientFilter ? 100 : PAGE_SIZE;
+    const kept: DistanceRow[] = [];
+    let raw = offset;
+    let more = true;
+    for (let round = 0; round < (clientFilter ? 5 : 1); round++) {
+      const { data, error } = await supabase.rpc("get_opportunities_by_distance", {
+        user_lat: filters.near.lat,
+        user_lon: filters.near.lng,
+        filter_type: filters.type || null,
+        search_term: rpcTerm || null,
+        page_limit: batch,
+        page_offset: raw,
+        max_distance_miles: filters.radius ?? undefined,
+      });
+      if (error) throw error;
+      const got = (data ?? []) as DistanceRow[];
+      let consumed = got.length;
+      let full = false;
+      for (let i = 0; i < got.length; i++) {
+        if (clientFilter && !matchesQuery(got[i].name, got[i].location, q)) continue;
+        kept.push(got[i]);
+        if (kept.length === PAGE_SIZE) {
+          consumed = i + 1;
+          full = true;
+          break;
+        }
+      }
+      raw += consumed;
+      if (full) {
+        more = consumed < got.length || got.length === batch;
+        break;
+      }
+      if (got.length < batch) {
+        more = false;
+        break;
+      }
+    }
+    const rows = kept;
+    const hasMoreRows = more;
     // The RPC does not return slug / hospital_id; fetch them so links stay canonical.
     const slugs = new Map<string, { slug: string | null; hospital_id: string | null; state_code: string | null }>();
     if (rows.length) {
@@ -95,27 +143,23 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
       hospital_id: slugs.get(r.id)?.hospital_id ?? null,
       state_code: slugs.get(r.id)?.state_code ?? null,
     }));
-    return { results, total: null as number | null, hasMore: rows.length === PAGE_SIZE };
+    // Without a radius the total is every place that passes the filters. Count it exactly only when a filter or search
+    // is applied (the page already knows the unfiltered catalog size); a radius search has no cheap total.
+    let total: number | null = null;
+    if (offset === 0 && filters.radius == null && (q || filters.type)) {
+      let cq = supabase.from("opportunities").select("id", { count: "exact", head: true });
+      if (filters.type) cq = cq.eq("type", filters.type);
+      cq = applyQuery(cq, q);
+      const { count } = await cq;
+      total = count ?? null;
+    }
+    return { results, total, next: raw, hasMore: hasMoreRows && results.length > 0 };
   }
 
   let query = supabase.from("opportunities_with_ratings").select(LIST_COLUMNS, { count: "exact" });
   if (filters.type) query = query.eq("type", filters.type);
   if (filters.state) query = query.ilike("location", `%, ${filters.state}`);
-  if (q) {
-    // Every word must match the name or the location, so "Austin TX" and
-    // "children's boston" work as well as "Austin, TX".
-    const tokens = q
-      .split(/[\s,]+/)
-      .map((t) => escapeLike(t.replace(/\.$/, "")))
-      .filter(Boolean)
-      .slice(0, 5);
-    if (tokens.length === 1) {
-      query = query.or(tokenFilter(tokens[0]));
-    } else if (tokens.length > 1) {
-      const groups = tokens.map((t) => `or(${tokenFilter(t)})`).join(",");
-      query = query.or(`and(${groups})`);
-    }
-  }
+  query = applyQuery(query, q);
   const { data, error, count } = await query.order("name", { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
   if (error) throw error;
   const mapped: Opportunity[] = (data ?? []).map((r) => ({
@@ -126,8 +170,10 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     avg_rating: r.avg_rating != null ? Number(r.avg_rating) : undefined,
     review_count: r.review_count != null ? Number(r.review_count) : undefined,
   }));
-  // Name matches first within the page (the query itself is A to Z).
-  const results = offset === 0 ? rankByMatch(mapped, q) : mapped;
+  // The query orders by the raw directory name; people read the cleaned name ("_Foo", "Valle del Sol_502"), so order the
+  // page by that, then put name matches first when searching (the page label says "Best match first" in that case).
+  const byName = sortByDisplayName(mapped);
+  const results = offset === 0 ? rankByMatch(byName, q) : byName;
   // The ratings view has no state column; look it up only for rows whose location text lacks one.
   const missing = results.filter((r) => !parseLocation(r.location).state).map((r) => r.id);
   if (missing.length) {
@@ -136,7 +182,7 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     for (const r of results) if (byId.has(r.id)) r.state_code = byId.get(r.id) ?? null;
   }
   const total = count ?? results.length;
-  return { results, total, hasMore: offset + results.length < total };
+  return { results, total, next: offset + results.length, hasMore: offset + results.length < total };
 }
 
 /** Paged opportunity search driven by URL filters. Stale responses are dropped. */
@@ -144,6 +190,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
   const [state, setState] = useState<SearchState>({
     results: [],
     total: null,
+    next: 0,
     loading: true,
     loadingMore: false,
     hasMore: false,
@@ -165,6 +212,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
       ...s,
       results: sameFilters ? s.results : [],
       total: sameFilters ? s.total : null,
+      next: sameFilters ? s.next : 0,
       hasMore: sameFilters ? s.hasMore : false,
       loadingMore: false,
       loading: true,
@@ -174,7 +222,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
       const page = await fetchPage(filtersRef.current, 0);
       if (id !== requestRef.current) return;
       settledKeyRef.current = runKey;
-      setState({ results: page.results, total: page.total, hasMore: page.hasMore, loading: false, loadingMore: false, error: null });
+      setState({ results: page.results, total: page.total, next: page.next, hasMore: page.hasMore, loading: false, loadingMore: false, error: null });
     } catch (err) {
       if (id !== requestRef.current) return;
       logger.error("Opportunity search failed", err);
@@ -187,7 +235,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
       // Waiting on something the query depends on (e.g. a geocoded ZIP): invalidate anything in flight and show loading.
       requestRef.current++;
       settledKeyRef.current = null;
-      setState((st) => ({ ...st, results: [], total: null, hasMore: false, loading: true, error: null }));
+      setState((st) => ({ ...st, results: [], total: null, next: 0, hasMore: false, loading: true, error: null }));
       return;
     }
     void run();
@@ -198,7 +246,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
     const id = requestRef.current;
     setState((s) => ({ ...s, loadingMore: true }));
     try {
-      const page = await fetchPage(filtersRef.current, state.results.length);
+      const page = await fetchPage(filtersRef.current, state.next);
       if (id !== requestRef.current) return;
       setState((s) => {
         const seen = new Set(s.results.map((r) => r.id));
@@ -206,6 +254,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
           ...s,
           results: [...s.results, ...page.results.filter((r) => !seen.has(r.id))],
           total: page.total ?? s.total,
+          next: page.next,
           hasMore: page.hasMore,
           loadingMore: false,
         };
@@ -215,7 +264,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
       logger.error("Opportunity load-more failed", err);
       setState((s) => ({ ...s, loadingMore: false, error: "Couldn't load more results." }));
     }
-  }, [state.loading, state.loadingMore, state.hasMore, state.results.length]);
+  }, [state.loading, state.loadingMore, state.hasMore, state.next]);
 
   return { ...state, loadMore, retry: run };
 }

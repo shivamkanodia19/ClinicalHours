@@ -1,5 +1,5 @@
 /** Pure helpers for the student profile, journey chip, benchmark and application kit. */
-import { asksApplicationYear, normalizePath } from "@/lib/path";
+import { asksApplicationYear, normalizePath, type Path } from "@/lib/path";
 
 export type JourneyStage = "exploring" | "building" | "applying" | "accepted";
 
@@ -89,6 +89,7 @@ export interface ProfileLike {
   phone?: string | null;
   linkedin_url?: string | null;
   resume_url?: string | null;
+  gpa?: number | null;
   application_cycle?: number | null;
   journey_stage?: string | null;
   pre_med_track?: string | null;
@@ -119,6 +120,8 @@ export function profileFields(p: ProfileLike): FieldStatus[] {
     { key: "location", label: "City and state", done: filled(p.city) && filled(p.state) },
     { key: "resume_url", label: "Resume", done: filled(p.resume_url) },
     { key: "linkedin_url", label: "LinkedIn", done: filled(p.linkedin_url) },
+    { key: "phone", label: "Phone", done: filled(p.phone) },
+    { key: "gpa", label: "GPA", done: filled(p.gpa) },
   ];
   // High schoolers have no application year or major to give yet.
   return hs ? all.filter((f) => f.key !== "application_cycle" && f.key !== "major") : all;
@@ -178,6 +181,30 @@ export interface BenchmarkData {
 }
 
 export const ADVISOR_BANDS = [100, 150, 250] as const;
+
+export interface AdvisorTargets {
+  bands: readonly number[];
+  /** What the numbers count, for the caption: "hours", "patient care hours", "shadowing hours". */
+  unit: string;
+}
+
+/**
+ * Reference hour bands per path. Pre-nursing and high school have no common advisor target, so they get none
+ * (null) rather than the MD-generic 100/150/250.
+ */
+export function advisorTargets(path: Path | null | undefined): AdvisorTargets | null {
+  switch (path) {
+    case "pre_pa":
+      return { bands: [500, 1000, 2000], unit: "patient care hours" };
+    case "pre_dental":
+      return { bands: [50, 100, 150], unit: "shadowing hours" };
+    case "pre_nursing":
+    case "high_school":
+      return null;
+    default:
+      return { bands: ADVISOR_BANDS, unit: "hours" };
+  }
+}
 export const MIN_COHORT = 10;
 
 export type BenchmarkView =
@@ -185,14 +212,14 @@ export type BenchmarkView =
   | { kind: "bands"; hours: number; nextBand: number | null; reached: number[] }
   | { kind: "cohort"; percentile: number; classYear: number; median: number | null };
 
-export function benchmarkView(b: BenchmarkData | null | undefined, myHoursFallback = 0): BenchmarkView {
+export function benchmarkView(b: BenchmarkData | null | undefined, myHoursFallback = 0, bandList: readonly number[] = ADVISOR_BANDS): BenchmarkView {
   if (!b || !b.graduation_year) return { kind: "need_year" };
   const cohort = b.cohort_size ?? 0;
   const hours = Number(b.my_hours ?? myHoursFallback) || 0;
   // Zero data (no hours yet, or a cohort median of 0) would read as "ahead of 0%": show goal bands instead.
   if (cohort < MIN_COHORT || b.percentile == null || hours <= 0 || !(Number(b.median_hours) > 0)) {
-    const reached = ADVISOR_BANDS.filter((x) => hours >= x);
-    const next = ADVISOR_BANDS.find((x) => hours < x) ?? null;
+    const reached = bandList.filter((x) => hours >= x);
+    const next = bandList.find((x) => hours < x) ?? null;
     return { kind: "bands", hours, nextBand: next, reached: [...reached] };
   }
   return {

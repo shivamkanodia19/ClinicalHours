@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  benchmarkView, completenessPercent, dedupeContacts, googleFill, groupExperiences, applicationChoiceToProfile, applicationYearOptions,
+  advisorTargets, benchmarkView, completenessPercent, profileFields, dedupeContacts, googleFill, groupExperiences, applicationChoiceToProfile, applicationYearOptions,
   isProfileComplete, normalizeLinkedIn, profileUnlocks, stageForCycle, stateToCode, tallyBy, thisCycleYear, totalHours,
   type KitEntry,
 } from "./profileLogic";
@@ -49,7 +49,7 @@ describe("completeness", () => {
   it("scores and unlocks", () => {
     expect(completenessPercent({})).toBe(0);
     const p = { full_name: "Ada L", university: "Duke University", graduation_year: 2028 };
-    expect(completenessPercent(p)).toBe(38);
+    expect(completenessPercent(p)).toBe(30);
     const u = profileUnlocks(p);
     expect(u.find((x) => x.feature === "Application kit")?.done).toBe(true);
     expect(u.find((x) => x.feature === "Class benchmark")?.done).toBe(true);
@@ -62,6 +62,17 @@ describe("completeness", () => {
     expect(hospital({ phone: "5125550100" })?.done).toBe(true);
     expect(hospital({ gpa: 3.7 })?.done).toBe(true);
     expect(hospital({ major: "Biology" })?.done).toBe(true);
+  });
+  it("counts phone and GPA, so five filled fields never read as four", () => {
+    const p = { full_name: "Nia R", university: "CU Denver", graduation_year: 2028, phone: "3035550100", gpa: 3.6 };
+    const fields = profileFields(p);
+    expect(fields.filter((f) => f.done)).toHaveLength(5);
+    expect(fields.filter((f) => !f.done).map((f) => f.label)).toEqual(["Application year", "Major", "City and state", "Resume", "LinkedIn"]);
+  });
+  it("drops application year and major for high school", () => {
+    const labels = profileFields({ pre_med_track: "high_school" }).map((f) => f.label);
+    expect(labels).not.toContain("Application year");
+    expect(labels).not.toContain("Major");
   });
   it("treats Anonymous User as unnamed", () => {
     expect(completenessPercent({ full_name: "Anonymous User" })).toBe(0);
@@ -141,5 +152,21 @@ describe("isProfileComplete", () => {
     expect(isProfileComplete({ university: "OSU", graduation_year: 2028, state: " " })).toBe(false);
     expect(isProfileComplete({ university: "", graduation_year: 2028, state: "OH" })).toBe(false);
     expect(isProfileComplete(null)).toBe(false);
+  });
+});
+
+describe("advisor targets by path", () => {
+  it("uses path-specific bands and hides them for nursing and high school", () => {
+    expect(advisorTargets("pre_pa")).toEqual({ bands: [500, 1000, 2000], unit: "patient care hours" });
+    expect(advisorTargets("pre_dental")).toEqual({ bands: [50, 100, 150], unit: "shadowing hours" });
+    expect(advisorTargets("pre_med")?.bands).toEqual([100, 150, 250]);
+    expect(advisorTargets(null)?.bands).toEqual([100, 150, 250]);
+    expect(advisorTargets("pre_nursing")).toBeNull();
+    expect(advisorTargets("high_school")).toBeNull();
+  });
+  it("measures the bands view against the given list and keeps a saved year out of need_year", () => {
+    const v = benchmarkView({ graduation_year: 2028, cohort_size: 0, my_hours: 600 }, 0, [500, 1000, 2000]);
+    expect(v).toEqual({ kind: "bands", hours: 600, nextBand: 1000, reached: [500] });
+    expect(benchmarkView({ graduation_year: null }).kind).toBe("need_year");
   });
 });

@@ -196,3 +196,11 @@ describe("splitDocument long bodies", () => {
     expect(out.map((d) => d.body).join(" ").replace(/\s+/g, " ")).toBe(text);
   });
 });
+
+describe("parseHeaderLine ISO and US headings agree", () => {
+  it("accepts the ISO form the prompt asks for and the US form the hint used to show", () => {
+    expect(parseHeaderLine("## 2025-03-14", REF)).toEqual({ date: "2025-03-14", title: "" });
+    expect(parseHeaderLine("## 3/14/2025", REF)).toEqual({ date: "2025-03-14", title: "" });
+    expect(parseHeaderLine("## 2025-03-14 - Short title", REF)).toEqual({ date: "2025-03-14", title: "Short title" });
+  });
+});

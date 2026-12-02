@@ -11,12 +11,13 @@ import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
 import { NextStepCard } from "@/components/dashboard/NextStepCard";
 import { HoursProgressCard } from "@/components/dashboard/HoursProgressCard";
 import { ThisWeekCard } from "@/components/dashboard/ThisWeekCard";
+import { TourPrompt } from "@/components/tour/TourPrompt";
 import { FirstRunFlow } from "@/components/onboarding/FirstRunFlow";
-import { JourneyChip } from "@/components/profile/JourneyChip";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
 import { JournalQuickCard } from "@/components/journal/JournalQuickCard";
 import { useJournalSummary } from "@/components/journal/useJournal";
+import { normalizePath, usesAmcas } from "@/lib/path";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { pickFirstName } from "@/components/dashboard/dashboardValue";
 import { useTrackerRows } from "@/components/tracker/useTrackerData";
@@ -32,6 +33,7 @@ const Dashboard = () => {
   // The tracker query refreshes on every save/unsave; the dashboard fetch only on mount.
   const savedCount = trackerLoading ? data.opportunities.length + customTracked : trackerRows.length;
   const { profile } = useStudentProfile();
+  const path = normalizePath(profile?.pre_med_track);
 
   const firstName = useMemo(() => {
     if (isGuest || !user) return undefined;
@@ -55,6 +57,8 @@ const Dashboard = () => {
         savedCount={data.opportunities.length}
       />
 
+      <TourPrompt />
+
       {/* Guests already get the hero CTA; the next-step card is for signed-in students. */}
       {!data.loading && signedIn && (
         <div className="mb-6">
@@ -68,8 +72,6 @@ const Dashboard = () => {
           />
         </div>
       )}
-
-      {signedIn && <JourneyChip className="mb-6" />}
 
       {data.loading ? (
         <DashboardSkeleton />
@@ -92,7 +94,7 @@ const Dashboard = () => {
       {/* Upsell stays below the core cards, as one quiet line. */}
       {!data.loading && signedIn && !isPremium && (
         <p className="mt-10 text-meta text-muted-foreground">
-          Premium adds an AMCAS experience writer and school list tools. Searching and logging hours stay free.{" "}
+          {usesAmcas(path) ? "Premium adds an AMCAS experience writer and school list tools." : "Premium adds an experience writer and school list tools."} Searching and logging hours stay free.{" "}
           <Link to="/premium" className="link">
             See what's included
           </Link>

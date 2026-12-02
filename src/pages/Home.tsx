@@ -2,6 +2,8 @@ import { Fragment, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { usePath } from "@/components/profile/usePath";
+import { usesAmcas } from "@/lib/path";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { Section, SectionHeading } from "@/components/layout/Section";
@@ -95,7 +97,7 @@ const STEPS: {
   },
   {
     title: "Log each shift",
-    body: "Dates, hours, a note. Export for AMCAS.",
+    body: "Dates, hours, a note. Export when you apply.",
     link: { to: "/clinical-hours-tracker", label: "See the hour tracker" },
   },
 ];
@@ -342,6 +344,7 @@ function AnswerBlock({ count }: { count: number | null }) {
 /* ------------------------------------------------------------------------- */
 
 function HowItWorks() {
+  const mdPath = usesAmcas(usePath());
   const steps: ScrollStep[] = STEPS.map((step, i) => ({
     title: step.title,
     body: step.body,
@@ -352,7 +355,7 @@ function HowItWorks() {
             {step.link.label}
           </Link>
         </p>
-        {i === STEPS.length - 1 && (
+        {i === STEPS.length - 1 && mdPath && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-ui text-muted-foreground">
             <span>
               Need a first draft of your 700-character descriptions?{" "}

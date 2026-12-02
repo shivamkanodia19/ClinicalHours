@@ -56,3 +56,16 @@ describe("hoursBySite", () => {
     expect(hoursBySite([{ opportunity_id: null, custom_organization_name: "", hours: 2 }], [{ opportunityId: "a", names: [""] }])).toEqual({});
   });
 });
+
+import { shouldOfferTrackerAdd } from "./hoursMatching";
+
+describe("shouldOfferTrackerAdd", () => {
+  it("offers for a new free-text organization", () => {
+    expect(shouldOfferTrackerAdd("Denver Free Clinic", false, ["Mayo Clinic"])).toBe(true);
+  });
+  it("does not offer when blank, linked to a saved place, or already on the tracker", () => {
+    expect(shouldOfferTrackerAdd("  ", false, [])).toBe(false);
+    expect(shouldOfferTrackerAdd("Mayo Clinic", true, [])).toBe(false);
+    expect(shouldOfferTrackerAdd("the denver free clinic", false, ["Denver Free Clinic"])).toBe(false);
+  });
+});

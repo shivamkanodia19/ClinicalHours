@@ -32,6 +32,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { supabase } from "@/integrations/supabase/client";
 import { useDebounce } from "@/hooks/useDebounce";
 import { trackOpportunitySearch } from "@/lib/tracking";
+import { nameSearchFilter, rankByMatch } from "@/lib/searchMatch";
 
 interface PageEntry {
   label: string;
@@ -53,7 +54,7 @@ const PAGES: PageEntry[] = [
   { label: "Tools", path: "/tools", icon: Wrench, keywords: "calculator amcas" },
   { label: "Guides", path: "/guides", icon: BookOpen, keywords: "learn how to" },
   { label: "Application cost calculator", path: "/costs", icon: Calculator, keywords: "aamc fees" },
-  { label: "AMCAS activity writer", path: "/amcas", icon: PenLine, keywords: "description work activities" },
+  { label: "AMCAS activity writer (MD applicants)", path: "/amcas", icon: PenLine, keywords: "description work activities" },
   { label: "Premium", path: "/premium", icon: Sparkles, keywords: "upgrade plan" },
   { label: "Settings", path: "/settings", icon: SettingsIcon, keywords: "profile account", app: true },
 ];
@@ -100,16 +101,23 @@ export function CommandPalette({ open, onOpenChange, inApp }: CommandPaletteProp
     }
     let cancelled = false;
     setSearching(true);
-    const escaped = q.replace(/[%_\\]/g, "\\$&").replace(/,/g, "\\,");
-    supabase
-      .from("opportunities")
-      .select("id, name, slug, location")
-      .ilike("name", `%${escaped}%`)
+    // Same word-start rule as the full list ("osu" must start a word), name only.
+    const filter = nameSearchFilter(q);
+    let query = supabase.from("opportunities").select("id, name, slug, location");
+    if (filter) query = query.or(filter);
+    query
       .order("name")
-      .limit(6)
+      .limit(30)
       .then(({ data }) => {
         if (cancelled) return;
-        setResults((data as OppResult[] | null) ?? []);
+        const rows = (data as OppResult[] | null) ?? [];
+        // Name-start matches first, and one row per name + location (the directory has repeats).
+        const seen = new Set<string>();
+        const unique = rankByMatch(rows, q).filter((r) => {
+          const k = `${r.name}|${r.location}`.toLowerCase();
+          return seen.has(k) ? false : (seen.add(k), true);
+        });
+        setResults(unique.slice(0, 6));
         setSearching(false);
       });
     return () => {

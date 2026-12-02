@@ -175,8 +175,8 @@ export function JournalImportDialog() {
         <DialogHeader>
           <DialogTitle>Import journal entries</DialogTitle>
           <DialogDescription>
-            Paste text or upload a .txt, .md (Notion export), .docx or .csv file. Date lines like 3/14/2025, March 14, 2025
-            or 2025-03-14 start a new entry.
+            Paste text or upload a .txt, .md, .docx or .csv file (a text export from Notion or Google Docs works). A line with a
+            date starts a new entry. The easiest form is 2025-03-14, and 3/14/2025 or March 14, 2025 work too.
           </DialogDescription>
         </DialogHeader>
 
@@ -197,7 +197,7 @@ export function JournalImportDialog() {
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={7}
-                placeholder={"3/14/2025\nShadowed in the ER...\n\n3/21/2025\nHelped transport a patient..."}
+                placeholder={"## 2025-03-14\nShadowed in the ER...\n\n## 2025-03-21\nHelped transport a patient..."}
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">

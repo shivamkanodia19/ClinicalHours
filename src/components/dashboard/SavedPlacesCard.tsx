@@ -12,7 +12,9 @@ export function SavedPlacesCard({ className }: { className?: string }) {
   const { rows, signedIn, isLoading } = useTrackerRows();
   const places = useMemo(() => pickSavedPlaces(rows, 3), [rows]);
   const slugs = useMemo(() => places.map((p) => p.slug), [places]);
-  const total = useMemo(() => rows.filter((r) => r.kind === "clinicalhours").length, [rows]);
+  // Every live saved place (the card skips closed-out ones), so "Showing 3 of 4" agrees with the Tracker's own count.
+  const total = useMemo(() => pickSavedPlaces(rows, Infinity).length, [rows]);
+  const allSaved = useMemo(() => rows.filter((r) => r.kind === "clinicalhours").length, [rows]);
 
   if (!signedIn) return null;
 
@@ -40,11 +42,16 @@ export function SavedPlacesCard({ className }: { className?: string }) {
       className={className}
       action={
         <Link to="/tracker" className="link text-meta">
-          See all in Tracker{total > places.length ? ` (${total})` : ""}
+          See all in Tracker{allSaved > places.length ? ` (${allSaved})` : ""}
         </Link>
       }
     >
       <DirectoryStatusProvider slugs={slugs}>
+        {total > places.length && (
+          <p className="mb-1.5 text-meta text-muted-foreground">
+            Showing {places.length} of {total}, the ones you've been most active at.
+          </p>
+        )}
         <ul className="divide-y divide-border rounded-md border border-border bg-surface">
           {places.map((p) => (
             <li key={p.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
@@ -58,7 +65,7 @@ export function SavedPlacesCard({ className }: { className?: string }) {
                 )}
                 <p className="text-meta text-muted-foreground">
                   {p.status}
-                  {p.hours ? ` · ${Math.round(p.hours * 10) / 10} hrs logged` : ""}
+                  {p.hours ? ` · ${Math.round(p.hours * 10) / 10} hrs logged` : " · No hours logged yet"}
                 </p>
               </div>
               <DirectoryStatusChip slug={p.slug} />
