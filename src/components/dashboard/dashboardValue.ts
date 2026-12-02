@@ -1,6 +1,7 @@
 /** Pure helpers for the "something back" dashboard cards and the Hours page (no React, no network). */
 
 import type { TrackerRow } from "@/lib/tracker/rows";
+import { normalizeOrgName } from "@/lib/hoursMatching";
 
 // ── Near you ────────────────────────────────────────────────────────────────
 
@@ -139,11 +140,17 @@ export interface PlaceTotal {
 
 const roundH = (n: number) => Math.round(n * 100) / 100;
 
-/** Per-place totals, biggest first. Places are keyed by saved-site id, else by lower-cased name. */
+/**
+ * Per-place totals, biggest first. Places are keyed by saved-site id, else by normalized name. A free-text entry whose
+ * name matches a saved site that also has id-linked entries joins that site's line.
+ */
 export function groupHoursByPlace(logs: HourLogLike[]): PlaceTotal[] {
   const map = new Map<string, PlaceTotal>();
+  const idKeyByName = new Map<string, string>();
+  for (const l of logs) if (l.organization_id) idKeyByName.set(normalizeOrgName(l.organization), `id:${l.organization_id}`);
   for (const l of logs) {
-    const key = l.organization_id ? `id:${l.organization_id}` : `name:${l.organization.trim().toLowerCase()}`;
+    const norm = normalizeOrgName(l.organization);
+    const key = l.organization_id ? `id:${l.organization_id}` : idKeyByName.get(norm) ?? `name:${norm || l.organization.trim().toLowerCase()}`;
     const cur = map.get(key);
     if (!cur) {
       map.set(key, { key, name: l.organization, hours: l.hours, sessions: 1, firstDate: l.session_date, lastDate: l.session_date });
@@ -164,4 +171,17 @@ export function lastShift<T extends HourLogLike>(logs: T[]): T | null {
   let best: T | null = null;
   for (const l of logs) if (!best || l.session_date > best.session_date) best = l;
   return best;
+}
+
+// ── Greeting ────────────────────────────────────────────────────────────────
+
+/** First word of the profile name when set, else of the sign-in metadata name (Google), else undefined. */
+export function pickFirstName(profileName: string | null | undefined, meta?: Record<string, unknown> | null): string | undefined {
+  const candidates = [profileName, meta?.full_name, meta?.name];
+  for (const c of candidates) {
+    if (typeof c !== "string") continue;
+    const first = c.trim().split(/\s+/)[0];
+    if (first) return first;
+  }
+  return undefined;
 }

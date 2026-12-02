@@ -65,3 +65,16 @@ export function autoTourEligible(i: AutoTourInput): boolean {
   if (i.signedIn) return !i.serverDone && isNewAccount(i.accountCreatedAt, i.now);
   return i.isGuest;
 }
+
+/** Classes driver.js puts on <body> while a tour runs. Left behind, `driver-active` keeps blocking clicks. */
+export const TOUR_BODY_CLASSES = ["driver-active", "driver-fade", "driver-simple", "driver-no-scroll"] as const;
+
+/** Removes anything a finished or interrupted tour could leave on the page. Safe to call when no tour ran. */
+export function clearTourArtifacts(doc: Document = document): void {
+  doc.body.classList.remove(...TOUR_BODY_CLASSES);
+  doc.body.style.removeProperty("--driver-animation-duration");
+  doc.querySelectorAll(".driver-overlay, .driver-popover, .driver-stage").forEach((el) => el.remove());
+  doc
+    .querySelectorAll(".driver-active-element, .driver-active-element-parent, .driver-no-interaction")
+    .forEach((el) => el.classList.remove("driver-active-element", "driver-active-element-parent", "driver-no-interaction"));
+}

@@ -99,14 +99,6 @@ export const tagBase = "inline-flex shrink-0 items-center rounded-sm px-1.5 py-0
 export const typeLabel = (type: string) =>
   type === "emt" ? "EMT" : type ? type.charAt(0).toUpperCase() + type.slice(1) : "Other";
 
-/** Kanban lanes for the mini tracker. */
-export const KANBAN_LANES: { key: string; label: string; statuses: OpportunityStatus[]; moveTo: OpportunityStatus }[] = [
-  { key: "interested", label: "Interested", statuses: ["Saved", "Researching"], moveTo: "Saved" },
-  { key: "applied", label: "Applied", statuses: ["Applied", "Waiting", "Interview"], moveTo: "Applied" },
-  { key: "active", label: "Active", statuses: ["Accepted"], moveTo: "Accepted" },
-  { key: "closed", label: "Closed", statuses: ["Rejected", "Archived"], moveTo: "Archived" },
-];
-
 /** Application status pill classes (token based). */
 export const applicationStatusClass: Record<ApplicationStatus, string> = {
   new: "bg-info-soft text-info",

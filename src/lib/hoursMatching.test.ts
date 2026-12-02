@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { hoursBySite, matchSavedPlace, normalizeOrgName } from "./hoursMatching";
+
+describe("matchSavedPlace", () => {
+  const places = [
+    { id: "a", name: "Shepherd Center" },
+    { id: "b", name: "Houston Methodist" },
+  ];
+  it("links a typed name to the saved place", () => {
+    expect(matchSavedPlace(" shepherd  center ", places)?.id).toBe("a");
+  });
+  it("returns null for new names and blanks", () => {
+    expect(matchSavedPlace("Piedmont", places)).toBeNull();
+    expect(matchSavedPlace("  ", places)).toBeNull();
+  });
+});
+
+describe("normalizeOrgName", () => {
+  it("ignores case, punctuation, ampersands and a leading 'the'", () => {
+    expect(normalizeOrgName("  The Shepherd Center, Inc. ")).toBe("shepherd center inc");
+    expect(normalizeOrgName("Mary & Joseph")).toBe("mary and joseph");
+    expect(normalizeOrgName(null)).toBe("");
+  });
+});
+
+describe("hoursBySite", () => {
+  const sites = [
+    { opportunityId: "a", names: ["Shepherd Center", "Shepherd Center"] },
+    { opportunityId: "b", names: ["Houston Methodist", null] },
+  ];
+  it("counts id-linked entries", () => {
+    expect(hoursBySite([{ opportunity_id: "a", custom_organization_name: null, hours: 3 }], sites)).toEqual({ a: 3 });
+  });
+  it("matches free-text entries by normalized name", () => {
+    const out = hoursBySite(
+      [
+        { opportunity_id: null, custom_organization_name: "shepherd center", hours: 8 },
+        { opportunity_id: "a", custom_organization_name: null, hours: 1.5 },
+        { opportunity_id: null, custom_organization_name: "Houston  Methodist.", hours: "2" },
+      ],
+      sites,
+    );
+    expect(out).toEqual({ a: 9.5, b: 2 });
+  });
+  it("ignores unmatched names and never re-routes id-linked entries by name", () => {
+    const out = hoursBySite(
+      [
+        { opportunity_id: null, custom_organization_name: "Somewhere else", hours: 4 },
+        { opportunity_id: "zzz", custom_organization_name: "Shepherd Center", hours: 4 },
+      ],
+      sites,
+    );
+    expect(out).toEqual({ zzz: 4 });
+  });
+  it("does not match blank names", () => {
+    expect(hoursBySite([{ opportunity_id: null, custom_organization_name: "", hours: 2 }], [{ opportunityId: "a", names: [""] }])).toEqual({});
+  });
+});

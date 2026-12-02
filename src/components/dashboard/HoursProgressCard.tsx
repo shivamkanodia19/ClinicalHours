@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { Check, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BentoCard } from "./BentoCard";
-import { formatDeadline, formatHours, goalProgressText, hoursLabel, paceStatus, parseGoalInput, perWeekLabel, recentWeeklyPace, useApplyYear, useHoursGoal } from "./goals";
+import { formatDeadline, formatHours, goalProgressText, goalReachedText, hoursLabel, paceStatus, parseGoalInput, perWeekLabel, recentWeeklyPace, useApplyYear, useHoursGoal } from "./goals";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { journeyAnswered } from "@/components/profile/profileLogic";
+import { isJourneyChipDismissed } from "@/components/profile/JourneyChip";
 import type { HourEntry } from "./types";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +26,9 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
   const [draft, setDraft] = useState(String(goal));
   const inputRef = useRef<HTMLInputElement>(null);
   const [goalError, setGoalError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const committing = useRef(false);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const { applyYear: storedYear } = useApplyYear();
   const { profile } = useStudentProfile();
   // The shared profile is fresh after onboarding or Settings; the stored year is the guest fallback.
@@ -35,6 +39,7 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
+  useEffect(() => () => clearTimeout(savedTimer.current), []);
 
   const pct = goal > 0 ? Math.min(totalHours / goal, 1) : 0;
   const remaining = Math.max(goal - totalHours, 0);
@@ -52,7 +57,8 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
     setEditing(false);
   };
 
-  const commit = () => {
+  const commit = async () => {
+    if (committing.current) return;
     const r = parseGoalInput(draft, totalHours);
     if (r.ok === false) {
       // Stay in the editor and say why, instead of quietly reverting.
@@ -60,9 +66,23 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
       inputRef.current?.focus();
       return;
     }
-    setGoal(r.value);
+    committing.current = true;
     setGoalError(null);
     setEditing(false);
+    clearTimeout(savedTimer.current);
+    setSaveState("saving");
+    const ok = await setGoal(r.value);
+    committing.current = false;
+    if (!ok) {
+      // The profile write failed and was rolled back (the toast says so). Put the value back in the editor.
+      setSaveState("idle");
+      setDraft(String(r.value));
+      setGoalError("Couldn't save the goal. Try again.");
+      setEditing(true);
+      return;
+    }
+    setSaveState("saved");
+    savedTimer.current = setTimeout(() => setSaveState("idle"), 2500);
   };
 
   return (
@@ -112,10 +132,10 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                     }}
                     onBlur={() => {
                       // Leaving the field saves a valid goal; an invalid one keeps the editor open with its message.
-                      if (parseGoalInput(draft, totalHours).ok) commit();
+                      if (parseGoalInput(draft, totalHours).ok) void commit();
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") commit();
+                      if (e.key === "Enter") void commit();
                       if (e.key === "Escape") cancel();
                     }}
                     aria-label="Hours goal"
@@ -129,7 +149,7 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                     size="icon"
                     className="h-8 w-8"
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={commit}
+                    onClick={() => void commit()}
                     aria-label="Save goal"
                   >
                     <Check className="h-4 w-4" />
@@ -150,6 +170,11 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
                   <span className="sr-only">Edit goal</span>
                 </button>
               )}
+              {!editing && saveState !== "idle" && (
+                <span className="ml-2 text-meta font-normal text-muted-foreground" role="status">
+                  {saveState === "saving" ? "Saving…" : "Saved"}
+                </span>
+              )}
             </dd>
           </div>
           {editing && (goalError || passedHint) && (
@@ -157,7 +182,7 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
               {goalError ? (
                 <span className="text-destructive">{goalError}</span>
               ) : (
-                <span className="text-muted-foreground">Goal reached: {formatHours(totalHours)} of {draftParse.ok ? draftParse.value : goal} hours.</span>
+                <span className="text-muted-foreground">{goalReachedText(totalHours, draftParse.ok ? draftParse.value : goal)}</span>
               )}
             </div>
           )}
@@ -185,11 +210,19 @@ export function HoursProgressCard({ totalHours, entries, className }: HoursProgr
               ) : status.kind === "deadline_passed" ? (
                 <span className="font-semibold text-muted-foreground">Date has passed</span>
               ) : yearAnswered ? (
-                <span className="font-semibold text-muted-foreground">No deadline set</span>
-              ) : (
+                <span className="font-semibold text-muted-foreground">
+                  No deadline set
+                  <Link to="/settings?tab=academic" className="link ml-2 text-meta font-medium">
+                    Change<span className="sr-only"> application year</span>
+                  </Link>
+                </span>
+              ) : isJourneyChipDismissed() ? (
                 <Link to="/settings?tab=academic" className="link font-medium">
                   Set application year
                 </Link>
+              ) : (
+                // The "When are you applying?" prompt above is the one place that asks.
+                <span className="font-semibold text-muted-foreground">Not set</span>
               )}
             </dd>
           </div>

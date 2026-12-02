@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,8 +10,6 @@ import { useSavedOpportunities } from "@/components/opportunities/useSavedOpport
 import { lastCheckedLabel, pickNearby, splitCityState } from "@/components/dashboard/dashboardValue";
 import { tagBase } from "@/components/dashboard/types";
 import { toISODate } from "@/lib/tracker/rows";
-import { trackerKey } from "@/components/tracker/useTrackerData";
-import { useAuth } from "@/hooks/useAuth";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { stateToCode } from "./profileLogic";
@@ -104,8 +102,6 @@ function NearbySkeleton() {
 export function NearbyOpenings({ className }: { className?: string }) {
   const { profile, canEdit, isLoading, update } = useStudentProfile();
   const { savedIds, pendingIds, toggle } = useSavedOpportunities("dashboard");
-  const { user } = useAuth();
-  const qc = useQueryClient();
 
   const code = stateToCode(profile?.state);
   const city = (profile?.city ?? "").trim();
@@ -224,19 +220,20 @@ export function NearbyOpenings({ className }: { className?: string }) {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 shrink-0"
+                  size="sm"
+                  className="h-8 shrink-0 gap-1 px-2"
                   disabled={!r.id || pendingIds.has(r.id)}
                   onClick={() => {
                     if (!r.id) return;
                     if (!isSaved) trackFeature("nearby", "save", { slug: r.slug });
-                    // Keep the tracker-backed dashboard cards in step with the new save.
-                    void Promise.resolve(toggle(r.id)).then(() => qc.invalidateQueries({ queryKey: trackerKey(user?.id) }));
+                    // useSavedOpportunities refreshes the tracker-backed dashboard cards.
+                    void toggle(r.id);
                   }}
                   aria-pressed={isSaved}
                   aria-label={isSaved ? `${r.name} saved. Remove from tracker` : `Save ${r.name}`}
                 >
                   {isSaved ? <BookmarkCheck className="h-4 w-4 text-success" aria-hidden /> : <Bookmark className="h-4 w-4" aria-hidden />}
+                  <span className="text-meta" aria-hidden>{isSaved ? "Saved" : "Save"}</span>
                 </Button>
               </li>
             );

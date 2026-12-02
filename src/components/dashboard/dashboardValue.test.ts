@@ -7,6 +7,7 @@ import {
   lastShift,
   mergeComingUp,
   pickNearby,
+  pickFirstName,
   pickSavedPlaces,
   splitCityState,
   type HourLogLike,
@@ -162,5 +163,26 @@ describe("lastShift / dayDiff", () => {
   });
   it("counts days across month ends", () => {
     expect(dayDiff("2026-11-30", "2026-12-02")).toBe(2);
+  });
+});
+
+describe("groupHoursByPlace merges free text into a saved place", () => {
+  it("adds a same-name free-text entry to the id-linked place", () => {
+    const logs = [
+      { organization_id: "o1", organization: "Shepherd Center", activity_type: "x", session_date: "2026-11-02", hours: 3 },
+      { organization_id: null, organization: "shepherd center ", activity_type: "x", session_date: "2026-11-09", hours: 2 },
+    ];
+    const out = groupHoursByPlace(logs);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ hours: 5, sessions: 2 });
+  });
+});
+
+describe("pickFirstName", () => {
+  it("prefers the profile name, then Google metadata", () => {
+    expect(pickFirstName("  Maria Lopez ", { full_name: "M. Other" })).toBe("Maria");
+    expect(pickFirstName("", { full_name: "Sam Lee" })).toBe("Sam");
+    expect(pickFirstName(null, { name: "Kai" })).toBe("Kai");
+    expect(pickFirstName(undefined, {})).toBeUndefined();
   });
 });

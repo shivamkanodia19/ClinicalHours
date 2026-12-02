@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setupProgress, setupSummary } from "./setupChecklist";
+import { setupFlags, setupProgress, setupSummary } from "./setupChecklist";
 
 describe("setup checklist", () => {
   it("names the remaining steps", () => {
@@ -14,5 +14,20 @@ describe("setup checklist", () => {
     const p = setupProgress([true, true, true, true]);
     expect(p.complete).toBe(true);
     expect(p.remaining).toEqual([]);
+  });
+});
+
+describe("setupFlags", () => {
+  it("one logged shift with zero journal entries leaves the journal step open", () => {
+    const p = setupProgress(setupFlags({ hasLocation: true, savedCount: 1, totalHours: 4.5, journalCount: 0 }));
+    expect(p.done).toBe(3);
+    expect(p.complete).toBe(false);
+    expect(p.remaining).toEqual(["start your journal"]);
+  });
+  it("a journal entry completes the last step", () => {
+    expect(setupProgress(setupFlags({ hasLocation: true, savedCount: 2, totalHours: 1, journalCount: 1 })).complete).toBe(true);
+  });
+  it("a journal entry alone does not credit hours or places", () => {
+    expect(setupFlags({ hasLocation: false, savedCount: 0, totalHours: 0, journalCount: 3 })).toEqual([false, false, false, true]);
   });
 });

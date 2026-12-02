@@ -9,7 +9,7 @@ import { profileQueryKey, type StudentProfile } from "@/components/profile/useSt
 import { buildTourSteps } from "./tourSteps";
 import { usePath } from "@/components/profile/usePath";
 import { applicationSystem } from "@/lib/path";
-import { readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag, type TourSource, type TourStatus } from "./tourLogic";
+import { clearTourArtifacts, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag, type TourSource, type TourStatus } from "./tourLogic";
 
 /**
  * One tour at a time, shared by every caller. Navigation remounts on each page,
@@ -23,6 +23,8 @@ export function stopTour(): void {
   const d = active;
   active = null;
   d?.destroy();
+  // destroy() is a no-op when driver thinks it is already gone; never leave body.driver-active behind.
+  clearTourArtifacts();
 }
 
 export function isTourRunning(): boolean {
@@ -114,7 +116,11 @@ export function useProductTour() {
         },
         onDestroyed: (_el, _step, opts) => {
           window.removeEventListener("keydown", onEscape, true);
-          if (active === drv) active = null;
+          if (active === drv) {
+            active = null;
+            // Done, Skip, Escape and the X all end here: make sure the overlay layer is really gone.
+            clearTourArtifacts();
+          }
           if (opts.reason === "replaced") return;
           const finished = opts.reason === "done" || lastSeen === steps.length - 1;
           markDone(finished ? "finished" : "skipped");

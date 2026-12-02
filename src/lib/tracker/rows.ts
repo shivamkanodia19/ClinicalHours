@@ -225,17 +225,23 @@ export function isOverdue(row: Pick<TrackerRow, "followUp" | "status">, today: s
   return !!row.followUp && row.followUp < today && !DONE.includes(row.status);
 }
 
-export const STATUS_LANES: { key: string; label: string; statuses: TrackerStatus[] }[] = [
-  { key: "interested", label: "Interested", statuses: ["Saved", "Researching"] },
-  { key: "applied", label: "Applied", statuses: ["Applied", "Waiting", "Interview"] },
-  { key: "active", label: "Accepted", statuses: ["Accepted"] },
-  { key: "closed", label: "Closed", statuses: ["Rejected", "Archived"] },
-];
-
 export function countByStatus(rows: Pick<TrackerRow, "status">[]): Record<TrackerStatus, number> {
   const out = Object.fromEntries(TRACKER_STATUSES.map((s) => [s, 0])) as Record<TrackerStatus, number>;
   for (const r of rows) out[r.status] += 1;
   return out;
+}
+
+/** Every status with at least one row, in tracker order. Uses the tracker's own words so cards and header agree. */
+export function statusBreakdown(rows: Pick<TrackerRow, "status">[]): { status: TrackerStatus; count: number }[] {
+  const counts = countByStatus(rows);
+  return TRACKER_STATUSES.filter((s) => counts[s] > 0).map((status) => ({ status, count: counts[status] }));
+}
+
+/** "2 Saved · 1 Applied · 1 Accepted". Empty string for no rows. */
+export function statusBreakdownText(rows: Pick<TrackerRow, "status">[]): string {
+  return statusBreakdown(rows)
+    .map((x) => `${x.count} ${x.status}`)
+    .join(" · ");
 }
 
 export interface UpcomingDate {

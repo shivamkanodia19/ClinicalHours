@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTourSteps } from "./tourSteps";
-import { autoTourEligible, isNewAccount, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag } from "./tourLogic";
+import { autoTourEligible, clearTourArtifacts, isNewAccount, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag } from "./tourLogic";
 
 
 function stubStorage(blocked = false) {
@@ -131,5 +131,21 @@ describe("tour storage and auto-start rules", () => {
     expect(autoTourEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null })).toBe(true);
     expect(autoTourEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null, storageFlag: "finished" })).toBe(false);
     expect(autoTourEligible({ ...base, signedIn: false, isGuest: false, accountCreatedAt: null })).toBe(false);
+  });
+});
+
+describe("clearTourArtifacts", () => {
+  it("removes the body classes and leftover driver layers that block clicks", () => {
+    document.body.classList.add("driver-active", "driver-fade", "driver-no-scroll");
+    document.body.insertAdjacentHTML("beforeend", '<div class="driver-overlay"></div><div class="driver-popover"></div><button id="b" class="driver-active-element">x</button>');
+    clearTourArtifacts();
+    expect(document.body.classList.contains("driver-active")).toBe(false);
+    expect(document.body.classList.contains("driver-no-scroll")).toBe(false);
+    expect(document.querySelector(".driver-overlay")).toBeNull();
+    expect(document.querySelector(".driver-popover")).toBeNull();
+    expect(document.getElementById("b")?.classList.contains("driver-active-element")).toBe(false);
+  });
+  it("is safe when no tour ran", () => {
+    expect(() => clearTourArtifacts()).not.toThrow();
   });
 });

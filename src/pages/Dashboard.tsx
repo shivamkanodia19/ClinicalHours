@@ -17,6 +17,8 @@ import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
 import { JournalQuickCard } from "@/components/journal/JournalQuickCard";
 import { useJournalSummary } from "@/components/journal/useJournal";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { pickFirstName } from "@/components/dashboard/dashboardValue";
 import { useTrackerRows } from "@/components/tracker/useTrackerData";
 import { TrackerSummaryCard } from "@/components/tracker/TrackerSummaryCard";
 
@@ -27,14 +29,14 @@ const Dashboard = () => {
   const journalCount = useJournalSummary().data?.count ?? 0;
   const { rows: trackerRows, isLoading: trackerLoading } = useTrackerRows();
   const customTracked = trackerRows.filter((r) => r.kind === "custom").length;
-  const savedCount = data.opportunities.length + customTracked;
+  // The tracker query refreshes on every save/unsave; the dashboard fetch only on mount.
+  const savedCount = trackerLoading ? data.opportunities.length + customTracked : trackerRows.length;
+  const { profile } = useStudentProfile();
 
   const firstName = useMemo(() => {
     if (isGuest || !user) return undefined;
-    const full = (user.user_metadata?.full_name || user.user_metadata?.name || "") as string;
-    if (full.trim()) return full.trim().split(/\s+/)[0];
-    return undefined;
-  }, [user, isGuest]);
+    return pickFirstName(profile?.full_name, user.user_metadata as Record<string, unknown> | undefined);
+  }, [user, isGuest, profile?.full_name]);
 
 
   const signedIn = data.signedIn;
@@ -61,7 +63,7 @@ const Dashboard = () => {
             hasLocation={data.profile.hasLocation}
             savedCount={savedCount}
             totalHours={data.totalHours}
-            reflectionCount={data.reflections.length + journalCount}
+            journalCount={journalCount}
             onDismiss={signedIn && !data.profile.dashboardTutorialComplete ? () => void data.markTutorialComplete() : undefined}
           />
         </div>
@@ -81,7 +83,7 @@ const Dashboard = () => {
           </div>
           <aside className="min-w-0 space-y-6 lg:col-span-4" aria-label="Nearby openings and this week">
             <NearbyOpenings />
-            <BenchmarkCard />
+            <BenchmarkCard totalHours={data.totalHours} />
             <ThisWeekCard entries={data.hourEntries} trackerRows={trackerRows} trackerLoading={trackerLoading} />
           </aside>
         </div>

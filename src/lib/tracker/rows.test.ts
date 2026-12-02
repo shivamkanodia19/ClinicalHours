@@ -8,6 +8,8 @@ import {
   nextDeadline,
   normalizeStatus,
   sortRows,
+  statusBreakdown,
+  statusBreakdownText,
   upcomingDates,
   type CustomInput,
   type SavedInput,
@@ -122,6 +124,12 @@ describe("summaries", () => {
   );
   it("counts statuses", () => {
     expect(countByStatus(rows)).toMatchObject({ Applied: 1, Rejected: 1, Saved: 1, Interview: 0 });
+  });
+  it("breaks down every status with the tracker's own words", () => {
+    expect(statusBreakdown(rows).map((x) => x.status)).toEqual(["Saved", "Applied", "Rejected"]);
+    expect(statusBreakdownText(rows)).toBe("1 Saved · 1 Applied · 1 Rejected");
+    expect(statusBreakdown(rows).reduce((n, x) => n + x.count, 0)).toBe(rows.length);
+    expect(statusBreakdownText([])).toBe("");
   });
   it("lists upcoming dates ignoring closed rows", () => {
     const u = upcomingDates(rows, 3);

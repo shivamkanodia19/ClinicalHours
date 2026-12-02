@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { STATUS_LANES, countByStatus, formatShortDate, isOverdue, toISODate, upcomingDates } from "@/lib/tracker/rows";
+import { formatShortDate, isOverdue, statusBreakdown, toISODate, upcomingDates } from "@/lib/tracker/rows";
 import { cn } from "@/lib/utils";
 import { useTrackerRows } from "./useTrackerData";
 
@@ -37,7 +37,7 @@ export default function TrackerSummaryCard({ className }: { className?: string }
     );
   }
 
-  const counts = countByStatus(rows);
+  const breakdown = statusBreakdown(rows);
   const today = toISODate(new Date());
   const upcoming = upcomingDates(rows, 3);
   return (
@@ -48,13 +48,11 @@ export default function TrackerSummaryCard({ className }: { className?: string }
           Open <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
       </div>
-      <dl className="mt-2 grid grid-cols-4 gap-2">
-        {STATUS_LANES.map((lane) => (
-          <div key={lane.key}>
-            <dt className="text-meta text-muted-foreground">{lane.label}</dt>
-            <dd className="font-sans text-h4 font-semibold tabular-nums text-foreground">
-              {lane.statuses.reduce((n, s) => n + counts[s], 0)}
-            </dd>
+      <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-2" aria-label="Places by status">
+        {breakdown.map(({ status, count }) => (
+          <div key={status}>
+            <dt className="text-meta text-muted-foreground">{status}</dt>
+            <dd className="font-sans text-h4 font-semibold tabular-nums text-foreground">{count}</dd>
           </div>
         ))}
       </dl>
