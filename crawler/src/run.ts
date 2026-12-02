@@ -23,6 +23,21 @@ export interface RunOpts {
   verbose?: boolean;
   now?: () => Date;
   log?: (line: string) => void;
+  /** Soft deadline: after this many minutes no new page or system is started (work in flight finishes), the run is
+   *  closed normally and the rest stays due for the next run. Keeps a slow run inside the Actions job timeout. */
+  maxMinutes?: number;
+}
+
+/** Health of a finished run, for the process exit code. A run that fetched nothing although many pages were due means the
+ *  network, the runner's IP or the user agent is being refused: that must fail the job, not look like a quiet success. */
+export function runProblem(s: RunStats): string | null {
+  if (s.pages_due >= 20 && s.fetched + s.not_modified === 0) {
+    return `all ${s.pages_due} due pages failed (0 fetched, ${s.errors} errors): the runner may be blocked or offline`;
+  }
+  if (s.pages_due >= 50 && s.errors / s.pages_due > 0.6) {
+    return `${s.errors} errors for ${s.pages_due} due pages (over 60%)`;
+  }
+  return null;
 }
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -40,12 +55,36 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: RunOpts): P
   const log = opts.log ?? (() => {});
   const nowFn = opts.now ?? (() => new Date());
   const stats = emptyStats();
+  const deadline = opts.maxMinutes ? nowFn().getTime() + opts.maxMinutes * 60_000 : Infinity;
+  let deadlineHit = false;
+  const outOfTime = () => {
+    if (nowFn().getTime() < deadline) return false;
+    deadlineHit = true;
+    return true;
+  };
   await store.prepare();
   const runId = await store.startRun(process.env.GITHUB_SHA ?? null);
+  let finished = false;
+  try {
+    await crawlPhases(store, fetcher, opts, stats, log, nowFn, outOfTime);
+    finished = true;
+  } finally {
+    // A crash in a phase still closes the run row (errors + 1) so it never lingers as a ghost; per-page writes are
+    // already committed one transaction at a time, so nothing is left half-written.
+    const final = finished ? stats : { ...stats, errors: stats.errors + 1 };
+    await store.finishRun(runId, final).catch((e) => log(`warning: could not close run ${runId}: ${(e as Error).message}`));
+  }
+  if (deadlineHit) log(`warning: time limit of ${opts.maxMinutes} min reached; ${Math.max(0, stats.pages_due - stats.fetched - stats.not_modified)} due pages left for the next run`);
+  return stats;
+}
 
+async function crawlPhases(
+  store: Store, fetcher: Fetcher, opts: RunOpts, stats: RunStats, log: (s: string) => void, nowFn: () => Date, outOfTime: () => boolean,
+): Promise<void> {
   // ------------------------------------------------------------ A. discovery
   const systems = await store.systemsToDiscover(opts.discoverLimit ?? opts.limit, opts.offset ?? 0, nowFn());
   await pool(systems, MAX_CONCURRENCY, async (system) => {
+    if (outOfTime()) return;
     const now = nowFn();
     try {
       const d = await discoverSystem(fetcher, system.system_key, system.home_url);
@@ -64,18 +103,20 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: RunOpts): P
   });
 
   // ------------------------------------------------------------ B. due pages
-  const due = await store.duePages(opts.limit, nowFn());
+  const due = outOfTime() ? [] : await store.duePages(opts.limit, nowFn());
   stats.pages_due = due.length;
   const byHost = new Map<string, PageRow[]>();
   for (const p of due) byHost.set(p.host, [...(byHost.get(p.host) ?? []), p]);
 
   await pool([...byHost], MAX_CONCURRENCY, async ([host, pages]) => {
+    if (outOfTime()) return;
     const h = await store.loadHost(host);
     if (h) {
       const fresh = h.robotsTxt !== null && h.robotsFetchedAt !== null;
       fetcher.seedHost(h, fresh ? parseRobots(`https://${host}/robots.txt`, h.robotsTxt!) : null);
     }
     for (const page of pages) {
+      if (outOfTime()) break;
       try { await processPage(store, fetcher, page, stats, nowFn(), log); }
       catch (e) { stats.errors++; log(`page ${page.url}: ERROR ${(e as Error).message}`); }
     }
@@ -83,9 +124,6 @@ export async function runCrawl(store: Store, fetcher: Fetcher, opts: RunOpts): P
     if (fetcher.isBlocked(host)) stats.blocked_hosts++;
     await store.saveHost(snap);
   });
-
-  await store.finishRun(runId, stats);
-  return stats;
 }
 
 async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats: RunStats, now: Date, log: (s: string) => void): Promise<void> {
@@ -122,6 +160,13 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
   }
   if (r.outcome === "http_error") {                       // 404 / 410: gone. Rediscover the system, park the page.
     stats.errors++;
+    // One 404 can be a CDN or deploy glitch. A page that holds a real status keeps it until a second consecutive
+    // 404/410 (checked again tomorrow); only then is the status dropped.
+    if (page.raw_status !== "unknown" && page.http_status !== 404 && page.http_status !== 410) {
+      await store.savePage(page.id, { next_check_at: errorBackoff(1, now), last_fetched_at: now, http_status: r.status }, errCheck(`http_${r.status}_first`), null);
+      log(`  ${page.url} -> gone? (${r.status}), keeping status until the next check`);
+      return;
+    }
     if (page.system_key) await store.requestRediscovery(page.system_key);
     await store.savePage(page.id, {
       tier: 4, next_check_at: nextCheckAt(4, page.id, now), last_fetched_at: now, http_status: r.status,
@@ -205,8 +250,8 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
 }
 
 // ---------------------------------------------------------------- CLI
-export function parseArgs(argv: string[]): { limit: number; discoverLimit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean } {
-  const out = { limit: 2500, discoverLimit: undefined as number | undefined, offset: 0, dryRun: false, verbose: false, viaCli: false };
+export function parseArgs(argv: string[]): { limit: number; discoverLimit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean; maxMinutes?: number } {
+  const out = { limit: 2500, discoverLimit: undefined as number | undefined, offset: 0, dryRun: false, verbose: false, viaCli: false, maxMinutes: undefined as number | undefined };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dry-run") out.dryRun = true;
@@ -215,13 +260,16 @@ export function parseArgs(argv: string[]): { limit: number; discoverLimit: numbe
     else if (a === "--limit") out.limit = Math.max(1, Number(argv[++i]));
     else if (a === "--discover-limit") out.discoverLimit = Math.max(1, Number(argv[++i]));
     else if (a.startsWith("--discover-limit=")) out.discoverLimit = Math.max(1, Number(a.slice(17)));
+    else if (a === "--max-minutes") out.maxMinutes = Number(argv[++i]);
+    else if (a.startsWith("--max-minutes=")) out.maxMinutes = Number(a.slice(14));
     else if (a === "--offset") out.offset = Math.max(0, Number(argv[++i]));
     else if (a.startsWith("--limit=")) out.limit = Math.max(1, Number(a.slice(8)));
     else if (a.startsWith("--offset=")) out.offset = Math.max(0, Number(a.slice(9)));
   }
   if (out.discoverLimit === undefined) out.discoverLimit = out.limit;
   if (!Number.isFinite(out.limit) || !Number.isFinite(out.offset) || !Number.isFinite(out.discoverLimit)) throw new Error("bad --limit/--offset/--discover-limit");
-  return out as { limit: number; discoverLimit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean };
+  if (out.maxMinutes !== undefined && !(Number.isFinite(out.maxMinutes) && out.maxMinutes > 0)) throw new Error("bad --max-minutes");
+  return out as { limit: number; discoverLimit: number; offset: number; dryRun: boolean; verbose: boolean; viaCli: boolean; maxMinutes?: number };
 }
 
 async function main(): Promise<void> {
@@ -259,9 +307,11 @@ async function main(): Promise<void> {
     store = new CliStore(cli);
   } else throw new Error("CRAWLER_DATABASE_URL is required (the crawler_writer role, not service_role); or pass --via-cli with a logged-in supabase CLI");
   const started = Date.now();
-  const stats = await runCrawl(store, fetcher, { limit: args.limit, discoverLimit: args.discoverLimit, offset: args.offset, verbose: args.verbose, log });
+  const stats = await runCrawl(store, fetcher, { limit: args.limit, discoverLimit: args.discoverLimit, offset: args.offset, verbose: args.verbose, maxMinutes: args.maxMinutes, log });
   log(`${args.dryRun ? "[dry-run, nothing written] " : ""}done in ${((Date.now() - started) / 1000).toFixed(0)}s, ${fetcher.requestCount} requests: ${JSON.stringify(stats)}`);
   await db?.end();
+  const problem = runProblem(stats);
+  if (problem) { console.error(`error: ${problem}`); process.exit(1); }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
