@@ -8,6 +8,7 @@ import { TrendChart } from "@/components/analytics/TrendChart";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RankedListing } from "@/lib/analytics/api";
 import { fmtDate, fmtInt, fmtPct, fmtRelative, safeRatio } from "@/lib/analytics/format";
+import { centralMidnightIso } from "@/lib/analytics/centralTime";
 import {
   activationSteps,
   breakdownRows,
@@ -126,7 +127,7 @@ export default function GrowthPage() {
 
   const series = useMemo(() => {
     const daily = g?.signups.daily ?? [];
-    const point = (day: string, value: number) => ({ bucket: `${day.slice(0, 10)}T00:00:00+00:00`, value });
+    const point = (day: string, value: number) => ({ bucket: centralMidnightIso(day), value });
     return [
       { key: "google", label: "Google", data: daily.map((d) => point(d.day, d.google)), color: 1 as const },
       { key: "email", label: "Email", data: daily.map((d) => point(d.day, d.email)), color: 2 as const },
@@ -216,7 +217,7 @@ export default function GrowthPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <ReportCard
           title="Signups per day"
-          info="Student accounts created per UTC day, split by how they signed in. Google means the account's sign-in provider is Google; everything else is email and password."
+          info="Student accounts created per Central-time day, split by how they signed in. Google means the account's sign-in provider is Google; everything else is email and password."
           description="Google vs email"
         >
           <ReportState query={growth} skeleton={<Skeleton className="h-[220px] w-full" />} isEmpty={(d) => d.signups.daily.length === 0}>
@@ -226,7 +227,7 @@ export default function GrowthPage() {
 
         <ReportCard
           title="Signups per week"
-          info="Same accounts grouped into UTC weeks that start on Monday. The first and last weeks can be partial."
+          info="Same accounts grouped into Central-time weeks that start on Monday. The first and last weeks can be partial."
           description="Newest week last"
           bodyClassName="px-4 pb-4 pt-4"
         >

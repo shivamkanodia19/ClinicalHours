@@ -1,19 +1,29 @@
 import type { Granularity } from "./api";
+import {
+  addDays,
+  centralDayOf,
+  diffDays,
+  endOfCentralDay,
+  fmtCalendarDay,
+  isDayString,
+  startOfCentralDay,
+} from "./centralTime";
 
 /**
- * Date ranges for the analytics hub. All RPC buckets are UTC, so ranges are
- * built on UTC day boundaries: "Last 30 days" = the 30 UTC calendar days
- * ending today (today is partial), and the previous period is the same length
- * immediately before it.
+ * Date ranges for the analytics hub. All RPC buckets are US Central (see
+ * centralTime.ts), so ranges are built on Central day boundaries: "Last 30
+ * days" = the 30 Central calendar days ending today (today is partial), and
+ * the previous period is the same length immediately before it. Every range is
+ * a half-open instant interval [since, until).
  */
 
 export type RangePreset = "7d" | "30d" | "90d" | "custom";
 
 export interface RangeState {
   preset: RangePreset;
-  /** yyyy-MM-dd (UTC), inclusive. Only for custom. */
+  /** yyyy-MM-dd (Central day), inclusive. Only for custom. */
   from?: string;
-  /** yyyy-MM-dd (UTC), inclusive. Only for custom. */
+  /** yyyy-MM-dd (Central day), inclusive. Only for custom. */
   to?: string;
 }
 
@@ -33,20 +43,14 @@ export const RANGE_PRESETS: { value: Exclude<RangePreset, "custom">; label: stri
 
 export const DEFAULT_RANGE: RangeState = { preset: "30d" };
 
-const DAY = 86_400_000;
-
-export function utcMidnight(d: Date): Date {
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-}
-
+/** The Central calendar day (yyyy-MM-dd) containing this instant. */
 export function toIsoDay(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return centralDayOf(d);
 }
 
+/** A valid yyyy-MM-dd string, or null. Calendar-only (UTC midnight), good for ordering comparisons, not as an instant. */
 export function parseIsoDay(s: string | undefined): Date | null {
-  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
-  const d = new Date(`${s}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return isDayString(s) ? new Date(`${s}T00:00:00Z`) : null;
 }
 
 function granularityFor(days: number): Granularity {
@@ -55,17 +59,16 @@ function granularityFor(days: number): Granularity {
   return "month";
 }
 
-const fmtDay = (d: Date) =>
-  d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const fmtDay = (day: string) => fmtCalendarDay(day, { month: "short", day: "numeric", year: "numeric" });
 
 export function resolveRange(state: RangeState, now: Date = new Date()): ResolvedRange {
   if (state.preset === "custom") {
-    const from = parseIsoDay(state.from);
-    const to = parseIsoDay(state.to);
+    const from = isDayString(state.from) ? state.from : null;
+    const to = isDayString(state.to) ? state.to : null;
     if (from && to && to >= from) {
-      const since = from;
-      const until = new Date(Math.min(to.getTime() + DAY, now.getTime()));
-      const days = Math.max(1, Math.round((to.getTime() + DAY - from.getTime()) / DAY));
+      const since = startOfCentralDay(from);
+      const until = new Date(Math.min(endOfCentralDay(to).getTime(), now.getTime()));
+      const days = diffDays(from, to) + 1;
       if (until > since) {
         return {
           since,
@@ -81,7 +84,7 @@ export function resolveRange(state: RangeState, now: Date = new Date()): Resolve
   }
 
   const preset = RANGE_PRESETS.find((p) => p.value === state.preset) ?? RANGE_PRESETS[1];
-  const since = new Date(utcMidnight(now).getTime() - (preset.days - 1) * DAY);
+  const since = startOfCentralDay(addDays(centralDayOf(now), -(preset.days - 1)));
   return {
     since,
     until: now,
@@ -91,7 +94,7 @@ export function resolveRange(state: RangeState, now: Date = new Date()): Resolve
   };
 }
 
-/** The documented outage: no rows in any table between these UTC days. */
+/** The documented outage: no rows in any table between these Central days (inclusive). */
 export const KNOWN_DATA_GAPS: { start: string; end: string; note: string }[] = [
   {
     start: "2026-10-30",
@@ -107,9 +110,7 @@ export function overlapsRanges(
   ranges: { start: string; end: string }[],
 ): { start: string; end: string }[] {
   return ranges.filter((r) => {
-    const s = parseIsoDay(r.start);
-    const e = parseIsoDay(r.end);
-    if (!s || !e) return false;
-    return s.getTime() < until.getTime() && e.getTime() + DAY > since.getTime();
+    if (!isDayString(r.start) || !isDayString(r.end)) return false;
+    return startOfCentralDay(r.start).getTime() < until.getTime() && endOfCentralDay(r.end).getTime() > since.getTime();
   });
 }

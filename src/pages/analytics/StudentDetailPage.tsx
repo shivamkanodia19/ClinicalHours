@@ -33,7 +33,8 @@ import { cn } from "@/lib/utils";
 import type { StudentDetail, TimelineItem } from "@/lib/analytics/api";
 import { AI_LABELS, CHANNEL_LABELS } from "@/lib/analytics/definitions";
 import { exportJson } from "@/lib/analytics/exportCsv";
-import { fmtDate, fmtDateTime, fmtInt, fmtNumber, fmtRelative, humanize } from "@/lib/analytics/format";
+import { fmtDate, fmtDateTime, fmtInt, fmtNumber, fmtRelative, fmtTime, humanize } from "@/lib/analytics/format";
+import { centralDayOf } from "@/lib/analytics/centralTime";
 import { useStudentDetail } from "@/lib/analytics/hooks";
 import { useStudentWorkspace } from "@/lib/analytics/useWorkspace";
 import {
@@ -134,7 +135,7 @@ function Timeline({ items }: { items: TimelineItem[] }) {
   const groups = useMemo(() => {
     const map = new Map<string, TimelineItem[]>();
     for (const it of shown) {
-      const day = it.occurred_at ? it.occurred_at.slice(0, 10) : "unknown";
+      const day = it.occurred_at ? centralDayOf(it.occurred_at) : "unknown";
       const list = map.get(day) ?? [];
       list.push(it);
       map.set(day, list);
@@ -187,7 +188,7 @@ function Timeline({ items }: { items: TimelineItem[] }) {
                   </div>
                   <time className="shrink-0 text-xs tabular-nums text-muted-foreground" dateTime={it.occurred_at ?? undefined}>
                     {it.occurred_at
-                      ? new Date(it.occurred_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+                      ? fmtTime(it.occurred_at)
                       : ""}
                   </time>
                 </li>

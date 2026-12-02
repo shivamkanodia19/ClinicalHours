@@ -1,3 +1,4 @@
+import { centralStamp } from "@/lib/analytics/centralTime";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,10 +35,10 @@ export function AdminHeardAbout() {
 
   const csv = () => {
     const rows = [
-      ["answered_at", "joined_at", "category", "detail"],
+      ["answered_at_ct", "joined_at_ct", "category", "detail"],
       ...(data ?? []).map((r) => {
         const v = decodeHeard(r.heard_about);
-        return [r.answered_at ?? "", r.joined_at ?? "", v.key ? heardShortLabel(v.key) : "", v.detail];
+        return [centralStamp(r.answered_at), centralStamp(r.joined_at), v.key ? heardShortLabel(v.key) : "", v.detail];
       }),
     ];
     downloadCsv(rows.map((r) => r.map(cell).join(",")).join("\n"), "how-students-heard-about-us.csv");

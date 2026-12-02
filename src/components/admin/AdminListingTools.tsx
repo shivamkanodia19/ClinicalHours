@@ -1,3 +1,4 @@
+import { centralDayOf } from "@/lib/analytics/centralTime";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -107,9 +108,9 @@ function StudentReportsCard() {
   }, [q.data, place, question, onlyDisagree]);
 
   const csv = () => {
-    const head = ["updated", "student", "place", "question", "answer", "crawler_status", "crawler_checked_on", "disagrees"];
+    const head = ["updated_ct", "student", "place", "question", "answer", "crawler_status", "crawler_checked_on", "disagrees"];
     const body = rows.map((r: AdminReportRow) => [
-      r.updated_at.slice(0, 10),
+      centralDayOf(r.updated_at),
       r.student ?? "",
       r.name,
       SURVEY[r.question]?.prompt ?? r.question,
@@ -180,7 +181,7 @@ function StudentReportsCard() {
                       const bad = disagreesWithCrawler(r.question, r.answer, r.stored_status);
                       return (
                         <tr key={r.id} className={bad ? "bg-warning-soft" : undefined}>
-                          <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums text-muted-foreground">{r.updated_at.slice(0, 10)}</td>
+                          <td className="whitespace-nowrap py-1.5 pr-3 tabular-nums text-muted-foreground">{centralDayOf(r.updated_at)}</td>
                           <td className="max-w-[10rem] truncate py-1.5 pr-3">{r.student ?? "-"}</td>
                           <td className="max-w-[14rem] truncate py-1.5 pr-3">{r.name}</td>
                           <td className="py-1.5 pr-3">{r.question === "taking_volunteers" ? "Taking volunteers" : "How applied"}</td>

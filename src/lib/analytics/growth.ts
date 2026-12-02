@@ -1,25 +1,20 @@
+import { centralWeekStart } from "./centralTime";
 import type { GrowthOverview, GrowthSegment, SignupDay } from "./api";
 
 export interface SignupBucket {
-  /** yyyy-MM-dd (UTC) of the bucket start (the Monday for weeks). */
+  /** yyyy-MM-dd (Central day) of the bucket start (the Monday for weeks). */
   start: string;
   google: number;
   email: number;
   total: number;
 }
 
-const dayToDate = (day: string) => new Date(`${day.slice(0, 10)}T00:00:00Z`);
-const toDay = (d: Date) => d.toISOString().slice(0, 10);
-
-/** Monday (UTC) of the week containing `day`. */
+/** Monday of the Central-time week containing the Central calendar day `day` (yyyy-MM-dd). */
 export function weekStart(day: string): string {
-  const d = dayToDate(day);
-  const dow = (d.getUTCDay() + 6) % 7; // Monday = 0
-  d.setUTCDate(d.getUTCDate() - dow);
-  return toDay(d);
+  return centralWeekStart(day);
 }
 
-/** Group daily signup rows into UTC weeks (Monday start), oldest first. */
+/** Group daily signup rows into Central-time weeks (Monday start), oldest first. */
 export function signupsByWeek(daily: SignupDay[]): SignupBucket[] {
   const map = new Map<string, SignupBucket>();
   for (const d of daily) {

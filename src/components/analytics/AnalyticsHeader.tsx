@@ -16,7 +16,7 @@ export function AnalyticsHeader({ title, description, range = true, actions }: A
   return (
     <PageHeader
       className="mb-0 gap-4 md:mb-0"
-      eyebrow={range ? `${r.label} · UTC` : "Student analytics"}
+      eyebrow={range ? `${r.label} · Central time` : "Student analytics"}
       title={title}
       description={description}
       actions={

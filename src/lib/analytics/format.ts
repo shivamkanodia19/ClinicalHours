@@ -1,3 +1,5 @@
+import { DATETIME_OPTS, DATE_OPTS, fmtCalendarDay, fmtCentral } from "./centralTime";
+
 const intFmt = new Intl.NumberFormat("en-US");
 const compactFmt = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const decFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
@@ -34,23 +36,34 @@ export function safeRatio(a: number, b: number): number | null {
   return b > 0 ? a / b : null;
 }
 
+/** Date and time in Central time, whatever the browser's zone. */
 export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  return fmtCentral(d, DATETIME_OPTS);
 }
 
+/** Time of day in Central time. */
+export function fmtTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return fmtCentral(d, { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * A date. A bare yyyy-MM-dd is a calendar day and is shown as that day; a full
+ * timestamp is shown as its Central calendar day.
+ */
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
-  const d = new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso);
+  if (iso.length === 10) {
+    return Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) ? "—" : fmtCalendarDay(iso, DATE_OPTS);
+  }
+  const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    ...(iso.length === 10 ? { timeZone: "UTC" } : {}),
-  });
+  return fmtCentral(d, DATE_OPTS);
 }
 
 export function fmtRelative(iso: string | null | undefined, now: Date = new Date()): string {

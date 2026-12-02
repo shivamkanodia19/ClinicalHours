@@ -118,7 +118,7 @@ export function DataHealthStrip() {
           info={
             data.zero_day_ranges.length > 0 ? (
               <>
-                Complete UTC days with no clean events:{" "}
+                Complete Central-time days with no clean events:{" "}
                 {data.zero_day_ranges.map((r) => (r.start === r.end ? fmtDate(r.start) : `${fmtDate(r.start)} – ${fmtDate(r.end)}`)).join("; ")}.
                 These are shaded on charts.
               </>
