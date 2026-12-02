@@ -18,6 +18,8 @@ import {
   STATE_NAME_BY_ABBR,
   STATE_OPTIONS,
   formatNear,
+  displayName,
+  formatLocation,
   opportunityPath,
   parseNear,
   typeLabel,
@@ -655,13 +657,13 @@ function MobilePreview({
           transition={{ duration: 0.15, ease: EASE_OUT }}
           className="absolute inset-x-3 bottom-3 z-10 rounded-lg border border-border bg-surface p-4 shadow-md"
           role="dialog"
-          aria-label={opportunity.name}
+          aria-label={displayName(opportunity.name)}
         >
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="font-sans text-h4 font-semibold leading-snug text-foreground">{opportunity.name}</p>
+              <p className="font-sans text-h4 font-semibold leading-snug text-foreground">{displayName(opportunity.name)}</p>
               <p className="mt-0.5 text-meta text-muted-foreground">
-                <span className="text-indigo">{typeLabel(opportunity.type)}</span> · {opportunity.location}
+                <span className="text-indigo">{typeLabel(opportunity.type)}</span> · {formatLocation(opportunity.location, opportunity.state_code)}
               </p>
             </div>
             <button

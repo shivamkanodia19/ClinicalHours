@@ -31,7 +31,10 @@ interface MapCanvasProps {
   ariaLabel?: string;
 }
 
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN || "";
+const RAW_TOKEN = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN || "";
+// A valid public token is pk.<payload>.<signature>; a truncated one only produces 401s, so treat it as missing.
+const MAPBOX_TOKEN = RAW_TOKEN.split(".").length === 3 ? RAW_TOKEN : "";
+const UNAVAILABLE = "The map is unavailable right now. Use the list view to browse places.";
 const US_CENTER: [number, number] = [-98.58, 39.83];
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -72,7 +75,7 @@ export default function MapCanvas({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapboxMap | null>(null);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(MAPBOX_TOKEN ? null : "Map unavailable");
+  const [error, setError] = useState<string | null>(MAPBOX_TOKEN ? null : UNAVAILABLE);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const paddingRef = useRef(padding);
@@ -212,13 +215,18 @@ export default function MapCanvas({
           }
           setReady(true);
         });
-        map.on("error", (e) => logger.error("Mapbox error", e?.error));
+        map.on("error", (e) => {
+          logger.error("Mapbox error", e?.error);
+          // Style/token rejected (401/403): nothing will render, so say so instead of showing a blank canvas.
+          const status = (e?.error as { status?: number } | undefined)?.status;
+          if (status === 401 || status === 403) setError(UNAVAILABLE);
+        });
 
         ro = new ResizeObserver(() => map.resize());
         ro.observe(containerRef.current);
       } catch (err) {
         logger.error("Failed to load map", err);
-        if (!cancelled) setError("Map failed to load");
+        if (!cancelled) setError(UNAVAILABLE);
       }
     })();
 
@@ -306,7 +314,7 @@ export default function MapCanvas({
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-sunken text-center text-ui text-muted-foreground">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-sunken px-6 text-center text-ui text-muted-foreground">
           <MapPinOff className="h-5 w-5" aria-hidden="true" />
           {error}
         </div>

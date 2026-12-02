@@ -199,6 +199,7 @@ function AppContent() {
               <Route path="/my-applications" element={<Navigate to="/tracker" replace />} />
               <Route path="/unsubscribe" element={<Unsubscribe />} />
               <Route path="/map" element={<MapView />} />
+              <Route path="/explore" element={<Navigate to="/opportunities" replace />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/connect" element={<Connect />} />

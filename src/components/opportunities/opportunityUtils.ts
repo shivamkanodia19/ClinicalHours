@@ -65,6 +65,57 @@ export function parseLocation(location: string | null | undefined): { city: stri
   return { city: raw, state: null };
 }
 
+/** Display-only cleanup: drop a leading "@" and fix ordinal casing ("10Th" -> "10th"). Never written back. */
+export function displayName(name: string | null | undefined): string {
+  return (name ?? "")
+    .replace(/^[@\s]+/, "")
+    .replace(/\b(\d+)(St|Nd|Rd|Th)\b/g, (_, n: string, suf: string) => n + suf.toLowerCase());
+}
+
+/** "Austin, TX" as stored; falls back to the state code when the location text has no state. */
+export function formatLocation(location: string | null | undefined, stateCode?: string | null): string {
+  const loc = (location ?? "").trim();
+  if (!loc || !stateCode || parseLocation(loc).state) return loc;
+  return `${loc}, ${stateCode}`;
+}
+
+const OWNERSHIP_LABEL: Record<string, string> = {
+  proprietary: "For-profit",
+  "non-profit": "Non-profit",
+  "government - local": "Local government",
+  "government - federal": "Federal government",
+  "government - state": "State government",
+  "government - hospital district or authority": "Hospital district",
+  physician: "Physician-owned",
+  tribal: "Tribal",
+};
+
+/**
+ * Imported hospital descriptions look like "General Acute Care Hospital. Ownership: Proprietary. Beds: 22.
+ * Helipad: Y. Trauma: III". Rewrite those raw fields as plain words; other text passes through unchanged.
+ */
+export function humanizeDescription(text: string | null | undefined): string {
+  const raw = (text ?? "").trim();
+  if (!/(?:^|\. )(?:Ownership|Beds|Helipad|Trauma): /.test(raw)) return raw;
+  const out: string[] = [];
+  for (const part of raw.split(/\.\s+/)) {
+    const seg = part.replace(/\.$/, "").trim();
+    const m = seg.match(/^(Ownership|Beds|Helipad|Trauma): (.+)$/);
+    if (!m) {
+      if (seg) out.push(seg);
+      continue;
+    }
+    const [, key, value] = m;
+    const v = value.trim();
+    if (key === "Ownership") out.push(OWNERSHIP_LABEL[v.toLowerCase()] ?? v);
+    else if (key === "Beds") out.push(`${v} beds`);
+    else if (key === "Helipad") {
+      if (/^y/i.test(v)) out.push("Helipad on site");
+    } else if (!/^(n|no|none)$/i.test(v)) out.push(`Trauma center, level ${v}`);
+  }
+  return out.length ? `${out.join(". ")}.` : "";
+}
+
 export function opportunityPath(opp: { slug?: string | null; id: string }): string {
   return `/opportunities/${opp.slug || opp.id}`;
 }

@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { trackOpportunitySearch } from "@/lib/tracking";
 
 const LINKS = [
-  { to: "/opportunities", label: "Search opportunities", body: "Every listing, closest first." },
+  { to: "/opportunities", label: "Search opportunities", body: "Every listing, searchable by name, city or state." },
   { to: "/map", label: "The map", body: "Hospitals, clinics and hospices pinned near you." },
   { to: "/clinical-volunteering", label: "Browse by state", body: "Clinical volunteering in all 50 states and DC." },
   { to: "/tools", label: "Tools", body: "The hour tracker, the AMCAS writer and a few others." },
