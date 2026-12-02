@@ -22,7 +22,7 @@ import { HoursVignette } from "@/components/landing/HoursVignette";
 import { StateMarquee } from "@/components/landing/StateMarquee";
 import { ScrollSteps, type ScrollStep } from "@/components/landing/ScrollSteps";
 import { hasStoredSession } from "@/components/marketing/storedSession";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SUPPORT_EMAIL, HOME_LAST_UPDATED } from "@/lib/site";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SCHEMA_EMAIL, HOME_LAST_UPDATED } from "@/lib/site";
 import { trackOpportunitySearch } from "@/lib/tracking";
 import { MAP_AVAILABLE } from "@/lib/mapbox";
 import { cn } from "@/lib/utils";
@@ -149,7 +149,7 @@ function Landing() {
             url: `${SITE_URL}/`,
             logo: `${SITE_URL}/media/logo-512.png`,
             description: SITE_DESCRIPTION,
-            email: SUPPORT_EMAIL,
+            email: SCHEMA_EMAIL,
             sameAs: ["https://linkedin.com/company/clinicalhours", "https://instagram.com/clinicalhours"],
           },
           {

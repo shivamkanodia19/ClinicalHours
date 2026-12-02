@@ -3,6 +3,7 @@ import { getCorsHeaders } from "../_shared/auth.ts";
 import { composeEmail } from "../_shared/email/compose.ts";
 import { emailStatus } from "../_shared/email/config.ts";
 import { adminClient, json, loadConfig, requireAdmin } from "../_shared/email/server.ts";
+import { validateOrigin } from "../_shared/auth.ts";
 import {
   announcementBackOnline,
   openingsEmail,
@@ -14,10 +15,12 @@ import {
 import type { EmailKind } from "../_shared/email/types.ts";
 
 /**
- * Admin-only. Tells the Email admin card whether email is set up (booleans only, never the key),
+ * Admin-only, except one narrow path. Tells the Email admin card whether email is set up (booleans only, never the key),
  * how many people each kind of email would reach, and renders sample HTML for the template previews.
  *   POST {}                      -> { status, audiences }
  *   POST { preview: "<kind>" }   -> also { sample: { subject, html, text } }
+ *   POST { scope: "configured" } -> { configured } only. Any visitor; lets the app hide email
+ *                                   promises while sending is off. One boolean, nothing else.
  * Sends nothing.
  */
 
@@ -54,6 +57,18 @@ function sampleTemplate(kind: EmailKind, siteUrl: string): Template {
 serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { headers: getCorsHeaders(req.headers.get("origin")) });
   const admin = adminClient();
+
+  // Public-safe path: anyone using the site (signed in or not) may ask whether email is set up.
+  // One boolean, never the values. The platform still requires a valid anon or user JWT.
+  if (req.headers.get("content-type")?.includes("json")) {
+    const peek = await req.clone().json().catch(() => ({} as { scope?: string }));
+    if (peek?.scope === "configured") {
+      const cors = getCorsHeaders(req.headers.get("origin"));
+      if (!validateOrigin(req).valid) return json({ error: "Invalid origin" }, 403, cors);
+      return json({ configured: emailStatus(loadConfig()).configured }, 200, cors);
+    }
+  }
+
   const guard = await requireAdmin(req, admin);
   if ("response" in guard) return guard.response;
   const cors = guard.cors;

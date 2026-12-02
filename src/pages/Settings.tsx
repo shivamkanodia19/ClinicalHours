@@ -19,6 +19,8 @@ import { SummaryList } from "@/components/layout/SummaryList";
 import { tagBase } from "@/components/dashboard/types";
 import { cn } from "@/lib/utils";
 import { useProductTour } from "@/components/tour/useProductTour";
+import { tourStorageKey } from "@/components/tour/tourLogic";
+import { clearDismissedTips, writeKey } from "@/lib/deviceKeys";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -34,6 +36,7 @@ import { logger } from "@/lib/logger";
 import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { EmailPreferences } from "@/components/profile/EmailPreferences";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 const Settings = () => {
   const { startTour } = useProductTour();
@@ -64,9 +67,10 @@ const Settings = () => {
   useEffect(() => {
     if (!isReady) return;
     if (!user || isGuest) {
-      navigate(`/auth?redirect=${encodeURIComponent(location.pathname)}`);
+      // Keep ?tab=... so the same tab opens after sign-in.
+      navigate(`/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`);
     }
-  }, [user, isReady, isGuest, navigate, location.pathname]);
+  }, [user, isReady, isGuest, navigate, location.pathname, location.search]);
 
   const handleSignOut = async () => {
     trackLogout();
@@ -87,7 +91,7 @@ const Settings = () => {
     } catch (error: unknown) {
       logger.error("Error deleting account", error);
       toast.error(
-        "Failed to delete account. Please contact support at support@clinicalhours.org."
+        `Failed to delete account. Please contact support at ${SUPPORT_EMAIL}.`
       );
     } finally {
       setDeleting(false);
@@ -305,6 +309,36 @@ const Settings = () => {
                       </Button>
                     )}
                   </div>
+                </div>
+              </section>
+
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Help</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Come back to anything you skipped.</p>
+                </header>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => void startTour("settings")}>
+                    Replay the tour
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => navigate("/dashboard?setup=1")}>
+                    Set up your profile
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      clearDismissedTips(user?.id);
+                      if (user?.id) writeKey(tourStorageKey(user.id, false), null);
+                      toast.success("Dismissed tips will show again on your dashboard.");
+                    }}
+                  >
+                    Show dismissed tips again
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" asChild>
+                    <Link to="/contact">Contact us</Link>
+                  </Button>
                 </div>
               </section>
 

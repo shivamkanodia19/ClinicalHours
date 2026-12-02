@@ -8,6 +8,7 @@ import { isOverdue, type SortColumn, type SortDir, type TrackerRow } from "@/lib
 import type { EditableField } from "@/lib/tracker/patch";
 import { cn } from "@/lib/utils";
 import { EditableCell } from "./EditableCell";
+import { ReminderDateCell } from "./ReminderDateCell";
 import { StatusSelect } from "./StatusSelect";
 import { DirectoryStatusChip, useDirectoryStatus } from "./DirectoryStatus";
 import { DeleteRowButton } from "./DeleteRowButton";
@@ -147,10 +148,10 @@ export function TrackerGrid({
                   <EditableCell type="date" value={r.appliedOn ?? ""} label={`Applied date for ${r.name}`} rowIndex={i} column="applied" onCommit={(v) => actions.updateCell(r, "applied", v)} />
                 </TableCell>
                 <TableCell className={cell}>
-                  <EditableCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} rowIndex={i} column="deadline" onCommit={(v) => actions.updateCell(r, "deadline", v)} />
+                  <ReminderDateCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} rowIndex={i} column="deadline" onCommit={(v) => actions.updateCell(r, "deadline", v)} />
                 </TableCell>
                 <TableCell className={cell}>
-                  <EditableCell
+                  <ReminderDateCell
                     type="date"
                     value={r.followUp ?? ""}
                     label={`Follow-up date for ${r.name}${overdue ? " (overdue)" : ""}`}

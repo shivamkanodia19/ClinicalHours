@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { isOverdue, type TrackerRow } from "@/lib/tracker/rows";
 import { cn } from "@/lib/utils";
 import { EditableCell } from "./EditableCell";
+import { ReminderDateCell } from "./ReminderDateCell";
 import { StatusSelect } from "./StatusSelect";
 import { DeleteRowButton } from "./DeleteRowButton";
 import { TypedHoursNote } from "./TypedHoursNote";
@@ -47,10 +48,10 @@ export function TrackerCards({ rows, actions, today }: { rows: TrackerRow[]; act
                 <EditableCell type="date" value={r.appliedOn ?? ""} label={`Applied date for ${r.name}`} onCommit={(v) => actions.updateCell(r, "applied", v)} />
               </Field>
               <Field label="Deadline">
-                <EditableCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} onCommit={(v) => actions.updateCell(r, "deadline", v)} />
+                <ReminderDateCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} onCommit={(v) => actions.updateCell(r, "deadline", v)} />
               </Field>
               <Field label={overdue ? "Follow-up (overdue)" : "Follow-up"}>
-                <EditableCell
+                <ReminderDateCell
                   type="date"
                   value={r.followUp ?? ""}
                   label={`Follow-up date for ${r.name}${overdue ? " (overdue)" : ""}`}

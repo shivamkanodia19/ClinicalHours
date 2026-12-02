@@ -97,6 +97,16 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
+    // Email sending is off for everyone, so say so before any account lookup. The answer does not depend
+    // on whether the address has an account, so it reveals nothing about who is registered.
+    if (!RESEND_API_KEY) {
+      console.error("RESEND_API_KEY is not configured");
+      return new Response(
+        JSON.stringify({ success: false, configured: false, message: "Password reset email is unavailable right now" }),
+        { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
     // Check rate limit per email
     if (isEmailRateLimited(email)) {
       console.warn(`Rate limit exceeded for email: ${email}`);

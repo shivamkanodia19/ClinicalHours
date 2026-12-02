@@ -2,20 +2,27 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Bookmark, BookmarkCheck, ExternalLink } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CityAutocomplete } from "@/components/CityAutocomplete";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
-import { checkedOnLabel, nearestOpenings, pickNearby, splitCityState, type WithMiles } from "@/components/dashboard/dashboardValue";
+import { DatalistInput } from "@/components/DatalistInput";
+import { US_STATES } from "@/lib/data/usStates";
+import { checkedOnLabel, nearestOpenings, pickNearby, type WithMiles } from "@/components/dashboard/dashboardValue";
 import { geocodeCity } from "@/lib/api/placeLookup";
 import { STATE_NAME_BY_ABBR, formatDistance } from "@/components/opportunities/opportunityUtils";
 import { tagBase } from "@/components/dashboard/types";
 import { toISODate } from "@/lib/tracker/rows";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
-import { stateToCode } from "./profileLogic";
+import { profileCityState, splitCityText, stateToCode } from "./profileLogic";
 import { SignInPrompt } from "./SignInPrompt";
+import { EmailReachHint } from "./EmailReachHint";
+import { isPrefOn } from "./emailPrefsState";
+import { useEmailPreferences } from "./useEmailPreferences";
+import { useEmailVerified } from "@/hooks/useEmailVerified";
 import { useStudentProfile } from "./useStudentProfile";
 
 interface DirectoryRow {
@@ -60,28 +67,73 @@ function safeHref(u: string | null | undefined): string | null {
   }
 }
 
-function CityPrompt({ onSave }: { onSave: (city: string, state: string) => Promise<boolean> }) {
+/** Inline "where are you?" prompt. Saves as soon as a city with its state is picked, or a typed town plus a state. */
+export function CityPrompt({ onSave, id = "nearby-city" }: { onSave: (city: string, state: string) => Promise<boolean>; id?: string }) {
   const [value, setValue] = useState("");
+  const [custom, setCustom] = useState<string | null>(null);
+  const [stateText, setStateText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const save = async (city: string, state: string) => {
+    setBusy(true);
+    const ok = await onSave(city.slice(0, 100), state);
+    setBusy(false);
+    if (!ok) {
+      setValue("");
+      setCustom(null);
+    }
+  };
+
   return (
     <div className="space-y-1">
-      <label htmlFor="nearby-city" className="sr-only">Your city</label>
+      <label htmlFor={id} className="sr-only">Your city</label>
       <CityAutocomplete
+        id={id}
         value={value}
         onValueChange={async (picked) => {
+          setError(null);
           setValue(picked);
-          const parts = splitCityState(picked);
-          if (!parts || !stateToCode(parts.state)) {
-            setError("Pick a city from the list so we know the state.");
+          if (!picked.trim()) {
+            setCustom(null);
             return;
           }
-          setError(null);
-          const ok = await onSave(parts.city.slice(0, 100), parts.state);
-          if (!ok) setValue("");
+          const parts = splitCityText(picked);
+          if (parts.state) {
+            setCustom(null);
+            await save(parts.city, parts.state);
+          } else {
+            // A town the search does not know: ask for the state, then save.
+            setCustom(picked.trim());
+          }
         }}
         placeholder="Search for your city…"
         className="h-9 w-full"
       />
+      {custom && (
+        <div className="flex items-end gap-2 pt-1">
+          <div className="min-w-0 flex-1 space-y-1">
+            <label htmlFor={`${id}-state`} className="text-meta font-medium text-foreground">State for {custom}</label>
+            <DatalistInput id={`${id}-state`} value={stateText} onValueChange={setStateText} options={US_STATES} placeholder="Type or pick a state" className="h-9" />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              const code = stateToCode(stateText);
+              if (!code) {
+                setError("Pick a US state, like TX.");
+                return;
+              }
+              setError(null);
+              void save(custom, code);
+            }}
+          >
+            Save
+          </Button>
+        </div>
+      )}
       {error && <p className="text-meta text-destructive" role="alert">{error}</p>}
     </div>
   );
@@ -104,9 +156,11 @@ function NearbySkeleton() {
 export function NearbyOpenings({ className }: { className?: string }) {
   const { profile, canEdit, isLoading, update } = useStudentProfile();
   const { savedIds, pendingIds, toggle } = useSavedOpportunities("dashboard");
+  const emailPrefs = useEmailPreferences();
+  const wantsOpeningsEmail = !emailPrefs.isLoading && isPrefOn(emailPrefs.prefs, "openings");
 
-  const code = stateToCode(profile?.state);
-  const city = (profile?.city ?? "").trim();
+  // Older rows hold "Bryan, Texas" in city; read it as city "Bryan" + state "TX" so the search finds it.
+  const { city, state: code } = profileCityState(profile);
   const enabled = canEdit && !!code && !!city;
 
   // Same origin as Explore's default sort (the geocoded profile city, same query key and cache), so both screens measure
@@ -187,7 +241,11 @@ export function NearbyOpenings({ className }: { className?: string }) {
 
       {!enabled ? (
         <div className="space-y-1.5">
-          <p className="text-ui text-muted-foreground">Add your city to see places accepting volunteers near you.</p>
+          <p className="text-ui text-muted-foreground">
+            {wantsOpeningsEmail
+              ? "You asked for emails about new places. Add your city so we know where."
+              : "Add your city to see places accepting volunteers near you."}
+          </p>
           <CityPrompt
             onSave={async (c, s) => {
               const ok = await update({ city: c, state: s });
@@ -260,7 +318,59 @@ export function NearbyOpenings({ className }: { className?: string }) {
           })}
         </ul>
       )}
+      {enabled && <OpeningsEmailOffer city={city} />}
     </section>
+  );
+}
+
+const OFFER_DISMISSED_KEY = "ch_nearby_email_offer_dismissed";
+
+/** One dismissible line under the list, offered right when a city is set and the person has not asked for these emails. */
+function OpeningsEmailOffer({ city }: { city: string }) {
+  const { userId } = useStudentProfile();
+  const { prefs, isLoading, enabled, setPref } = useEmailPreferences();
+  const { needsVerification, loading: verifying } = useEmailVerified();
+  const storageKey = `${OFFER_DISMISSED_KEY}:${userId ?? ""}`;
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [busy, setBusy] = useState(false);
+
+  if (!enabled || isLoading || verifying || dismissed || isPrefOn(prefs, "openings")) return null;
+  // Unconfirmed email sign-ups get the confirm prompt instead (it stays hidden while sending is off).
+  if (needsVerification) return <EmailReachHint kind="openings" verifyOnly className="pt-1" />;
+
+  const yes = async () => {
+    setBusy(true);
+    if (await setPref("openings", true)) {
+      trackFeature("nearby", "email_offer_yes", {});
+      toast.success("Turned on. You can change this in Settings.");
+    }
+    setBusy(false);
+  };
+  const no = () => {
+    try {
+      localStorage.setItem(storageKey, "1");
+    } catch {
+      /* storage unavailable */
+    }
+    setDismissed(true);
+  };
+
+  return (
+    <p className="pt-1 text-meta text-muted-foreground">
+      Want an email when a new place opens in {city}?{" "}
+      <button type="button" className="link font-medium disabled:opacity-60" onClick={() => void yes()} disabled={busy}>
+        Yes, email me
+      </button>{" "}
+      <button type="button" className="link disabled:opacity-60" onClick={no} disabled={busy}>
+        No thanks
+      </button>
+    </p>
   );
 }
 

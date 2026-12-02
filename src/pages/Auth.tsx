@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,7 @@ import {
   trackSignupCompleted,
   trackSignupStarted,
 } from "@/lib/tracking";
-import { setRememberMePreference, getRememberMePreference, useAuth } from "@/hooks/useAuth";
+import { setRememberMePreference, getRememberMePreference, useAuth, IDLE_SIGNOUT_FLAG } from "@/hooks/useAuth";
 import { migrateGuestDataToUser } from "@/lib/guestMigration";
 import { z } from "zod";
 import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
@@ -28,6 +28,9 @@ import { FieldError } from "@/components/auth/PasswordInput";
 import SignInForm from "@/components/auth/SignInForm";
 import SignUpForm from "@/components/auth/SignUpForm";
 import type { AuthField, FieldErrors, HospitalOption } from "@/components/auth/types";
+import { SUPPORT_EMAIL } from "@/lib/site";
+import { RESET_PAUSED_COPY, SIGN_IN_FAILED_COPY, resetOutcome, signupEmailCopy } from "@/lib/email/clientLogic";
+import { sendVerificationEmail } from "@/lib/email/sendVerification";
 
 type AuthMode = "signin" | "signup";
 
@@ -101,6 +104,23 @@ const Auth = () => {
   const [phone, setPhone] = useState("");
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [resetPaused, setResetPaused] = useState(false);
+  // Set by useAuth when it signed the person out after a long time away.
+  const [idleNotice] = useState(() => {
+    try {
+      return sessionStorage.getItem(IDLE_SIGNOUT_FLAG) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (!idleNotice) return;
+    try {
+      sessionStorage.removeItem(IDLE_SIGNOUT_FLAG);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [idleNotice]);
   const [rememberMe, setRememberMe] = useState(() => getRememberMePreference());
   const [showPassword, setShowPassword] = useState(false);
   const [emailOptIn, setEmailOptIn] = useState(false);
@@ -419,28 +439,6 @@ const Auth = () => {
     }
   };
 
-  const sendVerificationEmail = async (userId: string, userEmail: string, userName: string) => {
-    try {
-      const { error } = await supabase.functions.invoke("send-verification-email", {
-        body: {
-          userId,
-          email: userEmail,
-          fullName: userName,
-          origin: window.location.origin,
-        },
-      });
-
-      if (error) {
-        // Error logged silently - user will see toast message
-        return false;
-      }
-      return true;
-    } catch (error) {
-      // Error logged silently - user will see toast message
-      return false;
-    }
-  };
-
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -491,10 +489,22 @@ const Auth = () => {
           profileUpdates.phone = validatedData.phone;
         }
 
-        await supabase
+        const { error: profileError } = await supabase
           .from("profiles")
           .update(profileUpdates)
           .eq("id", data.user.id);
+        if (profileError) console.error("Sign-up profile update failed", profileError);
+
+        // The checkbox is the real "new places" preference too, not only the older profile flag.
+        if (emailOptIn && !isHospitalSignup) {
+          const prefs = supabase as unknown as {
+            from: (t: string) => { upsert: (row: Record<string, unknown>, opts: { onConflict: string }) => PromiseLike<{ error: unknown }> };
+          };
+          const { error: prefError } = await prefs
+            .from("email_preferences")
+            .upsert({ user_id: data.user.id, openings: true }, { onConflict: "user_id" });
+          if (prefError) console.error("Sign-up email preference save failed", prefError);
+        }
 
         if (isHospitalSignup && hospitalName.trim()) {
           try {
@@ -511,7 +521,7 @@ const Auth = () => {
 
             if (hospitalInsertError || !hospital) {
               console.error("Hospital insert failed:", hospitalInsertError);
-              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+              toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
               return;
             }
 
@@ -530,7 +540,7 @@ const Auth = () => {
 
             if (accountError || !account) {
               console.error("Hospital account insert failed:", accountError);
-              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+              toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
               return;
             }
 
@@ -545,7 +555,7 @@ const Auth = () => {
 
             if (memberError) {
               console.error("Hospital member insert failed:", memberError);
-              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+              toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
               return;
             }
 
@@ -556,7 +566,7 @@ const Auth = () => {
               .eq("id", data.user.id);
           } catch (hospitalFlowError) {
             console.error("Hospital signup flow failed:", hospitalFlowError);
-            toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+            toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
             return;
           }
         }
@@ -579,13 +589,13 @@ const Auth = () => {
             .update({ dashboard_tutorial_complete: convertedFromGuest })
             .eq("id", userId);
           // Student accounts: send verification email but allow immediate use
-          await sendVerificationEmail(
+          const outcome = await sendVerificationEmail({
             userId,
-            validatedData.email,
-            validatedData.fullName || "User"
-          );
-          toast.success("Account created. We also emailed you a link to confirm your address.");
-          const checkEmailUrl = `/check-email?email=${encodeURIComponent(validatedData.email)}&uid=${encodeURIComponent(userId)}&name=${encodeURIComponent(validatedData.fullName || "User")}${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`;
+            email: validatedData.email,
+            fullName: validatedData.fullName || "User",
+          });
+          toast.success(signupEmailCopy(outcome));
+          const checkEmailUrl = `/check-email?email=${encodeURIComponent(validatedData.email)}&uid=${encodeURIComponent(userId)}&name=${encodeURIComponent(validatedData.fullName || "User")}&status=${outcome}${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`;
           navigate(checkEmailUrl);
         }
       }
@@ -689,7 +699,7 @@ const Auth = () => {
         const errorMsg = error instanceof Error ? error.message.toLowerCase() : "";
 
         if (errorMsg.includes('invalid login credentials') || errorMsg.includes('invalid_credentials')) {
-          setAuthError("Incorrect email or password. Try again or reset your password.");
+          setAuthError(SIGN_IN_FAILED_COPY);
         } else if (errorMsg.includes('rate') || errorMsg.includes('too many')) {
           setAuthError("Too many login attempts. Wait a minute, then try again.");
         } else if (errorMsg.includes('email not confirmed')) {
@@ -724,8 +734,13 @@ const Auth = () => {
         body: { email: emailCheck.data, origin: window.location.origin },
       });
 
-      if (error) throw error;
-      if (data.error) throw new Error(data.error);
+      const failure = error ?? (data?.error ? new Error(data.error) : null);
+      const outcome = resetOutcome(data, failure);
+      if (outcome === "paused") {
+        setResetPaused(true);
+        return;
+      }
+      if (outcome === "failed") throw failure ?? new Error("reset failed");
 
       setResetEmailSent(true);
       toast.success("If an account exists, a password reset email will be sent.");
@@ -783,13 +798,22 @@ const Auth = () => {
           onClick={() => {
             setShowForgotPassword(false);
             setResetEmailSent(false);
+            setResetPaused(false);
             trackAuthViewed({ mode });
           }}
           className="mb-6 inline-flex items-center gap-1.5 rounded-md text-ui text-muted-foreground transition-[color] duration-150 hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to sign in
         </button>
-        {resetEmailSent ? (
+        {resetPaused ? (
+          <div>
+            <h1 className="font-display text-h2 font-medium text-foreground">Reset by email is paused</h1>
+            <p className="mt-2 text-ui text-muted-foreground">{RESET_PAUSED_COPY}</p>
+            <Button asChild className="mt-6 w-full">
+              <Link to="/contact">Contact us</Link>
+            </Button>
+          </div>
+        ) : resetEmailSent ? (
           <div>
             <AuthStatusIcon>
               <MailCheck className="h-6 w-6" aria-hidden />
@@ -874,6 +898,11 @@ const Auth = () => {
             ? "Save places you want to call and keep your hours somewhere safer than your notes app."
             : "Your saved places and hours are where you left them."}
         </p>
+        {idleNotice && !isSignup && (
+          <p className="inset-text mt-4 text-ui text-foreground" role="status">
+            You were signed out after a long time away. Your work was saved.
+          </p>
+        )}
       </div>
 
       <Tabs value={mode} onValueChange={(v) => changeMode(v as AuthMode)} className="w-full">

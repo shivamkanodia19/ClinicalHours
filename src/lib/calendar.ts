@@ -59,6 +59,15 @@ export function generateIcsContent(event: CalendarEvent): string {
     icsLines.push(`URL:${event.url}`);
   }
 
+  // Alert at the event time, so the calendar app nudges them without us sending anything.
+  icsLines.push(
+    "BEGIN:VALARM",
+    "ACTION:DISPLAY",
+    `DESCRIPTION:${escapeIcs(event.title)}`,
+    "TRIGGER:PT0S",
+    "END:VALARM",
+  );
+
   icsLines.push("END:VEVENT", "END:VCALENDAR");
 
   return icsLines.join("\r\n");

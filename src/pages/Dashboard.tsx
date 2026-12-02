@@ -69,7 +69,6 @@ const Dashboard = () => {
             savedCount={savedCount}
             totalHours={data.totalHours}
             journalCount={journalCount}
-            onDismiss={signedIn && !data.profile.dashboardTutorialComplete ? () => void data.markTutorialComplete() : undefined}
           />
         </div>
       )}

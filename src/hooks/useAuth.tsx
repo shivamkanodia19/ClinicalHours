@@ -4,9 +4,13 @@ import { User, Session } from "@supabase/supabase-js";
 import { logAuthEvent } from "@/lib/auditLogger";
 import { exchangeTokenForCookie, logout as logoutCookie, restoreSessionFromCookie } from "@/lib/authCookie";
 import { markGuestTutorialPending } from "@/lib/dashboardTutorial";
+import { clearUserDeviceKeys } from "@/lib/deviceKeys";
 
-// Session timeout: 30 minutes of inactivity
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+// Session timeout: 12 hours of inactivity
+const SESSION_TIMEOUT_MS = 12 * 60 * 60 * 1000;
+
+/** sessionStorage flag set when we sign someone out for being away; the sign-in page explains it once. */
+export const IDLE_SIGNOUT_FLAG = "clinicalhours_idle_signout";
 
 // Store CSRF token in memory (not localStorage to prevent XSS)
 let csrfToken: string | null = null;
@@ -182,6 +186,12 @@ function useProvideAuth(): AuthContextValue {
       if (timeSinceActivity > SESSION_TIMEOUT_MS && currentSession) {
         // Log auth event (fire and forget)
         void logAuthEvent("logout", { reason: "session_timeout" });
+        try {
+          sessionStorage.setItem(IDLE_SIGNOUT_FLAG, "1");
+        } catch {
+          /* storage unavailable */
+        }
+        clearUserDeviceKeys(currentSession.user?.id);
         await supabase.auth.signOut();
         setSession(null);
         setUser(null);
@@ -411,6 +421,8 @@ function useProvideAuth(): AuthContextValue {
     void logAuthEvent("logout");
     // Clear "remember me" preference on explicit logout
     setRememberMePreference(false);
+    // Forget this account's cached goal and application year so the next person on this computer starts clean.
+    clearUserDeviceKeys(user?.id);
     // Clear guest mode on logout
     setGuestModePreference(false);
     setIsGuest(false);

@@ -68,11 +68,14 @@ export function FirstRunFlow() {
     }
   }, [settled, canEdit, isLoading, isError, profile, pathname, search, update, user?.created_at, userId]);
 
-  const onComplete = (status: OnboardingFlag, step: number) => {
+  const onComplete = (status: OnboardingFlag, step: number, allVisited: boolean) => {
     setOpen(false);
+    // The device flag only stops the dialog from reopening by itself. Setup counts as done on the account only when
+    // the student finished or looked at every step; a quick close leaves the dashboard card and the strip in place.
     if (userId) writeOnboardingFlag(userId, status);
     // Refetch so the dashboard checklist and Settings read what onboarding just saved.
-    void update({ onboarding_complete: true }).then(() => qc.invalidateQueries({ queryKey: profileQueryKey(userId) }));
+    const finished = status === "done" || allVisited;
+    void (finished ? update({ onboarding_complete: true }) : Promise.resolve(true)).then(() => qc.invalidateQueries({ queryKey: profileQueryKey(userId) }));
     trackFeature("onboarding", status === "done" ? "completed" : "skipped", { step });
     if (status === "done") toast.success("You're set. Tip: the ? button at the top replays the tour.");
   };
