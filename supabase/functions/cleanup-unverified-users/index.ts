@@ -76,6 +76,15 @@ const handler = async (req: Request): Promise<Response> => {
         }
       }
 
+      // Never delete Google sign-ins (provider-verified) or anyone who has actually used the site.
+      const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(profile.id);
+      const meta = authUser?.user?.app_metadata;
+      const providers = [meta?.provider, ...((meta?.providers as string[] | undefined) ?? [])];
+      if (!authUser?.user || providers.includes("google") || authUser.user.last_sign_in_at) {
+        console.log(`Skipping user ${profile.id}: Google or active account`);
+        continue;
+      }
+
       // Remove verification tokens first so no stale links remain after cleanup.
       const { error: tokenDeleteError } = await supabaseAdmin
         .from("email_verification_tokens")
