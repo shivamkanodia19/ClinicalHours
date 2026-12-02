@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { trackSignupStarted } from "@/lib/tracking";
+import { OAUTH_PENDING_KEY, trackSignupStarted } from "@/lib/tracking";
 import { logger } from "@/lib/logger";
 
 interface SignInPromptProps {
@@ -52,6 +52,8 @@ export function SignInPrompt({ open, onOpenChange, action = "continue", returnTo
     try {
       // Auth.tsx reads this key after the OAuth round trip.
       sessionStorage.setItem("postAuthRedirect", safeTarget);
+      // Without this flag Auth.tsx emits no signup_completed / login event after the round trip.
+      sessionStorage.setItem(OAUTH_PENDING_KEY, "signup");
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo: `${window.location.origin}/auth` },

@@ -93,6 +93,7 @@ const AnalyticsStudentDetailPage = lazyRetry(() => import("./pages/analytics/Stu
 const AnalyticsAcquisitionPage = lazyRetry(() => import("./pages/analytics/AcquisitionPage"));
 const AnalyticsContentPage = lazyRetry(() => import("./pages/analytics/ContentPage"));
 const AnalyticsRetentionPage = lazyRetry(() => import("./pages/analytics/RetentionPage"));
+const AnalyticsGrowthPage = lazyRetry(() => import("./pages/analytics/GrowthPage"));
 const HospitalAdmin = lazyRetry(() => import("./pages/HospitalAdmin"));
 const Journal = lazyRetry(() => import("./pages/Journal"));
 const Tracker = lazyRetry(() => import("./pages/Tracker"));
@@ -240,6 +241,7 @@ function AppContent() {
                 <Route path="acquisition" element={<AnalyticsAcquisitionPage />} />
                 <Route path="content" element={<AnalyticsContentPage />} />
                 <Route path="retention" element={<AnalyticsRetentionPage />} />
+                <Route path="growth" element={<AnalyticsGrowthPage />} />
                 {/* Legacy paths */}
                 <Route path="reports" element={<Navigate to="/analytics/acquisition" replace />} />
                 <Route path="events" element={<Navigate to="/analytics/content" replace />} />

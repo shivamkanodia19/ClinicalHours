@@ -973,7 +973,7 @@ function PremiumSection() {
         <Card className="bg-card border-border">
           <CardContent className="pt-4 pb-3">
             <p className="text-2xl font-bold tabular-nums">{premiumProfiles.length}</p>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Crown className="h-3 w-3 text-amber-400" />Premium users</p>
+            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Crown className="h-3 w-3 text-amber-400" />Premium accounts (paid, promo and staff)</p>
           </CardContent>
         </Card>
         <Card className="bg-card border-border">
@@ -985,7 +985,7 @@ function PremiumSection() {
         <Card className="bg-card border-border">
           <CardContent className="pt-4 pb-3">
             <p className="text-2xl font-bold tabular-nums">{recentVisitors.length}</p>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users className="h-3 w-3 text-blue-400" />Recent page visitors</p>
+            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users className="h-3 w-3 text-blue-400" />Signed-in visitors to /premium (latest 100 views)</p>
           </CardContent>
         </Card>
       </div>

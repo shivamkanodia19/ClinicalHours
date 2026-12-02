@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { logAuthEvent } from "@/lib/auditLogger";
 import { googleFill } from "@/components/profile/profileLogic";
 import {
+  OAUTH_PENDING_KEY,
   trackAuthViewed,
   trackFeature,
   trackGuestModeEntered,
@@ -30,8 +31,6 @@ import type { AuthField, FieldErrors, HospitalOption } from "@/components/auth/t
 
 type AuthMode = "signin" | "signup";
 
-/** Set before the Google OAuth redirect so the return trip can tell sign-up from sign-in. */
-const OAUTH_PENDING_KEY = "ch_oauth_pending";
 /** A Google user created this recently is treated as a new sign-up. */
 const NEW_USER_WINDOW_MS = 2 * 60 * 1000;
 
