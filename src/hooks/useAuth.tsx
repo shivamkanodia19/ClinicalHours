@@ -191,6 +191,7 @@ function useProvideAuth(): AuthContextValue {
         } catch {
           /* storage unavailable */
         }
+        clearUserDeviceKeys(currentSession.user?.id);
         await supabase.auth.signOut();
         setSession(null);
         setUser(null);
