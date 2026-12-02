@@ -299,6 +299,7 @@ export function OnboardingDialog({ open, profile, onComplete }: OnboardingDialog
                   value={school}
                   onValueChange={setSchool}
                   options={COMMON_UNIVERSITIES}
+                  homeState={stateText}
                   placeholder="Start typing your school"
                   className="h-10"
                   showCustomHint

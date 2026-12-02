@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { TrackerRow } from "@/lib/tracker/rows";
 import {
   dayDiff,
+  checkedOnLabel,
   groupHoursByPlace,
+  nearestOpenings,
   lastCheckedLabel,
   lastShift,
   mergeComingUp,
@@ -184,5 +186,50 @@ describe("pickFirstName", () => {
     expect(pickFirstName("", { full_name: "Sam Lee" })).toBe("Sam");
     expect(pickFirstName(null, { name: "Kai" })).toBe("Kai");
     expect(pickFirstName(undefined, {})).toBeUndefined();
+  });
+});
+
+describe("nearestOpenings", () => {
+  const origin = { lat: 33.4484, lng: -112.074 };
+  const rows = [
+    { slug: "far", distance_miles: 8, application: { status: "rolling" } },
+    { slug: "near", distance_miles: 1, application: { status: "rolling" } },
+    { slug: "nocoords", distance_miles: 0.5, application: { status: "rolling" } },
+  ];
+  const coords = new Map([
+    ["far", { lat: 33.65, lng: -112.12 }],
+    ["near", { lat: 33.45, lng: -112.07 }],
+  ]);
+  it("orders by distance from the explore origin and measures with haversine", () => {
+    const r = nearestOpenings(rows, coords, origin, 3);
+    expect(r.map((x) => x.slug)).toEqual(["near", "far", "nocoords"]);
+    expect(r[0].miles).toBeLessThan(0.5);
+    expect(r[2].miles).toBeNull();
+  });
+  it("keeps the directory order and distance when there is no origin", () => {
+    const r = nearestOpenings(rows, coords, null, 2);
+    expect(r.map((x) => [x.slug, x.miles])).toEqual([["far", 8], ["near", 1]]);
+  });
+});
+
+describe("checkedOnLabel", () => {
+  it("shows the real date, with the year only when it is not this year", () => {
+    expect(checkedOnLabel("2026-12-01", "2026-12-01")).toBe("Checked Dec 1");
+    expect(checkedOnLabel("2026-11-20", "2026-12-01")).toBe("Checked Nov 20");
+    expect(checkedOnLabel("2025-08-02", "2026-12-01", true)).toBe("Checked Aug 2, 2025, may be out of date");
+    expect(checkedOnLabel(null, "2026-12-01")).toBeNull();
+  });
+});
+
+describe("pickSavedPlaces recency", () => {
+  it("prefers places with hours, then the most recently active", () => {
+    const rows = [
+      row({ id: "a", createdAt: "2026-01-01", hours: 0 }),
+      row({ id: "b", createdAt: "2026-02-01", hours: 0 }),
+      row({ id: "c", createdAt: "2026-01-05", hours: 4.5 }),
+      row({ id: "d", createdAt: "2026-03-01", hours: 0 }),
+    ];
+    expect(pickSavedPlaces(rows).map((r) => r.id)).toEqual(["c", "d", "b"]);
+    expect(pickSavedPlaces(rows, Infinity)).toHaveLength(4);
   });
 });

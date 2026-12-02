@@ -48,10 +48,12 @@ interface AutoTextProps {
   maxLength?: number;
   optional?: boolean;
   autoComplete?: string;
+  /** The student's state; school suggestions in it rank first. */
+  homeState?: string | null;
 }
 
 /** Text input that saves ~600ms after the last keystroke, and on blur or unmount. */
-function AutoText({ id, label, value, onSave, validate, options, customHint, usedFor, type = "text", inputMode, placeholder, maxLength, optional, autoComplete }: AutoTextProps) {
+function AutoText({ id, label, value, onSave, validate, options, customHint, usedFor, type = "text", inputMode, placeholder, maxLength, optional, autoComplete, homeState }: AutoTextProps) {
   const [text, setText] = useState(value);
   const [error, setError] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
@@ -86,7 +88,7 @@ function AutoText({ id, label, value, onSave, validate, options, customHint, use
 
   useEffect(() => () => flush(), [flush]);
 
-  const suggestions = useMemo(() => (options && focused ? suggestOptions(text, options) : []), [options, focused, text]);
+  const suggestions = useMemo(() => (options && focused ? suggestOptions(text, options, 6, homeState) : []), [options, focused, text, homeState]);
   const noMatch = !!options && !!customHint && focused && suggestions.length === 0 && isCustomValue(text, options);
   useEffect(() => {
     if (!noMatch) return;
@@ -378,7 +380,7 @@ export function ProfileEditor() {
         <div className="grid gap-3 sm:grid-cols-2">
           <AutoText id="pf-name" label="Full name" value={profile.full_name === "Anonymous User" ? "" : profile.full_name ?? ""} validate={validators.name} onSave={(v) => void commit("full_name", { full_name: v })} maxLength={100} autoComplete="name" />
           <AutoText id="pf-phone" label="Phone" optional usedFor={HOSPITAL_ONLY_PAYOFF} type="tel" inputMode="tel" value={profile.phone ?? ""} validate={validators.phone} onSave={(v) => void commit("phone", { phone: v })} maxLength={20} autoComplete="tel" />
-          <AutoText id="pf-school" label="School" value={profile.university ?? ""} options={COMMON_UNIVERSITIES} customHint placeholder="Start typing your school" onSave={(v) => void commit("university", { university: v })} maxLength={150} />
+          <AutoText id="pf-school" label="School" value={profile.university ?? ""} options={COMMON_UNIVERSITIES} homeState={profile.state} customHint placeholder="Start typing your school" onSave={(v) => void commit("university", { university: v })} maxLength={150} />
           {askYear && (
             <AutoText id="pf-major" label="Major" value={profile.major ?? ""} options={COMMON_MAJORS} customHint placeholder="Start typing your major" onSave={(v) => void commit("major", { major: v })} maxLength={100} />
           )}
