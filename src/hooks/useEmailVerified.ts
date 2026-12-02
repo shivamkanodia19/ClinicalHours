@@ -25,7 +25,8 @@ export function useEmailVerified() {
       setLoading(false);
       return;
     }
-    if (verifiedByProvider(user)) {
+    // Provider-verified or confirmed by Supabase Auth: never ask for a confirmation again.
+    if (verifiedByProvider(user) || user.email_confirmed_at) {
       setEmailVerified(true);
       setLoading(false);
       return;

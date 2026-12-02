@@ -45,3 +45,24 @@ export function isPrefOn(prefs: EmailPrefs, key: EmailPrefKey): boolean {
 export function keyNeedsCity(key: EmailPrefKey, city: string | null | undefined): boolean {
   return (key === "openings" || key === "weekly_digest") && !(city ?? "").trim();
 }
+
+export const PAUSED_BANNER = "Email sending is paused right now. Your choices are saved for when it's on.";
+
+/**
+ * The row to save for "Turn all on" / "Turn all off". Keys that need a city stay as they are when
+ * turning on without one, so we never switch on an email we cannot fill.
+ */
+export function bulkEmailPrefs(prev: EmailPrefs, value: boolean, city: string | null | undefined): EmailPrefs {
+  const shown = displayedPrefs(prev);
+  const next: EmailPrefs = { ...shown, unsubscribed_all: false };
+  for (const k of EMAIL_PREF_KEYS) {
+    next[k] = value && keyNeedsCity(k, city) ? shown[k] : value;
+  }
+  return next;
+}
+
+/** True when every switch already shows the given state. */
+export function allPrefsAre(prefs: EmailPrefs, value: boolean): boolean {
+  const shown = displayedPrefs(prefs);
+  return EMAIL_PREF_KEYS.every((k) => shown[k] === value);
+}

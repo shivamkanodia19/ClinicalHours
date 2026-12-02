@@ -507,7 +507,7 @@ const Opportunities = () => {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p className="text-ui text-muted-foreground" aria-live="polite">
               <span className="font-semibold text-foreground tabular-nums">{countLabel}</span>
-              {!loading && results.length > 0 && <span> · {sortLabel}</span>}
+              {!loading && results.length > 0 && sortFrom && nearKind !== "home" && <span> · {sortLabel}</span>}
               {!loading && farLabel && <span> · {farLabel}</span>}
             </p>
             {mapOk && (
