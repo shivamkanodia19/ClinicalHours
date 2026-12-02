@@ -8,29 +8,25 @@ import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { Section, SectionHeading } from "@/components/layout/Section";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { FaqList } from "@/components/seo/SeoParts";
-import { ProductScreenshot } from "@/components/media/ProductScreenshot";
-import { BackgroundHeroVideo, type BackgroundClip } from "@/components/media/BackgroundHeroVideo";
-
-/** Full-bleed hero loop: hospital atrium, color-graded and dimmed at encode time (public/media/old-2.*). */
-const HERO_BACKGROUND: BackgroundClip = { name: "old-2", description: "People crossing a sunlit hospital atrium" };
-import { PRODUCT_SCREENS } from "@/components/media/screens";
 import { useSiteStats } from "@/components/marketing/useSiteStats";
-import { StatusVignette } from "@/components/landing/StatusVignette";
-import { HoursVignette } from "@/components/landing/HoursVignette";
-import { StateMarquee } from "@/components/landing/StateMarquee";
-import { ScrollSteps, type ScrollStep } from "@/components/landing/ScrollSteps";
+import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
+import { BackgroundHeroVideo, type BackgroundClip } from "@/components/media/BackgroundHeroVideo";
+import { SearchDemo } from "@/components/landing/SearchDemo";
+import { Journey, type JourneyStep } from "@/components/landing/Journey";
+import { DrawnRule } from "@/components/landing/demoParts";
 import { hasStoredSession } from "@/components/marketing/storedSession";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SCHEMA_EMAIL, HOME_LAST_UPDATED } from "@/lib/site";
 import { trackOpportunitySearch } from "@/lib/tracking";
 import { MAP_AVAILABLE } from "@/lib/mapbox";
 import { cn } from "@/lib/utils";
-import logoMark from "@/assets/logo.png";
 
 /* ------------------------------------------------------------------------- */
 /* Content                                                                    */
 /* ------------------------------------------------------------------------- */
+
+/** Footage for the hero frame: hospital atrium, color-graded and dimmed at encode time (public/media/old-2.*). */
+const HERO_BACKGROUND: BackgroundClip = { name: "old-2", description: "People crossing a sunlit hospital atrium" };
 
 const POPULAR_SEARCHES = ["Houston, TX", "Los Angeles, CA", "Chicago, IL"];
 
@@ -80,25 +76,39 @@ const FAQS: { q: string; a: string }[] = [
 const STEPS: {
   title: string;
   body: string;
-  screen?: (typeof PRODUCT_SCREENS)[keyof typeof PRODUCT_SCREENS];
-  link: { to: string; label: string };
+  link?: { to: string; label: string };
 }[] = [
   {
-    title: "Search your city",
-    body: "Add your city or ZIP to sort by distance, with application links.",
-    screen: PRODUCT_SCREENS.search,
+    title: "Find it",
+    body: "Search your city. Each status is read from the program's own site.",
     link: { to: "/opportunities", label: "Search opportunities" },
   },
   {
-    title: "Save and apply",
-    body: "Track who you contacted and what they said.",
-    screen: PRODUCT_SCREENS.detail,
-    link: MAP_AVAILABLE ? { to: "/map", label: "Or browse the map" } : { to: "/opportunities", label: "Search opportunities" },
+    title: "Apply",
+    body: "Save it, apply, and set a follow-up date.",
+    link: MAP_AVAILABLE
+      ? { to: "/map", label: "Or browse the map" }
+      : {
+          to: "/volunteer-openings",
+          label: "Hospitals accepting volunteers now",
+        },
   },
   {
-    title: "Log each shift",
-    body: "Dates, hours, a note. Export when you apply.",
+    title: "Hear back",
+    body: "Mark it accepted and keep the orientation date.",
+    link: {
+      to: "/volunteer-openings",
+      label: "Hospitals accepting volunteers now",
+    },
+  },
+  {
+    title: "Log the shift",
+    body: "Date, hours, a note. Your total moves toward your goal.",
     link: { to: "/clinical-hours-tracker", label: "See the hour tracker" },
+  },
+  {
+    title: "Write it down",
+    body: "A line while it's fresh. It's all there when applications open.",
   },
 ];
 
@@ -231,16 +241,20 @@ function HomeSearch({ id }: { id: string }) {
       <p className="mt-3 text-meta leading-6 text-muted-foreground">
         <span className="mr-1">Popular:</span>
         {POPULAR_SEARCHES.map((city, i) => (
-            <Fragment key={city}>
-              {i > 0 && <span aria-hidden="true"> · </span>}
-              <Link
-                to={`/opportunities?q=${encodeURIComponent(city)}`}
-                onClick={() => trackOpportunitySearch(city, Number.NaN, { source: "home_popular" })}
-                className="whitespace-nowrap text-muted-foreground underline decoration-1 underline-offset-[0.16em] transition-colors duration-150 ease-ledger hover:text-foreground"
-              >
-                {city}
-              </Link>
-            </Fragment>
+          <Fragment key={city}>
+            {i > 0 && <span aria-hidden="true"> · </span>}
+            <Link
+              to={`/opportunities?q=${encodeURIComponent(city)}`}
+              onClick={() =>
+                trackOpportunitySearch(city, Number.NaN, {
+                  source: "home_popular",
+                })
+              }
+              className="whitespace-nowrap text-muted-foreground underline decoration-1 underline-offset-[0.16em] transition-colors duration-150 ease-ledger hover:text-foreground"
+            >
+              {city}
+            </Link>
+          </Fragment>
         ))}
       </p>
     </form>
@@ -256,49 +270,38 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
   return (
     <section
       aria-labelledby="hero-title"
-      className="relative isolate flex min-h-[min(100svh,56rem)] items-center overflow-hidden pb-16 pt-[calc(var(--nav-height)+3rem)] md:pb-24 md:pt-[calc(var(--nav-height)+5rem)]"
+      className="pb-8 pt-[calc(var(--nav-height)+0.75rem)] md:pb-24 md:pt-[calc(var(--nav-height)+3rem)]"
     >
-      <BackgroundHeroVideo clip={HERO_BACKGROUND} className="-z-20" />
-      {/* Readability scrim: heavier on the text side and at the bottom; the clip itself is already graded and dimmed. */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.62)_0%,rgba(18,14,12,0.72)_55%,rgba(18,14,12,0.86)_100%)] md:bg-[linear-gradient(90deg,rgba(18,14,12,0.82)_0%,rgba(18,14,12,0.62)_42%,rgba(18,14,12,0.18)_100%),linear-gradient(0deg,rgba(18,14,12,0.55)_0%,rgba(18,14,12,0)_40%)]"
-      />
-      {/* "dark" scopes the dark-theme tokens to the hero so existing components stay legible on video. */}
-      <div className="dark container grid grid-cols-[minmax(0,1fr)] items-center gap-12 lg:grid-cols-12 lg:gap-12">
-        <div className="lg:col-span-7">
-
-          <h1 id="hero-title" className="font-display text-display font-medium text-foreground">
+      <div className="container grid grid-cols-[minmax(0,1fr)] gap-6 md:gap-8 lg:grid-cols-12 lg:items-center lg:gap-x-14 lg:gap-y-0">
+        {/* Footage, framed. Text never sits on it; the example sheet below overlaps its lower edge. */}
+        <div className="relative isolate h-24 overflow-hidden rounded-lg border border-border sm:h-44 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:h-auto lg:min-h-[38rem] lg:self-stretch">
+          <BackgroundHeroVideo clip={HERO_BACKGROUND} />
+        </div>
+        <div className="lg:col-span-6 lg:col-start-1 lg:row-start-1">
+          <h1
+            id="hero-title"
+            className="font-display text-display font-medium text-foreground max-sm:text-[2.25rem] max-sm:leading-[1.08]"
+          >
             Find clinical volunteering near you. Track every hour.
           </h1>
-          <p className="mt-6 max-w-[34rem] text-body-lg text-muted-foreground">
+          <p className="mt-5 max-w-[34rem] text-body-lg text-muted-foreground md:mt-6">
             A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
             hospitals, clinics and hospices, with application links and live volunteer status. For pre-med, pre-PA and
             pre-nursing students.
           </p>
-          <div className="mt-8 max-w-[34rem]">
+          <div className="mt-7 max-w-[34rem] md:mt-8">
             <HomeSearch id="hero" />
           </div>
-
-          <p className="mt-8 text-ui text-muted-foreground">Free. No account needed to search.</p>
-
-          <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <Button asChild variant="secondary">
-              <Link to="/auth?mode=signup">Create a free account</Link>
-            </Button>
-            <Link to="/opportunities?tour=1" className="link text-ui">
-              Take a 30-second tour
-            </Link>
+          <p className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-ui text-muted-foreground">
+            <span>Free. No account needed to search.</span>
             {MAP_AVAILABLE && (
-              <Link to="/map" className="link text-ui">
+              <Link to="/map" className="link">
                 Or browse the map
               </Link>
             )}
-          </div>
+          </p>
         </div>
-        <div className="lg:col-span-5 lg:justify-self-end">
-          <StatusVignette />
-        </div>
+        <SearchDemo className="z-10 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:-ml-10 lg:mb-8 lg:w-[84%] lg:self-end lg:justify-self-start" />
       </div>
     </section>
   );
@@ -310,81 +313,87 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
 
 function AnswerBlock({ count }: { count: number | null }) {
   return (
-    <Section spacing="md" contained aria-labelledby="what-title">
-      <div className="max-w-[44rem]">
+    <Section spacing="sm" contained aria-labelledby="what-title" className="md:py-20">
+      <DrawnRule className="mb-10 md:mb-14" />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12 lg:gap-x-14">
         <h2
           id="what-title"
-          className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2"
+          className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2 lg:col-span-4"
         >
           What is ClinicalHours?
         </h2>
-        <p className="mt-4 text-body-lg text-foreground">
-          ClinicalHours is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics,
-          hospices and EMT programs across the United States, shows how to apply to volunteer, and lets you log your
-          clinical hours and journal entries in one place for your AMCAS or CASPA application.
-        </p>
-        <p className="mt-4 text-body text-muted-foreground">
-          <strong className="font-semibold text-foreground">Clinical hours</strong> are time you spend in a healthcare
-          setting around patients, such as volunteering, scribing, EMT or CNA work, or shadowing.
-        </p>
-        <ul className="mt-6 list-disc space-y-1 pl-5 text-body text-foreground marker:text-muted-foreground">
-          <li>
-            {count ? <span className="tabular-nums">{fmt(count)} listings</span> : "Listings"} in 50 states and DC
-          </li>
-          <li>Free to search, save and log hours</li>
-          <li>Optional Premium adds AI writing tools</li>
-        </ul>
+        <div className="max-w-[44rem] lg:col-span-7 lg:col-start-6">
+          <p className="text-body-lg text-foreground">
+            ClinicalHours is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics,
+            hospices and EMT programs across the United States, shows how to apply to volunteer, and lets you log your
+            clinical hours and journal entries in one place for your AMCAS or CASPA application.
+          </p>
+          <p className="mt-4 text-body text-muted-foreground">
+            <strong className="font-semibold text-foreground">Clinical hours</strong> are time you spend in a healthcare
+            setting around patients, such as volunteering, scribing, EMT or CNA work, or shadowing.
+          </p>
+          <ul className="mt-6 list-disc space-y-1 pl-5 text-body text-foreground marker:text-muted-foreground">
+            <li>
+              {count ? <span className="tabular-nums">{fmt(count)} listings</span> : "Listings"} in 50 states and DC
+            </li>
+            <li>Free to search, save and log hours</li>
+            <li>Optional Premium adds AI writing tools</li>
+          </ul>
+        </div>
       </div>
     </Section>
   );
 }
-
 /* ------------------------------------------------------------------------- */
 /* How it works: numbered process list                                        */
 /* ------------------------------------------------------------------------- */
 
 function HowItWorks() {
   const mdPath = usesAmcas(usePath());
-  const steps: ScrollStep[] = STEPS.map((step, i) => ({
+  const steps: JourneyStep[] = STEPS.map((step, i) => ({
     title: step.title,
     body: step.body,
     extra: (
       <>
-        <p className="mt-3 text-ui">
-          <Link to={step.link.to} className="link">
-            {step.link.label}
-          </Link>
-        </p>
+        {step.link && (
+          <p className="mt-3 text-ui">
+            <Link to={step.link.to} className="link">
+              {step.link.label}
+            </Link>
+          </p>
+        )}
         {i === STEPS.length - 1 && mdPath && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-ui text-muted-foreground">
-            <span>
-              Need a first draft of your 700-character descriptions?{" "}
-              <Link to="/amcas" className="link">
-                Try the AMCAS writer
-              </Link>
-            </span>
-            <Badge variant="premium">Premium</Badge>
-          </div>
+          <p className="mt-3 text-ui text-muted-foreground">
+            Need a first draft of your 700-character descriptions?{" "}
+            <Link to="/amcas" className="link">
+              Try the AMCAS writer
+            </Link>{" "}
+            (Premium)
+          </p>
         )}
       </>
     ),
-    visual: step.screen ? <ProductScreenshot screen={step.screen} /> : <HoursVignette className="max-w-md" />,
   }));
   return (
-    <Section spacing="md" contained divider aria-labelledby="how-title">
-      <SectionHeading id="how-title" title="How it works" />
-      <ScrollSteps steps={steps} />
+    <Section spacing="md" contained aria-labelledby="how-title">
+      <DrawnRule className="mb-10 md:mb-14" />
+      <SectionHeading
+        id="how-title"
+        title="One listing, start to finish"
+        description="Follow one example from search to your application."
+      />
+      <Journey steps={steps} />
     </Section>
   );
 }
-
 /* ------------------------------------------------------------------------- */
 /* Browse by state: a slow row of links                                       */
 /* ------------------------------------------------------------------------- */
 
 function BrowseByState() {
   return (
-    <Section spacing="md" contained divider aria-labelledby="states-title" className="overflow-hidden">
+    <Section spacing="md" contained aria-labelledby="states-title">
+      <DrawnRule className="mb-10 md:mb-14" />
       <SectionHeading
         id="states-title"
         title="Start with your state"
@@ -395,11 +404,24 @@ function BrowseByState() {
           </Link>
         }
       />
-      <StateMarquee />
+      <ul className="grid grid-cols-2 gap-x-8 sm:grid-cols-3 lg:grid-cols-4 lg:gap-x-12">
+        {TOP_STATES.map((s) => (
+          <li key={s.slug} className="border-t border-border">
+            <Link
+              to={stateHref(s)}
+              className="group flex items-baseline justify-between gap-3 py-3.5 text-body font-medium text-foreground transition-colors duration-150 ease-ledger hover:text-primary"
+            >
+              <span className="transition-transform duration-200 ease-ledger group-hover:translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0">
+                {s.name}
+              </span>
+              <span className="font-mono text-meta text-muted-foreground">{s.abbr}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }
-
 /* ------------------------------------------------------------------------- */
 /* FAQ: plain disclosure list                                                 */
 /* ------------------------------------------------------------------------- */
@@ -444,19 +466,8 @@ function Faq() {
 
 function ClosingBand() {
   return (
-    <Section spacing="md" tone="sunken" aria-labelledby="proof-title" className="overflow-hidden border-t border-border">
-      {/* The logo swirl, used once on this page: large, faint, cropped at the right edge. */}
-      <img
-        src={logoMark}
-        alt=""
-        aria-hidden="true"
-        width={512}
-        height={512}
-        loading="lazy"
-        decoding="async"
-        className="pointer-events-none absolute -right-24 top-1/2 hidden h-96 w-96 -translate-y-1/2 select-none object-contain opacity-[0.08] md:block"
-      />
-      <div className="container relative">
+    <Section spacing="md" tone="sunken" aria-labelledby="proof-title" className="border-t border-border">
+      <div className="container">
         <div className="max-w-[40rem]">
           <h2
             id="proof-title"
