@@ -712,7 +712,8 @@ export type FeatureName =
   | "reminder"
   | "map"
   | "school"
-  | "dashboard";
+  | "dashboard"
+  | "feedback";
 
 /**
  * Product action in a student feature, e.g. trackFeature("journal", "entry_created", { words: 120 }).
