@@ -32,6 +32,7 @@ import { Switch } from "@/components/ui/switch";
 import { logger } from "@/lib/logger";
 import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { EmailPreferences } from "@/components/profile/EmailPreferences";
 
 const Settings = () => {
   const { startTour } = useProductTour();
@@ -266,30 +267,7 @@ const Settings = () => {
                   <h2 className="font-sans text-h3 font-semibold text-foreground">Emails</h2>
                   <p className="mt-1 text-ui text-muted-foreground">Pick what we email you about. Changes save right away.</p>
                 </header>
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-4 border-y border-border py-4">
-                    <div className="space-y-1">
-                      <Label htmlFor="email-opt-in-toggle" className="text-ui font-medium">
-                        New places near you
-                      </Label>
-                      <p className="text-meta text-muted-foreground">An email when we add hospitals or clinics near you, plus the odd note about new features.</p>
-                    </div>
-                    <Switch
-                      id="email-opt-in-toggle"
-                      checked={!!studentProfile?.email_opt_in}
-                      disabled={!studentProfile}
-                      onCheckedChange={async (checked) => {
-                        if (await updateProfile({ email_opt_in: checked })) {
-                          trackFeature("profile", "field_saved", { field: "email_opt_in" });
-                          toast.success(checked ? "You'll get these emails." : "Those emails are off.");
-                        }
-                      }}
-                    />
-                  </div>
-                  <p className="text-meta text-muted-foreground">
-                    We always send account emails: verification links, password resets and updates on applications you sent.
-                  </p>
-                </div>
+                <EmailPreferences email={user?.email ?? ""} userId={user?.id ?? ""} fullName={studentProfile?.full_name ?? ""} />
               </section>
             </TabsContent>
 
