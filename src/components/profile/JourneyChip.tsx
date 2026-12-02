@@ -16,6 +16,11 @@ function readDismissed(): boolean {
   }
 }
 
+/** True once the student has dismissed the prompt on this browser. */
+export function isJourneyChipDismissed(): boolean {
+  return readDismissed();
+}
+
 /** Optional, dismissible "When are you applying?" prompt for the dashboard. Never a gate. */
 export function JourneyChip({ className }: { className?: string }) {
   const { profile, canEdit, isLoading, update } = useStudentProfile();

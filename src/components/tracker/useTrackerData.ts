@@ -7,11 +7,14 @@ import { trackFeature } from "@/lib/tracking";
 import { mergeRows, type CustomInput, type SavedInput, type TrackerRow } from "@/lib/tracker/rows";
 import { toDbPatch, type EditableField } from "@/lib/tracker/patch";
 import type { ImportRow } from "@/lib/tracker/csv";
+import { hoursBySite, type HoursEntryLike } from "@/lib/hoursMatching";
+import { displayName } from "@/components/opportunities/opportunityUtils";
 
 interface TrackerData {
   saved: SavedInput[];
   custom: CustomInput[];
-  hours: Record<string, number>;
+  /** Every logged shift: hours are tied to a site by opportunity_id or, for free text, by normalized name. */
+  entries: HoursEntryLike[];
 }
 
 const SAVED_SELECT =
@@ -32,21 +35,21 @@ export function useTrackerRows() {
       const [savedRes, customRes, hoursRes] = await Promise.all([
         supabase.from("saved_opportunities").select(SAVED_SELECT).eq("user_id", uid).order("created_at", { ascending: false }),
         supabase.from("tracker_items").select("*").eq("user_id", uid).order("created_at", { ascending: false }),
-        supabase.from("experience_entries").select("opportunity_id, hours").eq("user_id", uid).not("opportunity_id", "is", null),
+        supabase.from("experience_entries").select("opportunity_id, hours, custom_organization_name").eq("user_id", uid),
       ]);
       if (savedRes.error) throw savedRes.error;
       if (customRes.error) throw customRes.error;
-      const hours: Record<string, number> = {};
-      for (const e of hoursRes.data ?? []) {
-        if (e.opportunity_id) hours[e.opportunity_id] = Math.round(((hours[e.opportunity_id] ?? 0) + Number(e.hours ?? 0)) * 100) / 100;
-      }
-      return { saved: (savedRes.data ?? []) as unknown as SavedInput[], custom: (customRes.data ?? []) as CustomInput[], hours };
+      return { saved: (savedRes.data ?? []) as unknown as SavedInput[], custom: (customRes.data ?? []) as CustomInput[], entries: (hoursRes.data ?? []) as HoursEntryLike[] };
     },
   });
-  const rows = useMemo(
-    () => (query.data ? mergeRows(query.data.saved, query.data.custom, query.data.hours) : []),
-    [query.data],
-  );
+  const rows = useMemo(() => {
+    if (!query.data) return [];
+    const sites = query.data.saved.map((s) => {
+      const opp = Array.isArray(s.opportunities) ? s.opportunities[0] : s.opportunities;
+      return { opportunityId: s.opportunity_id, names: [opp?.name, opp?.name ? displayName(opp.name) : null] };
+    });
+    return mergeRows(query.data.saved, query.data.custom, hoursBySite(query.data.entries, sites));
+  }, [query.data]);
   return { rows, signedIn, isLoading: signedIn && query.isLoading, isError: query.isError, refetch: query.refetch };
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
@@ -36,6 +37,7 @@ export function mergeSavedSnapshot(
 export function useSavedOpportunities(source: OpportunityViewSource) {
   const { user, isReady } = useAuth();
   const { toast } = useToast();
+  const qc = useQueryClient();
   // Key on the id, not the user object: token refreshes hand back a new object and would refetch mid-click.
   const userId = user?.id ?? null;
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
@@ -109,8 +111,10 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
         trackOpportunitySaved(id, { source });
         toast({ title: "Saved to your tracker", description: "Find it on your dashboard." });
       }
+      // The tracker, dashboard cards and setup checklist read saved places from this cache.
+      void qc.invalidateQueries({ queryKey: ["tracker"] });
     },
-    [user, source, toast],
+    [user, source, toast, qc],
   );
 
   const unsave = useCallback(
@@ -131,8 +135,9 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
       }
       trackOpportunityUnsaved(id, { source });
       toast({ title: "Removed from your tracker" });
+      void qc.invalidateQueries({ queryKey: ["tracker"] });
     },
-    [user, source, toast],
+    [user, source, toast, qc],
   );
 
   // Reads the latest set from a ref so a stale render can't flip the wrong way; save/unsave ignore ids already in flight.

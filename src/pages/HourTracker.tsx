@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, ChevronDown, Copy, Download, FileSpreadsheet, FileText, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -186,6 +187,12 @@ const HourTracker = () => {
   const { user, isGuest, isReady } = useAuth();
   const { isPremium } = usePremiumStatus();
   const { toast } = useToast();
+  const qc = useQueryClient();
+  // Tracker rows (hours per place), dashboard cards and the setup checklist read from these caches.
+  const refreshDerived = () => {
+    void qc.invalidateQueries({ queryKey: ["tracker"] });
+    void qc.invalidateQueries({ queryKey: ["journal"] });
+  };
   const [searchParams, setSearchParams] = useSearchParams();
   const signedIn = !!user && !isGuest;
   const path = usePath();
@@ -402,6 +409,7 @@ const HourTracker = () => {
     });
     toast({ title: isEdit ? "Session updated" : "Hours logged" });
     setEditing(null);
+    refreshDerived();
     await loadLogs();
     await loadCareLevels();
     return true;
@@ -428,6 +436,7 @@ const HourTracker = () => {
       action: "deleted",
     });
     toast({ title: "Session deleted" });
+    refreshDerived();
     await loadLogs();
   };
 
@@ -462,6 +471,7 @@ const HourTracker = () => {
     }
     setReflectFor(null);
     toast({ title: "Reflection saved" });
+    refreshDerived();
     await loadLogs();
   };
 
@@ -589,7 +599,7 @@ const HourTracker = () => {
       editing
         ? {
             activity_type: editing.activity_type,
-            organization: editing.organization_id ? "" : editing.organization,
+            organization: editing.organization,
             opportunity_id: editing.organization_id ?? "",
             session_date: editing.session_date,
             hours: editing.hours,
@@ -968,6 +978,9 @@ const HourTracker = () => {
                           >
                             <span className="block truncate text-ui font-medium text-foreground">{log.organization}</span>
                             <span className="mt-0.5 block text-meta text-muted-foreground">{hourTypeLabel(log.activity_type)}</span>
+                            {(log.notes || log.reflection?.what_happened) && !open && (
+                              <span className="mt-0.5 block truncate text-meta text-foreground/80">{log.notes || log.reflection?.what_happened}</span>
+                            )}
                           </button>
                           <span className="shrink-0 pt-0.5 text-ui font-semibold tabular-nums text-foreground">
                             {formatHours(log.hours)}

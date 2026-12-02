@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { cn } from "@/lib/utils";
 import { CARE_LEVELS, normalizeCareLevel, type CareLevel } from "@/lib/path";
+import { matchSavedPlace, normalizeOrgName } from "@/lib/hoursMatching";
 import { MAX_SESSION_HOURS, validateSessionDate, validateSessionHours } from "@/lib/hourLogValidation";
 
 export interface HourLogValues {
@@ -42,7 +43,6 @@ interface LogHoursDialogProps {
 }
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
-const CUSTOM = "__custom__";
 
 export function LogHoursDialog({
   open,
@@ -58,10 +58,11 @@ export function LogHoursDialog({
   const uid = useId();
   const editing = !!initial;
   const [type, setType] = useState("clinical_volunteering");
-  const [oppId, setOppId] = useState<string>(CUSTOM);
   const [org, setOrg] = useState("");
+  /** An entry already linked to a place that is no longer saved keeps its link while the name is unchanged. */
+  const linked = useRef<{ id: string; name: string } | null>(null);
   const [date, setDate] = useState(today());
-  const [hours, setHours] = useState("2");
+  const [hours, setHours] = useState("");
   const [supervisor, setSupervisor] = useState("");
   const [department, setDepartment] = useState("");
   const [notes, setNotes] = useState("");
@@ -77,10 +78,13 @@ export function LogHoursDialog({
     if (!open) return;
     const seed = initial ?? prefill ?? null;
     setType(seed?.activity_type || "clinical_volunteering");
-    setOppId(seed?.opportunity_id || (seed ? CUSTOM : trackedOpportunities[0]?.id ?? CUSTOM));
-    setOrg(seed?.organization ?? "");
+    const seededName = seed?.opportunity_id ? trackedOpportunities.find((t) => t.id === seed.opportunity_id)?.name : undefined;
+    const name = seed?.organization || seededName || "";
+    setOrg(name);
+    linked.current = seed?.opportunity_id && name ? { id: seed.opportunity_id, name } : null;
     setDate(initial?.session_date || today());
-    setHours(seed?.hours != null ? String(seed.hours) : "2");
+    // No default: a quick Save must not record an unintended 2-hour shift.
+    setHours(seed?.hours != null ? String(seed.hours) : "");
     setSupervisor(initial?.supervisor_name ?? "");
     setDepartment(initial?.department ?? "");
     setNotes(initial?.notes ?? "");
@@ -94,9 +98,8 @@ export function LogHoursDialog({
   }, [open, initial, prefill]);
 
   const hoursNum = parseFloat(hours);
-  const custom = oppId === CUSTOM;
   const errors = {
-    org: custom && !org.trim() ? "Add the organization name." : "",
+    org: !org.trim() ? "Add the organization name." : "",
     hours: validateSessionHours(hours),
     date: validateSessionDate(date, today()),
   };
@@ -107,12 +110,14 @@ export function LogHoursDialog({
     setTouched(true);
     if (!valid || saving) return;
     setSaving(true);
-    const trackedName = trackedOpportunities.find((t) => t.id === oppId)?.name ?? "";
+    // Link by id when the name is a saved place (picked or typed); anything else stays free text.
+    const keptLink = linked.current && normalizeOrgName(linked.current.name) === normalizeOrgName(org) ? linked.current.id : "";
+    const match = matchSavedPlace(org, trackedOpportunities);
     const ok = await onSubmit(
       {
         activity_type: type,
-        organization: custom ? org.trim() : trackedName,
-        opportunity_id: custom ? "" : oppId,
+        organization: org.trim(),
+        opportunity_id: match?.id ?? keptLink,
         session_date: date,
         hours: Math.round(hoursNum * 100) / 100,
         supervisor_name: supervisor.trim(),
@@ -191,41 +196,43 @@ export function LogHoursDialog({
                 <p className="mt-1.5 text-xs text-muted-foreground">PCE is hands-on care (EMT, CNA, MA). HCE is scribing, shadowing and similar.</p>
               </div>
             )}
-            {trackedOpportunities.length > 0 ? (
-              <div>
-                <Label htmlFor={`${uid}-opp`}>Where</Label>
-                <Select value={oppId} onValueChange={setOppId}>
-                  <SelectTrigger id={`${uid}-opp`} className="mt-1.5">
-                    <SelectValue placeholder="Choose a saved opportunity" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {trackedOpportunities.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value={CUSTOM}>Somewhere else…</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-            {custom && (
-              <div className={cn(trackedOpportunities.length > 0 && "sm:col-span-2")}>
-                <Label htmlFor={`${uid}-org`}>Organization</Label>
-                <Input
-                  id={`${uid}-org`}
-                  className="mt-1.5"
-                  placeholder="e.g. Houston Methodist"
-                  value={org}
-                  maxLength={150}
-                  onChange={(e) => setOrg(e.target.value)}
-                  onBlur={() => blur("org")}
-                  aria-invalid={show("org")}
-                  aria-describedby={show("org") ? `${uid}-org-err` : undefined}
-                />
-                {fieldError("org", `${uid}-org-err`)}
-              </div>
-            )}
+            <div className="sm:col-span-2">
+              <Label htmlFor={`${uid}-org`}>Organization</Label>
+              <Input
+                id={`${uid}-org`}
+                className="mt-1.5"
+                placeholder={trackedOpportunities.length > 0 ? "Pick a saved place or type a name" : "e.g. Houston Methodist"}
+                value={org}
+                maxLength={150}
+                list={trackedOpportunities.length > 0 ? `${uid}-places` : undefined}
+                autoComplete="off"
+                onChange={(e) => setOrg(e.target.value)}
+                onBlur={() => blur("org")}
+                aria-invalid={show("org")}
+                aria-describedby={show("org") ? `${uid}-org-err` : undefined}
+              />
+              {trackedOpportunities.length > 0 && (
+                <datalist id={`${uid}-places`}>
+                  {trackedOpportunities.map((t) => (
+                    <option key={t.id} value={t.name} />
+                  ))}
+                </datalist>
+              )}
+              {fieldError("org", `${uid}-org-err`)}
+              {trackedOpportunities.length > 0 && !org.trim() && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Your saved places">
+                  <span className="text-meta text-muted-foreground">Saved places:</span>
+                  {trackedOpportunities.slice(0, 4).map((t) => (
+                    <Button key={t.id} type="button" variant="outline" size="sm" className="h-7 max-w-full truncate px-2.5 text-meta" onClick={() => setOrg(t.name)}>
+                      {t.name}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {matchSavedPlace(org, trackedOpportunities) && (
+                <p className="mt-1.5 text-xs text-muted-foreground">Counts toward this place on your tracker.</p>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
@@ -237,6 +244,14 @@ export function LogHoursDialog({
                 className="mt-1.5"
                 value={date}
                 max={today()}
+                onClick={(e) => {
+                  // The browser's own calendar icon sits inside the field; let a click anywhere on it open the picker too.
+                  try {
+                    e.currentTarget.showPicker?.();
+                  } catch {
+                    /* needs a user gesture or is unsupported: typing still works */
+                  }
+                }}
                 onChange={(e) => setDate(e.target.value)}
                 onBlur={() => blur("date")}
                 aria-invalid={show("date")}
@@ -255,6 +270,7 @@ export function LogHoursDialog({
                 max={MAX_SESSION_HOURS}
                 className="mt-1.5 tabular-nums"
                 value={hours}
+                placeholder="e.g. 4"
                 onChange={(e) => setHours(e.target.value)}
                 onBlur={() => blur("hours")}
                 aria-invalid={show("hours")}
@@ -328,7 +344,7 @@ export function LogHoursDialog({
 
           {touched && !valid && (
             <p className="text-sm text-destructive" role="alert">
-              Fix the highlighted fields above, then save again.
+              {[errors.org, errors.date, errors.hours].filter(Boolean)[0]}
             </p>
           )}
 
