@@ -1,4 +1,5 @@
 /** Pure helpers for the student profile, journey chip, benchmark and application kit. */
+import { asksApplicationYear, normalizePath } from "@/lib/path";
 
 export type JourneyStage = "exploring" | "building" | "applying" | "accepted";
 
@@ -90,6 +91,7 @@ export interface ProfileLike {
   resume_url?: string | null;
   application_cycle?: number | null;
   journey_stage?: string | null;
+  pre_med_track?: string | null;
 }
 
 const filled = (v: unknown): boolean => (typeof v === "number" ? true : typeof v === "string" && v.trim() !== "");
@@ -107,7 +109,8 @@ export interface FieldStatus {
 
 /** Fields that count toward the meter. Phone and LinkedIn are optional extras, weighted like the rest. */
 export function profileFields(p: ProfileLike): FieldStatus[] {
-  return [
+  const hs = !asksApplicationYear(normalizePath(p.pre_med_track));
+  const all: FieldStatus[] = [
     { key: "full_name", label: "Name", done: isRealName(p.full_name) },
     { key: "university", label: "School", done: filled(p.university) },
     { key: "graduation_year", label: "Graduation year", done: filled(p.graduation_year) },
@@ -117,6 +120,8 @@ export function profileFields(p: ProfileLike): FieldStatus[] {
     { key: "resume_url", label: "Resume", done: filled(p.resume_url) },
     { key: "linkedin_url", label: "LinkedIn", done: filled(p.linkedin_url) },
   ];
+  // High schoolers have no application year or major to give yet.
+  return hs ? all.filter((f) => f.key !== "application_cycle" && f.key !== "major") : all;
 }
 
 export function completenessPercent(p: ProfileLike): number {
@@ -137,7 +142,7 @@ export function profileUnlocks(p: ProfileLike & { gpa?: number | null }): Unlock
   const f = Object.fromEntries(profileFields(p).map((x) => [x.key, x.done]));
   const location = !!f.location;
   const school = !!f.university;
-  return [
+  const unlocks: Unlock[] = [
     { feature: "Openings near you", needs: "City and state, or school", done: location || school },
     { feature: "Class benchmark", needs: "Graduation year", done: !!f.graduation_year },
     { feature: "Pace to your cycle", needs: "Application year", done: !!f.application_cycle },
@@ -152,6 +157,7 @@ export function profileUnlocks(p: ProfileLike & { gpa?: number | null }): Unlock
       done: [p.phone, p.linkedin_url, p.resume_url, p.major, p.gpa].some(filled),
     },
   ];
+  return asksApplicationYear(normalizePath(p.pre_med_track)) ? unlocks : unlocks.filter((u) => u.feature !== "Pace to your cycle");
 }
 
 // ---------------------------------------------------------------------------

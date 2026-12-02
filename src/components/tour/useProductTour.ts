@@ -7,6 +7,8 @@ import { logger } from "@/lib/logger";
 import { trackFeature } from "@/lib/tracking";
 import { profileQueryKey, type StudentProfile } from "@/components/profile/useStudentProfile";
 import { buildTourSteps } from "./tourSteps";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import { readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag, type TourSource, type TourStatus } from "./tourLogic";
 
 /**
@@ -30,6 +32,7 @@ export function isTourRunning(): boolean {
 const REPLAY_SOURCES: TourSource[] = ["help_menu", "account_menu", "settings"];
 
 export function useProductTour() {
+  const applicationName = applicationSystem(usePath()).name;
   const { user, isGuest } = useAuth();
   const qc = useQueryClient();
   const userId = user?.id;
@@ -76,7 +79,7 @@ export function useProductTour() {
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       const isMobile = !(window.matchMedia?.("(min-width: 1024px)").matches ?? true);
       const isTouch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-      const steps = buildTourSteps({ isMobile, isTouch });
+      const steps = buildTourSteps({ isMobile, isTouch, applicationName });
       let lastSeen = 0;
 
       const drv: Driver = driverFn({
@@ -132,7 +135,7 @@ export function useProductTour() {
       if (REPLAY_SOURCES.includes(source)) trackFeature("tour", "tour_replayed", { source });
       drv.drive();
     },
-    [markDone],
+    [markDone, applicationName],
   );
 
   return { startTour, isDone, markDone, stopTour };
