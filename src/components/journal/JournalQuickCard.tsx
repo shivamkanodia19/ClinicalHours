@@ -4,6 +4,8 @@ import { ArrowRight, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDisplayDate, todayISO } from "@/lib/journal/dates";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import { emptyInput, useJournalMutations, useJournalSummary, useJournalUser } from "./useJournal";
 
 /** Dashboard widget: one-line capture plus entry count and last entry date. No props. */
@@ -11,6 +13,7 @@ export function JournalQuickCard() {
   const { userId, isGuest } = useJournalUser();
   const { create } = useJournalMutations();
   const [text, setText] = useState("");
+  const sys = applicationSystem(usePath());
 
   const summary = useJournalSummary();
 
@@ -19,7 +22,7 @@ export function JournalQuickCard() {
       <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm">
         <span className="flex items-center gap-2">
           <BookOpen className="h-4 w-4 text-muted-foreground" aria-hidden />
-          Keep a clinical journal for your AMCAS entries.
+          {sys.named ? `Keep a clinical journal for your ${sys.name} entries.` : "Keep a clinical journal of what you see and learn."}
         </span>
         <Link to="/auth" className="shrink-0 font-medium text-primary hover:underline">
           Sign in

@@ -54,3 +54,13 @@ describe("path", () => {
     ).toEqual({ pce: 15, hce: 2.5, untagged: 4 });
   });
 });
+
+import { usesAmcas } from "./path";
+
+describe("usesAmcas", () => {
+  it("is true for pre-med and for no path yet, false for every other path", () => {
+    expect(usesAmcas("pre_med")).toBe(true);
+    expect(usesAmcas(null)).toBe(true);
+    for (const p of ["pre_pa", "pre_dental", "pre_nursing", "high_school", "other"] as const) expect(usesAmcas(p)).toBe(false);
+  });
+});

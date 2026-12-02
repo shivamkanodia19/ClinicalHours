@@ -19,6 +19,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { toast as sonnerToast } from "sonner";
+import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
+import { shouldOfferTrackerAdd } from "@/lib/hoursMatching";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
@@ -205,6 +208,9 @@ const HourTracker = () => {
   const [trackedOpportunities, setTrackedOpportunities] = useState<Array<{ id: string; name: string }>>([]);
   const [trackedLoaded, setTrackedLoaded] = useState(false);
   const [prefill, setPrefill] = useState<Partial<HourLogValues> | null>(null);
+  const [prefillNote, setPrefillNote] = useState<string | null>(null);
+  const trackerActions = useTrackerActions();
+  const { rows: trackerRows } = useTrackerRows();
   const [logDialogOpen, setLogDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EnrichedLog | null>(null);
   const [deleting, setDeleting] = useState<EnrichedLog | null>(null);
@@ -407,7 +413,19 @@ const HourTracker = () => {
       opportunity_id: v.opportunity_id || null,
       action: isEdit ? "edited" : "created",
     });
-    toast({ title: isEdit ? "Session updated" : "Hours logged" });
+    const orgName = v.organization.trim();
+    if (signedIn && !isEdit && shouldOfferTrackerAdd(orgName, !!v.opportunity_id, trackerRows.map((r) => r.name))) {
+      // One small follow-up for a place that is not on the tracker yet: it adds the student's own tracker row.
+      sonnerToast.success("Hours logged", {
+        duration: 8000,
+        action: {
+          label: `Add ${orgName.length > 28 ? `${orgName.slice(0, 27)}…` : orgName} to your tracker`,
+          onClick: () => void trackerActions.addCustom(orgName).then((ok) => ok && sonnerToast.success("Added to your tracker")),
+        },
+      });
+    } else {
+      toast({ title: isEdit ? "Session updated" : "Hours logged" });
+    }
     setEditing(null);
     refreshDerived();
     await loadLogs();
@@ -571,6 +589,7 @@ const HourTracker = () => {
   const openNew = () => {
     setEditing(null);
     setPrefill(null);
+    setPrefillNote(null);
     setLogDialogOpen(true);
   };
 
@@ -585,7 +604,9 @@ const HourTracker = () => {
       opportunity_id: saved ? last.organization_id! : "",
       organization: saved ? "" : last.organization,
       hours: last.hours,
+      care_level: (last.source === "supabase" && careLevels.get(last.rawId)) || "",
     });
+    setPrefillNote("Copied from your last shift. Date set to today.");
     setLogDialogOpen(true);
   };
 
@@ -686,7 +707,7 @@ const HourTracker = () => {
 
       <PageHeader
         title="Your hours"
-        description="Log a shift the day you do it. By Friday you won't remember who you shadowed or what you did."
+        description="Add a shift when you finish it, while the place and what you did are fresh."
         actions={
           <>
             {all.length > 0 && (
@@ -999,7 +1020,7 @@ const HourTracker = () => {
 
           {!isPremium && (
             <p className="text-meta text-muted-foreground">
-              Premium can draft your AMCAS experience descriptions from these entries.{" "}
+              Premium can draft your {sys.named ? `${sys.name} ` : ""}experience descriptions from these entries.{" "}
               <Link to="/premium" className="link">
                 See what's included
               </Link>
@@ -1015,10 +1036,12 @@ const HourTracker = () => {
           if (!o) {
             setEditing(null);
             setPrefill(null);
+            setPrefillNote(null);
           }
         }}
         initial={editInitial}
         prefill={prefill}
+        prefillNote={prefillNote}
         trackedOpportunities={trackedOpportunities}
         canReflect={isPremium}
         showDepartment={!signedIn}

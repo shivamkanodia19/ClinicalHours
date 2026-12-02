@@ -33,6 +33,8 @@ interface LogHoursDialogProps {
   initial?: Partial<HourLogValues> | null;
   /** Starting values for a NEW session (e.g. "Log hours here", "Duplicate last shift"). Ignored when `initial` is set. */
   prefill?: Partial<HourLogValues> | null;
+  /** One line shown under the form for a new session started from a prefill ("Copied from your last shift..."). */
+  prefillNote?: string | null;
   trackedOpportunities?: Array<{ id: string; name: string }>;
   canReflect?: boolean;
   /** Department is only stored for local (browser) logs. */
@@ -49,6 +51,7 @@ export function LogHoursDialog({
   onOpenChange,
   initial,
   prefill,
+  prefillNote,
   trackedOpportunities = [],
   canReflect,
   showDepartment,
@@ -88,7 +91,7 @@ export function LogHoursDialog({
     setSupervisor(initial?.supervisor_name ?? "");
     setDepartment(initial?.department ?? "");
     setNotes(initial?.notes ?? "");
-    setCareLevel(normalizeCareLevel(initial?.care_level) ?? "");
+    setCareLevel(normalizeCareLevel(seed?.care_level) ?? "");
     setAddReflection(false);
     setTouched(false);
     setBlurred({});
@@ -200,7 +203,7 @@ export function LogHoursDialog({
               <Label htmlFor={`${uid}-org`}>Organization</Label>
               <Input
                 id={`${uid}-org`}
-                className="mt-1.5"
+                className="mt-1.5 pr-9"
                 placeholder={trackedOpportunities.length > 0 ? "Pick a saved place or type a name" : "e.g. Houston Methodist"}
                 value={org}
                 maxLength={150}
@@ -347,6 +350,8 @@ export function LogHoursDialog({
               {[errors.org, errors.date, errors.hours].filter(Boolean)[0]}
             </p>
           )}
+
+          {!editing && prefillNote && <p className="text-meta text-muted-foreground">{prefillNote}</p>}
 
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import { setupFlags, setupProgress, setupSummary } from "./setupChecklist";
 
 interface NextStepCardProps {
@@ -48,6 +50,7 @@ export function NextStepCard({
   onDismiss,
 }: NextStepCardProps) {
   const [hidden, setHidden] = useState(false);
+  const sys = applicationSystem(usePath());
 
   const progress = setupProgress(setupFlags({ hasLocation, savedCount, totalHours, journalCount }));
 
@@ -92,7 +95,7 @@ export function NextStepCard({
         steps.push({
           id: "first-hours",
           title: "Log your first shift",
-          body: "Date, place, hours and a line about what you did. That's what AMCAS asks for later.",
+          body: `Date, place, hours and a line about what you did. That's what ${sys.name} asks for later.`,
           cta: "Log hours",
           href: "/hours?log=1",
           setup: true,
@@ -116,7 +119,7 @@ export function NextStepCard({
       });
     }
     return steps.find((s) => !isDismissed(s.id)) ?? null;
-  }, [isGuest, hasLocation, savedCount, totalHours, journalCount, progress.complete]);
+  }, [isGuest, hasLocation, savedCount, totalHours, journalCount, progress.complete, sys.name]);
 
   if (!step || hidden) return null;
 
