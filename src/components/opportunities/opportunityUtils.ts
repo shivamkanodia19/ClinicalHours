@@ -34,12 +34,15 @@ export function typeBadgeClass(_type?: string | null): string {
   return "text-indigo";
 }
 
-/** "Checked Oct 2026" from a timestamp, or null when we have no date. */
+/**
+ * "Details verified Oct 2026" from the listing's last_verified_at, or null when we have no date. This is the date the
+ * facility's details (address, phone, type) were verified, not the openings status check ("Checked Dec 1").
+ */
 export function formatChecked(date: string | null | undefined): string | null {
   if (!date) return null;
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return null;
-  return `Checked ${d.toLocaleDateString("en-US", { month: "short", year: "numeric" })}`;
+  return `Details verified ${d.toLocaleDateString("en-US", { month: "short", year: "numeric" })}`;
 }
 
 export function ensureHttps(url: string): string {
@@ -70,15 +73,45 @@ const ACRONYMS = ["va", "osu", "usaf", "ucla", "ucsf", "uab", "utmb", "unc", "uv
 const ACRONYM_RE = new RegExp(`\\b(?:${ACRONYMS.join("|")})\\b`, "gi");
 
 /**
- * Display-only cleanup: drop leading "@" / "_" markers, fix ordinal casing ("10Th" -> "10th") and
- * capitalize the first letter ("heart Hospice" -> "Heart Hospice"). Never written back.
+ * Display-only cleanup: drop leading "@" / "_" markers and import row suffixes ("Valle del Sol_502" -> "Valle del Sol"),
+ * fix ordinal casing ("10Th" -> "10th") and capitalize the first letter ("heart Hospice" -> "Heart Hospice").
+ * Never written back.
  */
 export function displayName(name: string | null | undefined): string {
   const cleaned = (name ?? "")
     .replace(/^[@_\s]+/, "")
+    .replace(/(?:_\s*\d+)+\s*$/, "")
+    .replace(/_/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
     .replace(/\b(\d+)(St|Nd|Rd|Th)\b/g, (_, n: string, suf: string) => n + suf.toLowerCase());
   const fixed = cleaned.replace(ACRONYM_RE, (w) => w.toUpperCase());
   return fixed.charAt(0).toUpperCase() + fixed.slice(1);
+}
+
+/** Stable A to Z by the name people read (displayName), so the order matches what is on screen. */
+export function sortByDisplayName<T extends { name: string }>(rows: T[]): T[] {
+  return rows
+    .map((r, i) => ({ r, i, k: displayName(r.name) }))
+    .sort((a, b) => a.k.localeCompare(b.k, "en", { sensitivity: "base", numeric: true }) || a.i - b.i)
+    .map((x) => x.r);
+}
+
+/** Miles past which "nearest first" results are worth flagging as far away. */
+export const FAR_MILES = 50;
+
+/** "Nearest match is 400 mi away." when even the closest result is far; null otherwise. */
+export function farNote(nearestMiles: number | null | undefined): string | null {
+  if (nearestMiles == null || !Number.isFinite(nearestMiles) || nearestMiles <= FAR_MILES) return null;
+  return `Nearest match is ${formatDistance(nearestMiles)} away.`;
+}
+
+/** Text for the count line: exact when known, "Showing first N" when there is more we have not counted. */
+export function resultCountText(i: { shown: number; total: number | null; hasMore: boolean; scope?: string }): string {
+  const scope = i.scope ? ` ${i.scope}` : "";
+  if (i.total != null) return `${i.total.toLocaleString()} ${i.total === 1 ? "place" : "places"}${scope}`;
+  if (i.hasMore) return `Showing first ${i.shown}${scope}`;
+  return `${i.shown} ${i.shown === 1 ? "place" : "places"}${scope}`;
 }
 
 /** A US ZIP typed into the search box ("08540" or "08540-1234"), or null. */

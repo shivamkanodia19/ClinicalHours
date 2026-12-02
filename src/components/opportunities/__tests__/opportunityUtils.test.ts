@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   cleanHours,
   displayName,
+  farNote,
+  formatChecked,
+  resultCountText,
+  sortByDisplayName,
   requirementsBoilerplate,
   formatLocation,
   humanizeDescription,
@@ -132,5 +136,35 @@ describe("requirementsBoilerplate", () => {
     expect(requirementsBoilerplate("hospice")).not.toContain("Most hospital programs");
     expect(requirementsBoilerplate("emt")).toContain("EMT");
     expect(requirementsBoilerplate("hospital")).toContain("Most hospital programs");
+  });
+});
+
+describe("round 4 data trust helpers", () => {
+  it("displayName strips import row suffixes", () => {
+    expect(displayName("Valle del Sol_502")).toBe("Valle del Sol");
+    expect(displayName("Valle del Sol_mesa_334")).toBe("Valle del Sol mesa");
+    expect(displayName("Valle del Sol_ Maryvale_8410")).toBe("Valle del Sol Maryvale");
+    expect(displayName("_Foo Clinic")).toBe("Foo Clinic");
+    expect(displayName("Route 66 Clinic")).toBe("Route 66 Clinic");
+  });
+  it("sortByDisplayName orders by what is shown, stably", () => {
+    const rows = [{ name: "Charter Hospice" }, { name: "_Absolute Hospice" }, { name: "Beta" }];
+    expect(sortByDisplayName(rows).map((r) => r.name)).toEqual(["_Absolute Hospice", "Beta", "Charter Hospice"]);
+  });
+  it("farNote only speaks up past 50 miles", () => {
+    expect(farNote(12)).toBeNull();
+    expect(farNote(50)).toBeNull();
+    expect(farNote(400.4)).toBe("Nearest match is 400 mi away.");
+    expect(farNote(undefined)).toBeNull();
+  });
+  it("resultCountText is exact when known and honest when not", () => {
+    expect(resultCountText({ shown: 24, total: 1234, hasMore: true })).toBe("1,234 places");
+    expect(resultCountText({ shown: 24, total: null, hasMore: true })).toBe("Showing first 24");
+    expect(resultCountText({ shown: 24, total: null, hasMore: true, scope: "within 50 mi of you" })).toBe("Showing first 24 within 50 mi of you");
+    expect(resultCountText({ shown: 1, total: null, hasMore: false })).toBe("1 place");
+  });
+  it("formatChecked labels the verified month as details, not as a status check", () => {
+    expect(formatChecked("2026-11-15T12:00:00Z")).toBe("Details verified Nov 2026");
+    expect(formatChecked(null)).toBeNull();
   });
 });

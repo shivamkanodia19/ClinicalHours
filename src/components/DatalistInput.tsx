@@ -31,6 +31,8 @@ interface DatalistInputProps {
   showCustomHint?: boolean;
   /** Called once per typed value (after a short pause) that matches nothing and has no suggestions. */
   onNoMatch?: (value: string) => void;
+  /** The student's state (name or code); suggestions in that state rank first. */
+  homeState?: string | null;
 }
 
 export function DatalistInput({
@@ -44,9 +46,10 @@ export function DatalistInput({
   allowCustom = true,
   showCustomHint = false,
   onNoMatch,
+  homeState,
 }: DatalistInputProps) {
   const [focused, setFocused] = React.useState(false);
-  const suggestions = React.useMemo(() => (focused ? suggestOptions(value, options) : []), [focused, value, options]);
+  const suggestions = React.useMemo(() => (focused ? suggestOptions(value, options, 6, homeState) : []), [focused, value, options, homeState]);
   const noMatch = suggestions.length === 0 && isCustomValue(value, options);
   const noMatchRef = React.useRef(onNoMatch);
   noMatchRef.current = onNoMatch;
