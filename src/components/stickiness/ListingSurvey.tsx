@@ -1,60 +1,80 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
+import { useSetupSheetBlocking } from "@/components/onboarding/useSetupCard";
 import { useMyReports, useSaveReport } from "@/lib/stickiness/data";
 import {
   SURVEY, SURVEY_PRIVACY, SURVEY_QUESTIONS, answerLabel, nextSurveyQuestion, type SurveyQuestion,
 } from "@/lib/stickiness/logic";
+import { rememberSurveySkip, surveySkipped } from "@/lib/stickiness/storage";
 import { cn } from "@/lib/utils";
-
-const skipKey = (opp: string) => `clinicalhours:survey-skip:${opp}`;
-function wasSkipped(opp: string): boolean {
-  try {
-    return sessionStorage.getItem(skipKey(opp)) === "1";
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Two private questions about a place, one at a time, never blocking. Answers go to listing_reports (owner-only; the ClinicalHours
  * team reads them in the admin area). Hidden for signed-out visitors and until the table exists.
- *  - context "listing": on the listing page. Students also see their earlier answers and can change them.
- *  - context "saved_row": a quiet follow-up on a saved place that is Applied / Accepted / Rejected.
+ *  - context "listing": below "How to apply" on the listing page, never on the first screen. Students also see their earlier answers
+ *    and can change them. It steps aside while the setup card is waiting or up (one prompt at a time).
+ *  - context "saved_row": a quiet follow-up on a saved place that is Applied / Accepted / Rejected, or the toast after logging hours.
+ * Skip is remembered per place for 30 days. `onDone` fires after an answer is saved or the card is skipped (the toast uses it to close).
+ * A failed save keeps every button enabled and offers "Try again".
  */
-export function ListingSurvey({
-  opportunityId,
-  placeName,
-  context,
-  trackerStatus,
-  className,
-}: {
+export function ListingSurvey(props: SurveyProps) {
+  // The toast after logging hours renders outside the router, so only the listing page reads the setup sheet's state.
+  return props.context === "listing" ? <ListingGate {...props} /> : <SurveyBody {...props} blocked={false} />;
+}
+
+interface SurveyProps {
   opportunityId: string;
   placeName: string;
   context: "listing" | "saved_row";
   trackerStatus?: string | null;
   className?: string;
-}) {
+  onDone?: () => void;
+}
+
+function ListingGate(props: SurveyProps) {
+  const blocked = useSetupSheetBlocking();
+  return <SurveyBody {...props} blocked={blocked} />;
+}
+
+function SurveyBody({ opportunityId, placeName, context, trackerStatus, className, onDone, blocked }: SurveyProps & { blocked: boolean }) {
   const { user } = useAuth();
   const { reports, available, isLoading } = useMyReports();
   const save = useSaveReport();
   const [saving, setSaving] = useState(false);
-  const [skipped, setSkipped] = useState(() => wasSkipped(opportunityId));
+  const [skipped, setSkipped] = useState(() => surveySkipped(opportunityId));
   const [changing, setChanging] = useState<SurveyQuestion | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<{ q: SurveyQuestion; value: string } | null>(null);
+  const inFlight = useRef(false);
 
   if (!user || !available || isLoading) return null;
+  if (blocked) return null;
   const mine = reports[opportunityId] ?? {};
   const asking = changing ?? (skipped ? null : nextSurveyQuestion(mine, context, trackerStatus));
   const answered = SURVEY_QUESTIONS.filter((q) => mine[q]);
 
   const answer = async (q: SurveyQuestion, value: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     const ok = await save(opportunityId, q, value);
+    inFlight.current = false;
     setSaving(false);
-    if (ok) setChanging(null);
-    else setFailed(true);
+    if (ok) {
+      setChanging(null);
+      onDone?.();
+    } else setFailed({ q, value });
+  };
+
+  const skip = () => {
+    if (changing) {
+      setChanging(null);
+      return;
+    }
+    rememberSurveySkip(opportunityId);
+    setSkipped(true);
+    onDone?.();
   };
 
   // Follow-up on a saved row stays out of the way: nothing to ask means nothing to show.
@@ -81,26 +101,18 @@ export function ListingSurvey({
                 {o.label}
               </Button>
             ))}
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                if (changing) setChanging(null);
-                else {
-                  try {
-                    sessionStorage.setItem(skipKey(opportunityId), "1");
-                  } catch {
-                    /* private mode: just hide it for now */
-                  }
-                  setSkipped(true);
-                }
-              }}
-            >
+            <Button type="button" size="sm" variant="ghost" onClick={skip}>
               {changing ? "Cancel" : "Skip"}
             </Button>
           </div>
-          {failed && <p className="mt-2 text-meta text-destructive">We couldn't save that. Try again.</p>}
+          {failed && (
+            <p role="alert" className="mt-2 text-meta text-destructive">
+              We couldn't save that.{" "}
+              <button type="button" className="link font-medium" disabled={saving} onClick={() => void answer(failed.q, failed.value)}>
+                Try again
+              </button>
+            </p>
+          )}
         </div>
       ) : (
         <ul className="space-y-1">
@@ -116,6 +128,9 @@ export function ListingSurvey({
         </ul>
       )}
       <p className="mt-3 text-meta text-muted-foreground">{SURVEY_PRIVACY}</p>
+      <p role="status" className="sr-only">
+        {!asking && answered.length > 0 ? "Thanks, noted." : ""}
+      </p>
     </section>
   );
 }

@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
+import { EDIT_GOAL_EVENT, goalNoteForPath, readStoredGoal } from "@/components/dashboard/goals";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CityPrompt } from "@/components/profile/NearbyOpenings";
@@ -26,6 +28,11 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   const [heard, setHeard] = useState<HeardValue>(EMPTY_HEARD);
   const askHeard = !compact && !!profile && !profile.heard_about;
   const closing = useRef(false);
+  const navigate = useNavigate();
+  // The compact card on listing pages starts as one line and opens when tapped.
+  const [expanded, setExpanded] = useState(!compact);
+  // "Goal set to 2,000 hours for Pre-PA. Change": shown right where picking a path changed the goal.
+  const [goalNote, setGoalNote] = useState<string | null>(null);
 
   if (!open || !profile) return null;
 
@@ -42,8 +49,31 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
     const ok = await update({ pre_med_track: key });
     if (!ok) return;
     setPicked((p) => ({ ...p, path: true }));
+    setGoalNote(goalNoteForPath(key, profile.hours_goal ?? readStoredGoal(state.userId)));
     trackFeature("onboarding", "path_selected", { path: key, surface });
   };
+
+  if (compact && !expanded) {
+    return (
+      <section aria-labelledby={headingId} className="flex items-center gap-1 rounded-lg border border-border bg-surface pl-3.5 pr-1 shadow-lg">
+        <button
+          type="button"
+          id={headingId}
+          className="min-w-0 flex-1 truncate py-2.5 text-left text-ui text-foreground"
+          aria-expanded={false}
+          onClick={() => {
+            setExpanded(true);
+            trackFeature("onboarding", "sheet_expanded", { surface });
+          }}
+        >
+          Two quick questions so results fit you · <span className="font-medium text-primary">Answer</span>
+        </button>
+        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" aria-label="Close and skip setup" onClick={() => void finish("skipped")}>
+          <X className="h-4 w-4" aria-hidden />
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -95,6 +125,23 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
                 </Button>
               ))}
             </div>
+            <p role="status" className="min-h-[1rem] text-meta text-muted-foreground">
+              {goalNote && (
+                <>
+                  {goalNote}{" "}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      if (surface === "inline") window.dispatchEvent(new Event(EDIT_GOAL_EVENT));
+                      else navigate("/dashboard#goal");
+                    }}
+                  >
+                    Change
+                  </button>
+                </>
+              )}
+            </p>
           </div>
         )}
         {questions.city && (

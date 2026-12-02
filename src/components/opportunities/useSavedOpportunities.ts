@@ -6,7 +6,8 @@ import { useToast } from "@/hooks/use-toast";
 import { logger } from "@/lib/logger";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { saveToastForOpportunity } from "@/lib/savedAlerts";
-import { insertableRow, isBareSavedRow, offerUndo } from "@/lib/undoRemove";
+import { insertableRow, isBareSavedRow, offerUndo, undoWindowMs } from "@/lib/undoRemove";
+import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import {
   trackOpportunitySaved,
   trackOpportunityUnsaved,
@@ -37,8 +38,9 @@ export function mergeSavedSnapshot(
  * Anonymous visitors get an empty set and `loading=false` immediately.
  * Callers must gate `toggle` behind useAccountGate().ensure first.
  */
-export function useSavedOpportunities(source: OpportunityViewSource) {
+export function useSavedOpportunities(source: OpportunityViewSource, opts: { alwaysUndo?: boolean } = {}) {
   const { user, isReady } = useAuth();
+  const { configured: emailConfigured } = useEmailConfigured();
   const { toast } = useToast();
   const qc = useQueryClient();
   // Key on the id, not the user object: token refreshes hand back a new object and would refetch mid-click.
@@ -113,12 +115,12 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
       if (!error) {
         trackOpportunitySaved(id, { source });
         // "We'll tell you when it opens" only for a place that is not open right now (every new save has the bell on).
-        void saveToastForOpportunity(id).then((t) => toast(t));
+        void saveToastForOpportunity(id, emailConfigured).then((t) => toast(t));
       }
       // The tracker, dashboard cards and setup checklist read saved places from this cache.
       void qc.invalidateQueries({ queryKey: ["tracker"] });
     },
-    [user, source, toast, qc],
+    [user, source, toast, qc, emailConfigured],
   );
 
   const unsave = useCallback(
@@ -142,8 +144,8 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
       trackOpportunityUnsaved(id, { source });
       void qc.invalidateQueries({ queryKey: ["tracker"] });
       const row = (removed?.[0] ?? null) as Record<string, unknown> | null;
-      if (row && !isBareSavedRow(row)) {
-        // The student has work on this row: offer a way back instead of losing it silently.
+      if (row && undoWindowMs(isBareSavedRow(row), !!opts.alwaysUndo) !== null) {
+        // The student has work on this row (or this is the listing page, where Undo is always on offer): a way back, not a silent loss.
         const joined = row.opportunities as { name?: string } | { name?: string }[] | null;
         const rawName = Array.isArray(joined) ? joined[0]?.name : joined?.name;
         offerUndo(`Removed ${rawName ? displayName(rawName) : "this place"}.`, async () => {
@@ -152,12 +154,12 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
           flip(id, true);
           void qc.invalidateQueries({ queryKey: ["tracker"] });
           return true;
-        });
+        }, { duration: undoWindowMs(isBareSavedRow(row), !!opts.alwaysUndo) ?? undefined });
         return;
       }
       toast({ title: "Removed from your tracker" });
     },
-    [user, source, toast, qc],
+    [user, source, toast, qc, opts.alwaysUndo],
   );
 
   // Reads the latest set from a ref so a stale render can't flip the wrong way; save/unsave ignore ids already in flight.

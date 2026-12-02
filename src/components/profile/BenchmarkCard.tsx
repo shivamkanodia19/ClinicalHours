@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { trackFeature } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
 import { getGraduationYears } from "@/lib/data/graduationYears";
@@ -56,6 +57,11 @@ export function BenchmarkCard({ className, totalHours }: { className?: string; /
       <h2 id="bench-h" className="font-sans text-h4 font-semibold text-foreground">Class benchmark</h2>
       {!view ? (
         <p className="text-ui text-muted-foreground">Could not load the benchmark right now.</p>
+      ) : view.kind === "need_year" && !profile?.application_cycle ? (
+        // The application year tile on the hours card already asks a year question. One line pointing at Settings, not a second picker.
+        <p className="text-ui text-muted-foreground">
+          <Link to="/settings" className="link">Set your graduation year in Settings</Link> to see how your hours compare.
+        </p>
       ) : view.kind === "need_year" ? (
         <div className="space-y-1.5">
           <p className="text-ui text-muted-foreground">Pick your graduation year to see how your hours compare.</p>

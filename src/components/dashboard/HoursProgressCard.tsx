@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { Check, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BentoCard } from "./BentoCard";
-import { formatDeadline, formatHours, goalProgressText, goalReachedText, hoursLabel, paceStatus, parseGoalInput, perWeekLabel, recentWeeklyPace, useApplyYear, useHoursGoal } from "./goals";
+import { EDIT_GOAL_EVENT, formatDeadline, formatHours, goalProgressText, goalReachedText, hoursLabel, paceStatus, parseGoalInput, perWeekLabel, recentWeeklyPace, useApplyYear, useHoursGoal } from "./goals";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { PATH_CHOICES, applicationSystem, asksApplicationYear, defaultGoalForPath, normalizePath } from "@/lib/path";
 import { applicationChoiceToProfile, applicationYearOptions, journeyAnswered } from "@/components/profile/profileLogic";
@@ -48,6 +48,19 @@ export function HoursProgressCard({ totalHours, entries, className, onImport }: 
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
+  // The setup card's "Goal set to N hours. Change" link (same page: an event; from a listing page: /dashboard#goal).
+  const goalRef = useRef(goal);
+  goalRef.current = goal;
+  useEffect(() => {
+    const open = () => {
+      setDraft(String(goalRef.current));
+      setGoalError(null);
+      setEditing(true);
+    };
+    if (window.location.hash === "#goal") open();
+    window.addEventListener(EDIT_GOAL_EVENT, open);
+    return () => window.removeEventListener(EDIT_GOAL_EVENT, open);
+  }, []);
   useEffect(() => () => clearTimeout(savedTimer.current), []);
 
   const pct = goal > 0 ? Math.min(totalHours / goal, 1) : 0;

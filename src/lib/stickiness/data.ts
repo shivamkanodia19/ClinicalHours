@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { trackFeature, type FeatureName } from "@/lib/tracking";
 import { parseDirApplication } from "@/components/tracker/DirectoryStatus";
-import { isValidAnswer, type CheckResponse, type ListingApp, type SurveyQuestion, SURVEY_QUESTIONS } from "./logic";
+import { isValidAnswer, reportInsertRow, type CheckResponse, type ListingApp, type SurveyQuestion, SURVEY_QUESTIONS } from "./logic";
 
 // ------------------------------------------------------------------ plumbing
 
@@ -137,7 +137,7 @@ export function useSaveReport() {
   return useCallback(
     async (opportunityId: string, question: SurveyQuestion, answer: string): Promise<boolean> => {
       if (!userId || !isValidAnswer(question, answer)) return false;
-      const ins = await db.from("listing_reports").insert({ opportunity_id: opportunityId, question, answer });
+      const ins = await db.from("listing_reports").insert(reportInsertRow(opportunityId, question, answer));
       let ok = !ins.error;
       if (ins.error?.code === "23505") {
         const upd = await db

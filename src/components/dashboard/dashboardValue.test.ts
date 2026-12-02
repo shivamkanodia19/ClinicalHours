@@ -8,6 +8,7 @@ import {
   lastCheckedLabel,
   lastShift,
   mergeComingUp,
+  nextUpcoming,
   planPlaceMerge,
   snoozeOneWeek,
   pickNearby,
@@ -91,6 +92,26 @@ describe("pickSavedPlaces", () => {
       row({ id: "6", status: "Saved" }),
     ];
     expect(pickSavedPlaces(rows).map((r) => r.id)).toEqual(["4", "1", "5"]);
+  });
+});
+
+describe("nextUpcoming (a follow-up moved past the two-week window is still the next thing)", () => {
+  const today = "2026-12-01";
+  it("finds a follow-up beyond the window that mergeComingUp leaves out", () => {
+    const rows = [row({ id: "a", name: "Mercy Hospital", followUp: "2026-12-18" })];
+    expect(mergeComingUp(rows, today)).toEqual([]);
+    expect(nextUpcoming(rows, today)).toEqual({ date: "2026-12-18", name: "Mercy Hospital", rowKey: "clinicalhours:a" });
+  });
+  it("picks the earliest of several, ignores overdue and finished rows, and is null with nothing", () => {
+    const rows = [
+      row({ id: "a", name: "Later", followUp: "2027-01-20" }),
+      row({ id: "b", name: "Sooner", deadline: "2026-12-30" }),
+      row({ id: "c", name: "Overdue", followUp: "2026-11-01" }),
+      row({ id: "d", name: "Done", followUp: "2026-12-16", status: "Archived" }),
+    ];
+    expect(nextUpcoming(rows, today)?.name).toBe("Sooner");
+    expect(nextUpcoming([row({ id: "e", followUp: "2026-11-01" })], today)).toBeNull();
+    expect(nextUpcoming([], today)).toBeNull();
   });
 });
 

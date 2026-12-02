@@ -89,6 +89,14 @@ export function setupCardDecision(i: SetupCardInput): "show" | "mark_complete" |
   return "show";
 }
 
+/** With no action on the page, the compact setup sheet waits this long before showing (one line, collapsed). */
+export const SHEET_REVEAL_MS = 20_000;
+
+/** How long to wait before showing the compact sheet: none once the student has acted on the page, else SHEET_REVEAL_MS. */
+export function sheetRevealDelay(acted: boolean): number {
+  return acted ? 0 : SHEET_REVEAL_MS;
+}
+
 /** First-run decisions wait for auth to settle; a stale canEdit/isGuest must never be acted on. */
 export function authSettled({ isReady, loading }: { isReady: boolean; loading: boolean }): boolean {
   return isReady && !loading;

@@ -21,7 +21,7 @@ export function SavedNextStep({
 }) {
   const { data, isLoading, isError } = useDirectoryStatus(row.kind === "clinicalhours" ? row.slug : null);
   const step = savedNextStep(row, isLoading || isError ? undefined : data);
-  const { state: check, run } = useLiveCheck(row.opportunityId ?? "", row.slug, { signedIn: true });
+  const { state: check, stamp, run } = useLiveCheck(row.opportunityId ?? "", row.slug, { signedIn: true });
   const [phase, setPhase] = useState<"idle" | "away" | "asking" | "dismissed">("idle");
   const left = useRef(false);
 
@@ -69,14 +69,17 @@ export function SavedNextStep({
   if (!step || phase === "dismissed") return null;
 
   if (step.kind === "ask_check") {
-    if (check.phase !== "idle") {
-      return <CheckOutcome state={check} signedIn isSaved websiteUrl={row.website} className="mt-1 text-meta text-muted-foreground" />;
+    // Running, finished today ("Checked today at 10:42 AM. You can check again tomorrow." replaces the button), or refused with a reason.
+    const canRetry = check.phase === "done" && !check.queued && check.view.kind !== "result";
+    if ((check.phase !== "idle" && !canRetry) || stamp) {
+      return <CheckOutcome state={check} stamp={stamp} signedIn isSaved websiteUrl={row.website} className="mt-1 text-meta text-muted-foreground" />;
     }
     return (
-      <span className="mt-1 flex text-meta">
+      <span className="mt-1 flex flex-col text-meta">
+        {canRetry && <CheckOutcome state={check} stamp={stamp} signedIn isSaved websiteUrl={row.website} className="text-muted-foreground" />}
         <button
           type="button"
-          className="link"
+          className="link self-start"
           disabled={!row.opportunityId}
           onClick={() => {
             trackListing("next_step_clicked", { step: "ask_check" });

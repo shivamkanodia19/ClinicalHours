@@ -41,6 +41,7 @@ import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { logger } from "@/lib/logger";
 import { ListingFirstScreen, type FirstAction } from "@/components/stickiness/ListingFirstScreen";
 import { ListingSurvey } from "@/components/stickiness/ListingSurvey";
+import { announceFirstAction } from "@/components/onboarding/sheetSignal";
 import { trackListing, useQuestionCount } from "@/lib/stickiness/data";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
@@ -77,6 +78,7 @@ interface DetailOpportunity {
   seasonality?: string | null;
   link_status?: string | null;
   state_code?: string | null;
+  city?: string | null;
 }
 
 interface NearbyOpportunity {
@@ -204,7 +206,7 @@ const OpportunityDetail = () => {
   const { user, isGuest } = useAuth();
   const { isPremium } = usePremiumStatus();
   const { ensure, gate } = useAccountGate();
-  const saved = useSavedOpportunities("detail");
+  const saved = useSavedOpportunities("detail", { alwaysUndo: true });
 
   const [opportunity, setOpportunity] = useState<DetailOpportunity | null>(null);
   const [loading, setLoading] = useState(true);
@@ -247,7 +249,7 @@ const OpportunityDetail = () => {
         // Trust fields live on the base table only.
         const { data: extra } = await supabase
           .from("opportunities")
-          .select("last_verified_at, verification_source, application_method, seasonality, link_status, state_code")
+          .select("last_verified_at, verification_source, application_method, seasonality, link_status, state_code, city")
           .eq("id", detail.id)
           .maybeSingle();
         if (!cancelled && extra) setOpportunity((prev) => (prev && prev.id === detail.id ? { ...prev, ...extra } : prev));
@@ -278,6 +280,8 @@ const OpportunityDetail = () => {
   // First thing a visitor taps on the listing, once per place (which button, not who).
   const firstActionFor = useRef<string | null>(null);
   const markFirstAction = (which: FirstAction | "visit_website") => {
+    // The compact setup card waits for this (or 20 seconds) before it appears.
+    if (which === "save" || which === "tell_me" || which === "ask_check") announceFirstAction();
     if (!oppId || firstActionFor.current === oppId) return;
     firstActionFor.current = oppId;
     trackListing("listing_first_action", { button: which });
@@ -318,10 +322,14 @@ const OpportunityDetail = () => {
         .filter((r) => r.id !== opportunity.id)
         .slice(0, 6);
       let slugMap = new Map<string, string | null>();
+      const cols = new Map<string, { city: string | null; state_code: string | null }>();
       if (rows.length) {
-        const { data: s } = await supabase.from("opportunities").select("id, slug").in("id", rows.map((r) => r.id));
+        const { data: s } = await supabase.from("opportunities").select("id, slug, city, state_code").in("id", rows.map((r) => r.id));
         slugMap = new Map((s ?? []).map((r) => [r.id, r.slug]));
+        for (const r of s ?? []) cols.set(r.id, { city: r.city, state_code: r.state_code });
       }
+      // The location text can carry an internal import label; the city and state columns are the public fallback.
+      for (const r of rows) r.location = formatLocation(r.location, cols.get(r.id)?.state_code, cols.get(r.id)?.city);
       if (cancelled) return;
       setNearby(
         rows.map((r) => ({
@@ -352,9 +360,9 @@ const OpportunityDetail = () => {
   };
 
   // ── Derived ────────────────────────────────────────────────────────
-  const fullLocation = formatLocation(opportunity?.location, opportunity?.state_code);
+  const fullLocation = formatLocation(opportunity?.location, opportunity?.state_code, opportunity?.city);
   const place = useMemo(() => parseLocation(fullLocation), [fullLocation]);
-  const placeLabel = opportunity ? (place.state ? `${place.city}, ${place.state}` : opportunity.location) : "";
+  const placeLabel = opportunity ? (place.state ? `${place.city}, ${place.state}` : fullLocation) : "";
   const isSaved = oppId ? saved.savedIds.has(oppId) : false;
   const websiteUrl = opportunity?.website ? ensureHttps(opportunity.website) : null;
   const websiteHost = hostOf(opportunity?.website);
@@ -408,7 +416,7 @@ const OpportunityDetail = () => {
       address: {
         "@type": "PostalAddress",
         ...(opportunity.address ? { streetAddress: opportunity.address } : {}),
-        addressLocality: place.city || opportunity.location,
+        addressLocality: place.city || fullLocation,
         ...(place.state ? { addressRegion: place.state } : {}),
         addressCountry: "US",
       },
@@ -682,6 +690,7 @@ const OpportunityDetail = () => {
           tellMePending={saved.pendingIds.has(opportunity.id)}
           onSaveWithAlert={requireAccountToSave}
           onFirstAction={markFirstAction}
+          onRequireAuth={() => void ensure("check this place", { heading: "We've queued this check. Create a free account to check instantly and get told when it changes." })}
         />
 
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
@@ -696,9 +705,6 @@ const OpportunityDetail = () => {
                 </div>
               ))}
             </dl>
-
-            <ListingSurvey opportunityId={opportunity.id} placeName={opportunity.name} context="listing" />
-
 
             <DetailSection id="about" title={`About ${opportunity.name}`}>
               {opportunity.description ? (
@@ -767,8 +773,6 @@ const OpportunityDetail = () => {
               </Callout>
               {(opportunity.phone || opportunity.email || websiteUrl) && (
                 <div className="mt-6 flex flex-wrap gap-2">
-                  {/* The phone's sticky bar no longer carries "Visit website", so it lives here too. */}
-                  <div className="sm:hidden">{websiteButton()}</div>
                   {opportunity.phone && (
                     <Button variant="outline" asChild>
                       <a href={`tel:${opportunity.phone}`} onClick={() => onOutbound(`tel:${opportunity.phone}`, "phone")}>
@@ -788,6 +792,9 @@ const OpportunityDetail = () => {
                 </div>
               )}
             </DetailSection>
+
+            {/* One private question at a time, after the main actions and below the fold on a phone. */}
+            <ListingSurvey opportunityId={opportunity.id} placeName={opportunity.name} context="listing" />
 
             {(opportunity.latitude != null || nearbyRows.length > 0) && (
               <DetailSection id="nearby" title="Nearby places">
@@ -876,7 +883,12 @@ const OpportunityDetail = () => {
                 {websiteHost ? `Applications happen on ${websiteHost}, not here.` : "You apply by contacting them directly."}
               </p>
               <div className="mt-4 flex flex-col gap-2">
-                <FindApplicationButton
+                {/* One apply action: "Visit website" when we have their site (phones only: wider screens have it in the header),
+                    otherwise the lookup for a direct application link. One reminder control below it. */}
+                {websiteUrl ? (
+                  <div className="sm:hidden">{websiteButton(true)}</div>
+                ) : (
+                  <FindApplicationButton
                     key={opportunity.id}
                     opportunityId={opportunity.id}
                     opportunityName={opportunity.name}
@@ -885,6 +897,7 @@ const OpportunityDetail = () => {
                     onRequireAuth={() => ensure("find the application link")}
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
+                )}
                 <Suspense fallback={<Skeleton className="h-10 w-full" />}>
                   <ReminderDialog
                     opportunityId={opportunity.id}

@@ -2,10 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
-import { dismissTip, isDismissed } from "@/lib/deviceKeys";
+import { useAuth } from "@/hooks/useAuth";
+import { fromDayTwo } from "@/components/dashboard/promptOrder";
+import { readKey, writeKey } from "@/lib/deviceKeys";
 import { trackFeature } from "@/lib/tracking";
 
 export const IMPORT_POPUP_ID = "import-popup";
+const seenKey = (userId: string) => `ch_import_popup_seen:${userId}`;
+/** Also honors the old "dismissed tip" mark, so accounts that already saw it do not see it again. */
+const importPopupSeen = (userId: string): boolean => readKey(seenKey(userId)) === "1" || readKey(`ch_dismissed:${userId}:${IMPORT_POPUP_ID}`) === "1";
+const markImportPopupSeen = (userId: string): void => writeKey(seenKey(userId), "1");
 
 interface Props {
   /** Saved a place, logged no hours, setup card not up, data loaded. The page decides. */
@@ -21,19 +27,22 @@ interface Props {
  */
 export function ImportPrompt({ eligible, savedCount, onImport }: Props) {
   const { userId } = useStudentProfile();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const answered = useRef(false);
 
   useEffect(() => {
-    if (!eligible || !userId || open || isDismissed(userId, IMPORT_POPUP_ID)) return;
+    // Never on the first day, and at most once per account ever: the mark is written the moment the popup opens (not when it is
+    // dismissed, so a reload with it open cannot bring it back), in a key that "Show dismissed tips again" does not clear.
+    if (!eligible || !userId || open || !fromDayTwo(user?.created_at) || importPopupSeen(userId)) return;
     const t = window.setTimeout(() => {
-      dismissTip(userId, IMPORT_POPUP_ID);
+      markImportPopupSeen(userId);
       answered.current = false;
       setOpen(true);
       trackFeature("hours", "import_popup_shown", { saved: savedCount });
     }, 900);
     return () => window.clearTimeout(t);
-  }, [eligible, userId, open, savedCount]);
+  }, [eligible, userId, open, savedCount, user?.created_at]);
 
   const leave = (accepted: boolean) => {
     if (answered.current) return;
@@ -53,7 +62,6 @@ export function ImportPrompt({ eligible, savedCount, onImport }: Props) {
         <DialogHeader>
           <DialogTitle>Bring in the hours you've already done</DialogTitle>
           <DialogDescription>
-            {savedCount > 0 ? `You've saved ${savedCount} ${savedCount === 1 ? "place" : "places"}. ` : ""}
             Already tracking hours in a spreadsheet or notes? Paste or upload them and they're here in about a minute.
           </DialogDescription>
         </DialogHeader>

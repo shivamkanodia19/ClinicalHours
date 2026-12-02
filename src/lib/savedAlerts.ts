@@ -50,17 +50,21 @@ export function alertLabel(status: string | null | undefined, notifyOn: boolean,
   if (!notifyOn) return { text: "Tell me when it opens", detail: null, bell: true };
   return {
     text: "We'll tell you when this opens",
-    detail: emailConfigured ? "By email and on your dashboard." : "You'll see it here on your dashboard.",
+    detail: emailConfigured ? "By email and on your dashboard." : DASHBOARD_ONLY_LINE,
     bell: true,
   };
 }
 
+/** The one sentence about where a saved-place alert shows up while email sending is paused. Same words in Settings. */
+export const DASHBOARD_ONLY_LINE = "Shows on your dashboard. Email alerts are coming soon.";
 export const SAVE_TOAST_OPEN = { title: "Saved to your tracker", description: "Find it on your dashboard." };
-export const SAVE_TOAST_NOT_OPEN = { title: "Saved. We'll tell you when it opens.", description: "Find it on your dashboard." };
+export const SAVE_TOAST_NOT_OPEN = { title: "Saved. We'll tell you when it opens.", description: DASHBOARD_ONLY_LINE };
+const SAVE_TOAST_NOT_OPEN_EMAIL = { title: "Saved. We'll tell you when it opens.", description: "By email and on your dashboard." };
 
-/** Save toast: promise an alert only for a place that is not open right now. */
-export function saveToastFor(status: string | null | undefined): { title: string; description: string } {
-  return isOpenNow(status) ? SAVE_TOAST_OPEN : SAVE_TOAST_NOT_OPEN;
+/** Save toast: promise an alert only for a place that is not open right now, and email only when sending is on. */
+export function saveToastFor(status: string | null | undefined, emailConfigured = false): { title: string; description: string } {
+  if (isOpenNow(status)) return SAVE_TOAST_OPEN;
+  return emailConfigured ? SAVE_TOAST_NOT_OPEN_EMAIL : SAVE_TOAST_NOT_OPEN;
 }
 
 export interface SavedEvent {
@@ -226,14 +230,14 @@ export function useUnseenEventCount(): number {
  * Right after a save: the toast to show. Looks the place up once (slug, then the same directory RPC the tracker uses);
  * any failure or a slow answer gives the plain toast, so saving never waits on this for more than a moment.
  */
-export async function saveToastForOpportunity(opportunityId: string, timeoutMs = 1200): Promise<{ title: string; description: string }> {
+export async function saveToastForOpportunity(opportunityId: string, emailConfigured = false, timeoutMs = 1200): Promise<{ title: string; description: string }> {
   const lookup = (async () => {
     const { data: opp } = await supabase.from("opportunities").select("slug").eq("id", opportunityId).maybeSingle();
     const slug = opp?.slug;
     if (!slug || !/^[a-z0-9-]{3,120}$/.test(slug)) return SAVE_TOAST_OPEN;
     const { data } = await supabase.rpc("tracker_directory_status", { p_slugs: [slug] });
     const root = (data as Record<string, { opportunity?: { application?: { status?: string } } } | null> | null)?.[slug];
-    return saveToastFor(root?.opportunity?.application?.status);
+    return saveToastFor(root?.opportunity?.application?.status, emailConfigured);
   })().catch(() => SAVE_TOAST_OPEN);
   const timeout = new Promise<typeof SAVE_TOAST_OPEN>((resolve) => setTimeout(() => resolve(SAVE_TOAST_OPEN), timeoutMs));
   return Promise.race([lookup, timeout]);
