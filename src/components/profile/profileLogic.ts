@@ -29,6 +29,27 @@ export function stateToCode(state: string | null | undefined): string | null {
   return STATE_CODES[s.toLowerCase()] ?? null;
 }
 
+/**
+ * Splits a trailing ", <US state>" off a city ("Bryan, Texas" -> city "Bryan", state "TX"). A city with no
+ * recognised state suffix is returned as is, with state null.
+ */
+export function splitCityText(city: string): { city: string; state: string | null } {
+  const i = city.lastIndexOf(",");
+  if (i < 0) return { city: city.trim(), state: null };
+  const code = stateToCode(city.slice(i + 1));
+  if (!code) return { city: city.trim(), state: null };
+  return { city: city.slice(0, i).trim(), state: code };
+}
+
+/**
+ * The one way to read a profile's location. Older rows hold "Bryan, Texas" in `city`; this returns the clean
+ * city and a state code (the state column wins; the suffix fills in when the column is empty or not a US state).
+ */
+export function profileCityState(p: { city?: string | null; state?: string | null } | null | undefined): { city: string; state: string | null } {
+  const sp = splitCityText((p?.city ?? "").trim());
+  return { city: sp.city, state: stateToCode(p?.state) ?? sp.state };
+}
+
 /** Year of the next AMCAS opening (June 1). Jan-June -> this year, July-Dec -> next year. */
 export function thisCycleYear(now = new Date()): number {
   return now.getMonth() <= 5 ? now.getFullYear() : now.getFullYear() + 1;
@@ -125,6 +146,14 @@ export function profileFields(p: ProfileLike): FieldStatus[] {
   ];
   // High schoolers have no application year or major to give yet.
   return hs ? all.filter((f) => f.key !== "application_cycle" && f.key !== "major") : all;
+}
+
+/** What a student must have before posting a review, question or answer. Same labels and rules as the Settings meter. */
+export const GATE_FIELD_KEYS = ["full_name", "university", "major", "graduation_year"] as const;
+
+/** Gate fields still empty. Major is dropped for high school, exactly as in the Settings meter. */
+export function gateMissing(p: ProfileLike): FieldStatus[] {
+  return profileFields(p).filter((f) => (GATE_FIELD_KEYS as readonly string[]).includes(f.key) && !f.done);
 }
 
 /** The `profile_completed` event: school, graduation year and state are all filled. */

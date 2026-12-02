@@ -6,28 +6,18 @@ import { parseDay } from "./types";
 import { defaultGoalForPath, normalizePath, type Path } from "@/lib/path";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 
-const GOAL_KEY = "ch_hours_goal";
-const GOAL_DIRTY_KEY = "ch_hours_goal_unsynced";
-const APPLY_YEAR_KEY = "ch_apply_year";
+import { APPLY_YEAR_BASE, GOAL_BASE, GOAL_DIRTY_BASE, readKey, scopedKey, writeKey } from "@/lib/deviceKeys";
+
 export const DEFAULT_HOURS_GOAL = 150;
 
 function readInt(key: string): number | null {
-  try {
-    const raw = localStorage.getItem(key);
-    const n = raw ? parseInt(raw, 10) : NaN;
-    return Number.isFinite(n) ? n : null;
-  } catch {
-    return null;
-  }
+  const raw = readKey(key);
+  const n = raw ? parseInt(raw, 10) : NaN;
+  return Number.isFinite(n) ? n : null;
 }
 
 function writeInt(key: string, value: number | null) {
-  try {
-    if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, String(value));
-  } catch {
-    // storage unavailable: keep in memory only
-  }
+  writeKey(key, value === null ? null : String(value));
 }
 
 // Every useHoursGoal() instance (hours card, benchmark, ...) re-reads this browser's goal when any of them changes it.
@@ -40,42 +30,44 @@ const subscribeGoal = (cb: () => void) => {
 };
 const notifyGoal = () => goalListeners.forEach((cb) => cb());
 
-/** The goal the student set on this browser, or null when they never did. */
-export function readStoredGoal(): number | null {
-  const g = readInt(GOAL_KEY);
+/**
+ * The goal saved on this browser for this person, or null. Signed-in accounts use their own key
+ * (`ch_hours_goal:<userId>`); the plain key is the guest's and is never handed to an account.
+ */
+export function readStoredGoal(userId?: string | null): number | null {
+  const g = readInt(scopedKey(GOAL_BASE, userId));
   return g && g > 0 ? g : null;
 }
 
 /** A goal the student set always wins. The path default only fills in when none was set. */
-export function readHoursGoal(path?: Path | null): number {
-  return readStoredGoal() ?? (path ? defaultGoalForPath(path) : DEFAULT_HOURS_GOAL);
+export function readHoursGoal(path?: Path | null, userId?: string | null): number {
+  return readStoredGoal(userId) ?? (path ? defaultGoalForPath(path) : DEFAULT_HOURS_GOAL);
 }
 
-export function readApplyYear(): number | null {
-  const y = readInt(APPLY_YEAR_KEY);
+export function readApplyYear(userId?: string | null): number | null {
+  const y = readInt(scopedKey(APPLY_YEAR_BASE, userId));
   return y && y >= 2024 ? y : null;
 }
 
-export function writeApplyYear(year: number | null) {
-  writeInt(APPLY_YEAR_KEY, year);
+export function writeApplyYear(year: number | null, userId?: string | null) {
+  writeInt(scopedKey(APPLY_YEAR_BASE, userId), year);
 }
 
 /**
  * Application year for the signed-in student lives in profiles.application_cycle; localStorage
- * is the guest fallback and a cache so the dashboard can read it synchronously.
+ * (keyed by account) is the guest fallback and a cache so the dashboard can read it synchronously.
  */
 export async function fetchApplyYear(userId: string): Promise<number | null> {
   const { data, error } = await supabase.from("profiles").select("application_cycle").eq("id", userId).maybeSingle();
-  if (error) return readApplyYear();
+  if (error) return readApplyYear(userId);
   const y = data?.application_cycle && data.application_cycle >= 2024 ? data.application_cycle : null;
-  // Keep the cache in step with the account, but never wipe a guest-chosen year for a signed-in user with none.
-  if (y) writeApplyYear(y);
-  return y ?? readApplyYear();
+  writeApplyYear(y, userId);
+  return y;
 }
 
 /** Writes localStorage always and profiles.application_cycle when signed in. Resolves false if the DB write failed. */
 export async function saveApplyYear(userId: string | null | undefined, year: number | null): Promise<boolean> {
-  writeApplyYear(year);
+  writeApplyYear(year, userId);
   if (!userId) return true;
   const { error } = await supabase.from("profiles").update({ application_cycle: year }).eq("id", userId);
   return !error;
@@ -85,8 +77,9 @@ export async function saveApplyYear(userId: string | null | undefined, year: num
 export function useApplyYear() {
   const { user, isGuest } = useAuth();
   const userId = !isGuest ? user?.id : undefined;
-  const [year, setYearState] = useState<number | null>(() => readApplyYear());
+  const [year, setYearState] = useState<number | null>(() => readApplyYear(userId));
   useEffect(() => {
+    setYearState(readApplyYear(userId));
     if (!userId) return;
     let cancelled = false;
     void fetchApplyYear(userId).then((y) => {
@@ -120,30 +113,32 @@ export interface GoalInputs {
 }
 
 /**
- * Resolution order: the account value (signed in) wins, then this browser's saved goal, then the
- * path default. `syncUp` is true when the account has no goal yet but this browser does, so the
- * browser's goal should be written to the account once.
+ * Resolution order: the account value (signed in) wins, then this account's own browser-saved goal, then the
+ * path default. `syncUp` is true when the account has no goal yet but this browser has one for it, so it
+ * should be written to the account once. `source` says where the number came from ("default" = never set).
  */
-export function resolveHoursGoal({ profileGoal, storedGoal, storedUnsynced, path }: GoalInputs): { goal: number; syncUp: boolean } {
+export function resolveHoursGoal({ profileGoal, storedGoal, storedUnsynced, path }: GoalInputs): { goal: number; syncUp: boolean; source: "account" | "browser" | "default" } {
   // A goal typed here but never confirmed by the account beats the older account value, so a reload mid-save keeps it.
-  if (storedUnsynced && storedGoal && profileGoal !== undefined && profileGoal !== storedGoal) return { goal: storedGoal, syncUp: true };
-  if (profileGoal && profileGoal > 0) return { goal: profileGoal, syncUp: false };
-  if (storedGoal) return { goal: storedGoal, syncUp: profileGoal === null };
-  return { goal: defaultGoalForPath(path), syncUp: false };
+  if (storedUnsynced && storedGoal && profileGoal !== undefined && profileGoal !== storedGoal) return { goal: storedGoal, syncUp: true, source: "browser" };
+  if (profileGoal && profileGoal > 0) return { goal: profileGoal, syncUp: false, source: "account" };
+  if (storedGoal) return { goal: storedGoal, syncUp: profileGoal === null, source: "browser" };
+  return { goal: defaultGoalForPath(path), syncUp: false, source: "default" };
 }
 
 /**
- * Hours goal. Signed-in students: profiles.hours_goal (follows them across devices), migrating a
- * goal saved in this browser up once. Guests: localStorage. Neither set: the path default.
+ * Hours goal. Signed-in students: profiles.hours_goal (follows them across devices), migrating this account's
+ * unsynced browser goal up once. Guests: localStorage. Neither set: the path default.
  */
 export function useHoursGoal() {
-  const { profile, canEdit, update } = useStudentProfile();
+  const { profile, canEdit, update, userId: accountId } = useStudentProfile();
+  const userId = canEdit ? accountId : undefined;
   const path = normalizePath(profile?.pre_med_track);
-  const stored = useSyncExternalStore(subscribeGoal, readStoredGoal, () => null);
-  const unsynced = useSyncExternalStore(subscribeGoal, () => readInt(GOAL_DIRTY_KEY) === 1, () => false);
+  const readStored = useCallback(() => readStoredGoal(userId), [userId]);
+  const stored = useSyncExternalStore(subscribeGoal, readStored, () => null);
+  const unsynced = useSyncExternalStore(subscribeGoal, () => readInt(scopedKey(GOAL_DIRTY_BASE, userId)) === 1, () => false);
   // undefined while the profile is loading or for guests; null once loaded with no goal set.
   const profileGoal = canEdit && profile ? profile.hours_goal ?? null : undefined;
-  const { goal, syncUp } = resolveHoursGoal({ profileGoal, storedGoal: stored, storedUnsynced: unsynced, path });
+  const { goal, syncUp, source } = resolveHoursGoal({ profileGoal, storedGoal: stored, storedUnsynced: unsynced, path });
 
   const synced = useRef<string | null>(null);
   useEffect(() => {
@@ -151,40 +146,55 @@ export function useHoursGoal() {
     synced.current = profile.id;
     void update({ hours_goal: goal }).then((ok) => {
       if (ok) {
-        writeInt(GOAL_DIRTY_KEY, null);
+        writeInt(scopedKey(GOAL_DIRTY_BASE, userId), null);
         notifyGoal();
       }
     });
-  }, [syncUp, profile, goal, update]);
+  }, [syncUp, profile, goal, update, userId]);
 
   /**
-   * Saves the goal. Resolves true once the account write is confirmed (always true for guests). On failure the
-   * previous goal comes back and `update` has already shown the error toast.
+   * Saves the goal, or with null goes back to the path default. Resolves true once the account write is confirmed
+   * (always true for guests). On failure the previous goal comes back and `update` has already shown the error toast.
    */
   const setGoal = useCallback(
-    async (g: number): Promise<boolean> => {
+    async (g: number | null): Promise<boolean> => {
+      const goalKey = scopedKey(GOAL_BASE, userId);
+      const dirtyKey = scopedKey(GOAL_DIRTY_BASE, userId);
+      if (g === null) {
+        const prevStored = readStoredGoal(userId);
+        writeInt(goalKey, null);
+        writeInt(dirtyKey, null);
+        notifyGoal();
+        if (!canEdit) return true;
+        const ok = await update({ hours_goal: null });
+        if (!ok) {
+          writeInt(goalKey, prevStored);
+          notifyGoal();
+        }
+        return ok;
+      }
       if (!Number.isFinite(g) || g <= 0) return false;
       const v = Math.min(Math.round(g), 9999);
-      const prev = readStoredGoal();
-      writeInt(GOAL_KEY, v);
+      const prev = readStoredGoal(userId);
+      writeInt(goalKey, v);
       if (!canEdit) {
         notifyGoal();
         return true;
       }
-      writeInt(GOAL_DIRTY_KEY, 1);
+      writeInt(dirtyKey, 1);
       notifyGoal();
       const ok = await update({ hours_goal: v });
-      if (ok) writeInt(GOAL_DIRTY_KEY, null);
+      if (ok) writeInt(dirtyKey, null);
       else {
-        writeInt(GOAL_KEY, prev);
-        writeInt(GOAL_DIRTY_KEY, null);
+        writeInt(goalKey, prev);
+        writeInt(dirtyKey, null);
       }
       notifyGoal();
       return ok;
     },
-    [canEdit, update],
+    [canEdit, update, userId],
   );
-  return { goal, setGoal };
+  return { goal, setGoal, source, path };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

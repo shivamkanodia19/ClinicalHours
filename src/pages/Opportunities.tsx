@@ -13,7 +13,8 @@ import { useAccountGate } from "@/components/opportunities/SignInPrompt";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import { useOpportunitySearch, type OpportunityFilters } from "@/components/opportunities/useOpportunitySearch";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
-import { stateToCode } from "@/components/profile/profileLogic";
+import { profileCityState } from "@/components/profile/profileLogic";
+import { CityPrompt } from "@/components/profile/NearbyOpenings";
 import { geocodeCity, geocodeZip } from "@/lib/api/placeLookup";
 import { MAP_AVAILABLE } from "@/lib/mapbox";
 import {
@@ -103,9 +104,8 @@ const Opportunities = () => {
   const zipFailed = !!zip && !near && !zipQuery.isLoading && !zipLoc;
 
   // Signed-in students with a saved city get distance order from it by default.
-  const { profile, canEdit, isLoading: profileLoading } = useStudentProfile();
-  const homeCode = stateToCode(profile?.state);
-  const homeCity = (profile?.city ?? "").trim();
+  const { profile, canEdit, isLoading: profileLoading, update: updateProfile } = useStudentProfile();
+  const { city: homeCity, state: homeCode } = profileCityState(profile);
   const wantsHome = canEdit && !near && !zip && !stateCode && !sortAz;
   const homeQuery = useQuery({
     queryKey: ["geocode-city", homeCity.toLowerCase(), homeCode],
@@ -538,18 +538,24 @@ const Opportunities = () => {
             </p>
           )}
           {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (
-            <p className="mb-3 text-meta text-muted-foreground">
-              Sorted A to Z. To sort by distance, use your location, enter a ZIP code
-              {canEdit && !homeCity ? (
-                <>
-                  , or{" "}
-                  <Link to="/settings" className="link">
-                    add your city
-                  </Link>
-                </>
-              ) : !canEdit ? ", or sign in and add your city" : ""}
-              .
-            </p>
+            <div className="mb-3 space-y-2 text-meta text-muted-foreground">
+              <p>
+                Sorted A to Z. To sort by distance, use your location, enter a ZIP code
+                {!canEdit ? ", or sign in and add your city" : ", or add your city here"}.
+              </p>
+              {canEdit && (!homeCity || !homeCode) && (
+                <div className="max-w-xs">
+                  <CityPrompt
+                    id="explore-city"
+                    onSave={async (c, st) => {
+                      const ok = await updateProfile({ city: c, state: st });
+                      if (ok) trackFeature("profile", "field_saved", { field: "location" });
+                      return ok;
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           )}
           {nearKind === "home" && (
             <p className="mb-3 text-meta text-muted-foreground">

@@ -21,6 +21,21 @@ export function normalizePath(value: string | null | undefined): Path | null {
   return PATHS.has(v) ? (v as Path) : null;
 }
 
+/**
+ * Old free-text values in profiles.pre_med_track that unambiguously mean one path ("Pre-PA Track", "Traditional").
+ * Anything else, including long sentences, stays unrecognised. Mirrored by the SQL in
+ * supabase/migrations/20261212000200_profiles_legacy_path.sql: keep the two in step.
+ */
+export function legacyPath(value: string | null | undefined): Path | null {
+  const v = (value ?? "").trim().toLowerCase();
+  if (!v) return null;
+  if (/^(pre[ -]?pa( track)?|pa( school)?|pre[ -]?physician assistant)$/.test(v)) return "pre_pa";
+  if (/^(pre[ -]?dental( track)?|dentistry|dental( school)?|traditional pre[ -]?dental)$/.test(v)) return "pre_dental";
+  if (/^(pre[ -]?nursing( track)?|nursing)$/.test(v)) return "pre_nursing";
+  if (/^(pre[ -]?med(ical)?( track)?|traditional|traditonal|tradititonal|trad|md)$/.test(v)) return "pre_med";
+  return normalizePath(v);
+}
+
 /** Hours goal when the student has not set one. Never applied over a goal they chose. */
 export const DEFAULT_GOAL_BY_PATH: Record<Path, number> = {
   pre_med: 150,

@@ -9,7 +9,9 @@ import { CityAutocomplete } from "@/components/CityAutocomplete";
 import { isCustomValue } from "@/components/DatalistInput";
 import { suggestOptions } from "@/lib/data/suggest";
 import { COMMON_UNIVERSITIES } from "@/lib/data/universities";
-import { PATH_CHOICES, asksApplicationYear, normalizePath } from "@/lib/path";
+import { PATH_CHOICES, asksApplicationYear, defaultGoalForPath, normalizePath, type Path } from "@/lib/path";
+import { useHoursGoal } from "@/components/dashboard/goals";
+import { toast } from "sonner";
 import { UnderEighteenTip } from "@/components/path/UnderEighteenTip";
 import { COMMON_MAJORS } from "@/lib/data/majors";
 import { US_STATES } from "@/lib/data/usStates";
@@ -19,7 +21,7 @@ import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { ResumeDropzone } from "./ResumeDropzone";
 import {
-  HOSPITAL_ONLY_PAYOFF, completenessPercent, normalizeLinkedIn, profileFields, profileUnlocks, stateToCode, applicationChoiceToProfile, applicationYearOptions, APPLICATION_YEAR_HINT,
+  HOSPITAL_ONLY_PAYOFF, completenessPercent, normalizeLinkedIn, profileCityState, profileFields, splitCityText, profileUnlocks, stateToCode, applicationChoiceToProfile, applicationYearOptions, APPLICATION_YEAR_HINT,
 } from "./profileLogic";
 import { SignInPrompt } from "./SignInPrompt";
 import { useStudentProfile, type ProfilePatch } from "./useStudentProfile";
@@ -241,6 +243,8 @@ const validators = {
 
 export function ProfileEditor() {
   const { profile, canEdit, isLoading, isError, userId, update, refetch } = useStudentProfile();
+  const { goal: currentGoal, source: goalSource, setGoal } = useHoursGoal();
+  const [heardText, setHeardText] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const pending = useRef(0);
   const fadeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -262,6 +266,13 @@ export function ProfileEditor() {
     [update],
   );
   useEffect(() => () => clearTimeout(fadeTimer.current), []);
+
+  // /settings?tab=profile#application-year lands on the Application year chips.
+  const profileReady = !!profile;
+  useEffect(() => {
+    if (!profileReady || window.location.hash !== "#application-year") return;
+    document.getElementById("application-year")?.scrollIntoView({ block: "center" });
+  }, [profileReady]);
 
   const years = useMemo(() => getGraduationYears(new Date(), profile?.graduation_year).map((y) => ({ key: y, label: String(y) })), [profile?.graduation_year]);
   const cycleItems = useMemo(() => applicationYearOptions(), []);
@@ -293,6 +304,34 @@ export function ProfileEditor() {
   const unlocks = profileUnlocks(profile);
   const cycleSelected =
     profile.application_cycle != null ? String(profile.application_cycle) : profile.journey_stage === "exploring" || profile.journey_stage === "accepted" ? profile.journey_stage : null;
+
+  // Older rows hold "Bryan, Texas" in city: show the clean city and let the state column catch up on the next save.
+  const cityNow = profileCityState(profile);
+  const saveCity = (raw: string) => {
+    const text = sanitizeTextInput(raw).slice(0, 100).trim();
+    if (!text) {
+      void commit("city", { city: null });
+      return;
+    }
+    const sp = splitCityText(text);
+    void commit("city", sp.state ? { city: sp.city, state: sp.state } : { city: sp.city });
+  };
+
+  const pickPath = async (k: string) => {
+    if (k === "none") {
+      await commit("pre_med_track", { pre_med_track: null });
+      return;
+    }
+    const next = k as Path;
+    const ok = await commit("pre_med_track", { pre_med_track: next });
+    if (!ok) return;
+    const def = defaultGoalForPath(next);
+    const label = PATH_CHOICES.find((c) => c.key === next)?.label ?? next;
+    const yours = goalSource !== "default" ? currentGoal : def;
+    toast.success(`Path set to ${label}. Your goal is ${yours} hrs.`, {
+      action: yours !== def ? { label: `Use the ${def}-hour default`, onClick: () => void setGoal(null) } : undefined,
+    });
+  };
 
   const pickCycle = (key: string) => {
     void commit("application_cycle", applicationChoiceToProfile(key));
@@ -345,28 +384,39 @@ export function ProfileEditor() {
           )}
         </div>
 
-        <Chips label="Career path" items={PATH_CHOICES} selected={path} onPick={(k) => void commit("pre_med_track", { pre_med_track: k })} />
+        <Chips label="Career path" items={[...PATH_CHOICES, { key: "none", label: "Not sure" }]} selected={path} onPick={(k) => void pickPath(k)} />
         {!askYear && <UnderEighteenTip className="-mt-2" />}
 
-        <Chips label="Graduation year" items={years} selected={profile.graduation_year} onPick={(y) => void commit("graduation_year", { graduation_year: y })} />
+        <div className="space-y-1">
+          <Chips label="Graduation year" items={years} selected={profile.graduation_year} onPick={(y) => void commit("graduation_year", { graduation_year: y })} />
+          {profile.graduation_year != null && (
+            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-meta text-muted-foreground" onClick={() => void commit("graduation_year", { graduation_year: null })}>
+              Clear<span className="sr-only"> graduation year</span>
+            </Button>
+          )}
+        </div>
         {askYear && (
-          <>
+          <div id="application-year" className="scroll-mt-28 space-y-1">
             <Chips label="Application year" items={cycleItems} selected={cycleSelected} onPick={pickCycle} />
-            <p className="-mt-2 text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
-          </>
+            <p className="text-meta text-muted-foreground">{APPLICATION_YEAR_HINT}</p>
+          </div>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor="pf-city" className="text-meta">City</Label>
             <CityAutocomplete
-              value={profile.city ?? ""}
-              onValueChange={(c) => void commit("city", { city: sanitizeTextInput(c).slice(0, 100) })}
+              id="pf-city"
+              value={cityNow.city}
+              onValueChange={saveCity}
               placeholder="Search for a city…"
               className="h-9"
             />
+            {cityNow.city && !cityNow.state && (
+              <p className="text-meta text-muted-foreground">Add your state next so we can find openings near {cityNow.city}.</p>
+            )}
           </div>
-          <AutoText id="pf-state" label="State" value={profile.state ?? ""} options={US_STATES} validate={validators.state} placeholder="Type or pick a state" onSave={(v) => void commit("state", { state: v })} maxLength={40} autoComplete="address-level1" />
+          <AutoText id="pf-state" label="State" value={profile.state || cityNow.state || ""} options={US_STATES} validate={validators.state} placeholder="Type or pick a state" onSave={(v) => void commit("state", { state: v })} maxLength={40} autoComplete="address-level1" />
           <AutoText id="pf-linkedin" label="LinkedIn" optional usedFor={HOSPITAL_ONLY_PAYOFF} type="url" inputMode="url" value={profile.linkedin_url ?? ""} validate={validators.linkedin} placeholder="linkedin.com/in/you" onSave={(v) => void commit("linkedin_url", { linkedin_url: v })} maxLength={200} />
           <AutoText id="pf-gpa" label="GPA" optional usedFor={HOSPITAL_ONLY_PAYOFF} inputMode="decimal" value={profile.gpa != null ? String(profile.gpa) : ""} validate={validators.gpa} onSave={(v) => void commit("gpa", { gpa: v ? parseFloat(v) : null })} maxLength={4} />
         </div>
@@ -380,6 +430,24 @@ export function ProfileEditor() {
           )}
           <p className="text-meta text-muted-foreground">{HOSPITAL_ONLY_PAYOFF}</p>
         </div>
+
+        {!profile.heard_about && (
+          <div className="space-y-1">
+            <Label htmlFor="pf-heard" className="text-meta">How did you hear about us? <span className="font-normal text-muted-foreground">(optional)</span></Label>
+            <Input
+              id="pf-heard"
+              className="h-9"
+              maxLength={500}
+              value={heardText}
+              placeholder="A friend, my advisor, TikTok, a Google search..."
+              onChange={(e) => setHeardText(e.target.value)}
+              onBlur={() => {
+                const h = sanitizeTextInput(heardText).trim().slice(0, 500);
+                if (h) void commit("heard_about", { heard_about: h, heard_about_at: new Date().toISOString() });
+              }}
+            />
+          </div>
+        )}
       </div>
 
     </div>
