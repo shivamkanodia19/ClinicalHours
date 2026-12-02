@@ -1,6 +1,16 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,6 +46,10 @@ interface LogHoursDialogProps {
   /** One line shown under the form for a new session started from a prefill ("Copied from your last shift..."). */
   prefillNote?: string | null;
   trackedOpportunities?: Array<{ id: string; name: string }>;
+  /** Names of the student's own tracker clinics: suggested like saved places (they match hours by name). */
+  extraPlaceNames?: string[];
+  /** Id of the session being edited (or null for a new one). The form re-seeds only when it opens or this changes. */
+  editingId?: string | null;
   canReflect?: boolean;
   /** Department is only stored for local (browser) logs. */
   showDepartment?: boolean;
@@ -53,6 +67,8 @@ export function LogHoursDialog({
   prefill,
   prefillNote,
   trackedOpportunities = [],
+  extraPlaceNames = [],
+  editingId = null,
   canReflect,
   showDepartment,
   showCareLevel,
@@ -75,31 +91,59 @@ export function LogHoursDialog({
   /** Fields the user has left; their errors show before Save is pressed. */
   const [blurred, setBlurred] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** The form as it was seeded, to tell whether the student has typed anything since. */
+  const seedSig = useRef("");
+  const sig = (v: unknown[]) => JSON.stringify(v);
+  const currentSig = sig([type, org, date, hours, supervisor, department, notes, careLevel, addReflection]);
+  const dirty = open && currentSig !== seedSig.current;
 
   // Reset the form each time the dialog opens.
   useEffect(() => {
     if (!open) return;
     const seed = initial ?? prefill ?? null;
-    setType(seed?.activity_type || "clinical_volunteering");
+    const seedType = seed?.activity_type || "clinical_volunteering";
+    setType(seedType);
     const seededName = seed?.opportunity_id ? trackedOpportunities.find((t) => t.id === seed.opportunity_id)?.name : undefined;
     const name = seed?.organization || seededName || "";
     setOrg(name);
     linked.current = seed?.opportunity_id && name ? { id: seed.opportunity_id, name } : null;
-    setDate(initial?.session_date || today());
+    const seedDate = initial?.session_date || today();
+    setDate(seedDate);
     // No default: a quick Save must not record an unintended 2-hour shift.
-    setHours(seed?.hours != null ? String(seed.hours) : "");
+    const seedHours = seed?.hours != null ? String(seed.hours) : "";
+    setHours(seedHours);
     setSupervisor(initial?.supervisor_name ?? "");
     setDepartment(initial?.department ?? "");
     setNotes(initial?.notes ?? "");
-    setCareLevel(normalizeCareLevel(seed?.care_level) ?? "");
+    const seedCare = normalizeCareLevel(seed?.care_level) ?? "";
+    setCareLevel(seedCare);
     setAddReflection(false);
+    seedSig.current = sig([seedType, name, seedDate, seedHours, initial?.supervisor_name ?? "", initial?.department ?? "", initial?.notes ?? "", seedCare, false]);
+    setConfirmDiscard(false);
     setTouched(false);
     setBlurred({});
     setSaving(false);
+    // Re-seed only when the dialog opens or a different session is being edited. `initial` gets a new identity
+    // whenever the care-level map refreshes (focus refetch), which used to wipe what the student was typing.
     // trackedOpportunities intentionally read only on open
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial, prefill]);
+  }, [open, editingId, prefill]);
 
+  /** Close from Esc, outside tap, X or Cancel: ask first when there is something typed to lose. */
+  const requestClose = (next: boolean) => {
+    if (!next && dirty && !saving) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onOpenChange(next);
+  };
+
+  // Saved places first, then the student's own tracker clinics (names only; hours match them by name).
+  const suggestionNames = [
+    ...trackedOpportunities.map((t) => t.name),
+    ...extraPlaceNames.filter((n) => !trackedOpportunities.some((t) => normalizeOrgName(t.name) === normalizeOrgName(n))),
+  ];
   const hoursNum = parseFloat(hours);
   const errors = {
     org: !org.trim() ? "Add the organization name." : "",
@@ -145,7 +189,8 @@ export function LogHoursDialog({
     ) : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+    <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{editing ? "Edit session" : "Log hours"}</DialogTitle>
@@ -204,30 +249,30 @@ export function LogHoursDialog({
               <Input
                 id={`${uid}-org`}
                 className="mt-1.5 pr-9"
-                placeholder={trackedOpportunities.length > 0 ? "Pick a saved place or type a name" : "e.g. Houston Methodist"}
+                placeholder={suggestionNames.length > 0 ? "Pick a saved place or type a name" : "e.g. Houston Methodist"}
                 value={org}
                 maxLength={150}
-                list={trackedOpportunities.length > 0 ? `${uid}-places` : undefined}
+                list={suggestionNames.length > 0 ? `${uid}-places` : undefined}
                 autoComplete="off"
                 onChange={(e) => setOrg(e.target.value)}
                 onBlur={() => blur("org")}
                 aria-invalid={show("org")}
                 aria-describedby={show("org") ? `${uid}-org-err` : undefined}
               />
-              {trackedOpportunities.length > 0 && (
+              {suggestionNames.length > 0 && (
                 <datalist id={`${uid}-places`}>
-                  {trackedOpportunities.map((t) => (
-                    <option key={t.id} value={t.name} />
+                  {suggestionNames.map((n) => (
+                    <option key={n} value={n} />
                   ))}
                 </datalist>
               )}
               {fieldError("org", `${uid}-org-err`)}
-              {trackedOpportunities.length > 0 && !org.trim() && (
+              {suggestionNames.length > 0 && !org.trim() && (
                 <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Your saved places">
                   <span className="text-meta text-muted-foreground">Saved places:</span>
-                  {trackedOpportunities.slice(0, 4).map((t) => (
-                    <Button key={t.id} type="button" variant="outline" size="sm" className="h-7 max-w-full truncate px-2.5 text-meta" onClick={() => setOrg(t.name)}>
-                      {t.name}
+                  {suggestionNames.slice(0, 4).map((n) => (
+                    <Button key={n} type="button" variant="outline" size="sm" className="h-7 max-w-full truncate px-2.5 text-meta" onClick={() => setOrg(n)}>
+                      {n}
                     </Button>
                   ))}
                 </div>
@@ -354,7 +399,7 @@ export function LogHoursDialog({
           {!editing && prefillNote && <p className="text-meta text-muted-foreground">{prefillNote}</p>}
 
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="ghost" onClick={() => requestClose(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
@@ -364,6 +409,26 @@ export function LogHoursDialog({
         </form>
       </DialogContent>
     </Dialog>
+    <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard this session?</AlertDialogTitle>
+          <AlertDialogDescription>What you typed here won't be saved.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setConfirmDiscard(false);
+              onOpenChange(false);
+            }}
+          >
+            Discard
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 

@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { logger } from "@/lib/logger";
+import { displayName } from "@/components/opportunities/opportunityUtils";
+import { insertableRow, isBareSavedRow, offerUndo } from "@/lib/undoRemove";
 import {
   trackOpportunitySaved,
   trackOpportunityUnsaved,
@@ -122,11 +124,13 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
       if (!user || pendingRef.current.has(id)) return;
       flip(id, false);
       setPending(id, true);
-      const { error } = await supabase
+      // RETURNING gives back the whole row (status, notes, dates, contact) so Undo can put it back.
+      const { data: removed, error } = await supabase
         .from("saved_opportunities")
         .delete()
         .eq("user_id", user.id)
-        .eq("opportunity_id", id);
+        .eq("opportunity_id", id)
+        .select("*, opportunities (name)");
       setPending(id, false);
       if (error) {
         flip(id, true);
@@ -134,8 +138,22 @@ export function useSavedOpportunities(source: OpportunityViewSource) {
         return;
       }
       trackOpportunityUnsaved(id, { source });
-      toast({ title: "Removed from your tracker" });
       void qc.invalidateQueries({ queryKey: ["tracker"] });
+      const row = (removed?.[0] ?? null) as Record<string, unknown> | null;
+      if (row && !isBareSavedRow(row)) {
+        // The student has work on this row: offer a way back instead of losing it silently.
+        const joined = row.opportunities as { name?: string } | { name?: string }[] | null;
+        const rawName = Array.isArray(joined) ? joined[0]?.name : joined?.name;
+        offerUndo(`Removed ${rawName ? displayName(rawName) : "this place"}.`, async () => {
+          const { error: reinsertError } = await supabase.from("saved_opportunities").insert(insertableRow(row) as never);
+          if (reinsertError) return false;
+          flip(id, true);
+          void qc.invalidateQueries({ queryKey: ["tracker"] });
+          return true;
+        });
+        return;
+      }
+      toast({ title: "Removed from your tracker" });
     },
     [user, source, toast, qc],
   );

@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { OAUTH_PENDING_KEY, trackSignupStarted } from "@/lib/tracking";
 import { logger } from "@/lib/logger";
+import { rememberPendingSave } from "@/lib/pendingSave";
 
 interface SignInPromptProps {
   open: boolean;
@@ -119,9 +120,11 @@ export function useAccountGate() {
   const [prompt, setPrompt] = useState<{ action: string } | null>(null);
 
   const ensure = useCallback(
-    (action: string): boolean => {
+    (action: string, intent?: { saveOpportunityId?: string }): boolean => {
       if (!isReady) return false;
       if (!user) {
+        // The save is done for them right after sign-in (see PendingSaveRunner), on both the Google and email paths.
+        if (intent?.saveOpportunityId) rememberPendingSave(intent.saveOpportunityId);
         setPrompt({ action });
         return false;
       }

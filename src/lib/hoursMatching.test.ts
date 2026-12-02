@@ -23,6 +23,15 @@ describe("normalizeOrgName", () => {
   });
 });
 
+describe("normalizeOrgName apostrophes and Saint", () => {
+  it("treats St. Luke's, St Lukes and Saint Lukes as one name", () => {
+    const a = normalizeOrgName("St. Luke's");
+    expect(a).toBe("st lukes");
+    expect(normalizeOrgName("St Lukes")).toBe(a);
+    expect(normalizeOrgName("Saint Luke\u2019s")).toBe(a);
+  });
+});
+
 describe("hoursBySite", () => {
   const sites = [
     { opportunityId: "a", names: ["Shepherd Center", "Shepherd Center"] },

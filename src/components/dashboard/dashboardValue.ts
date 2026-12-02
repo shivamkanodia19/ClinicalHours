@@ -1,6 +1,6 @@
 /** Pure helpers for the "something back" dashboard cards and the Hours page (no React, no network). */
 
-import type { TrackerRow } from "@/lib/tracker/rows";
+import { addDaysISO, type TrackerRow } from "@/lib/tracker/rows";
 import { normalizeOrgName } from "@/lib/hoursMatching";
 import { haversineMiles, type LatLng } from "@/components/opportunities/opportunityUtils";
 
@@ -134,12 +134,18 @@ export function pickSavedPlaces(rows: TrackerRow[], max = 3): TrackerRow[] {
 
 export interface ComingUpItem {
   id: string;
+  /** TrackerRow.key / id / kind, so a row can be opened or edited from the card. */
+  rowKey: string;
+  rowId: string;
+  rowKind: TrackerRow["kind"];
   name: string;
   kind: "deadline" | "follow-up";
   /** YYYY-MM-DD */
   date: string;
+  /** Negative when overdue. */
   days: number;
-  /** Plain words: "Follow up tomorrow", "Due in 5 days". */
+  overdue: boolean;
+  /** Plain words: "Follow up tomorrow", "Due in 5 days", "Overdue by 2 days". */
   label: string;
   /** Own clinic (tracker_items) vs a saved ClinicalHours site. */
   own: boolean;
@@ -151,26 +157,43 @@ function whenWords(days: number): string {
   return days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
 }
 
+/** "Overdue by 1 day" / "Overdue by 2 days". */
+export function overdueLabel(daysLate: number): string {
+  return `Overdue by ${daysLate} ${daysLate === 1 ? "day" : "days"}`;
+}
+
+/** The date a "+1 week" nudge sets: a week after whichever is later, the date or today. */
+export function snoozeOneWeek(date: string, today: string): string {
+  return addDaysISO(date < today ? today : date, 7);
+}
+
 /**
- * Deadlines (next 21 days) and follow-ups (next 14 days) from every tracker row: saved sites and the
- * student's own clinics. Rows already accepted/rejected/archived are skipped. Soonest first.
+ * Overdue deadlines and follow-ups first (most overdue first), then deadlines (next 21 days) and follow-ups
+ * (next 14 days), soonest first. Covers saved sites and the student's own clinics. Rows already
+ * accepted/rejected/archived are skipped.
  */
 export function mergeComingUp(rows: TrackerRow[], today: string, max = 4): ComingUpItem[] {
   const items: ComingUpItem[] = [];
   for (const r of rows) {
     if (DONE.has(r.status)) continue;
     const own = r.kind === "custom";
+    const base = { rowKey: r.key, rowId: r.id, rowKind: r.kind, name: r.name, own };
     if (r.deadline) {
       const days = dayDiff(today, r.deadline);
-      if (days >= 0 && days <= 21)
-        items.push({ id: `${r.key}:d`, name: r.name, kind: "deadline", date: r.deadline, days, label: `Due ${whenWords(days)}`, own });
+      if (days < 0)
+        items.push({ ...base, id: `${r.key}:d`, kind: "deadline", date: r.deadline, days, overdue: true, label: overdueLabel(-days) });
+      else if (days <= 21)
+        items.push({ ...base, id: `${r.key}:d`, kind: "deadline", date: r.deadline, days, overdue: false, label: `Due ${whenWords(days)}` });
     }
     if (r.followUp) {
       const days = dayDiff(today, r.followUp);
-      if (days >= 0 && days <= 14)
-        items.push({ id: `${r.key}:f`, name: r.name, kind: "follow-up", date: r.followUp, days, label: `Follow up ${whenWords(days)}`, own });
+      if (days < 0)
+        items.push({ ...base, id: `${r.key}:f`, kind: "follow-up", date: r.followUp, days, overdue: true, label: overdueLabel(-days) });
+      else if (days <= 14)
+        items.push({ ...base, id: `${r.key}:f`, kind: "follow-up", date: r.followUp, days, overdue: false, label: `Follow up ${whenWords(days)}` });
     }
   }
+  // Negative days (overdue) sort first, most overdue first; then soonest.
   return items.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name)).slice(0, max);
 }
 
@@ -195,17 +218,26 @@ export interface PlaceTotal {
 
 const roundH = (n: number) => Math.round(n * 100) / 100;
 
+function placeKeyMap(logs: HourLogLike[]): Map<string, string> {
+  const idKeyByName = new Map<string, string>();
+  for (const l of logs) if (l.organization_id) idKeyByName.set(normalizeOrgName(l.organization), `id:${l.organization_id}`);
+  return idKeyByName;
+}
+
+function placeKeyOf(l: HourLogLike, idKeyByName: Map<string, string>): string {
+  const norm = normalizeOrgName(l.organization);
+  return l.organization_id ? `id:${l.organization_id}` : idKeyByName.get(norm) ?? `name:${norm || l.organization.trim().toLowerCase()}`;
+}
+
 /**
  * Per-place totals, biggest first. Places are keyed by saved-site id, else by normalized name. A free-text entry whose
  * name matches a saved site that also has id-linked entries joins that site's line.
  */
 export function groupHoursByPlace(logs: HourLogLike[]): PlaceTotal[] {
   const map = new Map<string, PlaceTotal>();
-  const idKeyByName = new Map<string, string>();
-  for (const l of logs) if (l.organization_id) idKeyByName.set(normalizeOrgName(l.organization), `id:${l.organization_id}`);
+  const idKeyByName = placeKeyMap(logs);
   for (const l of logs) {
-    const norm = normalizeOrgName(l.organization);
-    const key = l.organization_id ? `id:${l.organization_id}` : idKeyByName.get(norm) ?? `name:${norm || l.organization.trim().toLowerCase()}`;
+    const key = placeKeyOf(l, idKeyByName);
     const cur = map.get(key);
     if (!cur) {
       map.set(key, { key, name: l.organization, hours: l.hours, sessions: 1, firstDate: l.session_date, lastDate: l.session_date });
@@ -219,6 +251,31 @@ export function groupHoursByPlace(logs: HourLogLike[]): PlaceTotal[] {
   return [...map.values()]
     .map((p) => ({ ...p, hours: roundH(p.hours) }))
     .sort((a, b) => b.hours - a.hours || b.lastDate.localeCompare(a.lastDate) || a.name.localeCompare(b.name));
+}
+
+export interface PlaceMergePlan {
+  /** Entries to rewrite (every entry of the source place). */
+  ids: string[];
+  /** Name the entries will carry afterwards. */
+  name: string;
+  /** Saved-place link the entries will carry, or null for a free-text place. */
+  opportunityId: string | null;
+}
+
+/** Which entries move, and what they become, when place `sourceKey` is merged into place `targetKey`. */
+export function planPlaceMerge<T extends HourLogLike & { id: string }>(logs: T[], sourceKey: string, targetKey: string): PlaceMergePlan | null {
+  if (sourceKey === targetKey) return null;
+  const idKeyByName = placeKeyMap(logs);
+  const ids: string[] = [];
+  let target: T | null = null;
+  for (const l of logs) {
+    const k = placeKeyOf(l, idKeyByName);
+    if (k === sourceKey) ids.push(l.id);
+    // Prefer an id-linked entry as the name/link donor so the merge keeps the tracker link.
+    if (k === targetKey && (!target || (!target.organization_id && l.organization_id))) target = l;
+  }
+  if (!ids.length || !target) return null;
+  return { ids, name: target.organization, opportunityId: target.organization_id ?? null };
 }
 
 /** The most recent session by date (ties keep the earlier list position, i.e. newest-first input). */

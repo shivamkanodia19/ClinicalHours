@@ -271,7 +271,7 @@ const ImmersiveMap = () => {
     });
   };
   const toggleSave = (id: string) => {
-    if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities")) return;
+    if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities", { saveOpportunityId: id })) return;
     void saved.toggle(id);
   };
 

@@ -345,7 +345,7 @@ const OpportunityDetail = () => {
 
   const handleSave = () => {
     if (!oppId) return;
-    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity")) return;
+    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId })) return;
     void saved.toggle(oppId);
   };
 

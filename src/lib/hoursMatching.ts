@@ -1,11 +1,16 @@
 /** Pure helpers that tie logged hours to saved places (by id, or by normalized name for free-text entries). */
 
-/** Lower-case, "&" to "and", strip punctuation, drop a leading "the", collapse spaces. */
+/**
+ * Lower-case, "&" to "and", drop apostrophes ("St. Luke's" and "St Lukes" match), strip other punctuation,
+ * "saint" to "st", drop a leading "the", collapse spaces.
+ */
 export function normalizeOrgName(name: string | null | undefined): string {
   return (name ?? "")
     .toLowerCase()
+    .replace(/['\u2018\u2019\u02bc`]/g, "")
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\bsaint\b/g, "st")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^the /, "");

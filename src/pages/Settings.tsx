@@ -9,6 +9,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageSkeleton } from "@/components/layout/Skeletons";
 import { SEO } from "@/components/SEO";
+import { HoursCsvDownload } from "@/components/settings/HoursCsvDownload";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trackFeature, trackLogout } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
@@ -384,6 +385,7 @@ const Settings = () => {
               This is permanent. Your saved opportunities, logged hours, reflections and application history will be deleted.
             </DialogDescription>
           </DialogHeader>
+          <HoursCsvDownload />
           <div className="space-y-3 py-2">
             <Label htmlFor="delete-confirm" className="text-ui font-normal text-foreground">
               Type <span className="font-mono font-semibold text-foreground">DELETE</span> to confirm.

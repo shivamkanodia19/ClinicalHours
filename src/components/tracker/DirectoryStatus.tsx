@@ -80,7 +80,7 @@ export function DirectoryStatusProvider({ slugs, children }: { slugs: Array<stri
   return <DirectoryStatusContext.Provider value={value}>{children}</DirectoryStatusContext.Provider>;
 }
 
-function useDirectoryStatus(slug: string | null) {
+export function useDirectoryStatus(slug: string | null) {
   const ctx = useContext(DirectoryStatusContext);
   if (!slug || !ctx) return { data: null, isLoading: false, isError: !ctx && !!slug };
   const known = ctx.map && slug in ctx.map;

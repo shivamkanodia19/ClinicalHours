@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { SavedPlacesCard } from "@/components/dashboard/SavedPlacesCard";
 import { PageShell } from "@/components/layout/PageShell";
 import { SEO } from "@/components/SEO";
+import { Button } from "@/components/ui/button";
 import HeroBanner from "@/components/HeroBanner";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
@@ -52,7 +53,7 @@ const Dashboard = () => {
       <HeroBanner
         firstName={firstName}
         isGuest={!data.loading && (isGuest || !user)}
-        loading={data.loading}
+        loading={data.loading || data.loadError}
         totalHours={data.totalHours}
         savedCount={data.opportunities.length}
       />
@@ -60,7 +61,7 @@ const Dashboard = () => {
       <TourPrompt />
 
       {/* Guests already get the hero CTA; the next-step card is for signed-in students. */}
-      {!data.loading && signedIn && (
+      {!data.loading && !data.loadError && signedIn && (
         <div className="mb-6">
           <NextStepCard
             isGuest={!signedIn}
@@ -74,6 +75,13 @@ const Dashboard = () => {
 
       {data.loading ? (
         <DashboardSkeleton />
+      ) : data.loadError ? (
+        <div role="alert" className="rounded-lg border border-border bg-surface p-6">
+          <p className="text-ui font-medium text-foreground">Couldn't load your dashboard. Your data is safe.</p>
+          <Button className="mt-3" size="sm" variant="secondary" onClick={data.refresh}>
+            Try again
+          </Button>
+        </div>
       ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
           <div className="min-w-0 space-y-6 lg:col-span-8">
