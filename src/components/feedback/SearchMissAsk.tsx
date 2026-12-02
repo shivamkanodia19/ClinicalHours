@@ -17,7 +17,7 @@ export function SearchMissAsk({ query, filters }: { query: string; filters: Filt
   if (state === "sent") {
     return (
       <p role="status" className="mt-4 text-center text-meta text-muted-foreground">
-        Thanks. We'll look at what's missing.
+        Thanks, noted. We'll look at what's missing.
       </p>
     );
   }

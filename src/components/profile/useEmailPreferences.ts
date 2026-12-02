@@ -79,5 +79,36 @@ export function useEmailPreferences() {
     [qc, userId, load],
   );
 
-  return { prefs, isLoading: enabled && query.isLoading, isError: query.isError, enabled, setPref };
+  /** Saves a whole row at once ("Turn all on/off"). */
+  const setAll = useCallback(
+    async (build: (prev: EmailPrefs) => EmailPrefs): Promise<boolean> => {
+      if (!userId) return false;
+      let prev = qc.getQueryData<EmailPrefs>(emailPrefsKey(userId));
+      if (!prev) {
+        try {
+          prev = await qc.fetchQuery({ queryKey: emailPrefsKey(userId), queryFn: load });
+        } catch {
+          toast.error("Couldn't save that. Try again.");
+          return false;
+        }
+      }
+      const next = build(prev);
+      qc.setQueryData(emailPrefsKey(userId), next);
+      const { error } = await table().upsert({ user_id: userId, ...next }, { onConflict: "user_id" });
+      if (error) {
+        qc.setQueryData(emailPrefsKey(userId), prev);
+        logger.error("email preference save failed", error);
+        toast.error("Couldn't save that. Try again.");
+        return false;
+      }
+      if (next.openings !== prev.openings) {
+        await supabase.from("profiles").update({ email_opt_in: next.openings }).eq("id", userId);
+        qc.invalidateQueries({ queryKey: ["student-profile", userId] });
+      }
+      return true;
+    },
+    [qc, userId, load],
+  );
+
+  return { prefs, isLoading: enabled && query.isLoading, isError: query.isError, enabled, setPref, setAll };
 }

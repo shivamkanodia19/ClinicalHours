@@ -21,7 +21,7 @@ import { trackLogout } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { useUnseenEventCount } from "@/lib/savedAlerts";
 
-/** Small dot on the Tracker item when a saved place changed and the student has not seen it yet. */
+/** Small dot on the Applications item when a saved place changed and the student has not seen it yet. */
 function TrackerDot() {
   const n = useUnseenEventCount();
   if (n === 0) return null;
@@ -46,7 +46,7 @@ const STUDENT_LINKS: NavItem[] = [
   { name: "Explore", path: "/opportunities", icon: Compass },
   { name: "Map", path: "/map", icon: MapIcon },
   { name: "Journal", path: "/journal", icon: NotebookPen },
-  { name: "Tracker", path: "/tracker", icon: Table2 },
+  { name: "Applications", path: "/tracker", icon: Table2 },
   { name: "Hours", path: "/hours", icon: Clock },
   { name: "Tools", path: "/tools", icon: Wrench },
 ];
@@ -64,8 +64,9 @@ const HOSPITAL_LINKS: NavItem[] = [{ name: "Hospital dashboard", path: "/hospita
 const BOTTOM_TABS: NavItem[] = [
   { name: "Home", path: "/dashboard", icon: LayoutDashboard },
   { name: "Explore", path: "/opportunities", icon: Compass },
+  { name: "Hours", path: "/hours", icon: Clock },
+  { name: "Applications", path: "/tracker", icon: Table2 },
   { name: "Journal", path: "/journal", icon: NotebookPen },
-  { name: "Tracker", path: "/tracker", icon: Table2 },
 ];
 
 // Product tour anchors (see components/tour/tourSteps.ts).
@@ -381,7 +382,7 @@ const Navigation = () => {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background md:hidden"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          <ul className="grid grid-cols-4">
+          <ul className="grid grid-cols-5">
             {BOTTOM_TABS.map((t) => {
               const active = isActivePath(pathname, t.path);
               return (

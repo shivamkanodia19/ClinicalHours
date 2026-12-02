@@ -28,7 +28,25 @@ export interface ParsedPlace {
   state: UsState | null;
 }
 
-const JUNK_CITY = /(hospitals?$|batch|csv|\(|\)|^\d+$|^us$|^usa$|^united states$)/i;
+const JUNK_CITY = /(hospitals?$|\bbatch\b|\bcsv\b|\(|\)|^\d+$|^us$|^usa$|^united states$)/i;
+
+/**
+ * Internal import labels that leaked into `location` ("Batch CSV 5 (Raghav)", "Batch 3 (Mid)", "Texas Hospitals").
+ * Word boundaries matter: a bare /csv/ also matches "Mechanicsville".
+ */
+const IMPORT_LOCATION = /(\bbatch\b|\bcsv\b|\([^)]*\)|^[^,]*\bhospitals$)/i;
+/** Same idea for `type`, where "hospital" itself is a real value. */
+const IMPORT_TYPE = /(\bbatch\b|\bcsv\b|\()/i;
+
+/** True when a location string looks like an internal import label and must never be shown. */
+export function isImportLocation(text: string | null | undefined): boolean {
+  return !!text && IMPORT_LOCATION.test(text);
+}
+
+/** True when a type string looks like an internal import label and must never be shown. */
+export function isImportType(text: string | null | undefined): boolean {
+  return !!text && IMPORT_TYPE.test(text);
+}
 
 /** Lowercase, ASCII, hyphenated slug ("St. Louis" → "st-louis"). */
 export function slugify(input: string): string {

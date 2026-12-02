@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { rememberPendingSave, takePendingSave } from "./pendingSave";
+import { pendingSaveMessage, rememberPendingSave, takePendingSave } from "./pendingSave";
+
+describe("pendingSaveMessage", () => {
+  it("says what happened and why", () => {
+    expect(pendingSaveMessage("Mercy Hospital")).toBe("Saved Mercy Hospital as you asked before signing in. We'll show changes on your dashboard.");
+    expect(pendingSaveMessage(null)).toContain("Saved that place as you asked");
+  });
+});
 
 describe("pendingSave", () => {
   beforeEach(() => sessionStorage.clear());

@@ -14,20 +14,54 @@ import {
   parseSetupParam,
   readOnboardingFlag,
   setupCardDecision,
+  sheetRevealDelay,
   writeOnboardingFlag,
   type OnboardingFlag,
   type SetupQuestions,
   type SetupSurface,
 } from "./onboardingLogic";
+import { resetFirstAction, setSheetOpen, useSheetSignal } from "./sheetSignal";
 
 export interface SetupAnswers {
   path: boolean;
   city: boolean;
 }
 
-/** Wait this long before the compact card slides in on a listing page, so it never fights the page for attention. */
-const SHEET_DELAY_MS = 1500;
 const SHEET_SEEN_KEY = "ch_setup_sheet_seen";
+
+function sheetSeen(): boolean {
+  try {
+    return !!sessionStorage.getItem(SHEET_SEEN_KEY);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True while the compact setup sheet is waiting for its moment or is on screen, so a survey card on the same page stays out of the way
+ * (never both at once). Reads the same facts as useSetupCard("sheet") but changes nothing.
+ */
+export function useSetupSheetBlocking(): boolean {
+  const { user, isGuest, isReady, loading: authLoading } = useAuth();
+  const { profile, canEdit, isLoading, isError, userId } = useStudentProfile();
+  const { member, loading: memberLoading } = useHospitalMember();
+  const { isAdmin, isLoading: adminLoading } = useAdminCheck();
+  const { pathname } = useLocation();
+  const signal = useSheetSignal();
+  const isStudent = authSettled({ isReady, loading: authLoading }) && canEdit && !isGuest && !member && !isAdmin && !memberLoading && !adminLoading;
+  if (signal.open) return true;
+  if (!isStudent || isLoading || isError || !profile || sheetSeen()) return false;
+  return (
+    setupCardDecision({
+      surface: "sheet",
+      pathname,
+      isStudent,
+      profile,
+      userCreatedAt: user?.created_at,
+      storageFlag: userId ? readOnboardingFlag(userId) : null,
+    }) === "show"
+  );
+}
 
 /**
  * Decides whether the one-screen setup card is up, which questions it asks, and what closing it does.
@@ -42,6 +76,7 @@ export function useSetupCard(surface: SetupSurface) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const signal = useSheetSignal();
   const [open, setOpen] = useState(false);
   const [forced, setForced] = useState(false);
   const [questions, setQuestions] = useState<SetupQuestions>({ path: true, city: true });
@@ -100,6 +135,7 @@ export function useSetupCard(surface: SetupSurface) {
     } catch {
       /* storage blocked: show it, the delay still applies */
     }
+    // Only after the student's first action on the page (save, ask us to check), or after SHEET_REVEAL_MS of reading.
     const t = window.setTimeout(() => {
       try {
         sessionStorage.setItem(SHEET_SEEN_KEY, "1");
@@ -107,9 +143,20 @@ export function useSetupCard(surface: SetupSurface) {
         /* ignore */
       }
       reveal();
-    }, SHEET_DELAY_MS);
+    }, sheetRevealDelay(signal.acted));
     return () => window.clearTimeout(t);
-  }, [decision, open, profile, forced, surface, userId, update]);
+  }, [decision, open, profile, forced, surface, userId, update, signal.acted]);
+
+  // The sheet tells survey cards on the same page to step aside while it is up; "acted" starts over on each page.
+  useEffect(() => {
+    if (surface !== "sheet") return;
+    resetFirstAction();
+  }, [surface, pathname]);
+  useEffect(() => {
+    if (surface !== "sheet") return;
+    setSheetOpen(open);
+    return () => setSheetOpen(false);
+  }, [surface, open]);
 
   // Leaving the page the card was opened on (sheet) closes it without counting as a skip.
   useEffect(() => {

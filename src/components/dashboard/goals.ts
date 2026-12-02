@@ -3,12 +3,25 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import type { HourEntry } from "./types";
 import { parseDay } from "./types";
-import { defaultGoalForPath, normalizePath, type Path } from "@/lib/path";
+import { PATH_CHOICES, defaultGoalForPath, normalizePath, type Path } from "@/lib/path";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 
 import { APPLY_YEAR_BASE, GOAL_BASE, GOAL_DIRTY_BASE, readKey, scopedKey, writeKey } from "@/lib/deviceKeys";
 
 export const DEFAULT_HOURS_GOAL = 150;
+
+/** Dispatched on window to open the goal editor on the dashboard's hours card (the setup card's "Change" link). */
+export const EDIT_GOAL_EVENT = "ch:edit-goal";
+
+/**
+ * The line shown where picking a path changed the hours goal: "Goal set to 2,000 hours for Pre-PA."
+ * Null when the student already had a goal of their own (a path pick never changes that) or the path is unknown.
+ */
+export function goalNoteForPath(path: Path | null | undefined, customGoal: number | null | undefined): string | null {
+  if (!path || (customGoal != null && customGoal > 0)) return null;
+  const label = PATH_CHOICES.find((c) => c.key === path)?.label ?? "your path";
+  return `Goal set to ${defaultGoalForPath(path).toLocaleString("en-US")} hours for ${label}.`;
+}
 
 function readInt(key: string): number | null {
   const raw = readKey(key);

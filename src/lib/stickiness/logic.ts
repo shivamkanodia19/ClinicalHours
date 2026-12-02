@@ -107,6 +107,54 @@ export function appFromCheck(res: CheckResponse["result"]): ListingApp | null {
   };
 }
 
+/** Shown while the function reads their site. */
+export const CHECK_RUNNING_LINE = "Reading their site… this can take up to 20 seconds";
+/** Shown when the function has not answered after SLOW_CHECK_MS. */
+export const CHECK_SLOW_LINE = "Still working… we'll show the result here when it's done";
+export const SLOW_CHECK_MS = 20_000;
+/** After the "still working" line, wait this long more, then read the stored result once instead of hanging. */
+export const POLL_AFTER_SLOW_MS = 10_000;
+export const CHECK_LATE_LINE = "We're still reading their site. The result will show here when it's ready. Check back in a minute or two.";
+
+/** "10:42 AM" in the student's own time zone. */
+export function formatClock(d: Date): string {
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * The line that replaces the "Ask us to check" button for the rest of the day.
+ * `at` is when this device saw the check finish; null when the check was done earlier today (by us or another tab) and the time is unknown.
+ */
+export function checkedStampLine(at: Date | null): string {
+  return `${at ? `Checked today at ${formatClock(at)}.` : "Checked today."} You can check again tomorrow.`;
+}
+
+/** True when two instants fall on the same calendar day in the local time zone. */
+export function sameLocalDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/**
+ * Exactly why a live check was refused and when to try again. Reasons come from claim_listing_check() (see denialFor in the
+ * check-listing function). Reasons that need no explanation beyond the function's own sentence pass it through.
+ */
+export function denialLine(reason: string | undefined, message: string | undefined): string {
+  switch (reason) {
+    case "requester_hour":
+      return "You've used your live checks for this hour. You can try again in about an hour. We've queued this one.";
+    case "requester_day":
+      return "You've used today's live checks. They reset tomorrow. We've queued this one.";
+    case "global_hour":
+      return "We've reached our limit of live checks for this hour. Try again in about an hour. We've queued this one.";
+    case "global_day":
+      return "We've reached our limit of live checks for today. They reset tomorrow. We've queued this one.";
+    case "recent_attempt":
+      return "We couldn't read their site a little while ago, so we won't try again right away. We've queued this one for a person to look at.";
+    default:
+      return message ?? "We couldn't run a live check just now.";
+  }
+}
+
 /** What a signed-out visitor sees: live checks need an account, so the ask goes to the queue instead. */
 export const SIGNED_OUT_CHECK_MESSAGE =
   "We'll check this in the next day or so. Create a free account to check instantly and get told when it changes.";
@@ -124,7 +172,7 @@ export function viewForCheck(res: CheckResponse | null): CheckView {
     const app = appFromCheck(res.result);
     // "Checked today" comes with the stored answer: show it instead of an apology.
     if (res.checked_today && app && app.status !== "unknown") return { kind: "result", app, changed: false };
-    return { kind: "denied", message: res.message ?? "We couldn't run a live check just now.", queued: false };
+    return { kind: "denied", message: denialLine(res.reason, res.message), queued: false };
   }
   if (res.outcome === "ok" || res.outcome === "unchanged") {
     const app = appFromCheck(res.result);
@@ -169,6 +217,24 @@ export const SURVEY: Record<SurveyQuestion, { prompt: string; options: ReadonlyA
 };
 
 export const SURVEY_QUESTIONS = Object.keys(SURVEY) as SurveyQuestion[];
+
+/** Skip is remembered per place for this long, then the question may come back once. */
+export const SURVEY_SKIP_DAYS = 30;
+
+/** True when a stored skip time (ms since epoch) is still inside the window. */
+export function surveySkipFresh(skippedAt: number | null | undefined, now: number = Date.now()): boolean {
+  return typeof skippedAt === "number" && Number.isFinite(skippedAt) && skippedAt <= now && now - skippedAt < SURVEY_SKIP_DAYS * DAY_MS;
+}
+
+/** The columns listing_reports lets a student INSERT (migration 20261214000100: GRANT INSERT (user_id, opportunity_id, question, answer, note)). */
+export const REPORT_INSERT_COLUMNS = ["user_id", "opportunity_id", "question", "answer", "note"] as const;
+/** The columns it lets a student UPDATE. */
+export const REPORT_UPDATE_COLUMNS = ["answer", "note"] as const;
+
+/** The insert payload for one answer. user_id is left to the column default (auth.uid()), which the insert policy checks. */
+export function reportInsertRow(opportunityId: string, question: SurveyQuestion, answer: string) {
+  return { opportunity_id: opportunityId, question, answer };
+}
 
 export const SURVEY_PRIVACY = "Only the ClinicalHours team sees this. It helps us keep listings accurate.";
 

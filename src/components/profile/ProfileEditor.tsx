@@ -334,8 +334,17 @@ export function ProfileEditor() {
     const def = defaultGoalForPath(next);
     const label = PATH_CHOICES.find((c) => c.key === next)?.label ?? next;
     const yours = goalSource !== "default" ? currentGoal : def;
-    toast.success(`Path set to ${label}. Your goal is ${yours} hrs.`, {
-      action: yours !== def ? { label: `Use the ${def}-hour default`, onClick: () => void setGoal(null) } : undefined,
+    const before = path;
+    toast.success(`Path set to ${label}. Your goal is ${yours.toLocaleString("en-US")} hrs.`, {
+      duration: 10_000,
+      // Undo puts the old path back (the goal follows the path unless the student set their own).
+      action: {
+        label: "Undo",
+        onClick: () => {
+          void commit("pre_med_track", { pre_med_track: before }).then((back) => (back ? toast.success("Path put back.") : toast.error("Couldn't undo that. Pick your path again.")));
+        },
+      },
+      cancel: yours !== def ? { label: `Use the ${def}-hour default`, onClick: () => void setGoal(null) } : undefined,
     });
   };
 

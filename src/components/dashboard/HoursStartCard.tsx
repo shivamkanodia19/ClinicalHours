@@ -4,19 +4,19 @@ import { Button } from "@/components/ui/button";
 import { trackFeature } from "@/lib/tracking";
 
 interface Props {
-  savedCount: number;
+  /** Kept for callers; the card no longer repeats the saved-places count (the header already says it). */
+  savedCount?: number;
   onImport: () => void;
 }
 
 /** The top card for a student with no hours yet: one clear choice, import first. */
-export function HoursStartCard({ savedCount, onImport }: Props) {
+export function HoursStartCard({ onImport }: Props) {
   return (
     <section aria-labelledby="hours-start-title" className="rounded-lg border border-primary/30 bg-surface p-5 sm:p-6">
       <h2 id="hours-start-title" className="text-lg font-semibold text-foreground">
         Add the hours you've done
       </h2>
       <p className="mt-1 max-w-prose text-ui text-muted-foreground">
-        {savedCount > 0 && <>You've saved {savedCount} {savedCount === 1 ? "place" : "places"}. Add the hours you've done. </>}
         Already tracking hours somewhere? Bring them in. Takes about a minute.
       </p>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">

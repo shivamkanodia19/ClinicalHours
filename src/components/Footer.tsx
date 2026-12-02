@@ -38,7 +38,7 @@ const Footer = () => {
   const year = new Date().getFullYear();
   const { user } = useAuth();
   // Signed-in students go straight to the in-app tracker; visitors get the marketing page.
-  const product = PRODUCT.map((l) => (user && l.to === "/clinical-hours-tracker" ? { ...l, to: "/hours" } : l));
+  const product = PRODUCT.map((l) => (user && l.to === "/clinical-hours-tracker" ? { label: "Hours", to: "/hours" } : l));
   return (
     <footer className="border-t border-border bg-surface-sunken">
       <div className="container pb-28 pt-12 md:pb-12">

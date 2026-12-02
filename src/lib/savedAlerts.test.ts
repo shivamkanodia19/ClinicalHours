@@ -18,8 +18,8 @@ describe("alertLabel", () => {
     }
   });
   it("never promises email while sending is off", () => {
-    expect(alertLabel("unknown", true, false).detail).toBe("You'll see it here on your dashboard.");
-    expect(alertLabel("unknown", true, false).detail).not.toMatch(/email/i);
+    expect(alertLabel("unknown", true, false).detail).toBe("Shows on your dashboard. Email alerts are coming soon.");
+    expect(alertLabel("unknown", true, false).detail).not.toMatch(/by email|we.ll email/i);
     expect(alertLabel("unknown", true, true).detail).toBe("By email and on your dashboard.");
   });
   it("off state invites turning it on", () => {
@@ -32,6 +32,9 @@ describe("save toast", () => {
     expect(saveToastFor("unknown").title).toBe("Saved. We'll tell you when it opens.");
     expect(saveToastFor("closed").title).toContain("tell you");
     expect(saveToastFor("accepting").title).toBe("Saved to your tracker");
+    // Same words as the bell and as Settings, and no email promise while sending is paused.
+    expect(saveToastFor("unknown").description).toBe("Shows on your dashboard. Email alerts are coming soon.");
+    expect(saveToastFor("unknown", true).description).toBe("By email and on your dashboard.");
     expect(isOpenNow("rolling")).toBe(true);
     expect(isOpenNow("opening_soon")).toBe(false);
   });

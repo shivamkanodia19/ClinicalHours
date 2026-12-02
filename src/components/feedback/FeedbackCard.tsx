@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
+import { fromDayTwo } from "@/components/dashboard/promptOrder";
 import { dismissTip, isDismissed } from "@/lib/deviceKeys";
 import { trackFeature } from "@/lib/tracking";
 import { FeedbackForm } from "./FeedbackForm";
@@ -18,7 +19,8 @@ export function FeedbackCard() {
   const [dismissed, setDismissed] = useState(() => (uid ? isDismissed(uid, FEEDBACK_CARD_ID) : true));
   const [collapsed, setCollapsed] = useState(false);
   const [formKey, setFormKey] = useState(0);
-  const visible = !!uid && !isGuest && !dismissed;
+  // From day 2: never on a student's first day.
+  const visible = !!uid && !isGuest && !dismissed && fromDayTwo(user?.created_at);
 
   useEffect(() => {
     if (uid) setDismissed(isDismissed(uid, FEEDBACK_CARD_ID));

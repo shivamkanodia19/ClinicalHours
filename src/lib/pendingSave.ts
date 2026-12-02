@@ -11,6 +11,12 @@ export interface PendingSave {
   at: number;
 }
 
+/** Toast after the pending save runs: say what happened and why (the student tapped Save before signing in). */
+export function pendingSaveMessage(name: string | null | undefined): string {
+  const n = (name ?? "").trim() || "that place";
+  return `Saved ${n} as you asked before signing in. We'll show changes on your dashboard.`;
+}
+
 export function rememberPendingSave(opportunityId: string, now = Date.now()): void {
   try {
     const value: PendingSave = { opportunityId, action: "save", at: now };

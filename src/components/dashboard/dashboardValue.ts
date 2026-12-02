@@ -197,6 +197,23 @@ export function mergeComingUp(rows: TrackerRow[], today: string, max = 4): Comin
   return items.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name)).slice(0, max);
 }
 
+/**
+ * The soonest upcoming deadline or follow-up of any distance (not overdue, not done). "Coming up" only lists the next two or
+ * three weeks, so after a follow-up is moved past that window this keeps the card from saying "Nothing due" while the tracker
+ * still shows the date.
+ */
+export function nextUpcoming(rows: TrackerRow[], today: string): { date: string; name: string; rowKey: string } | null {
+  let best: { date: string; name: string; rowKey: string } | null = null;
+  for (const r of rows) {
+    if (DONE.has(r.status)) continue;
+    for (const date of [r.deadline, r.followUp]) {
+      if (!date || dayDiff(today, date) < 0) continue;
+      if (!best || date < best.date || (date === best.date && r.name.localeCompare(best.name) < 0)) best = { date, name: r.name, rowKey: r.key };
+    }
+  }
+  return best;
+}
+
 // ── Hours page ──────────────────────────────────────────────────────────────
 
 export interface HourLogLike {

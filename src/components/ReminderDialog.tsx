@@ -184,12 +184,12 @@ export function ReminderDialog({
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
           <Bell className="h-4 w-4 mr-2" />
-          Remind Me
+          Add a calendar reminder
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Set Reminder</DialogTitle>
+          <DialogTitle>Add a calendar reminder</DialogTitle>
           <DialogDescription>
             Pick a day and time to follow up on "{opportunityName}".
           </DialogDescription>

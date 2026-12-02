@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { BentoCard } from "./BentoCard";
 import { formatHours, hoursThisWeek } from "./goals";
 import { type HourEntry } from "./types";
-import { mergeComingUp, snoozeOneWeek } from "./dashboardValue";
+import { mergeComingUp, nextUpcoming, snoozeOneWeek } from "./dashboardValue";
 import { useTrackerActions } from "@/components/tracker/useTrackerData";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,6 +29,8 @@ export function ThisWeekCard({ entries, trackerRows, trackerLoading, className }
 
   const today = toISODate(new Date());
   const upcoming = useMemo(() => mergeComingUp(trackerRows, today, 4), [trackerRows, today]);
+  // After "+1 week" a follow-up can land past the window above: say when the next one is instead of "Nothing due".
+  const next = useMemo(() => (upcoming.length === 0 ? nextUpcoming(trackerRows, today) : null), [upcoming.length, trackerRows, today]);
   const { updateCell } = useTrackerActions();
   const act = (u: (typeof upcoming)[number], value: string) => {
     const row = trackerRows.find((r) => r.key === u.rowKey);
@@ -68,7 +70,16 @@ export function ThisWeekCard({ entries, trackerRows, trackerLoading, className }
           <Skeleton className="h-4 w-3/5" />
         </div>
       ) : upcoming.length === 0 ? (
-        <p className="mt-1 text-ui text-muted-foreground">Nothing due. Add a follow-up date to any saved place.</p>
+        next ? (
+          <p className="mt-1 text-ui text-muted-foreground">
+            Next: <span className="tabular-nums">{formatShortDate(next.date)}</span> ·{" "}
+            <Link to={`/tracker?q=${encodeURIComponent(next.name)}`} className="text-foreground hover:underline">
+              {next.name}
+            </Link>
+          </p>
+        ) : (
+          <p className="mt-1 text-ui text-muted-foreground">Nothing due. Add a follow-up date to any saved place.</p>
+        )
       ) : (
         <ul className="mt-1 divide-y divide-border">
           {upcoming.map((u) => (

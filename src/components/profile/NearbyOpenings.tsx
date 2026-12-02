@@ -23,6 +23,7 @@ import { EmailReachHint } from "./EmailReachHint";
 import { isPrefOn } from "./emailPrefsState";
 import { useEmailPreferences } from "./useEmailPreferences";
 import { useEmailVerified } from "@/hooks/useEmailVerified";
+import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import { useStudentProfile } from "./useStudentProfile";
 
 interface DirectoryRow {
@@ -153,9 +154,10 @@ function NearbySkeleton() {
 }
 
 /** Live "where can I apply right now" rows from the directory, near the student's city. */
-export function NearbyOpenings({ className }: { className?: string }) {
+export function NearbyOpenings({ className, setupCardVisible = false }: { className?: string; /** The dashboard's setup card is up and asks for the city itself. */ setupCardVisible?: boolean }) {
   const { profile, canEdit, isLoading, update } = useStudentProfile();
   const { savedIds, pendingIds, toggle } = useSavedOpportunities("dashboard");
+  const { configured: emailConfigured } = useEmailConfigured();
   const emailPrefs = useEmailPreferences();
   const wantsOpeningsEmail = !emailPrefs.isLoading && isPrefOn(emailPrefs.prefs, "openings");
 
@@ -239,10 +241,13 @@ export function NearbyOpenings({ className }: { className?: string }) {
         )}
       </div>
 
-      {!enabled ? (
+      {!enabled && setupCardVisible ? (
+        // The setup card above asks for the city. One place to ask: this just points at it.
+        <p className="text-ui text-muted-foreground">Add your city above to see places accepting volunteers near you.</p>
+      ) : !enabled ? (
         <div className="space-y-1.5">
           <p className="text-ui text-muted-foreground">
-            {wantsOpeningsEmail
+            {wantsOpeningsEmail && emailConfigured
               ? "You asked for emails about new places. Add your city so we know where."
               : "Add your city to see places accepting volunteers near you."}
           </p>
@@ -318,7 +323,7 @@ export function NearbyOpenings({ className }: { className?: string }) {
           })}
         </ul>
       )}
-      {enabled && <OpeningsEmailOffer city={city} />}
+      {enabled && emailConfigured && <OpeningsEmailOffer city={city} />}
     </section>
   );
 }

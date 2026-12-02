@@ -27,6 +27,7 @@ export function ListingFirstScreen({
   tellMePending,
   onSaveWithAlert,
   onFirstAction,
+  onRequireAuth,
 }: {
   opportunity: { id: string; slug: string | null; name: string };
   websiteUrl: string | null;
@@ -41,6 +42,8 @@ export function ListingFirstScreen({
   /** Save from "Save and tell me if it changes" (signed in only). */
   onSaveWithAlert: () => void;
   onFirstAction: (which: FirstAction) => void;
+  /** Signed out: "Ask us to check" files the request and then calls this to open the sign-in prompt. */
+  onRequireAuth?: () => void;
 }) {
   const status = useListingStatus(opportunity.slug);
   const [fresh, setFresh] = useState<ListingApp | null>(null);
@@ -49,10 +52,13 @@ export function ListingFirstScreen({
   const known = app ?? null;
 
   const onResult = useCallback((a: ListingApp) => setFresh(a), []);
-  const { state: check, run } = useLiveCheck(opportunity.id, opportunity.slug, { signedIn, onResult });
+  const { state: check, stamp, run } = useLiveCheck(opportunity.id, opportunity.slug, { signedIn, onResult, onRequireAuth });
 
   const action = primaryAction(known);
-  const askable = !loading && needsCheck(known) && check.phase === "idle";
+  // The button stays until a check finished today (then a "Checked today at …" line replaces it). Signed out it always stays: the tap
+  // queues the ask and opens the sign-in prompt. After a refusal or a failure it comes back so the student can try again.
+  const canRetry = check.phase === "done" && !check.queued && check.view.kind !== "result";
+  const askable = !loading && needsCheck(known) && !stamp && (check.phase === "idle" || !signedIn || canRetry);
 
   // Sticky bar: only once the in-flow block has scrolled up past the top of the screen.
   const blockRef = useRef<HTMLDivElement>(null);
@@ -121,7 +127,7 @@ export function ListingFirstScreen({
               </button>
             </p>
           )}
-          <CheckOutcome state={check} signedIn={signedIn} isSaved={isSaved} websiteUrl={websiteUrl} onSave={onSaveWithAlert} />
+          <CheckOutcome state={check} stamp={stamp} signedIn={signedIn} isSaved={isSaved} websiteUrl={websiteUrl} onSave={onSaveWithAlert} />
         </div>
       </div>
 

@@ -19,7 +19,26 @@ import {
   parseNear,
   parseZip,
   resolveNear,
+  typeLabel,
 } from "../opportunityUtils";
+
+describe("import labels never render", () => {
+  it("formatLocation falls back to city and state columns", () => {
+    expect(formatLocation("Batch CSV 5 (Raghav)", "TN", "Nashville")).toBe("Nashville, TN");
+    expect(formatLocation("Texas Hospitals", "TX", null)).toBe("Texas");
+    expect(formatLocation("Batch 4 (Central/South)", null, null)).toBe("");
+    expect(formatLocation("Batch 3 (Mid)", "VA", "")).toBe("Virginia");
+  });
+  it("does not mistake real places for junk (Mechanicsville contains csv)", () => {
+    expect(formatLocation("Mechanicsville, VA", "VA", "Mechanicsville")).toBe("Mechanicsville, VA");
+    expect(formatLocation("Austin", "TX")).toBe("Austin, TX");
+  });
+  it("typeLabel hides batch labels but keeps real types", () => {
+    expect(typeLabel("Batch CSV 5 (Raghav)")).toBe("Opportunity");
+    expect(typeLabel("hospital")).toBe("Hospital");
+    expect(typeLabel("emt")).toBe("EMT");
+  });
+});
 
 describe("opportunityUtils", () => {
   it("ensureHttps adds a scheme only when missing", () => {

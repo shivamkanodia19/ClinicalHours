@@ -9,7 +9,7 @@ import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import { sendVerificationEmail } from "@/lib/email/sendVerification";
 import { trackFeature } from "@/lib/tracking";
 import { CityPrompt } from "./NearbyOpenings";
-import { isPrefOn, keyNeedsCity } from "./emailPrefsState";
+import { PAUSED_BANNER, allPrefsAre, bulkEmailPrefs, isPrefOn, keyNeedsCity } from "./emailPrefsState";
 import { EMAIL_PREF_ROWS, useEmailPreferences, type EmailPrefKey } from "./useEmailPreferences";
 import { useStudentProfile } from "./useStudentProfile";
 
@@ -17,7 +17,7 @@ const CITY_KEYS: EmailPrefKey[] = ["openings", "weekly_digest"];
 
 /** Settings > Emails: one switch per kind of email. Changes save right away. */
 export function EmailPreferences({ email, userId, fullName }: { email: string; userId: string; fullName: string }) {
-  const { prefs, isLoading, enabled, setPref } = useEmailPreferences();
+  const { prefs, isLoading, enabled, setPref, setAll } = useEmailPreferences();
   const { needsVerification } = useEmailVerified();
   const { configured } = useEmailConfigured();
   const { profile, update: updateProfile } = useStudentProfile();
@@ -36,6 +36,14 @@ export function EmailPreferences({ email, userId, fullName }: { email: string; u
     if (await setPref(key, checked)) {
       trackFeature("profile", "field_saved", { field: `email_pref_${key}` });
       toast.success(checked ? "Turned on." : "Turned off.");
+    }
+  };
+
+  const bulk = async (value: boolean) => {
+    setPicker(null);
+    if (await setAll((prev) => bulkEmailPrefs(prev, value, city))) {
+      trackFeature("profile", "field_saved", { field: value ? "email_pref_all_on" : "email_pref_all_off" });
+      toast.success(value ? (city ? "All turned on." : "Turned on. Add a city to get the ones about places near you.") : "All turned off.");
     }
   };
 
@@ -63,10 +71,10 @@ export function EmailPreferences({ email, userId, fullName }: { email: string; u
 
   return (
     <div className="space-y-4">
-      <p className="text-meta text-muted-foreground">Emails go to {email}.</p>
       {!configured && (
-        <p className="text-meta text-muted-foreground">Email sending is paused right now. Your choices are saved.</p>
+        <Callout variant="info">{PAUSED_BANNER}</Callout>
       )}
+      <p className="text-meta text-muted-foreground">Emails go to {email}.</p>
       {needsVerification && (
         <Callout variant="info" title="Confirm your email to get these">
           <p>We only send these once we know {email} is yours.</p>
@@ -80,6 +88,14 @@ export function EmailPreferences({ email, userId, fullName }: { email: string; u
       {prefs.unsubscribed_all && (
         <p className="text-meta text-muted-foreground">You unsubscribed from everything. Turn any switch on to hear from us again.</p>
       )}
+      <div className="flex gap-2">
+        <Button type="button" size="sm" variant="outline" disabled={!enabled || isLoading || allPrefsAre(prefs, false)} onClick={() => void bulk(false)}>
+          Turn all off
+        </Button>
+        <Button type="button" size="sm" variant="outline" disabled={!enabled || isLoading || allPrefsAre(prefs, true)} onClick={() => void bulk(true)}>
+          Turn all on
+        </Button>
+      </div>
       <div className="divide-y divide-border border-y border-border">
         {EMAIL_PREF_ROWS.map((row) => {
           const usesCity = CITY_KEYS.includes(row.key);

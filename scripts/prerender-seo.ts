@@ -63,9 +63,12 @@ import {
 } from "../src/lib/seo/hubCopy";
 import { parseGuide, formatGuideDate, type Guide } from "../src/lib/seo/guides";
 import { renderGuideMarkdown } from "../src/lib/seo/markdown";
-import { placeLabel } from "../src/lib/seo/location";
+import { isImportLocation, placeLabel } from "../src/lib/seo/location";
 import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
+
+/** Never print an internal import label ("Batch CSV 5 (Raghav)") in public text. */
+const publicLoc = (v: string | null | undefined): string => (isImportLocation(v) ? "" : (v ?? "").trim());
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -657,7 +660,7 @@ function opportunityPage(
 ): PageSpec | null {
   if (!o.slug) return null;
   const path = `/opportunities/${o.slug}`;
-  const label = placeLabel(place) || (o.location ?? "").trim() || "the United States";
+  const label = placeLabel(place) || publicLoc(o.location) || "the United States";
   const typeLabel = OPPORTUNITY_TYPE_LABEL[o.type] ?? "Clinical site";
   const desc = (o.description ?? "").trim();
   const fallback = `${typeLabel} in ${label}. See how to volunteer or shadow at ${o.name}, hours, requirements and student reviews on ClinicalHours.`;
@@ -676,7 +679,7 @@ function opportunityPage(
     address: {
       "@type": "PostalAddress",
       ...(o.address ? { streetAddress: o.address } : {}),
-      ...(place.city || o.location ? { addressLocality: place.city || o.location } : {}),
+      ...(place.city || publicLoc(o.location) ? { addressLocality: place.city || publicLoc(o.location) } : {}),
       ...(place.state ? { addressRegion: place.state.abbr } : {}),
       addressCountry: "US",
     },
@@ -934,7 +937,7 @@ function buildOpenings(data: Data): OpeningsSnapshot {
     items.push({
       slug: o.slug,
       name: o.name,
-      place: (pl && placeLabel(pl)) || (o.location ?? "").trim(),
+      place: (pl && placeLabel(pl)) || publicLoc(o.location),
       stateSlug: pl?.state?.slug ?? null,
       stateName: pl?.state?.name ?? null,
       status: st.status,

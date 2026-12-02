@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { dismissTip, isDismissed } from "@/lib/deviceKeys";
+import { milestoneAskAllowed } from "@/components/dashboard/promptOrder";
 import { milestoneDue } from "@/lib/feedback";
 import { hasMilestoneFeedback } from "@/lib/feedbackApi";
 import { trackFeature } from "@/lib/tracking";
@@ -18,7 +19,9 @@ const ID = "feedback-milestone";
 export function FeedbackMilestone({ sessions, saved }: { sessions: number; saved: number }) {
   const { user, isGuest } = useAuth();
   const uid = user?.id;
-  const reached = !!uid && !isGuest && milestoneDue({ sessions, saved, alreadyAsked: !!uid && isDismissed(uid, ID) });
+  // Not on a new account: it needs 7 days AND the 3-action milestone (see promptOrder.ts).
+  const reached =
+    !!uid && !isGuest && milestoneAskAllowed({ createdAt: user?.created_at, sessions, saved }) && milestoneDue({ sessions, saved, alreadyAsked: isDismissed(uid, ID) });
   const asked = useQuery({
     queryKey: ["feedback-milestone-asked", uid],
     enabled: reached,

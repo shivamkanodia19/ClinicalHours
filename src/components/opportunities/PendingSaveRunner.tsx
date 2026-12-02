@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { takePendingSave } from "@/lib/pendingSave";
+import { pendingSaveMessage, takePendingSave } from "@/lib/pendingSave";
 import { trackOpportunitySaved } from "@/lib/tracking";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 
@@ -29,7 +29,7 @@ export function PendingSaveRunner() {
         }
         if (!error) trackOpportunitySaved(pending.opportunityId, { source: "detail" });
         const { data } = await supabase.from("opportunities").select("name").eq("id", pending.opportunityId).maybeSingle();
-        toast.success(`Saved ${data?.name ? displayName(data.name) : "that place"}.`);
+        toast.success(pendingSaveMessage(data?.name ? displayName(data.name) : null), { duration: 8000 });
         void qc.invalidateQueries({ queryKey: ["tracker"] });
       } finally {
         running.current = false;

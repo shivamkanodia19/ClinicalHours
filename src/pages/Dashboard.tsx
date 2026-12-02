@@ -19,7 +19,9 @@ import { useSetupCard } from "@/components/onboarding/useSetupCard";
 import { HoursImportDialog } from "@/components/hours/HoursImportDialog";
 import { ImportPrompt } from "@/components/hours/ImportPrompt";
 import { ShiftsToConfirmCard } from "@/components/shifts/ShiftsToConfirmCard";
+import { useShifts } from "@/components/shifts/useShifts";
 import { HoursStartCard } from "@/components/dashboard/HoursStartCard";
+import { topPrompt } from "@/components/dashboard/promptOrder";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
 import { JournalQuickCard } from "@/components/journal/JournalQuickCard";
@@ -49,7 +51,6 @@ const Dashboard = () => {
     return pickFirstName(profile?.full_name, user.user_metadata as Record<string, unknown> | undefined);
   }, [user, isGuest, profile?.full_name]);
 
-
   const signedIn = data.signedIn;
   const setup = useSetupCard("inline");
   const [importOpen, setImportOpen] = useState(false);
@@ -59,6 +60,10 @@ const Dashboard = () => {
     setImportOpen(true);
   };
   const noHours = !data.loading && !data.loadError && signedIn && data.totalHours === 0;
+  const { pending: pendingShifts } = useShifts();
+  // One prompt at a time, at the top, in this order: setup card -> add your hours -> shifts to confirm -> nothing.
+  const prompt = topPrompt({ setupVisible: setup.visible, noHours, pendingShifts: signedIn ? pendingShifts.length : 0 });
+  const loaded = !data.loading && !data.loadError && signedIn;
 
   return (
     <PageShell>
@@ -76,34 +81,29 @@ const Dashboard = () => {
 
       {!setup.visible && <TourPrompt />}
 
-      {!data.loading && !data.loadError && signedIn && !setup.visible && (
-        <FeedbackMilestone sessions={data.hourEntries.length} saved={savedCount} />
+      {prompt === "start" && (
+        <div className="mb-6">
+          <HoursStartCard onImport={() => openImport("dashboard_card")} />
+        </div>
       )}
-
-      {/* Recurring shifts waiting for one tap. Renders nothing without pending shifts (or before the migration). */}
-      {signedIn && !data.loading && !data.loadError && (
+      {prompt === "shifts" && loaded && (
         <div className="mb-6 empty:hidden">
           <ShiftsToConfirmCard onChanged={data.refresh} />
         </div>
       )}
-
-      {/* No hours yet: one clear choice, import first. Otherwise the usual next-step card. Guests get the hero CTA. */}
-      {noHours && (
-        <div className="mb-6">
-          <HoursStartCard savedCount={savedCount} onImport={() => openImport("dashboard_card")} />
-        </div>
-      )}
-      {!noHours && !data.loading && !data.loadError && signedIn && (
-        <div className="mb-6">
-          <NextStepCard
-            hideSetupSteps={setup.visible}
-            isGuest={!signedIn}
-            hasLocation={data.profile.hasLocation}
-            savedCount={savedCount}
-            totalHours={data.totalHours}
-            journalCount={journalCount}
-          />
-        </div>
+      {prompt === null && loaded && (
+        <>
+          <FeedbackMilestone sessions={data.hourEntries.length} saved={savedCount} />
+          <div className="mb-6 empty:hidden">
+            <NextStepCard
+              isGuest={!signedIn}
+              hasLocation={data.profile.hasLocation}
+              savedCount={savedCount}
+              totalHours={data.totalHours}
+              journalCount={journalCount}
+            />
+          </div>
+        </>
       )}
 
       {data.loading ? (
@@ -116,20 +116,25 @@ const Dashboard = () => {
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
-          <div className="min-w-0 space-y-6 lg:col-span-8">
-            <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} onImport={() => openImport("dashboard_progress")} />
-            <SavedChangesCard />
-            <SavedPlacesCard />
-            <JournalQuickCard />
-            <TrackerSummaryCard />
+        <>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
+            <div className="min-w-0 space-y-6 lg:col-span-8">
+              <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} onImport={() => openImport("dashboard_progress")} />
+              <SavedChangesCard />
+              <SavedPlacesCard />
+              <TrackerSummaryCard />
+            </div>
+            <aside className="min-w-0 space-y-6 lg:col-span-4" aria-label="Nearby openings and this week">
+              <NearbyOpenings setupCardVisible={setup.visible} />
+              <ThisWeekCard entries={data.hourEntries} trackerRows={trackerRows} trackerLoading={trackerLoading} />
+            </aside>
           </div>
-          <aside className="min-w-0 space-y-6 lg:col-span-4" aria-label="Nearby openings and this week">
-            <NearbyOpenings />
+          {/* Secondary cards sit below the fold, quieter. */}
+          <section aria-label="More" className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-6 border-t border-border pt-6 md:grid-cols-2">
             <BenchmarkCard totalHours={data.totalHours} />
-            <ThisWeekCard entries={data.hourEntries} trackerRows={trackerRows} trackerLoading={trackerLoading} />
-          </aside>
-        </div>
+            <JournalQuickCard />
+          </section>
+        </>
       )}
 
       <ImportPrompt
@@ -139,9 +144,9 @@ const Dashboard = () => {
       />
       <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source={importSource} onImported={data.refresh} />
 
-      {!data.loading && !data.loadError && signedIn && !setup.visible && <FeedbackCard />}
+      {loaded && !setup.visible && <FeedbackCard />}
 
-      {/* Upsell stays below the core cards, as one quiet line. */}
+      {/* Upsell stays below everything, as one quiet line. */}
       {!data.loading && signedIn && !isPremium && (
         <p className="mt-10 text-meta text-muted-foreground">
           {usesAmcas(path) ? "Premium adds an AMCAS experience writer and school list tools." : "Premium adds an experience writer and school list tools."} Searching and logging hours stay free.{" "}

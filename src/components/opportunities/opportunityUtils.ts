@@ -1,4 +1,5 @@
 import { US_STATE_ABBREVIATIONS } from "@/lib/data/usStates";
+import { isImportLocation, isImportType } from "@/lib/seo/location";
 
 /** Opportunity types present in the DB, with display labels. */
 export const OPPORTUNITY_TYPES = [
@@ -21,7 +22,7 @@ export const STATE_OPTIONS = Object.entries(US_STATE_ABBREVIATIONS)
   .sort((a, b) => a.name.localeCompare(b.name));
 
 export function typeLabel(type: string | null | undefined): string {
-  if (!type) return "Opportunity";
+  if (!type || isImportType(type)) return "Opportunity";
   if (type === "emt") return "EMT";
   return type.charAt(0).toUpperCase() + type.slice(1);
 }
@@ -120,9 +121,19 @@ export function parseZip(value: string | null | undefined): string | null {
   return m ? m[1] : null;
 }
 
-/** "Austin, TX" as stored; falls back to the state code when the location text has no state. */
-export function formatLocation(location: string | null | undefined, stateCode?: string | null): string {
+/**
+ * "Austin, TX" as stored; falls back to the state code when the location text has no state.
+ * Never returns an internal import label ("Batch CSV 5 (Raghav)"): those fall back to "City, ST" from the city and state
+ * columns, then to the state's name, then to nothing.
+ */
+export function formatLocation(location: string | null | undefined, stateCode?: string | null, city?: string | null): string {
   const loc = (location ?? "").trim();
+  if (isImportLocation(loc)) {
+    const c = (city ?? "").trim();
+    const st = (stateCode ?? "").trim();
+    if (c && st && !isImportLocation(c)) return `${c}, ${st}`;
+    return st ? (STATE_NAME_BY_ABBR[st.toUpperCase()] ?? st) : "";
+  }
   if (!loc || !stateCode || parseLocation(loc).state) return loc;
   return `${loc}, ${stateCode}`;
 }

@@ -30,6 +30,7 @@ import SignInForm from "@/components/auth/SignInForm";
 import SignUpForm from "@/components/auth/SignUpForm";
 import type { AuthField, FieldErrors, HospitalOption } from "@/components/auth/types";
 import { SUPPORT_EMAIL } from "@/lib/site";
+import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import { RESET_PAUSED_COPY, SIGN_IN_FAILED_COPY, resetOutcome, signupEmailCopy } from "@/lib/email/clientLogic";
 import { sendVerificationEmail } from "@/lib/email/sendVerification";
 import { markSignupTracked, oauthReturnKind, recordSignupContext, wasSignupTracked } from "@/lib/signupContext";
@@ -104,6 +105,9 @@ const Auth = () => {
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [resetPaused, setResetPaused] = useState(false);
+  const emailStatus = useEmailConfigured();
+  // While sending is off, say so up front instead of promising a link.
+  const resetUnavailable = resetPaused || (!emailStatus.isLoading && !emailStatus.configured);
   // Set by useAuth when it signed the person out after a long time away.
   const [idleNotice] = useState(() => {
     try {
@@ -790,10 +794,13 @@ const Auth = () => {
         >
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to sign in
         </button>
-        {resetPaused ? (
+        {resetUnavailable ? (
           <div>
             <h1 className="font-display text-h2 font-medium text-foreground">Reset by email is paused</h1>
             <p className="mt-2 text-ui text-muted-foreground">{RESET_PAUSED_COPY}</p>
+            <p className="mt-2 text-ui text-muted-foreground">
+              Or email <a className="link" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+            </p>
             <Button asChild className="mt-6 w-full">
               <Link to="/contact">Contact us</Link>
             </Button>

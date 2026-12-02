@@ -15,6 +15,18 @@ export function isBareSavedRow(row: Record<string, unknown>): boolean {
   return !["notes", "deadline", "reminder_date", "applied_on", "last_contact_date", "contact_name", "contact_email", "role_title"].some((k) => filled(row[k]));
 }
 
+/** Undo window for a bare saved row on the listing page, where Undo is cheap and expected. */
+export const LISTING_UNDO_MS = 6_000;
+
+/**
+ * How long Undo stays on offer after an unsave, or null for none. A row with work on it always gets UNDO_MS. A bare "Saved" row gets
+ * LISTING_UNDO_MS where `alwaysUndo` is set (the listing page) and no Undo anywhere else (nothing is lost).
+ */
+export function undoWindowMs(rowIsBare: boolean, alwaysUndo: boolean): number | null {
+  if (!rowIsBare) return UNDO_MS;
+  return alwaysUndo ? LISTING_UNDO_MS : null;
+}
+
 /** Same test for a student's own clinic row (tracker_items). */
 export function isBareCustomRow(row: Record<string, unknown>): boolean {
   const status = typeof row.status === "string" ? row.status.trim() : "";
