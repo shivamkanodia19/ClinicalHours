@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTourSteps } from "./tourSteps";
-import { autoTourEligible, clearTourArtifacts, isNewAccount, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag } from "./tourLogic";
+import { tourPromptEligible, clearTourArtifacts, isNewAccount, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag } from "./tourLogic";
 
 
 function stubStorage(blocked = false) {
@@ -115,22 +115,22 @@ describe("tour storage and auto-start rules", () => {
 
   const base = { pathname: "/dashboard", signedIn: true, isGuest: false, accountCreatedAt: days(2), storageFlag: null, serverDone: false, dialogOpen: false, now: NOW } as const;
 
-  it("auto-starts for a new signed-in student with no flags", () => {
-    expect(autoTourEligible({ ...base })).toBe(true);
+  it("shows the prompt for a new signed-in student with no flags", () => {
+    expect(tourPromptEligible({ ...base })).toBe(true);
   });
 
-  it("does not auto-start for old accounts, set flags, open dialogs or excluded paths", () => {
-    expect(autoTourEligible({ ...base, accountCreatedAt: days(40) })).toBe(false);
-    expect(autoTourEligible({ ...base, storageFlag: "skipped" })).toBe(false);
-    expect(autoTourEligible({ ...base, serverDone: true })).toBe(false);
-    expect(autoTourEligible({ ...base, dialogOpen: true })).toBe(false);
-    expect(autoTourEligible({ ...base, pathname: "/auth" })).toBe(false);
+  it("does not show the prompt for old accounts, set flags, open dialogs or excluded paths", () => {
+    expect(tourPromptEligible({ ...base, accountCreatedAt: days(40) })).toBe(false);
+    expect(tourPromptEligible({ ...base, storageFlag: "skipped" })).toBe(false);
+    expect(tourPromptEligible({ ...base, serverDone: true })).toBe(false);
+    expect(tourPromptEligible({ ...base, dialogOpen: true })).toBe(false);
+    expect(tourPromptEligible({ ...base, pathname: "/auth" })).toBe(false);
   });
 
-  it("auto-starts for first-time guests but never for anonymous visitors", () => {
-    expect(autoTourEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null })).toBe(true);
-    expect(autoTourEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null, storageFlag: "finished" })).toBe(false);
-    expect(autoTourEligible({ ...base, signedIn: false, isGuest: false, accountCreatedAt: null })).toBe(false);
+  it("shows the prompt for first-time guests but never for anonymous visitors", () => {
+    expect(tourPromptEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null })).toBe(true);
+    expect(tourPromptEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null, storageFlag: "finished" })).toBe(false);
+    expect(tourPromptEligible({ ...base, signedIn: false, isGuest: false, accountCreatedAt: null })).toBe(false);
   });
 });
 

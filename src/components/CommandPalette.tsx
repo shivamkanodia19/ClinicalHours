@@ -54,7 +54,7 @@ const PAGES: PageEntry[] = [
   { label: "Tools", path: "/tools", icon: Wrench, keywords: "calculator amcas" },
   { label: "Guides", path: "/guides", icon: BookOpen, keywords: "learn how to" },
   { label: "Application cost calculator", path: "/costs", icon: Calculator, keywords: "aamc fees" },
-  { label: "AMCAS activity writer", path: "/amcas", icon: PenLine, keywords: "description work activities" },
+  { label: "AMCAS activity writer (MD applicants)", path: "/amcas", icon: PenLine, keywords: "description work activities" },
   { label: "Premium", path: "/premium", icon: Sparkles, keywords: "upgrade plan" },
   { label: "Settings", path: "/settings", icon: SettingsIcon, keywords: "profile account", app: true },
 ];

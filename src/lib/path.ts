@@ -61,6 +61,11 @@ export function applicationSystem(path: Path | null | undefined): ApplicationSys
   }
 }
 
+/** True when AMCAS and AAMC wording applies: pre-med, or no path chosen yet (the long-standing default). */
+export function usesAmcas(path: Path | null | undefined): boolean {
+  return applicationSystem(path).name === "AMCAS";
+}
+
 /** High schoolers have no application year or major to give yet. */
 export function asksApplicationYear(path: Path | null | undefined): boolean {
   return path !== "high_school";

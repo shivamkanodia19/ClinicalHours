@@ -84,6 +84,7 @@ export function useStudentProfile() {
           completeness: completenessPercent(after),
         });
       }
+      if ("graduation_year" in patch) void qc.invalidateQueries({ queryKey: ["hours-benchmark", userId] });
       if ("application_cycle" in patch) writeApplyYear((patch.application_cycle as number | null) ?? null);
       return true;
     },

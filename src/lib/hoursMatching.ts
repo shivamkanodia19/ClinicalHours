@@ -56,3 +56,13 @@ export function matchSavedPlace<T extends { id: string; name: string }>(text: st
   if (!key) return null;
   return places.find((p) => normalizeOrgName(p.name) === key) ?? null;
 }
+
+/**
+ * After logging hours to a free-text organization, whether to offer "Add <name> to your tracker".
+ * Not when the name is blank, the entry is already linked to a saved place, or a tracker row already has that name.
+ */
+export function shouldOfferTrackerAdd(orgName: string, linkedToSavedPlace: boolean, trackerNames: Array<string | null | undefined>): boolean {
+  const key = normalizeOrgName(orgName);
+  if (!key || linkedToSavedPlace) return false;
+  return !trackerNames.some((n) => normalizeOrgName(n) === key);
+}

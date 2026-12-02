@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { trackFeature } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
 import { getGraduationYears } from "@/lib/data/graduationYears";
-import { benchmarkView, ADVISOR_BANDS, type BenchmarkData } from "./profileLogic";
+import { benchmarkView, advisorTargets, type BenchmarkData } from "./profileLogic";
+import { normalizePath } from "@/lib/path";
 import { formatHours, goalReachedText, useHoursGoal } from "@/components/dashboard/goals";
 import { SignInPrompt } from "./SignInPrompt";
 import { useStudentProfile } from "./useStudentProfile";
@@ -38,7 +39,10 @@ export function BenchmarkCard({ className, totalHours }: { className?: string; /
   }
   if (isLoading || profileLoading) return null;
 
-  const view = isError ? null : benchmarkView(data && totalHours != null ? { ...data, my_hours: totalHours } : data);
+  const targets = advisorTargets(normalizePath(profile?.pre_med_track));
+  // The profile is the source of truth for the year: the cached RPC result can predate a year saved moments ago.
+  const merged = data ? { ...data, graduation_year: profile?.graduation_year ?? data.graduation_year ?? null, ...(totalHours != null ? { my_hours: totalHours } : {}) } : data;
+  const view = isError ? null : benchmarkView(merged, 0, targets?.bands);
 
   const setYear = async (y: number) => {
     const ok = await update({ graduation_year: y });
@@ -79,20 +83,28 @@ export function BenchmarkCard({ className, totalHours }: { className?: string; /
               </>
             )}
           </p>
-          <ul className="flex flex-wrap gap-1.5" aria-label="Common advisor targets">
-            {ADVISOR_BANDS.map((b) => (
-              <li
-                key={b}
-                className={cn(
-                  "rounded-sm px-1.5 py-0.5 text-meta tabular-nums",
-                  view.hours >= b ? "bg-success-soft text-success" : "bg-muted text-muted-foreground",
-                )}
-              >
-                {b} hrs
-              </li>
-            ))}
-          </ul>
-          <p className="text-meta text-muted-foreground">These are common advisor targets, shown for reference. They are not your goal. Class comparison appears once enough classmates log hours.</p>
+          {targets ? (
+            <>
+              <ul className="flex flex-wrap gap-1.5" aria-label={`Common advisor targets, ${targets.unit}`}>
+                {targets.bands.map((b) => (
+                  <li
+                    key={b}
+                    className={cn(
+                      "rounded-sm px-1.5 py-0.5 text-meta tabular-nums",
+                      view.hours >= b ? "bg-success-soft text-success" : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {b} hrs
+                  </li>
+                ))}
+              </ul>
+              <p className="text-meta text-muted-foreground">
+                These are common advisor targets for {targets.unit}, shown for reference. They are not your goal. Class comparison appears once enough classmates log hours.
+              </p>
+            </>
+          ) : (
+            <p className="text-meta text-muted-foreground">Class comparison appears once enough classmates log hours.</p>
+          )}
         </div>
       )}
     </section>
