@@ -1,6 +1,6 @@
 /** Pure "what's the next step" rules for the tracker: what a status change should also set, and what to offer. */
 
-import { addDaysISO, type RowKind, type TrackerRow, type TrackerStatus } from "./rows";
+import { addDaysISO, formatShortDate, type RowKind, type TrackerRow, type TrackerStatus } from "./rows";
 
 export interface StatusFollowUp {
   /** Extra columns to write in the same update as the status. */
@@ -44,6 +44,32 @@ export function logHoursHref(row: { kind: RowKind; opportunityId: string | null;
 /** Hours typed on an own-clinic row that are not yet an experience entry. 0 when none. */
 export function untrackedTypedHours(row: Pick<TrackerRow, "kind" | "priorHours">): number {
   return row.kind === "custom" && row.priorHours && row.priorHours > 0 ? row.priorHours : 0;
+}
+
+export type SavedNextStep =
+  /** Open now: go apply. `url` is the apply link (null: use the listing page). */
+  | { kind: "apply"; label: string; url: string | null }
+  /** Status unknown: run a live check. */
+  | { kind: "ask_check"; label: string }
+  /** Opens on a known date: set the follow-up date to it. */
+  | { kind: "remind"; label: string; date: string };
+
+/**
+ * For a row still at "Saved": the single next thing to suggest, from the listing's directory status.
+ * `app` undefined = still loading (suggest nothing yet); null = no status on file (treated as unknown).
+ */
+export function savedNextStep(
+  row: Pick<TrackerRow, "kind" | "status" | "followUp">,
+  app: { status: string; apply_url: string | null; opens_on: string | null } | null | undefined,
+): SavedNextStep | null {
+  if (row.kind !== "clinicalhours" || row.status !== "Saved" || app === undefined) return null;
+  const status = app?.status ?? "unknown";
+  if (status === "accepting" || status === "rolling") return { kind: "apply", label: "Apply", url: app?.apply_url ?? null };
+  if (status === "opening_soon" && app?.opens_on) {
+    return row.followUp === app.opens_on ? null : { kind: "remind", label: `Add reminder for ${formatShortDate(app.opens_on)}`, date: app.opens_on };
+  }
+  if (status === "unknown") return { kind: "ask_check", label: "Ask us to check" };
+  return null;
 }
 
 /** The experience entry that "Add to my hours" creates for typed hours on a row. */

@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
 import { shouldOfferTrackerAdd } from "@/lib/hoursMatching";
+import { offerSurveyAfterHours } from "@/components/stickiness/hoursFollowUp";
 import { safeCell } from "@/lib/tracker/csv";
 import { offerUndo } from "@/lib/undoRemove";
 import { Button } from "@/components/ui/button";
@@ -424,6 +425,7 @@ const HourTracker = () => {
         }
         if (careTracking) await writeCareLevel(data.id, v.care_level);
         if (addReflection) setReflectFor(`supabase-${data.id}`);
+        if (v.opportunity_id) offerSurveyAfterHours(v.opportunity_id, v.organization);
       }
     } else if (isEdit && editing) {
       localUpdate<ActivityLog>(TABLES.ACTIVITY_LOGS, editing.rawId, {

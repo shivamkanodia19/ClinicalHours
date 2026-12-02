@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ReportError } from "@/components/analytics/ReportCard";
+import { StudentSurveyCard } from "@/components/analytics/StudentSurveyCard";
 import { HoursHeatmap } from "@/components/dashboard/HoursHeatmap";
 import type { HourEntry } from "@/components/dashboard/types";
 import {
@@ -140,6 +141,8 @@ export default function StudentWorkspacePage() {
       <CollapsibleCard title="Tracker" meta={`${ws.saved.length + ws.tracker_items.length} rows`}>
         <TrackerTable ws={ws} />
       </CollapsibleCard>
+
+      {id && <StudentSurveyCard userId={id} />}
 
       <CollapsibleCard title="Journal" meta={`${ws.journal_entries.length} entries`}>
         <JournalList entries={ws.journal_entries} preview={400} />

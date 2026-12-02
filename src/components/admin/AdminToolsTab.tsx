@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { toast } from 'sonner';
 import { AdminHeardAbout } from './AdminHeardAbout';
+import { AdminListingTools } from './AdminListingTools';
 import {
   Database,
   Upload,
@@ -371,6 +372,7 @@ export default function AdminToolsTab() {
   return (
     <div className="space-y-6">
       <AdminHeardAbout />
+      <AdminListingTools />
       {/* Operation Result Banner */}
       {operationResult && (
         <Card className={operationResult.success ? 'border-green-500' : 'border-red-500'}>

@@ -45,6 +45,8 @@ function parse(res: unknown): DirApplication | null {
   };
 }
 
+export { parse as parseDirApplication };
+
 type StatusMap = Record<string, DirApplication | null>;
 interface BatchState {
   map: StatusMap | undefined;

@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "cheerio": "npm:cheerio@1.2.0",
+    "chrono-node": "npm:chrono-node@2.10.3",
+    "robots-parser": "npm:robots-parser@3.1.2"
+  }
+}

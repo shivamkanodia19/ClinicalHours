@@ -20,6 +20,8 @@ interface SignInPromptProps {
   onOpenChange: (open: boolean) => void;
   /** Completes "to …", e.g. "save this opportunity". */
   action?: string;
+  /** Replaces the whole "Sign in to {action}" title (e.g. "Create a free account to save this place and we'll tell you when it opens"). */
+  heading?: string;
   /** Where to land after sign-in (defaults to the current URL). */
   returnTo?: string;
 }
@@ -39,7 +41,7 @@ function GoogleMark() {
  * Inline sign-in prompt for gated actions on public pages (save, apply, review, Q&A).
  * Keeps the visitor on the page and returns them here after authenticating.
  */
-export function SignInPrompt({ open, onOpenChange, action = "continue", returnTo }: SignInPromptProps) {
+export function SignInPrompt({ open, onOpenChange, action = "continue", heading, returnTo }: SignInPromptProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -76,7 +78,7 @@ export function SignInPrompt({ open, onOpenChange, action = "continue", returnTo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm gap-0 p-6">
         <DialogHeader className="items-start text-left">
-          <DialogTitle className="text-h3">Sign in to {action}</DialogTitle>
+          <DialogTitle className="text-h3">{heading ?? `Sign in to ${action}`}</DialogTitle>
           <DialogDescription className="pt-1">
             It's free. An account lets you save places, log your hours and leave reviews.
           </DialogDescription>
@@ -117,15 +119,15 @@ export function SignInPrompt({ open, onOpenChange, action = "continue", returnTo
  */
 export function useAccountGate() {
   const { user, isReady } = useAuth();
-  const [prompt, setPrompt] = useState<{ action: string } | null>(null);
+  const [prompt, setPrompt] = useState<{ action: string; heading?: string } | null>(null);
 
   const ensure = useCallback(
-    (action: string, intent?: { saveOpportunityId?: string }): boolean => {
+    (action: string, intent?: { saveOpportunityId?: string; heading?: string }): boolean => {
       if (!isReady) return false;
       if (!user) {
         // The save is done for them right after sign-in (see PendingSaveRunner), on both the Google and email paths.
         if (intent?.saveOpportunityId) rememberPendingSave(intent.saveOpportunityId);
-        setPrompt({ action });
+        setPrompt({ action, heading: intent?.heading });
         return false;
       }
       return true;
@@ -137,7 +139,7 @@ export function useAccountGate() {
     if (!open) setPrompt(null);
   }, []);
 
-  const gate = <SignInPrompt open={!!prompt} onOpenChange={close} action={prompt?.action} />;
+  const gate = <SignInPrompt open={!!prompt} onOpenChange={close} action={prompt?.action} heading={prompt?.heading} />;
 
   return { ensure, gate, user };
 }

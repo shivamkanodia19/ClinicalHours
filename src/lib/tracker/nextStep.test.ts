@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logHoursHref, statusFollowUp, typedHoursEntry, untrackedTypedHours } from "./nextStep";
+import { logHoursHref, savedNextStep, statusFollowUp, typedHoursEntry, untrackedTypedHours } from "./nextStep";
 import { addDaysISO } from "./rows";
 
 const today = "2026-12-01";
@@ -41,5 +41,30 @@ describe("helpers", () => {
   });
   it("adds days across month ends", () => {
     expect(addDaysISO("2026-12-28", 7)).toBe("2027-01-04");
+  });
+});
+
+describe("savedNextStep", () => {
+  const row = { kind: "clinicalhours" as const, status: "Saved" as const, followUp: null as string | null };
+  const app = (status: string, over: Partial<{ apply_url: string | null; opens_on: string | null }> = {}) => ({ status, apply_url: null, opens_on: null, ...over });
+
+  it("open places say Apply and carry the apply link", () => {
+    expect(savedNextStep(row, app("accepting", { apply_url: "https://x.org/a" }))).toEqual({ kind: "apply", label: "Apply", url: "https://x.org/a" });
+    expect(savedNextStep(row, app("rolling"))).toEqual({ kind: "apply", label: "Apply", url: null });
+  });
+  it("unknown or no status on file offers a check", () => {
+    expect(savedNextStep(row, app("unknown"))?.kind).toBe("ask_check");
+    expect(savedNextStep(row, null)?.kind).toBe("ask_check");
+  });
+  it("opening soon with a date offers a reminder for that date, once", () => {
+    expect(savedNextStep(row, app("opening_soon", { opens_on: "2027-01-05" }))).toEqual({ kind: "remind", label: "Add reminder for Jan 5", date: "2027-01-05" });
+    expect(savedNextStep({ ...row, followUp: "2027-01-05" }, app("opening_soon", { opens_on: "2027-01-05" }))).toBeNull();
+    expect(savedNextStep(row, app("opening_soon"))).toBeNull();
+  });
+  it("suggests nothing while loading, for closed places, or past Saved", () => {
+    expect(savedNextStep(row, undefined)).toBeNull();
+    expect(savedNextStep(row, app("closed"))).toBeNull();
+    expect(savedNextStep({ ...row, status: "Applied" }, app("accepting"))).toBeNull();
+    expect(savedNextStep({ ...row, kind: "custom" }, app("accepting"))).toBeNull();
   });
 });
