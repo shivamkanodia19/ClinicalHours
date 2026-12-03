@@ -95,7 +95,7 @@ export function ApplicationSummaryDialog({ open, onOpenChange, groups, systemNam
           <>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-ui text-foreground">
-                <span className="font-semibold tabular-nums">{Number(hoursText(totals.hours)).toLocaleString("en-US")} hours</span> in {totals.experiences} {totals.experiences === 1 ? "experience" : "experiences"}
+                <span className="font-semibold tabular-nums">{hoursText(totals.hours)} hours</span> in {totals.experiences} {totals.experiences === 1 ? "experience" : "experiences"}
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={exportHtml}>
