@@ -5,8 +5,12 @@ const now = new Date("2026-12-10T12:00:00Z");
 const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
 
 describe("topPrompt: one at a time, in order", () => {
-  it("setup first, whatever else is true", () => {
-    expect(topPrompt({ setupVisible: true, noHours: true, pendingShifts: 2 })).toBe("setup");
+  it("round 7: the setup line does not hide the start card or the shifts card (both show from the first load)", () => {
+    expect(topPrompt({ setupVisible: true, noHours: true, pendingShifts: 0 })).toBe("start");
+    expect(topPrompt({ setupVisible: true, noHours: true, pendingShifts: 2 })).toBe("shifts");
+  });
+  it("setup alone holds back the cards after it", () => {
+    expect(topPrompt({ setupVisible: true, noHours: false, pendingShifts: 0 })).toBe("setup");
   });
   it("then the start card for a student with no hours", () => {
     expect(topPrompt({ setupVisible: false, noHours: true, pendingShifts: 0 })).toBe("start");

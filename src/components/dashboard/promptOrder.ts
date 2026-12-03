@@ -1,7 +1,8 @@
 /**
  * Which prompt the dashboard shows at the top, and which quiet asks wait for a student who has been around a while.
- * One prompt at a time, in this order: setup card (until answered or skipped) -> import / log start card (no hours yet)
- * -> shifts to confirm -> nothing. Pure: no React, no storage.
+ * The setup line (until answered or skipped) is always drawn at the top by itself; it does not hide the start card, so a new
+ * student sees both from the first load. Of the cards below it: shifts to confirm -> import / log start card (no hours yet)
+ * -> nothing. Pure: no React, no storage.
  */
 import { MILESTONE_COUNT } from "@/lib/feedback";
 
@@ -43,8 +44,9 @@ export type TopPrompt = "setup" | "start" | "shifts" | null;
  * gives way to the shifts card (otherwise they could not confirm a shift until they logged something else).
  */
 export function topPrompt(i: { setupVisible: boolean; noHours: boolean; pendingShifts: number }): TopPrompt {
-  if (i.setupVisible) return "setup";
   if (i.pendingShifts > 0) return "shifts";
   if (i.noHours) return "start";
+  // Setup alone (a student who has hours): the cards that follow the prompt wait until it is answered or skipped.
+  if (i.setupVisible) return "setup";
   return null;
 }

@@ -14,7 +14,7 @@ import { useSetupCard, type SetupAnswers, type SetupCardState } from "./useSetup
 /**
  * The ONE setup prompt, on every page. It starts as a one-line "Two quick questions so results fit you · Answer" and opens in place
  * when tapped (the dashboard's very first visit starts open). Everything is optional and answers save as they are given.
- * Answering either question, "Skip for now", the X and Escape all end it for good; Settings has the same fields.
+ * Answering either question, Done, the X and Escape all end it for good; Settings has the same fields.
  */
 export function SetupCardView({ state }: { state: SetupCardState }) {
   const { open, surface, profile, questions, close, answered, update, startExpanded } = state;
@@ -41,12 +41,13 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   };
 
   const pickPath = async (key: Path) => {
+    const before = path;
     setPath(key);
     const ok = await update({ pre_med_track: key });
     if (!ok) return;
     setPicked((p) => ({ ...p, path: true }));
     answered({ path: true, city: false });
-    setGoalNote(goalNoteForPath(key, profile.hours_goal ?? readStoredGoal(state.userId)));
+    setGoalNote(goalNoteForPath(key, profile.hours_goal ?? readStoredGoal(state.userId), before));
     trackFeature("onboarding", "path_selected", { path: key, surface });
   };
 
@@ -110,7 +111,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
         {questions.path && (
           <div className="space-y-1.5">
             <p id={`${headingId}-path`} className="text-meta font-medium text-foreground">What are you working toward?</p>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`${headingId}-path`}>
+            <div className="grid grid-cols-3 gap-1.5" role="group" aria-labelledby={`${headingId}-path`}>
               {PATH_CHOICES.map((c) => (
                 <Button
                   key={c.key}
@@ -118,10 +119,10 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
                   size="sm"
                   variant={path === c.key ? "default" : "outline"}
                   aria-pressed={path === c.key}
-                  className="h-9 px-3 text-ui"
+                  className="h-9 min-w-0 px-2 text-ui"
                   onClick={() => void pickPath(c.key)}
                 >
-                  {c.label}
+                  <span className="truncate">{c.label.replace(" student", "")}</span>
                 </Button>
               ))}
             </div>
@@ -169,10 +170,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
         )}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <Button type="button" variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => void finish("skipped")}>
-          Skip for now
-        </Button>
+      <div className="mt-3 flex items-center justify-end gap-2">
         <Button type="button" size="sm" onClick={() => void finish("done")}>
           Done
         </Button>
