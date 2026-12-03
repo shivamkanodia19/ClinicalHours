@@ -13,6 +13,7 @@ import { trackFeature } from "@/lib/tracking";
 import { CARE_LEVELS, normalizeCareLevel, type CareLevel } from "@/lib/path";
 import { matchSavedPlace, normalizeOrgName } from "@/lib/hoursMatching";
 import { MAX_SESSION_HOURS, validateSessionDate, validateSessionHours } from "@/lib/hourLogValidation";
+import { parseImportedTotal } from "@/lib/import/hoursImport";
 
 export interface HourLogValues {
   activity_type: string;
@@ -149,9 +150,11 @@ export function LogHoursDialog({
     ...extraPlaceNames.filter((n) => !trackedOpportunities.some((t) => normalizeOrgName(t.name) === normalizeOrgName(n))),
   ];
   const hoursNum = parseFloat(hours);
+  // An imported total covers a whole period, so the one-session cap does not apply (same rule as import).
+  const isTotal = editing && !!parseImportedTotal(notes);
   const errors = {
     org: !org.trim() ? "Add the organization name." : "",
-    hours: validateSessionHours(hours),
+    hours: validateSessionHours(hours, { isTotal }),
     date: validateSessionDate(date, today()),
   };
   const valid = !errors.org && !errors.hours && !errors.date;
@@ -346,7 +349,7 @@ export function LogHoursDialog({
                 inputMode="decimal"
                 step="0.25"
                 min="0"
-                max={MAX_SESSION_HOURS}
+                max={isTotal ? undefined : MAX_SESSION_HOURS}
                 className="mt-1.5 tabular-nums"
                 value={hours}
                 placeholder="e.g. 4"
@@ -359,7 +362,7 @@ export function LogHoursDialog({
                 fieldError("hours", `${uid}-hours-err`)
               ) : (
                 <p id={`${uid}-hours-hint`} className="mt-1.5 text-xs text-muted-foreground">
-                  Max {MAX_SESSION_HOURS} hours per session
+                  {isTotal ? "Total for the whole period" : `Max ${MAX_SESSION_HOURS} hours per session`}
                 </p>
               )}
             </div>
