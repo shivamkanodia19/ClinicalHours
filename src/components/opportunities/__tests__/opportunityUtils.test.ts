@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanHours,
+  displayAddress,
   displayName,
   farNote,
   formatChecked,
@@ -118,6 +119,15 @@ describe("display cleanup", () => {
       "General Acute Care Hospital. Non-profit.",
     );
     expect(humanizeDescription("Plain text.")).toBe("Plain text.");
+  });
+  it("round 7: no 'look-alike site' and no 'Apartment 103' on the listing", () => {
+    expect(
+      humanizeDescription("Federally designated community health center look-alike site operated by Peninsula Healthcare Connection in Palo Alto, CA."),
+    ).toBe("Community health center operated by Peninsula Healthcare Connection in Palo Alto, CA.");
+    expect(displayAddress("33 Encina Ave, Apartment 103")).toBe("33 Encina Ave");
+    expect(displayAddress("12 Main St Apt. 4B")).toBe("12 Main St");
+    expect(displayAddress("500 Oak Blvd, Suite 200")).toBe("500 Oak Blvd, Suite 200");
+    expect(displayAddress(null)).toBe("");
   });
 
   it("parseZip accepts only 5-digit ZIPs (optionally ZIP+4)", () => {
