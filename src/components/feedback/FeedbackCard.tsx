@@ -13,14 +13,14 @@ export const FEEDBACK_CARD_ID = "feedback-card";
  * Quiet card near the bottom of the dashboard. After a send it collapses to one line ("Tell us something else").
  * Dismissible per account; "Show dismissed tips again" in Settings brings it back.
  */
-export function FeedbackCard() {
+export function FeedbackCard({ hasActivity = false }: { hasActivity?: boolean }) {
   const { user, isGuest } = useAuth();
   const uid = user?.id;
   const [dismissed, setDismissed] = useState(() => (uid ? isDismissed(uid, FEEDBACK_CARD_ID) : true));
   const [collapsed, setCollapsed] = useState(false);
   const [formKey, setFormKey] = useState(0);
-  // From day 2: never on a student's first day.
-  const visible = !!uid && !isGuest && !dismissed && fromDayTwo(user?.created_at);
+  // From day 2, or as soon as the student has done something here (logged hours): not on an empty first day.
+  const visible = !!uid && !isGuest && !dismissed && (hasActivity || fromDayTwo(user?.created_at));
 
   useEffect(() => {
     if (uid) setDismissed(isDismissed(uid, FEEDBACK_CARD_ID));
