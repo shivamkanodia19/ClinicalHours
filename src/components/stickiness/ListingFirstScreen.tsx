@@ -30,6 +30,7 @@ export function ListingFirstScreen({
   onTellMe,
   onFirstAction,
   onRequireAuth,
+  onRequireApplyLink,
 }: {
   opportunity: { id: string; slug: string | null; name: string };
   websiteUrl: string | null;
@@ -45,6 +46,11 @@ export function ListingFirstScreen({
   onFirstAction: (which: FirstAction) => void;
   /** Signed out: "Ask us to check" files the request (when it can) and then calls this to open the sign-in prompt. */
   onRequireAuth?: (queued: boolean) => void;
+  /**
+   * Account gate: signed out, the direct application link is not put in the page. A tap on its stand-in calls this with the URL
+   * (the sheet opens, and the link opens after sign-up). Undefined = no gate: the link shows as usual.
+   */
+  onRequireApplyLink?: (url: string) => void;
 }) {
   const status = useListingStatus(opportunity.slug);
   const [fresh, setFresh] = useState<ListingApp | null>(null);
@@ -128,6 +134,12 @@ export function ListingFirstScreen({
   );
 
   const systemLink = known && known.scope === "system_wide" && (known.status === "accepting" || known.status === "rolling") ? (known.source_url ?? known.apply_url) : null;
+  // The direct application page, when the status carries one (and the system page link above is not already it).
+  const directLink =
+    !systemLink && known && (known.status === "accepting" || known.status === "rolling") && known.apply_url ? known.apply_url : null;
+  const gatedApply = !signedIn && !!onRequireApplyLink;
+  const linkText = systemLink ? "See the system page" : "Open the application page";
+  const shownLink = systemLink ?? directLink;
 
   return (
     <>
@@ -139,14 +151,23 @@ export function ListingFirstScreen({
           ) : (
             <p>
               {statusLine(known)}
-              {systemLink && (
-                <>
-                  {" "}
-                  <a href={systemLink} target="_blank" rel="noopener noreferrer" className="link">
-                    See the system page<span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                </>
-              )}
+              {shownLink &&
+                (gatedApply ? (
+                  <>
+                    {" "}
+                    <button type="button" className="link" onClick={() => onRequireApplyLink?.(shownLink)}>
+                      Sign up free to see the application page
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {" "}
+                    <a href={shownLink} target="_blank" rel="noopener noreferrer" className="link">
+                      {linkText}
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  </>
+                ))}
             </p>
           )}
         </div>

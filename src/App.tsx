@@ -15,6 +15,7 @@ import { AdminOnlyRoute } from "./components/AdminOnlyRoute";
 import { useAppKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { AuthProvider } from "./hooks/useAuth";
 import { PendingSaveRunner } from "./components/opportunities/PendingSaveRunner";
+import { PendingIntentRunner } from "./components/opportunities/PendingIntentRunner";
 import { PageSkeleton } from "./components/layout/Skeletons";
 
 const CHUNK_RELOAD_KEY = "chunk_reload";
@@ -191,6 +192,7 @@ function AppContent() {
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <KeyboardShortcuts />
         <PendingSaveRunner />
+        <PendingIntentRunner />
         <ScrollToTop />
         <PageViewTracker />
         <Suspense fallback={<PageLoader />}>
