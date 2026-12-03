@@ -111,7 +111,7 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 
 Checked with `gh pr list` on 2026-12-02.
 
-- **#90** `fix/r7`: round 7 fixes (live check result on every screen, request lifecycle, dashboard tracker block, conflict prompts in the dialog, weekly-shift place suggestions, one hours formatter, neutral wording before a path is chosen, generic-word search). Report: `docs/research/2026-12-persona-usability-round7.md`. Migration `20261218000100` is applied in production.
+- **#90** `fix/r7` (merged 2026-12-02; production deploy waits on the Vercel daily build limit, redeploy once it resets): round 7 fixes (live check result on every screen, request lifecycle, dashboard tracker block, conflict prompts in the dialog, weekly-shift place suggestions, one hours formatter, neutral wording before a path is chosen, generic-word search). Report: `docs/research/2026-12-persona-usability-round7.md`. Migration `20261218000100` is applied in production.
 - **#44** (draft, HOLD): one-time popup asking existing students how they heard about us. 1,055 students would be asked. Owner decides.
 - **Reliability and edge-case audit**: the first run never wrote its report. Re-run with six lenses (data integrity, accounts and sessions, loading and error states, cross-screen consistency, phone/accessibility/speed, background jobs and directory data); report at `docs/research/2026-12-reliability-audit.md`.
 - SEO strategy merged as #87 (`docs/seo/2026-12-seo-strategy.md`).
