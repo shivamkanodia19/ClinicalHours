@@ -227,6 +227,7 @@ function AppContent() {
               <Route path="/tracker" element={<StudentOnlyRoute skeleton="list"><Tracker /></StudentOnlyRoute>} />
               <Route path="/kit" element={<StudentOnlyRoute skeleton="detail"><ApplicationKit /></StudentOnlyRoute>} />
               <Route path="/my-applications" element={<Navigate to="/tracker" replace />} />
+              <Route path="/applications" element={<Navigate to="/tracker" replace />} />
               <Route path="/unsubscribe" element={<Unsubscribe />} />
               <Route path="/map" element={<MapView />} />
               <Route path="/explore" element={<ExploreRedirect />} />

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
 import type { Opportunity } from "@/types";
-import { abbreviateTrailingState, cleanSearchQuery, matchesQuery, queryTokens, rankByMatch, tokenFilter } from "@/lib/searchMatch";
+import { abbreviateTrailingState, cleanSearchQuery, matchesQuery, queryTokens, rankByMatch, resolveSearch, tokenFilter } from "@/lib/searchMatch";
 import { parseLocation, sortByDisplayName } from "@/components/opportunities/opportunityUtils";
 import { OPEN_STATUSES, nearestOpen, openFirst } from "@/components/opportunities/listingStatus";
 
@@ -73,13 +73,14 @@ interface DistanceRow {
  * "Taking applications" near a point. The distance RPC has no status filter and only a few hundred places have one, so read
  * those from the view and sort them by distance here. Needs the status column (migration 20261220000500).
  */
-async function fetchNearestOpen(filters: OpportunityFilters, q: string, offset: number) {
+async function fetchNearestOpen(filters: OpportunityFilters, q: string, state: string, offset: number) {
   let query = supabase
     .from("opportunities_with_ratings")
     .select(`${LIST_COLUMNS}, state_code, app_status`)
     .in("app_status", OPEN_STATUSES)
     .eq("suppressed", false);
   if (filters.type) query = query.eq("type", filters.type);
+  if (state) query = query.eq("state_code", state);
   query = applyQuery(query, q);
   const { data, error } = await query.limit(1000);
   if (error) throw error;
@@ -96,10 +97,12 @@ async function fetchNearestOpen(filters: OpportunityFilters, q: string, offset: 
 }
 
 async function fetchPage(filters: OpportunityFilters, offset: number) {
-  // "Houston, Texas" is searched as "Houston, tx": locations read "City, ST".
-  const q = abbreviateTrailingState(cleanSearchQuery(filters.q.trim().slice(0, 100)));
-
-  if (filters.near && filters.open) return fetchNearestOpen(filters, q, offset);
+  // "Dallas, Texas" is a state filter (TX) plus the text "Dallas": many locations have a city but no state text.
+  const resolved = resolveSearch(filters.q, filters.state);
+  const stateFilter = resolved.state;
+  if (filters.near && filters.open) return fetchNearestOpen(filters, resolved.text, stateFilter, offset);
+  // The distance search still reads a trailing state as text ("Houston, tx"): locations read "City, ST".
+  const q = filters.near ? abbreviateTrailingState(cleanSearchQuery(filters.q.trim().slice(0, 100))) : resolved.text;
 
   if (filters.near) {
     // The distance RPC only does substring matching, so "osu" also returns "Urosurgical". Ask it for the longest word
@@ -204,7 +207,7 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     const cols = level === 2 ? `${LIST_COLUMNS}, state_code, app_status` : level === 1 ? `${LIST_COLUMNS}, state_code` : LIST_COLUMNS;
     let query = supabase.from("opportunities_with_ratings").select(cols, { count: "exact" });
     if (filters.type) query = query.eq("type", filters.type);
-    if (filters.state) query = level >= 1 ? query.eq("state_code", filters.state) : query.ilike("location", `%, ${filters.state}`);
+    if (stateFilter) query = level >= 1 ? query.eq("state_code", stateFilter) : query.ilike("location", `%, ${stateFilter}`);
     if (level >= 1) query = query.eq("suppressed", false);
     if (filters.open) query = query.in("app_status", OPEN_STATUSES);
     query = applyQuery(query, q);

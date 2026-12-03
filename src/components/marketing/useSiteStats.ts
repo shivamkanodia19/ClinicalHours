@@ -45,11 +45,20 @@ const positive = (n: number | null | undefined) => (typeof n === "number" && n >
 
 async function fetchStats(): Promise<SiteStats> {
   const head = { count: "exact" as const, head: true };
-  const [all, hospitals, clinics] = await Promise.all([
-    supabase.from("opportunities").select("id", head),
-    supabase.from("opportunities").select("id", head).eq("type", "hospital"),
-    supabase.from("opportunities").select("id", head).eq("type", "clinic"),
-  ]);
+  // Count what Explore shows: the view's `suppressed` flag hides places that are not listed (migration 20261220000300).
+  // Before that migration is applied the column is missing and the query errors, so fall back to the plain table.
+  const counts = (suppressedOnly: boolean) =>
+    Promise.all(
+      [undefined, "hospital", "clinic"].map((type) => {
+        let q = suppressedOnly
+          ? supabase.from("opportunities_with_ratings").select("id", head).eq("suppressed", false)
+          : supabase.from("opportunities").select("id", head);
+        if (type) q = q.eq("type", type);
+        return q;
+      }),
+    );
+  let [all, hospitals, clinics] = await counts(true);
+  if (all.error || hospitals.error || clinics.error) [all, hospitals, clinics] = await counts(false);
   let students: number | null = null;
   if (STUDENT_COUNT_RPC) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

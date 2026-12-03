@@ -163,6 +163,22 @@ export function displayAddress(address: string | null | undefined): string {
 }
 
 /**
+ * Address line on a listing: street address plus "City, ST". Some imported addresses already end in the city and state
+ * ("Dallas, TX 75246"), so the place is added only when the address does not already name it.
+ */
+export function addressWithPlace(address: string | null | undefined, placeLabel: string): string {
+  const street = displayAddress(address);
+  if (!street) return placeLabel;
+  if (!placeLabel) return street;
+  const lower = street.toLowerCase();
+  if (lower.includes(placeLabel.toLowerCase())) return street;
+  const city = placeLabel.split(",")[0].trim().toLowerCase();
+  const endsWithState = /,?\s+[A-Z]{2}(\s+\d{5}(-\d{4})?)?$/.test(street);
+  if (city && endsWithState && lower.includes(city)) return street;
+  return `${street}, ${placeLabel}`;
+}
+
+/**
  * Imported hospital descriptions look like "General Acute Care Hospital. Ownership: Proprietary. Beds: 22.
  * Helipad: Y. Trauma: III". Rewrite those raw fields as plain words; other text passes through unchanged.
  */

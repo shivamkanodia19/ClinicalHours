@@ -29,7 +29,7 @@ import {
   ensureHttps,
   formatLocation,
   humanizeDescription,
-  displayAddress,
+  addressWithPlace,
   formatDistance,
   hostOf,
   opportunityPath,
@@ -530,7 +530,7 @@ const OpportunityDetail = () => {
 
   const facts: SummaryItem[] = [
     { label: "Type", value: typeLabel(opportunity.type) },
-    { label: "Address", value: displayAddress(opportunity.address) ? `${displayAddress(opportunity.address)}, ${placeLabel}` : placeLabel },
+    { label: "Address", value: addressWithPlace(opportunity.address, placeLabel) },
     ...(opportunity.phone
       ? [
           {
