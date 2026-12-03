@@ -210,9 +210,14 @@ export function detailOutput(raw: unknown, medium: Medium, today: string) {
   };
 }
 
+/** Role mailboxes only (volunteer@, auxiliary@, students@...); a person's own address is never republished. */
+const ROLE_MAILBOX = /^[a-z0-9._%+-]*(volunteer|volserv|volsvc|auxiliar|auxilian|student|shadow|intern(?!al))[a-z0-9._%+-]*@/i;
+
 /** The facility's volunteer office email, only when the RPC supplies one (field may be absent). */
 function volunteerEmail(v: unknown): string | null {
-  return typeof v === "string" && EMAIL.test(v.trim()) ? v.trim().slice(0, 160) : null;
+  if (typeof v !== "string") return null;
+  const e = v.trim();
+  return EMAIL.test(e) && ROLE_MAILBOX.test(e) ? e.slice(0, 160) : null;
 }
 
 function requirements(v: unknown) {
