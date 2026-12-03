@@ -90,6 +90,9 @@ describe("usage logger", () => {
     expect(seen[0].url).toBe("https://db.example/rest/v1/rpc/log_mcp_tool_call");
     expect(seen[0].body).toEqual({ p_tool: "search_opportunities", p_client_name: "claude-ai", p_client_version: "1.0", p_filters: { state: "TX", city: "houston", type: ["hospital"] }, p_query_prefix: "x".repeat(80), p_result_count: 3, p_duration_ms: 12 });
     expect(usageFilters(undefined)).toEqual({});
+    await log(ev({ client_name: null, medium: "chatgpt" }));
+    await log(ev({ client_name: null, medium: "other" }));
+    expect(seen.slice(1).map((s) => s.body.p_client_name)).toEqual(["chatgpt (user-agent)", null]);
   });
 
   it("skips failed calls and swallows network errors", async () => {
