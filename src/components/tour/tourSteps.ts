@@ -29,7 +29,7 @@ function definitions({ isMobile }: TourStepOptions): StepDef[] {
     {
       selectors: [],
       title: "Show who is taking applications",
-      description: "In Explore, turn on Taking applications. It hides places that are closed, so every result is worth a look.",
+      description: "In Explore, turn on Open or opening soon. It shows only places we have seen taking applications or about to open, so every result is worth a look.",
     },
     {
       selectors: [],
