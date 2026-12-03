@@ -4,19 +4,19 @@
 
 ClinicalHours is free for students. It is not affiliated with the AAMC, AACOM, PAEA or any school. Volunteer program availability changes often: ClinicalHours checks hospital volunteer pages automatically and shows the date each status was checked, and every listing links to the site's own website.
 
-## Dataset (as of 2026-12-01)
+## Dataset
 
-- 26,584 listings: 12,566 clinics, 7,558 hospitals, 6,446 hospices, 12 EMT programs and 2 volunteer programs
-- 15,600 listings link to the organization's own website
+- About 26,000 listings: clinics, hospitals, hospices, EMT programs and volunteer programs
+- Most listings link to the organization's own website
 - Coverage: 52 US states and territories (including DC and Puerto Rico)
-- Most listings: [California](https://www.clinicalhours.org/clinical-volunteering/california) (4,394), [Texas](https://www.clinicalhours.org/clinical-volunteering/texas) (2,549), [Florida](https://www.clinicalhours.org/clinical-volunteering/florida) (974), [New York](https://www.clinicalhours.org/clinical-volunteering/new-york) (941), [Pennsylvania](https://www.clinicalhours.org/clinical-volunteering/pennsylvania) (896), [Ohio](https://www.clinicalhours.org/clinical-volunteering/ohio) (839), [Illinois](https://www.clinicalhours.org/clinical-volunteering/illinois) (836), [Georgia](https://www.clinicalhours.org/clinical-volunteering/georgia) (817), [Indiana](https://www.clinicalhours.org/clinical-volunteering/indiana) (680), [Michigan](https://www.clinicalhours.org/clinical-volunteering/michigan) (652)
+- Most listings: [California](https://www.clinicalhours.org/clinical-volunteering/california), [Texas](https://www.clinicalhours.org/clinical-volunteering/texas), [Florida](https://www.clinicalhours.org/clinical-volunteering/florida), [New York](https://www.clinicalhours.org/clinical-volunteering/new-york), [Pennsylvania](https://www.clinicalhours.org/clinical-volunteering/pennsylvania), [Ohio](https://www.clinicalhours.org/clinical-volunteering/ohio), [Illinois](https://www.clinicalhours.org/clinical-volunteering/illinois), [Georgia](https://www.clinicalhours.org/clinical-volunteering/georgia), [Indiana](https://www.clinicalhours.org/clinical-volunteering/indiana), [Michigan](https://www.clinicalhours.org/clinical-volunteering/michigan)
 - Every listing has its own page at https://www.clinicalhours.org/opportunities/<slug>
 - Live counts by state and type: [https://www.clinicalhours.org/data](https://www.clinicalhours.org/data)
 - Full reference with state-by-state counts and guide FAQs: [https://www.clinicalhours.org/llms-full.txt](https://www.clinicalhours.org/llms-full.txt)
 
 ## Volunteer programs accepting applications now
 
-- [Hospitals accepting volunteers now](https://www.clinicalhours.org/volunteer-openings): 58 accepting, 87 opening soon and 1,055 with rolling applications as of 2026-12-01, read automatically from each hospital's own volunteer page, with the date each was checked
+- [Hospitals accepting volunteers now](https://www.clinicalhours.org/volunteer-openings): the current list of accepting, opening-soon and rolling programs, read automatically from each hospital's own volunteer page, with the date each was checked
 - Each listing with a confirmed status shows it on its page (status, program, opening date or deadline, last-checked date, application link)
 
 ## Find opportunities
