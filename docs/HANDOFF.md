@@ -87,7 +87,7 @@ npm run crawl:test && npm run mcp:test && npm run mcp:typecheck
 - Free-tier limits: DB load, Resend 100 mail/day, crawler 700 pages/day. Bot traffic once helped overload the DB (2026-12-01).
 - A positive status must be defensible. If unsure, show "not confirmed yet".
 
-## 7. Current state (as of 2026-12-02)
+## 7. Current state (as of 2026-12-02; see section 8 for 2026-12-03)
 
 Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a browser.
 
@@ -109,14 +109,14 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 
 ## 8. In flight
 
-Checked 2026-12-02 (late evening, US Central).
+Checked 2026-12-03 (evening, US Central). Nothing from the December session is in flight.
 
-- **Production is behind main.** The Vercel Hobby limit (100 deployments a day) was hit on 2026-12-02. Production still serves #87. Everything merged after it (#88 to #100) deploys on the first successful production build: once the limit resets, run one redeploy of the latest `main`. Both Vercel projects (`clinical-hours` and `clinicalhours`) build every push, so each push costs two deployments.
-- **Round 7 (#90)** and **reliability fixes (#93 to #100)**: merged. Their DB migrations (`20261218000100`, `20261219000100`, `20261219000200`) are applied. Report: `docs/research/2026-12-reliability-audit.md`.
-- **Live check after deploy** (not done yet, because the code is not live): sign in with a test account and check return to the listing after sign-up, the two-tab conflict dialog, the day-one dashboard, weekly-shift place suggestions, and that the gates disappear when signed in. The signed-out gates (application link, "show more", 4th map card) were verified on production on 2026-12-02.
-- **#44** (draft, HOLD): one-time popup asking existing students how they heard about us. 1,055 students would be asked. Owner decides.
-- **AEO investigation**: first pass in `docs/seo/aeo-diagnosis-2026-12-02.md`, 20-prompt set in `docs/seo/aeo-prompts.md`. The first weekly prompt run has not been done.
-- **Crawler schedule**: `crawl.yml` has only ever run by hand. Check that the 07:17 UTC run fired on 2026-12-03. If not, re-register the schedule (audit M9).
+- **Production is current.** Everything through #111 is deployed. Second audit built and merged: A #105, E #106, B #107, D #108, C #109, M20/M23 UI #110, L5 #111. Migrations `20261220000100` to `20261220000600` (except `0200`) applied.
+- **Live check done 2026-12-03** with `ch-persona-36`: day-one dashboard, Settings password form, Houston, Texas search, Texas filter, no gates when signed in, map, weekly-shift suggestions, two-tab conflict dialog. Not done: return to the listing after sign-up (needs a password on production) and #110 on production.
+- **Crawler schedule** fired on its own on 2026-12-03 and succeeded. `cron_health()` feeds the daily heartbeat.
+- **#44** (draft, HOLD): owner decides.
+- **AEO**: first pass in `docs/seo/aeo-diagnosis-2026-12-02.md`; the first weekly prompt run has not been done.
+- Deferred audit items and owner decisions are listed in `docs/NEXT-AGENT.md`.
 
 ## 9. Owner to-do
 
@@ -169,6 +169,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-03: second audit batches A to E, M20/M23 UI and L5 merged (#105 to #111); five migrations applied; production redeployed; signed-in checks done live; crawl schedule confirmed.
 - Updated 2026-12-02: round 7 (#90) and reliability audit (#92) plus eight fix batches (#93 to #100) merged; three migrations applied; signed-out gates verified live; AEO first pass and prompt set added; production waits on the Vercel daily limit.
 - Updated 2026-12-02: rebased on #88; recorded the round 7 overlay view, the unapplied `seo_requirement_slugs` migration and the in-flight list.
 - Updated 2026-12-02: first handoff written. Added `CLAUDE.md`, `docs/README.md`, seven briefs. AEO light diagnosis recorded in `docs/briefs/aeo-investigation.md`.

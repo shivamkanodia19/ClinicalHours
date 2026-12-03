@@ -1,45 +1,43 @@
-# Next agent: finish the December 2026 session
+# Next agent: start here
 
-**Status 2026-12-02 (late): items 1 to 3 are done (#90 to #100), and the AEO first pass is in `docs/seo/`. What is left is in `docs/HANDOFF.md` section 8: redeploy production, run the signed-in checks, and do the weekly AEO prompt runs.**
+**Status 2026-12-03 (evening): both reliability audits are built, merged and live. Nothing from the December session is in flight.** Read this, then `docs/HANDOFF.md`.
 
-Written 2026-12-03 at the end of a long build session. Read this first, then `docs/HANDOFF.md` once it exists on main.
+## State of main and production
 
-## State of main
+- Everything through #111 is merged. Production serves the latest `main` (Vercel's daily limit reset on 2026-12-03).
+- First audit (`docs/research/2026-12-reliability-audit.md`): fixed in #93 to #100.
+- Second audit (`docs/research/2026-12-reliability-audit-second-pass.md`): batch A #105 (accounts), E #106 (public copy), B #107 (hours, shifts, journal), D #108 (alerts, jobs), C #109 (Explore, listing, map), M20 and M23 UI #110 (Taking applications filter, status chips, "can't check" line), L5 #111 (zero-hour guard).
+- Migrations applied by hand on 2026-12-03: `20261220000100` (account deletion, reset lookup, orphan rows), `20261220000300` (state and suppression columns), `20261220000400` (first-check alerts, `cron_health()`), `20261220000500` (application status on the Explore view), `20261220000600` (hours above 0, NOT VALID). Edge functions `send-password-reset` and `check-listing` redeployed.
+- The 07:17 UTC crawl schedule fired on its own for the first time on 2026-12-03 (started 09:02, succeeded). `cron_health()` shows all three pg_cron jobs healthy.
 
-Everything through PR 87 is merged and deployed (landing page, setup, hours import, recurring shifts, listing page, live status check, alerts in-app, feedback, admin pages, sign-up gate, crawler accuracy, security fixes, SEO on-page pass). Database migrations up to `20261217000100` are applied by hand. The map works. Email is built but not configured.
+## Verified live on 2026-12-03 (test account `ch-persona-36`, one-time link)
 
-## Three things were still running when the session ended
+Day-one dashboard; Password section in Settings; "Houston, Texas" search (288, was 13); Texas state filter (2,504, matches the database); "Show more" and the application link with no gate when signed in; map loads 26,021 places; weekly-shift setup suggests saved places; two-tab conflict dialog appears and Reload shows the newer version.
 
-They ran as background agents in local worktrees under `/Users/shivam/ClinicalHours/.claude/worktrees/`. If the session was closed, they stopped. Check each and finish it.
+## Not verified live
 
-1. **Round 7 fixes**: worktree `agent-a89cc839eb399ba52`, branch `fix/r7` (8 commits ahead of main, 4 files uncommitted, not pushed, no PR yet). Scope and acceptance are in `docs/research/2026-12-persona-usability-round7.md`. The most important item: a live "Ask us to check" result showed "taking applications" and reverted after reload, because readers use `directory.entries_mv` (refreshed every 6 hours). The fix overlays the newest on-demand result in the status readers. Finish: commit, merge `origin/main`, run `npx vitest run`, `npx tsc --noEmit -p tsconfig.app.json`, `npm run build`, push, open a PR. Its migration (prefix `20261218000100`) must be tested as an authenticated role inside a rolled-back transaction, then applied before merge.
-2. **Handoff docs**: worktree `agent-abc81940e5f43b2cb`, branch `docs/handoff` (work uncommitted). Goal: `docs/HANDOFF.md`, root `CLAUDE.md`, `docs/briefs/*.md` (AEO investigation first), `docs/README.md`. If the work is missing or thin, write it fresh from the brief list below.
-3. **Reliability audit** (read-only): it writes `docs/research/2026-12-reliability-audit.md` into `/Users/shivam/ClinicalHours-student`. If the file exists, commit it and build its fix batches in parallel worktrees. If it does not, re-run the audit with six lenses: data integrity, accounts and sessions, loading and error states, cross-screen consistency, phone and accessibility and speed, background jobs and directory data.
+- Return to the listing after sign-up: it needs typing a password into production, which agents don't do. Check it on a Vercel preview with a fresh test account, or ask the owner.
+- An actual account deletion (tested only in a rolled-back transaction; don't delete real or test accounts without the owner).
+- The Explore "Taking applications" filter and status chips (#110) were merged after the last live check.
 
-## Then
+## Open work, in order
 
-- Verify on the live site, signed in with a test account, the things that are only unit-tested: return to the listing after sign-up, the application-link gate, "show more" gate in search, map gate, two-tab conflict dialog, day-one dashboard, weekly-shift place suggestions.
-- Start the AEO investigation (owner's next priority): AI assistants used to cite the site and no longer do. Check robots rules for AI crawlers, `llms.txt`, Bing and Brave index presence, whether bot tracking was switched off around 2026-11-30, and build a 20-prompt tracking set.
-- Draft PR 44 (one-time popup asking existing students how they heard about us) stays on HOLD until the owner says to merge.
+1. Look at #110 on production: `/opportunities?open=1`, chips on cards, open places first. Watch Explore query time on the free tier (warm 45 to 97 ms, cold up to about 900 ms).
+2. Weekly AEO prompt run (`docs/seo/aeo-prompts.md`); none has been done.
+3. Deferred audit items: status chips in map popups; rest of the map speed-up (M16: React Query, static points file, which touches the SEO-owned prerender); remapping 11 saves that point at suppressed listings; near-search total count ignores suppression; saint/mount synonyms in near search; dashboard and tracker duplicate requests (L20); queueing never-crawled saved places for discovery (M23 crawler side, 75 no-system places retry 2027-03-01, 167 blocked systems need a manual look); L7, L13, L14 copy and design items.
+4. Owner decisions waiting: repair of the 2 zero-hour rows and the 3 rows with no organisation (L5); the M2 trigger that would clear a password when Google later proves the address; PR #44 (HOLD).
 
 ## Rules
 
-- Work in a git worktree, one PR per area, squash merge only after CI passes. Use your own `mktemp -d` scratch directory.
-- Never change `robots.txt`, sitemap generation, canonicals or noindex rules. An outside SEO person owns them.
-- Supabase project `txtzthvqbmcfciujrbpk` is on the free tier. Apply migrations with `supabase db query --linked --project-ref txtzthvqbmcfciujrbpk -f <file>`; they must be idempotent with a unique version prefix. Test policies and RPCs as an authenticated role, not only as owner.
+- One git worktree and one PR per area; squash merge only after CI passes. Never run git in `/Users/shivam/ClinicalHours` itself.
+- Never change `robots.txt`, sitemap generation, canonicals or noindex rules. `scripts/prerender-seo.ts` is SEO-owned.
+- Supabase `txtzthvqbmcfciujrbpk` is on the free tier. Migrations are idempotent with a unique version prefix, tested in a rolled-back transaction as the right role (`anon` / `authenticated`), then applied with `supabase db query --linked --project-ref txtzthvqbmcfciujrbpk -f <file>`.
+- CI runs lint and `vite build` only. Run `npx tsc --noEmit -p tsconfig.app.json` and `npx vitest run` yourself, in a worktree with a real `npm ci` (a symlinked `node_modules` breaks component tests). One heavy check at a time on the 8 GB Mac.
 - Never print secrets. Never trust `user_metadata` for authorization.
-- Local sign-in does not work. Verify signed-in flows on the live site with test accounts (`ch-persona-N@clinicalhours-test.example`, created through the Supabase admin API and signed in by a one-time link). They are excluded from analytics.
-- Sign-up gate off switch: `src/lib/accountWall.ts`. Live-check kill switch: table `listing_check_settings`.
+- Signed-in checks: test accounts `ch-persona-N@clinicalhours-test.example` (1 to 36 exist), created with the admin API and signed in by a one-time link. Never email them. They are excluded from analytics by address.
+- Vercel Hobby allows 100 deployments a day and two projects build every push.
+- `cleanup_unverified_accounts()` now works and skips anyone who has ever signed in. It is not scheduled; keep it that way unless the owner decides otherwise.
 
 ## Owner to-do (nothing here blocks an agent)
 
-Resend API key and DNS for `updates.clinicalhours.org`, a postal address for email footers, `CRON_SECRET`; a Vercel firewall rate limit on `/mcp`; restrict the Mapbox token to the site's URLs; confirm the super-admin list; tell the SEO person about the sign-up gate and the SEO changes; decide on PR 44, the test accounts, and whether admins may read journal text.
-
-## Update 2026-12-03 (later)
-
-- Round 7 merged as #90, follow-up #101 merged (bdc1970). The first reliability audit is fixed in #93 to #100.
-- A second audit pass is in `docs/research/2026-12-reliability-audit-second-pass.md`. **None of its batches (A to E) is built.** The two agents started on A and E hit the usage limit; E left nothing, and A left only a draft migration.
-- Batch A's draft migration is on branch `wip/rel-a-accounts-migration` (`supabase/migrations/20261219000100_reliability_batch_a.sql`). It is **not applied and not reviewed**, and the `delete-account` edge function changes and app wiring it expects were never written. It deletes orphaned rows, adds foreign keys, replaces account deletion with `purge_user_account_data()`, and clears unverified passwords when Google proves an address. Read every statement and test it in a rolled-back transaction as the right role before applying. Warning: it makes `cleanup_unverified_accounts()` actually work, and that function purges every unconfirmed account older than 24 hours. It is not scheduled in `cron.job` today; keep it that way, or make it skip anyone who has ever signed in (see `docs/product/2026-12-user-flows.md`).
-- Next, in this order: Batch A (accounts: C1 deletion, H1 reset lookup, H2 change password, M4/M5/M7/M8), Batch E (public copy: llms.txt counts, Privacy and Terms, Premium claims, naming), then B, C, D. One worktree and one PR per batch.
-- Vercel's free plan allows 100 deployments a day and two projects build every push. When the limit is hit, merges do not deploy until it resets. Redeploy main after the reset and then redeploy the `check-listing` edge function.
-- Two sessions edited the same worktree by accident on 2026-12-03. Use one branch and one worktree per agent, and never run git in `/Users/shivam/ClinicalHours` itself.
+Resend API key and DNS for `updates.clinicalhours.org`, a postal address for email footers, `CRON_SECRET`; a Vercel firewall rate limit on `/mcp`; restrict the Mapbox token; confirm the super-admin list; Bing Webmaster Tools and Brave submission (`docs/seo/aeo-diagnosis-2026-12-02.md`); decide PR #44, the test accounts, whether admins may read journal text, and the L5 and M2 items above.
