@@ -3,7 +3,7 @@ import { Bell, Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SavedAlertToggleStandalone } from "@/components/tracker/SavedAlertToggle";
-import { useListingStatus, useMyCheckState } from "@/lib/stickiness/data";
+import { STATUS_LOAD_ERROR, useListingStatus, useMyCheckState } from "@/lib/stickiness/data";
 import { checkPanel, needsCheck, primaryAction, statusLine, type ListingApp } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { CheckOutcome } from "./CheckOutcome";
@@ -59,6 +59,7 @@ export function ListingFirstScreen({
   const [fresh, setFresh] = useState<ListingApp | null>(null);
   const app: ListingApp | null | undefined = fresh ?? (status.isLoading ? undefined : (status.data ?? null));
   const loading = app === undefined;
+  const statusFailed = !fresh && status.isError;
   const known = app ?? null;
 
   const onResult = useCallback((a: ListingApp) => setFresh(a), []);
@@ -155,7 +156,15 @@ export function ListingFirstScreen({
             <Skeleton className="h-5 w-3/4 max-w-sm" />
           ) : (
             <p>
-              {statusLine(known)}
+              {statusFailed ? STATUS_LOAD_ERROR : statusLine(known)}
+              {statusFailed && (
+                <>
+                  {" "}
+                  <button type="button" className="link" onClick={() => void status.refetch()}>
+                    Try again
+                  </button>
+                </>
+              )}
               {shownLink &&
                 (gatedApply ? (
                   <>
