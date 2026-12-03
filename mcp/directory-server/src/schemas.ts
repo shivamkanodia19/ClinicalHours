@@ -132,6 +132,7 @@ export const Summary = z.object({
   distance_miles: z.number().nullable(),
   application: Application,
   min_age: z.number().nullable(),
+  citation: z.string(),
   links: z.object({ clinicalhours: z.string(), facility_website: z.string().nullable(), system_volunteer_page: z.string().nullable().describe("System-wide volunteer page, only with unknown status.") }),
 });
 const StatusCounts = z.object(Object.fromEntries(STATUSES.map((s) => [s, z.number()])) as Record<(typeof STATUSES)[number], z.ZodNumber>);
@@ -181,6 +182,7 @@ export const DetailOutput = z.object({
     programs: z.array(Program),
     status_history: z.array(z.object({ date: z.string(), status: z.enum(STATUSES) })).max(6),
     phone: z.string().nullable(),
+    volunteer_email: z.string().nullable(),
     requirements: Requirements.nullable().describe(
       "Applicant requirements read automatically from the facility's page. Absent items are not stated there, not waived; confirm on the page."),
   }),

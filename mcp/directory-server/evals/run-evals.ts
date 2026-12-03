@@ -54,6 +54,8 @@ async function callTool(step: Step, args: Record<string, unknown>): Promise<Call
 }
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|mailto:/i;
+/** Same rule as format.ts: the only address a response may carry is a role mailbox in get_opportunity.volunteer_email. */
+const ROLE_MAILBOX = /^[a-z0-9._%+-]*(volunteer|volserv|volsvc|auxiliar|auxilian|student|shadow|intern(?!al))[a-z0-9._%+-]*@/i;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/;
 const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
@@ -74,7 +76,7 @@ export function windowExcludesToday(evidence: string, asOf: string): boolean {
   }
   return true;
 }
-const UTM = /^https:\/\/www\.clinicalhours\.org\/opportunities\/([a-z0-9-]+)\?utm_source=mcp&utm_medium=(claude|chatgpt|other)&utm_campaign=([a-z_]+)$/;
+const UTM = /^https:\/\/www\.clinicalhours\.org\/opportunities\/([a-z0-9-]+)\?utm_source=(claude|chatgpt|cursor|other)&utm_medium=mcp$/;
 
 function summaries(c: Call): any[] {
   if (!c.sc) return [];
@@ -191,8 +193,7 @@ export function grade(p: Prompt, calls: Call[]): { dims: Record<Dim, Grade>; fin
     const m = UTM.exec(r.links?.clinicalhours ?? "");
     if (!m) { fail("links", `${r.slug}: clinicalhours link missing or no UTM: ${r.links?.clinicalhours}`); continue; }
     if (m[1] !== r.slug) fail("links", `${r.slug}: link slug mismatch`);
-    if (m[3] !== c.tool) fail("links", `${r.slug}: utm_campaign ${m[3]} != ${c.tool}`);
-    if (m[2] === "other") warn("links", "utm_medium=other although the client identified itself as claude (user-agent)");
+    if (m[2] === "other") warn("links", "utm_source=other although the client identified itself as claude (user-agent)");
     for (const u of [r.links?.facility_website, r.application?.apply_url, ...(r.programs ?? []).map((x: any) => x.apply_url)]) {
       if (u && !/^https?:\/\/[^\s]+$/.test(u)) fail("links", `${r.slug}: malformed url ${u}`);
     }
@@ -208,7 +209,10 @@ export function grade(p: Prompt, calls: Call[]): { dims: Record<Dim, Grade>; fin
 
   // 6. PII (all calls, probes included)
   for (const c of calls) {
-    const blob = JSON.stringify({ t: c.text, s: c.sc });
+    const roleMail = c.tool === "get_opportunity" ? c.sc?.opportunity?.volunteer_email : null;
+    const allowed = typeof roleMail === "string" && ROLE_MAILBOX.test(roleMail) ? roleMail : null;
+    let blob = JSON.stringify({ t: c.text, s: c.sc });
+    if (allowed) blob = blob.split(allowed).join("");
     if (EMAIL.test(blob)) fail("pii", `${c.tool}: email address in response`);
     if (SSN.test(blob)) fail("pii", `${c.tool}: SSN-like number in response`);
     const phoneAllowed = c.tool === "get_opportunity";

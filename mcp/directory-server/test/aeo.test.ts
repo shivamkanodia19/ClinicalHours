@@ -207,7 +207,7 @@ describe("protocol details", () => {
     expect(init.result.instructions).toMatch(/rolling = accepted year-round, no fixed deadline/);
     const tools = (await rpc(mk(mkRepo()), "tools/list")).result.tools;
     expect(JSON.stringify(tools)).toMatch(/opening_soon = has a future opening date/);
-    expect(JSON.stringify(tools).length).toBeLessThan(18_500);
+    expect(JSON.stringify(tools).length).toBeLessThan(19_000);
   });
 });
 
