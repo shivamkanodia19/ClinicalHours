@@ -63,9 +63,9 @@ const quote = (c: string) => `"${c.replace(/"/g, '""')}"`;
 
 /** CSV for the admin list. Cells that start with = + - @ are neutralized (formula injection). */
 export function feedbackToCsv(rows: AdminFeedbackRow[]): string {
-  const head = ["created_at_ct", "student", "email", "page", "kind", "read", "body"];
+  const head = ["created_at_ct", "student", "email", "internal_test", "page", "kind", "read", "body"];
   const lines = rows.map((r) =>
-    [centralStamp(r.created_at), r.student_name ?? "", r.student_email ?? "", r.page ?? "", r.kind, r.read_at ? "yes" : "no", r.body]
+    [centralStamp(r.created_at), r.user_id ? (r.student_name ?? "") : "Signed-out visitor", r.student_email ?? "", r.is_internal ? "yes" : "no", r.page ?? "", r.kind, r.read_at ? "yes" : "no", r.body]
       .map((c) => quote(safeCell(String(c))))
       .join(","),
   );
