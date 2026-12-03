@@ -66,6 +66,16 @@ import { renderGuideMarkdown } from "../src/lib/seo/markdown";
 import { isImportLocation, placeLabel } from "../src/lib/seo/location";
 import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
+import {
+  STATUS_LABEL,
+  programLabel,
+  longDate,
+  statusSentence,
+  hubStatusSummary,
+  STATUS_ORDER,
+  type ItemStatus,
+} from "../src/lib/seo/hubStatus";
+import { OPEN_PLACES_PATH, listingAbout, openNearby, openNearbyHeading, typeGuide, type OpenPlace } from "../src/lib/seo/listingCopy";
 
 /** Never print an internal import label ("Batch CSV 5 (Raghav)") in public text. */
 const publicLoc = (v: string | null | undefined): string => (isImportLocation(v) ? "" : (v ?? "").trim());
@@ -473,11 +483,11 @@ function statesIndexPage(s: DatasetSummary): PageSpec {
   };
 }
 
-function statePage(d: StateDetail, statuses: Map<string, DirStatus> = new Map()): PageSpec {
+function statePage(d: StateDetail): PageSpec {
   const path = `/clinical-volunteering/${d.slug}`;
-  const title = stateTitle(d.name);
-  const description = stateDescription(d);
-  const answer = statusAnswer(`${d.name}`, d.items, statuses);
+  const title = stateTitle(d.name, d.count);
+  const description = stateDescription(d, d.items);
+  const answer = statusAnswer(`${d.name}`, d.items);
   const faqs = [...(answer?.faqs ?? []), ...stateFaqs(d)];
   const crumbs = [
     { name: "Home", path: "/" },
@@ -496,7 +506,7 @@ function statePage(d: StateDetail, statuses: Map<string, DirStatus> = new Map())
       itemListJsonLd(items.map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` }))),
       faqJsonLd(faqs),
     ],
-    body: `${crumbsHtml(crumbs)}<h1>${esc(title)}</h1><p>${esc(stateIntro(d))}</p>
+    body: `${crumbsHtml(crumbs)}<h1>${esc(title)}</h1><p>${esc(stateIntro(d, d.items))}</p>
 <p>${a(`/opportunities?state=${d.abbr}`, `Search all ${fmt(d.count)} listings in ${d.name}`)}</p>
 ${answer?.html ?? ""}
 ${bigCities.length ? `<h2>Cities in ${esc(d.name)}</h2><ul>${bigCities.slice(0, 24).map((c) => `<li>${a(`${path}/${c.slug}`, c.name)} (${fmt(c.count)})</li>`).join("")}</ul>` : ""}
@@ -508,16 +518,16 @@ ${faqsHtml(faqs)}
   };
 }
 
-function cityPage(d: StateDetail, citySlug: string, statuses: Map<string, DirStatus> = new Map()): PageSpec | null {
+function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
   const c = d.cities.find((x) => x.slug === citySlug);
   if (!c) return null;
   const items = d.items.filter((i) => i.citySlug === citySlug);
   if (items.length < CITY_MIN_LISTINGS) return null;
   const path = `/clinical-volunteering/${d.slug}/${citySlug}`;
-  const title = cityTitle(c.name, d.abbr);
+  const title = cityTitle(c.name, d.abbr, items.length);
   const description = cityDescription(c.name, d.name, items.length, items);
   const nearby = d.cities.filter((x) => x.slug !== citySlug && x.count >= CITY_MIN_LISTINGS).slice(0, 8);
-  const answer = statusAnswer(`${c.name}, ${d.abbr}`, items, statuses);
+  const answer = statusAnswer(`${c.name}, ${d.abbr}`, items);
   const faqs = [...(answer?.faqs ?? []), ...cityFaqs(c.name, d.name, items, nearby)];
   const crumbs = [
     { name: "Home", path: "/" },
@@ -546,109 +556,20 @@ ${faqsHtml(faqs)}`,
   };
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  accepting: "Accepting applications",
-  rolling: "Rolling applications (accepted year-round)",
-  opening_soon: "Opening soon",
-  closed: "Closed for now",
-};
-const PROGRAM_LABEL: Record<string, string> = {
-  general_volunteer: "Volunteer program",
-  student_volunteer: "Student volunteer program",
-  teen_volunteer: "Teen (high school) volunteer program",
-  shadowing: "Physician shadowing",
-};
-const programLabel = (p: string) => PROGRAM_LABEL[p] ?? "Volunteer program";
-const longDate = (d: string) => {
-  const t = new Date(`${d.slice(0, 10)}T00:00:00Z`);
-  return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-};
 const safeHttp = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : null);
 
-/** One plain sentence about the status, used in the intro, the FAQ and llms-full. */
-function statusSentence(name: string, s: DirStatus): string {
-  const prog = programLabel(s.program).toLowerCase();
-  const when = s.checked_on ? ` as of ${longDate(s.checked_on)}` : "";
-  switch (s.status) {
-    case "accepting":
-      return `${name}'s ${prog} was accepting applications${when}${s.closes_on ? `, with a deadline of ${longDate(s.closes_on)}` : ""}.`;
-    case "rolling":
-      return `${name}'s ${prog} accepts applications on a rolling basis${when}.`;
-    case "opening_soon":
-      return `${name}'s ${prog} was not yet open${when}${s.opens_on ? ` and is expected to open on ${longDate(s.opens_on)}` : " but is expected to open soon"}.`;
-    case "closed":
-      return `${name}'s ${prog} was closed to new applications${when}${s.opens_on ? `; it is expected to reopen on ${longDate(s.opens_on)}` : ""}.`;
-  }
-}
-
-const STATUS_ORDER: DirStatus["status"][] = ["accepting", "opening_soon", "rolling", "closed"];
-const STATUS_ANSWER_LIST_CAP = 25;
-
-/** Answer-first block for a state or city hub, built from the confirmed statuses of its listings. Null when none are confirmed. */
-function statusAnswer(
-  place: string,
-  items: Array<{ slug: string; name: string }>,
-  statuses: Map<string, DirStatus>,
-): { html: string; faqs: Faq[] } | null {
-  const rows = items
-    .map((i) => ({ i, st: statuses.get(i.slug) }))
-    .filter((r): r is { i: { slug: string; name: string }; st: DirStatus } => Boolean(r.st))
-    .sort(
-      (x, y) =>
-        STATUS_ORDER.indexOf(x.st.status) - STATUS_ORDER.indexOf(y.st.status) || x.i.name.localeCompare(y.i.name),
-    );
-  if (!rows.length) return null;
-  const of = (s: DirStatus["status"]) => rows.filter((r) => r.st.status === s);
-  const accepting = of("accepting");
-  const soon = of("opening_soon");
-  const rolling = of("rolling");
-  const asOf = longDate(rows.map((r) => r.st.checked_on ?? "").sort().pop() || new Date().toISOString());
-  const names = accepting.slice(0, 5).map((r) => r.i.name);
-  const more = accepting.length - names.length;
-  const nameList = names.join(", ") + (more > 0 ? `, and ${fmt(more)} more` : "");
-  const lead = accepting.length
-    ? `As of ${asOf}, ${fmt(accepting.length)} ${accepting.length === 1 ? "hospital or clinic" : "hospitals and clinics"} in ${place} ${accepting.length === 1 ? "was" : "were"} accepting volunteer applications: ${nameList}.`
-    : `As of ${asOf}, ClinicalHours found no hospitals or clinics in ${place} accepting volunteer applications right now.`;
-  const tail = [
-    rolling.length ? `${fmt(rolling.length)} more accept applications year-round.` : "",
-    soon.length ? `${fmt(soon.length)} ${soon.length === 1 ? "is" : "are"} expected to open soon.` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const answer = `${lead}${tail ? ` ${tail}` : ""}`;
-  const when = (st: DirStatus) =>
-    st.status === "accepting"
-      ? st.closes_on
-        ? `Deadline ${longDate(st.closes_on)}`
-        : "Open now"
-      : st.opens_on
-        ? `Opens ${longDate(st.opens_on)}`
-        : "";
-  const shown = rows.slice(0, STATUS_ANSWER_LIST_CAP);
-  const html = `<h2>Volunteer application status in ${esc(place)}</h2><p>${esc(answer)}</p>
-<table><thead><tr><th>Listing</th><th>Program</th><th>Status</th><th>Opens or deadline</th><th>Checked</th></tr></thead><tbody>${shown
+/** Answer-first block for a state or city hub (shared wording: src/lib/seo/hubStatus.ts). Null when none are confirmed. */
+function statusAnswer(place: string, items: StateDetail["items"]): { html: string; faqs: Faq[] } | null {
+  const sum = hubStatusSummary(place, items, new Date().toISOString());
+  if (!sum) return null;
+  const html = `<h2>Volunteer application status in ${esc(place)}</h2><p>${esc(sum.answer)}</p>
+<table><thead><tr><th>Listing</th><th>Program</th><th>Status</th><th>Opens or deadline</th><th>Checked</th></tr></thead><tbody>${sum.rows
     .map(
       (r) =>
-        `<tr><td>${a(`/opportunities/${r.i.slug}`, r.i.name)}</td><td>${esc(programLabel(r.st.program))}</td><td>${esc(STATUS_LABEL[r.st.status])}</td><td>${esc(when(r.st))}</td><td>${esc(r.st.checked_on ? longDate(r.st.checked_on) : "")}</td></tr>`,
+        `<tr><td>${a(`/opportunities/${r.slug}`, r.name)}</td><td>${esc(programLabel(r.program))}</td><td>${esc(r.statusLabel)}</td><td>${esc(r.when)}</td><td>${esc(r.checked)}</td></tr>`,
     )
-    .join("")}</tbody></table>${rows.length > shown.length ? `<p>${a(OPENINGS_PATH, "See every program with a confirmed status")}</p>` : ""}`;
-  const faqs: Faq[] = [
-    { q: `Which hospitals in ${place} are accepting volunteer applications?`, a: answer },
-    {
-      q: `Can I volunteer at a hospital in ${place} at any time of year?`,
-      a: rolling.length
-        ? `Some can. As of ${asOf}, ${fmt(rolling.length)} listings in ${place} accept applications on a rolling basis, including ${rolling
-            .slice(0, 3)
-            .map((r) => r.i.name)
-            .join(", ")}. Other programs open applications only in set windows.`
-        : `Most programs open applications in set windows. Check each listing's status and date, then confirm on the hospital's own volunteer page.`,
-    },
-    {
-      q: "How current is this information?",
-      a: `ClinicalHours reads each hospital's own volunteer page automatically and shows the date it was checked. The newest check on this page is ${asOf}. Confirm on the hospital's page before you apply.`,
-    },
-  ];
-  return { html, faqs };
+    .join("")}</tbody></table>${sum.hiddenRows > 0 ? `<p>${a(OPENINGS_PATH, "See every program with a confirmed status")}</p>` : ""}`;
+  return { html, faqs: sum.faqs };
 }
 
 function opportunityPage(
@@ -657,6 +578,7 @@ function opportunityPage(
   agg: Aggregated,
   rating: { count: number; avg: number } | undefined,
   status?: DirStatus,
+  openPlaces: readonly OpenPlace[] = [],
 ): PageSpec | null {
   if (!o.slug) return null;
   const path = `/opportunities/${o.slug}`;
@@ -763,6 +685,25 @@ function opportunityPage(
   ].filter(Boolean);
 
   const statusLead = status ? statusSentence(o.name, status) : "";
+  const about = listingAbout({
+    name: o.name,
+    type: o.type,
+    placeLabel: label,
+    address: o.address ? truncate(o.address, 120) : null,
+    hasWebsite: Boolean(website),
+    hasPhone: Boolean(o.phone),
+    status,
+  });
+  const guide = typeGuide(o.type);
+  const open = openNearby(openPlaces, { slug: o.slug, citySlug: place.citySlug, stateAbbr: place.state?.abbr ?? null });
+  const openHtml = open
+    ? `<h2>${esc(openNearbyHeading(open))}</h2><ul>${open.places
+        .map(
+          (p) =>
+            `<li>${a(`/opportunities/${p.slug}`, p.name)}${p.city && open.scope === "state" ? `, ${esc(p.city)}` : ""}: ${esc(statusSentence(p.name, p.status))}</li>`,
+        )
+        .join("")}</ul>`
+    : "";
   return {
     path,
     title: withBrand(`${o.name} — Clinical Volunteering & Shadowing in ${label}`),
@@ -770,10 +711,12 @@ function opportunityPage(
     jsonLd: [org, crumbs, ...(faqs.length ? [faqJsonLd(faqs)] : [])],
     body: `<nav aria-label="Breadcrumb">${a("/", "Home")} › ${st ? a(`/clinical-volunteering/${st.slug}`, st.name) : a("/opportunities", "Opportunities")} › ${esc(o.name)}</nav>
 <h1>${esc(o.name)}</h1>
-<p>${esc(desc ? truncate(desc, 400) : `${typeLabel} in ${label} listed on ClinicalHours as a place pre-med, pre-PA and pre-nursing students can look for clinical volunteering, shadowing or clinical hours.`)}</p>
-${statusLead ? `<p><strong>${esc(statusLead)}</strong></p>` : ""}
+<p>${esc(desc ? truncate(desc, 400) : about[0])}</p>
+${statusLead ? `<p><strong>${esc(statusLead)}</strong></p>` : `<p>${esc(about[1])}</p>`}
 <dl>${facts}</dl>
 ${reqs.length ? `<h2>Requirements</h2><ul>${reqs.map((r) => `<li>${esc(truncate(String(r), 100))}</li>`).join("")}</ul>` : ""}
+<h2>${esc(guide.heading)}</h2>${guide.paragraphs.map((t) => `<p>${esc(t)}</p>`).join("")}
+${openHtml}
 ${faqsHtml(faqs)}
 ${neighbors.length ? `<h2>Nearby</h2><ul>${neighbors.map((n) => `<li>${a(`/opportunities/${n.slug}`, n.name)}</li>`).join("")}</ul>` : ""}
 <p>${links.join(" · ")}</p>`,
@@ -1208,6 +1151,41 @@ async function main(): Promise<void> {
 
   if (data && summary) {
     const { agg, opps, ratings, statuses, confirmed } = data;
+    // Attach confirmed statuses to the hub items (the client hubs read the same JSON, so users and crawlers see the same
+    // answer block) and list confirmed places first so they sit inside every hub's capped list.
+    const toItemStatus = (st: DirStatus): ItemStatus => ({
+      status: st.status,
+      program: st.program,
+      ...(st.opens_on ? { opens_on: st.opens_on } : {}),
+      ...(st.closes_on ? { closes_on: st.closes_on } : {}),
+      ...(st.checked_on ? { checked_on: st.checked_on } : {}),
+    });
+    for (const d of agg.details.values()) {
+      for (const i of d.items) {
+        const st = statuses.get(i.slug);
+        if (st) i.status = toItemStatus(st);
+      }
+      const rank = (i: (typeof d.items)[number]) => (i.status ? STATUS_ORDER.indexOf(i.status.status) : STATUS_ORDER.length);
+      d.items.sort((x, y) => rank(x) - rank(y)); // stable: the rest keeps its type / website order
+    }
+    // Small client file for the "accepting volunteers nearby" block on listing pages.
+    const openPlaces: OpenPlace[] = [];
+    for (const o of opps) {
+      const st = o.slug ? statuses.get(o.slug) : undefined;
+      if (!st || !o.slug) continue;
+      const pl = agg.placeById.get(o.id);
+      openPlaces.push({
+        slug: o.slug,
+        name: o.name,
+        type: o.type,
+        city: pl?.city ?? null,
+        citySlug: pl?.citySlug ?? null,
+        stateAbbr: pl?.state?.abbr ?? null,
+        stateName: pl?.state?.name ?? null,
+        status: toItemStatus(st),
+      });
+    }
+    safe("open places", () => write(OPEN_PLACES_PATH.slice(1), JSON.stringify(openPlaces)));
     safe("data page", () => emit("data.html", dataPage(summary), pages, today));
     if (statuses.size) {
       safe("openings", () => {
@@ -1219,11 +1197,11 @@ async function main(): Promise<void> {
     safe("states index", () => emit("clinical-volunteering.html", statesIndexPage(summary), locations, today));
     let cityPages = 0;
     for (const d of agg.details.values()) {
-      safe(`state ${d.slug}`, () => emit(`clinical-volunteering/${d.slug}.html`, statePage(d, statuses), locations, today));
+      safe(`state ${d.slug}`, () => emit(`clinical-volunteering/${d.slug}.html`, statePage(d), locations, today));
       for (const c of d.cities) {
         if (c.count < CITY_MIN_LISTINGS) continue;
         safe(`city ${d.slug}/${c.slug}`, () => {
-          const spec = cityPage(d, c.slug, statuses);
+          const spec = cityPage(d, c.slug);
           if (spec) {
             emit(`clinical-volunteering/${d.slug}/${c.slug}.html`, spec, locations, today);
             cityPages++;
@@ -1279,7 +1257,7 @@ async function main(): Promise<void> {
       }
       try {
         const place = agg.placeById.get(o.id) ?? { city: null, citySlug: null, state: null };
-        const spec = opportunityPage(o, place, agg, ratings.get(o.id), o.slug ? statuses.get(o.slug) : undefined);
+        const spec = opportunityPage(o, place, agg, ratings.get(o.id), o.slug ? statuses.get(o.slug) : undefined, openPlaces);
         if (!spec) continue;
         spec.noindex =
           confirmed !== null &&

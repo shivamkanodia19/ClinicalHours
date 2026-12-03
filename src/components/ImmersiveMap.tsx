@@ -31,6 +31,8 @@ import {
   trackOutboundApplyClick,
 } from "@/lib/tracking";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { INTENT_EVENTS } from "@/components/opportunities/PendingIntentRunner";
+import { gateOn, mapCardAllowed } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import {
   DEFAULT_RADIUS,
@@ -205,10 +207,26 @@ const ImmersiveMap = () => {
   const selected = useMemo(() => points.find((p) => p.id === selectedId) ?? null, [points, selectedId]);
   const selectedDistance = selected && near ? haversineMiles(near.lat, near.lng, selected.latitude, selected.longitude) : null;
 
-  const handleSelect = useCallback((id: string | null) => {
-    setSelectedId(id);
-    if (id) trackOpportunityViewed(id, { source: "map" });
-  }, []);
+  // Account gate: three place cards per session are free; the fourth asks for an account (then opens by itself after sign-up).
+  const handleSelect = useCallback(
+    (id: string | null, force = false) => {
+      if (id && !force && !user && gateOn() && !mapCardAllowed(id)) {
+        ensure("see more places on the map", { trigger: "map_card", pending: { action: "open_map", opportunityId: id } });
+        return;
+      }
+      setSelectedId(id);
+      if (id) trackOpportunityViewed(id, { source: "map" });
+    },
+    [user, ensure],
+  );
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent).detail;
+      if (typeof id === "string") handleSelect(id, true);
+    };
+    window.addEventListener(INTENT_EVENTS.openMapCard, onOpen);
+    return () => window.removeEventListener(INTENT_EVENTS.openMapCard, onOpen);
+  }, [handleSelect]);
 
   useEffect(() => {
     setDetail(null);
@@ -264,7 +282,7 @@ const ImmersiveMap = () => {
     trackFilterChanged("radius", Number(v), { source: "map" });
   };
   const toggleSavedOnly = () => {
-    if (!ensure("see your saved opportunities")) return;
+    if (!ensure("see your saved opportunities", { trigger: "saved_only" })) return;
     setSavedOnly((s) => {
       trackFilterChanged("saved_only", !s, { source: "map" });
       return !s;

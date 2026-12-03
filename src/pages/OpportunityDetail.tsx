@@ -19,6 +19,8 @@ import { isIndexableListing, loadConfirmedListings } from "@/lib/seo/indexable";
 import HospitalLogo from "@/components/HospitalLogo";
 import { FindApplicationButton } from "@/components/FindApplicationButton";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { ListingNudges } from "@/components/wall/ListingNudges";
+import { gateOn } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import {
   STATE_NAME_BY_ABBR,
@@ -47,6 +49,10 @@ import { announceFirstAction } from "@/components/onboarding/sheetSignal";
 import { trackListing, useQuestionCount } from "@/lib/stickiness/data";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
+import { loadOpenPlaces } from "@/lib/seo/openPlaces";
+import { listingAbout, openNearby, typeGuide, type OpenPlace } from "@/lib/seo/listingCopy";
+import { slugify } from "@/lib/seo/location";
+import { OpenNearbyBlock } from "@/components/seo/SeoParts";
 import { cn } from "@/lib/utils";
 
 const ReviewsList = lazy(() => import("@/components/ReviewsList"));
@@ -216,6 +222,15 @@ const OpportunityDetail = () => {
   const [loadError, setLoadError] = useState(false);
   const [nearby, setNearby] = useState<NearbyOpportunity[] | null>(null);
   const [reviewRefresh, setReviewRefresh] = useState(0);
+  // Confirmed-status places from the build (same file the prerender used). null until it loads or when it is missing.
+  const [openPlaces, setOpenPlaces] = useState<OpenPlace[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadOpenPlaces().then((v) => live && setOpenPlaces(v));
+    return () => {
+      live = false;
+    };
+  }, []);
   // undefined = still loading (keep the prerendered head), null = unknown (index), Set = apply the thin-listing rule.
   const [confirmed, setConfirmed] = useState<Set<string> | null | undefined>(undefined);
   useEffect(() => {
@@ -375,7 +390,7 @@ const OpportunityDetail = () => {
   const handleSave = () => {
     if (!oppId) return;
     markFirstAction("save");
-    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId })) return;
+    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId, trigger: "save" })) return;
     void saved.toggle(oppId);
   };
 
@@ -383,7 +398,7 @@ const OpportunityDetail = () => {
   // the place, which turns the opening alert on.
   const requireAccountToSave = () => {
     if (!oppId) return;
-    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured) })) return;
+    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured), trigger: "tell_me" })) return;
     if (!isSaved) void saved.toggle(oppId);
   };
   const handleTellMe = () => {
@@ -487,6 +502,20 @@ const OpportunityDetail = () => {
   }
 
   const stateName = place.state ? STATE_NAME_BY_ABBR[place.state] : null;
+  const selfStatus = openPlaces?.find((p) => p.slug === opportunity.slug)?.status ?? null;
+  const aboutParas = listingAbout({
+    name: opportunity.name,
+    type: opportunity.type,
+    placeLabel,
+    address: opportunity.address,
+    hasWebsite: Boolean(websiteUrl),
+    hasPhone: Boolean(opportunity.phone),
+    status: selfStatus,
+  });
+  const guide = typeGuide(opportunity.type);
+  const openHere = openPlaces
+    ? openNearby(openPlaces, { slug: opportunity.slug, citySlug: place.city ? slugify(place.city) : null, stateAbbr: place.state })
+    : null;
   const methodLabel = opportunity.application_method ? METHOD_LABEL[opportunity.application_method] : undefined;
   const acceptanceLabel = opportunity.acceptance_likelihood ? ACCEPTANCE_LABEL[opportunity.acceptance_likelihood] : undefined;
   const correctionLink = (
@@ -669,7 +698,16 @@ const OpportunityDetail = () => {
           savePending={saved.pendingIds.has(opportunity.id)}
           onTellMe={handleTellMe}
           onFirstAction={markFirstAction}
-          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued) })}
+          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued), trigger: "ask_check" })}
+          onRequireApplyLink={
+            gateOn()
+              ? (url) =>
+                  void ensure(`get the application link for ${opportunity.name}`, {
+                    trigger: "apply_link",
+                    pending: { action: "open_apply_link", opportunityId: opportunity.id, url },
+                  })
+              : undefined
+          }
         />
 
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
@@ -689,11 +727,11 @@ const OpportunityDetail = () => {
               {opportunity.description ? (
                 <p className="max-w-prose whitespace-pre-line text-body text-foreground">{opportunity.description}</p>
               ) : (
-                <p className="max-w-prose text-body text-foreground">
-                  {opportunity.name} is a {typeLabel(opportunity.type).toLowerCase()} in {placeLabel}. A lot of sites like
-                  this run volunteer, patient-support or shadowing programs for pre-health students. Check their website or
-                  call the volunteer office to see what's open right now.
-                </p>
+                <div className="max-w-prose space-y-3 text-body text-foreground">
+                  {aboutParas.slice(0, openPlaces ? 2 : 1).map((t) => (
+                    <p key={t}>{t}</p>
+                  ))}
+                </div>
               )}
             </DetailSection>
 
@@ -701,6 +739,16 @@ const OpportunityDetail = () => {
               <SummaryList items={facts} />
               <p className="mt-3 text-meta text-muted-foreground">Something here out of date? {correctionLink}</p>
             </DetailSection>
+
+            <DetailSection id="how-it-works" title={guide.heading}>
+              <div className="max-w-prose space-y-3 text-body text-foreground">
+                {guide.paragraphs.map((t) => (
+                  <p key={t}>{t}</p>
+                ))}
+              </div>
+            </DetailSection>
+
+            {openHere && <OpenNearbyBlock open={openHere} />}
 
             <DetailSection id="requirements" title="Requirements">
               {opportunity.requirements.length > 0 ? (
@@ -873,7 +921,7 @@ const OpportunityDetail = () => {
                     opportunityName={opportunity.name}
                     websiteHint={opportunity.website}
                     isPremium={isPremium}
-                    onRequireAuth={() => ensure("find the application link")}
+                    onRequireAuth={() => ensure("find the application link", { trigger: "find_link" })}
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
                 )}
@@ -893,6 +941,7 @@ const OpportunityDetail = () => {
         </div>
       </div>
 
+      <ListingNudges slug={opportunity.slug ?? slug} />
       {gate}
     </PageShell>
   );

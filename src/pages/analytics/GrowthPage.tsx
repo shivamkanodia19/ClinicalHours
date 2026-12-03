@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { AnalyticsHeader } from "@/components/analytics/AnalyticsHeader";
 import { BarList, type BarListColumn } from "@/components/analytics/BarList";
 import { FunnelBars } from "@/components/analytics/FunnelBars";
+import { AccountWallCard } from "@/components/analytics/AccountWallCard";
 import { KpiCard } from "@/components/analytics/KpiCard";
 import { BodySkeleton, EmptyNote, ReportCard, ReportState } from "@/components/analytics/ReportCard";
 import { TrendChart } from "@/components/analytics/TrendChart";
@@ -300,6 +301,8 @@ export default function GrowthPage() {
             )}
           </ReportState>
         </ReportCard>
+
+        <AccountWallCard />
 
         <ReportCard
           title="Feature actions"

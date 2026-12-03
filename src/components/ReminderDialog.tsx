@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import { downloadIcsFile, createOpportunityReminder } from "@/lib/calendar";
 import { useAuth } from "@/hooks/useAuth";
 import { trackFeature } from "@/lib/tracking";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { INTENT_EVENTS } from "@/components/opportunities/PendingIntentRunner";
 import { EmailReachHint } from "@/components/profile/EmailReachHint";
 import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 
@@ -47,6 +48,14 @@ export function ReminderDialog({
   userId,
 }: ReminderDialogProps) {
   const [open, setOpen] = useState(false);
+  // The student tapped "email me a reminder" signed out; after sign-up the runner asks us to open (see PendingIntentRunner).
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent).detail === opportunityId) setOpen(true);
+    };
+    window.addEventListener(INTENT_EVENTS.openReminder, onOpen);
+    return () => window.removeEventListener(INTENT_EVENTS.openReminder, onOpen);
+  }, [opportunityId]);
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [time, setTime] = useState("09:00");
   const [saving, setSaving] = useState(false);
@@ -93,7 +102,7 @@ export function ReminderDialog({
         return;
       }
       setOpen(false);
-      ensure("get an email reminder");
+      ensure("get an email reminder", { trigger: "reminder", pending: { action: "reminder", opportunityId } });
       return;
     }
 
