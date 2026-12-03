@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { SEO } from "@/components/SEO";
 import { EmptyState, ListSkeleton, PageHeader, PageShell, RowList, Section, SectionHeading } from "@/components/layout";
 import { Button } from "@/components/ui/button";
-import { Crumbs, FaqList, ListingRow } from "@/components/seo/SeoParts";
+import { Crumbs, FaqList, ListingRow, StatusAnswerBlock } from "@/components/seo/SeoParts";
+import { hubStatusSummary } from "@/lib/seo/hubStatus";
 import { loadStateDetail } from "@/lib/seo/hubData";
 import { STATE_BY_SLUG, cityHubPath, stateHubPath } from "@/lib/seo/usStates";
 import { CITY_MIN_LISTINGS } from "@/lib/seo/aggregate";
@@ -65,11 +66,12 @@ export default function CityHub() {
 
   const ready = Boolean(data) && items.length > 0;
   const thin = items.length < CITY_MIN_LISTINGS;
-  const title = cityTitle(cityName, st.abbr);
+  const title = cityTitle(cityName, st.abbr, ready ? items.length : undefined);
   const description = ready
     ? cityDescription(cityName, st.name, items.length, items)
     : `Hospitals, clinics and programs in ${cityName}, ${st.name} where pre-meds can find clinical volunteering and clinical hours.`;
-  const faqs = ready ? cityFaqs(cityName, st.name, items, nearby) : [];
+  const statusSummary = ready ? hubStatusSummary(`${cityName}, ${st.abbr}`, items, data!.generatedAt) : null;
+  const faqs = ready ? [...(statusSummary?.faqs ?? []), ...cityFaqs(cityName, st.name, items, nearby)] : [];
   const searchHref = `/opportunities?state=${st.abbr}&q=${encodeURIComponent(cityName)}`;
 
   return (
@@ -139,6 +141,7 @@ export default function CityHub() {
 
       {ready && (
         <>
+          <StatusAnswerBlock place={`${cityName}, ${st.abbr}`} summary={statusSummary} />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <section aria-labelledby="sites" className="min-w-0">
               <h2 id="sites" className="mb-4 font-display text-[1.5rem] font-medium leading-tight tracking-[-0.02em] sm:text-h2">

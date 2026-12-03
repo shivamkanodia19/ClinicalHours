@@ -7,20 +7,41 @@ import { OPPORTUNITY_TYPE_PLURAL, type Faq } from "./jsonld";
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-export function stateTitle(name: string): string {
-  return `Clinical Volunteering & Clinical Hours in ${name}`;
+export function stateTitle(name: string, count?: number): string {
+  return `Clinical Volunteering & Clinical Hours in ${name}${count ? ` (${fmt(count)} places)` : ""}`;
 }
 
-export function stateDescription(d: Pick<StateDetail, "name" | "count" | "cities">): string {
+/** How many listings have a confirmed status, and how many of those accept applications now (accepting or rolling). */
+export function statusTally(items: Array<Pick<HubItem, "status">>): { confirmed: number; open: number } {
+  let confirmed = 0;
+  let open = 0;
+  for (const i of items) {
+    if (!i.status) continue;
+    confirmed++;
+    if (i.status.status === "accepting" || i.status.status === "rolling") open++;
+  }
+  return { confirmed, open };
+}
+
+/** One honest sentence about how much of a place's data is confirmed. Counts only. */
+export function statusCoverageSentence(items: Array<Pick<HubItem, "status">>): string {
+  const { confirmed, open } = statusTally(items);
+  if (!confirmed) return "ClinicalHours has not confirmed the application status of any of them yet, so check each site's own volunteer page.";
+  return `Application status is confirmed for ${fmt(confirmed)} of them (${fmt(open)} accepting applications now or year-round); for the rest, check the site's own volunteer page.`;
+}
+
+export function stateDescription(d: Pick<StateDetail, "name" | "count" | "cities">, items: Array<Pick<HubItem, "status">> = []): string {
   const top = d.cities.slice(0, 3).map((c) => c.name);
   const cities = top.length ? ` including ${top.join(", ")}` : "";
-  return `${fmt(d.count)} hospitals, clinics and programs in ${d.name}${cities} where pre-med, pre-PA and pre-nursing students can find clinical volunteering, shadowing and clinical hours. Free.`.slice(
+  const { open } = statusTally(items);
+  const openPart = open ? ` ${fmt(open)} with a confirmed open volunteer application.` : "";
+  return `${fmt(d.count)} hospitals, clinics and programs in ${d.name}${cities} where pre-med, pre-PA and pre-nursing students can find clinical volunteering, shadowing and clinical hours.${openPart}`.slice(
     0,
     300,
   );
 }
 
-export function stateIntro(d: Pick<StateDetail, "name" | "count" | "byType" | "cities">): string {
+export function stateIntro(d: Pick<StateDetail, "name" | "count" | "byType" | "cities">, items: Array<Pick<HubItem, "status">> = []): string {
   const breakdown = typeBreakdown(d.byType, OPPORTUNITY_TYPE_PLURAL);
   const cityPart = d.cities.length
     ? ` The most listings are in ${d.cities
@@ -28,7 +49,7 @@ export function stateIntro(d: Pick<StateDetail, "name" | "count" | "byType" | "c
         .map((c) => `${c.name} (${fmt(c.count)})`)
         .join(", ")}.`
     : "";
-  return `ClinicalHours lists ${fmt(d.count)} places in ${d.name} where pre-med, pre-PA and pre-nursing students can look for clinical experience: ${breakdown}.${cityPart}`;
+  return `ClinicalHours lists ${fmt(d.count)} places in ${d.name} where pre-med, pre-PA and pre-nursing students can look for clinical experience: ${breakdown}.${cityPart} ${statusCoverageSentence(items)}`;
 }
 
 export function stateFaqs(d: Pick<StateDetail, "name" | "count" | "byType" | "cities">): Faq[] {
@@ -48,18 +69,20 @@ export function stateFaqs(d: Pick<StateDetail, "name" | "count" | "byType" | "ci
     },
     {
       q: `How do I apply to volunteer at a hospital in ${d.name}?`,
-      a: `Most hospitals take volunteer applications online through their volunteer services office. Expect an application, an interview or orientation, a background check, a TB test and proof of vaccinations, and a minimum commitment (often about 3 to 4 hours a week for several months). Start 1 to 3 months before you want to begin.`,
+      a: `Most hospitals take volunteer applications online through their volunteer services office. Many ask for an application, an interview or orientation, a background check, proof of vaccinations or a TB test, and a minimum time commitment, but each hospital sets its own rules. Apply early, since onboarding can take weeks.`,
     },
   ];
 }
 
-export function cityTitle(city: string, stateAbbr: string): string {
-  return `Clinical Volunteering in ${city}, ${stateAbbr}`;
+export function cityTitle(city: string, stateAbbr: string, count?: number): string {
+  return `Clinical Volunteering in ${city}, ${stateAbbr}${count ? `: ${fmt(count)} ${count === 1 ? "Place" : "Places"}` : ""}`;
 }
 
 export function cityDescription(city: string, stateName: string, count: number, items: HubItem[]): string {
   const names = items.slice(0, 2).map((i) => i.name);
-  return `${fmt(count)} hospitals, clinics and programs in ${city}, ${stateName}${names.length ? ` such as ${names.join(" and ")}` : ""} where pre-meds can find clinical volunteering, shadowing and clinical hours.`.slice(
+  const { open } = statusTally(items);
+  const openPart = open ? ` ${fmt(open)} with a confirmed open volunteer application.` : "";
+  return `${fmt(count)} hospitals, clinics and programs in ${city}, ${stateName}${names.length ? ` such as ${names.join(" and ")}` : ""} where pre-meds can find clinical volunteering, shadowing and clinical hours.${openPart}`.slice(
     0,
     300,
   );
@@ -68,7 +91,9 @@ export function cityDescription(city: string, stateName: string, count: number, 
 export function cityIntro(city: string, stateName: string, items: HubItem[]): string {
   const byType: Record<string, number> = {};
   for (const i of items) byType[i.type] = (byType[i.type] ?? 0) + 1;
-  return `ClinicalHours lists ${fmt(items.length)} places in ${city}, ${stateName} where students can look for clinical experience: ${typeBreakdown(byType, OPPORTUNITY_TYPE_PLURAL)}. Compare them below, then check each site's volunteer page for current openings.`;
+  const withSite = items.filter((i) => i.hasWebsite).length;
+  const sitePart = withSite ? ` ${fmt(withSite)} of them list a website.` : "";
+  return `ClinicalHours lists ${fmt(items.length)} places in ${city}, ${stateName} where students can look for clinical experience: ${typeBreakdown(byType, OPPORTUNITY_TYPE_PLURAL)}.${sitePart} ${statusCoverageSentence(items)}`;
 }
 
 export function cityFaqs(city: string, stateName: string, items: HubItem[], nearby: CityCount[]): Faq[] {
@@ -77,7 +102,7 @@ export function cityFaqs(city: string, stateName: string, items: HubItem[], near
     {
       q: `Which hospitals in ${city} accept pre-med volunteers?`,
       a: hospitals.length
-        ? `Hospitals listed in ${city} include ${hospitals.join(", ")}. Most hospitals run a volunteer services program open to students 18 and older, and many accept high school students 16 and up in summer programs. Confirm current openings on each hospital's volunteer page.`
+        ? `Hospitals listed in ${city} include ${hospitals.join(", ")}. Many hospitals run a volunteer services program for students, and some have separate summer or teen programs, but age minimums differ by hospital. Confirm current openings and rules on each hospital's volunteer page.`
         : `ClinicalHours lists ${fmt(items.length)} clinical sites in ${city}. Check each listing for a link to its volunteer or careers page.`,
     },
     {
@@ -86,7 +111,7 @@ export function cityFaqs(city: string, stateName: string, items: HubItem[], near
     },
     {
       q: `How long does it take to start volunteering at a hospital in ${city}?`,
-      a: `Plan on 4 to 12 weeks from application to first shift. Hospitals usually require an orientation, a background check, a TB test and vaccination records. Applying to two or three programs at once is the fastest way to start.`,
+      a: `It depends on the hospital. Many require an orientation, a background check and vaccination or TB records before a first shift, and those steps can take weeks. Applying to more than one program at once shortens the wait.`,
     },
   ];
 }
