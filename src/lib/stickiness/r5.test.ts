@@ -47,7 +47,7 @@ describe("check copy", () => {
     expect(CHECK_SLOW_LINE).toBe("Still working… we'll show the result here when it's done");
   });
   it("stamp line replaces the button text", () => {
-    const line = checkedStampLine(new Date(2026, 11, 2, 15, 5));
+    const line = checkedStampLine(new Date(2026, 11, 2, 15, 5), new Date(2026, 11, 2, 16, 0));
     expect(line).toMatch(/^Checked today at .*3:05.*\. You can check again tomorrow\.$/);
     expect(checkedStampLine(null)).toBe("Checked today. You can check again tomorrow.");
     // a check from yesterday evening: the 24 h limit ends this evening
