@@ -28,7 +28,7 @@ Source: `docs/product/2026-12-stickiness-decisions.md`, `docs/product/2026-12-ac
 ## 3. Architecture map
 
 - **Frontend**: Vite + React + TypeScript SPA (`src/`). `npm run build` also runs `scripts/prerender-seo.ts` (writes static HTML, sitemaps, `llms.txt`, JSON-LD from the database at build time) and `scripts/indexnow.ts`.
-- **Database and auth**: Supabase project `txtzthvqbmcfciujrbpk` (free tier; watch load). Schemas: `public` (app), `crawl` (crawler), `directory` (taxonomy and the `entries_mv` view). 241 migrations in `supabase/migrations/`.
+- **Database and auth**: Supabase project `txtzthvqbmcfciujrbpk` (free tier; watch load). Schemas: `public` (app), `crawl` (crawler), `directory` (taxonomy and statuses). Since round 7 (#90), `directory.entries_mv` is a plain view: the 6-hourly materialized view `directory.entries_base_mv` plus live rows for listings a live check just rewrote (`directory.entries_dirty`). Rebuild the materialized view under the name `entries_base_mv`, never `entries_mv`. About 242 migrations in `supabase/migrations/`; they are applied by hand and `supabase_migrations.schema_migrations` stops at `20261212000600`, so that table does not tell you what is applied.
 - **Edge functions** (`supabase/functions/`, Deno): see section 4 and `docs/briefs/tech-debt-and-cleanup.md`. Most of the 60-odd functions are dormant hospital-side code.
 - **Crawler** (`crawler/`): deterministic, no LLM. Reads each hospital system's volunteer page, stores status plus evidence. Runs in GitHub Actions: `crawl.yml` (daily 07:17 UTC, 700 pages), `crawl-heartbeat.yml`, `crawl-spotcheck.yml`, `rebuild-after-crawl.yml` (Mondays), `analytics-heartbeat.yml`. Detail: `docs/crawler/status-2026-12.md`.
 - **MCP connector** (`mcp/directory-server/`, served by `api/mcp.ts` at `/mcp`): six read-only tools, anon key only. Registry name `org.clinicalhours/directory` (`server.json`, not yet published). Spec review: `docs/mcp/spec-2026-07-28-review.md`.
@@ -55,7 +55,7 @@ Source: `docs/product/2026-12-stickiness-decisions.md`, `docs/product/2026-12-ac
 | Admin | `src/pages/AdminDashboard.tsx`, `src/pages/analytics/`, `src/components/admin/` | `admin_student_profile`, `admin_student_timeline`, `get_growth_overview`, `platform_super_admins`, `is_super_admin()` | none; check on the live admin |
 | Crawler | `crawler/src/`, `.github/workflows/crawl*.yml` | `crawl.systems`, `crawl.pages`, `crawl.page_opportunities`, `crawl.runs`, `crawl_priority_requests` | `npm run crawl:test` |
 | MCP | `mcp/directory-server/`, `api/mcp.ts` | `mcp_search_opportunities`, `mcp_get_opportunity`, `mcp_list_upcoming_openings`, `mcp_directory_stats` | `npm run mcp:test` |
-| SEO, AEO | `scripts/prerender-seo.ts`, `public/robots.txt`, `public/llms.txt`, `src/lib/seo/` | `seo_directory_statuses`, `seo_requirement_slugs` (indexable rule: `src/lib/seo/indexable.ts`) | `scripts/indexnow.test.ts` |
+| SEO, AEO | `scripts/prerender-seo.ts`, `public/robots.txt`, `public/llms.txt`, `src/lib/seo/` | `seo_directory_statuses`; `seo_requirement_slugs` exists as migration `20261207000100` but is NOT applied in production (the build logs a 404 and indexes by status only). Applying it changes noindex decisions, so ask the owner and SEO person first. Indexable rule: `src/lib/seo/indexable.ts` | `scripts/indexnow.test.ts` |
 | Security guards | `scripts/migrationPolicies.test.ts`, `scripts/security-lint.sql` | RLS on all tables | CI job `security` |
 
 ## 5. How to run, test, build, deploy
@@ -99,7 +99,7 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 | MCP `/mcp` | Healthy, six tools. Not in the registry yet. | V |
 | Map | Works again after the Mapbox token swap. Round 7 found it opens on a whole-world view. | V |
 | Account gate | Merged in #86. Shown/click counts undercounted in Admin. | U |
-| Ask us to check | Result and caps work; a positive result persisting after reload was not observed. | partly V |
+| Ask us to check | Result and caps work. Round 7 (#90) makes a live result show on every screen right away and after reload (overlay view, tested in SQL as an authenticated student 2026-12-02). Not yet seen in a browser. | V (SQL), U (UI) |
 | Saved-place alerts (in-app) | Detect job every 6 h. The "Changes at your saved places" card has never been seen with real data. | N |
 | Recurring shifts, import/export, summary | Verified by personas in rounds 5 to 7. AMCAS category names unverified. | V (AI personas) |
 | Email | Built, not configured. Nothing has been sent. | U |
@@ -109,12 +109,12 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 
 ## 8. In flight
 
-Checked with `gh pr list` on 2026-12-02: the only open PR is #44. The others below were not yet opened as PRs (branches exist locally in `/Users/shivam/ClinicalHours-student`).
+Checked with `gh pr list` on 2026-12-02.
 
+- **#90** `fix/r7`: round 7 fixes (live check result on every screen, request lifecycle, dashboard tracker block, conflict prompts in the dialog, weekly-shift place suggestions, one hours formatter, neutral wording before a path is chosen, generic-word search). Report: `docs/research/2026-12-persona-usability-round7.md`. Migration `20261218000100` is applied in production.
 - **#44** (draft, HOLD): one-time popup asking existing students how they heard about us. 1,055 students would be asked. Owner decides.
-- **`fix/r7`** (from session notes, verified branch exists locally): round 7 fixes. Check-result overlay so every screen agrees, pending-check lifecycle, dashboard tracker contradiction, two-tab conflict UI, map default view, day-one start card, sign-in return to listing, weekly-shift place suggestions, neutral wording before a path is chosen, summary math, generic-word search. Report: `docs/research/2026-12-persona-usability-round7.md` (arrives with that PR).
-- **`feat/seo-strategy`** (branch exists locally): SEO strategy and on-page changes, `docs/seo/2026-12-seo-strategy.md`. Check it before touching AEO.
-- **Reliability and edge-case audit** (from session notes): read-only, was writing `docs/research/2026-12-reliability-audit.md`. The file was not on disk when this handoff was written. Its fix batches are not built.
+- **Reliability and edge-case audit**: the first run never wrote its report. Re-run with six lenses (data integrity, accounts and sessions, loading and error states, cross-screen consistency, phone/accessibility/speed, background jobs and directory data); report at `docs/research/2026-12-reliability-audit.md`.
+- SEO strategy merged as #87 (`docs/seo/2026-12-seo-strategy.md`).
 
 ## 9. Owner to-do
 
@@ -165,4 +165,5 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-02: rebased on #88; recorded the round 7 overlay view, the unapplied `seo_requirement_slugs` migration and the in-flight list.
 - Updated 2026-12-02: first handoff written. Added `CLAUDE.md`, `docs/README.md`, seven briefs. AEO light diagnosis recorded in `docs/briefs/aeo-investigation.md`.
