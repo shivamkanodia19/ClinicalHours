@@ -1,0 +1,169 @@
+# ClinicalHours handoff (start here)
+
+Last updated: 2026-12-02. Owner: Shivam Kanodia. Site: https://www.clinicalhours.org. Repo: shivamkanodia19/ClinicalHours.
+
+1. ClinicalHours is a free directory of about 26,500 US hospitals, clinics and hospices, plus an hours tracker and journal, for pre-med, pre-PA and pre-nursing students.
+2. Most visitors come from search, look once, and leave. A small group logs hours every week.
+3. The biggest limits today: most listings have no confirmed status, email sending is switched off, and AI assistants no longer cite us.
+4. This file is the entry point for every new agent session. Read it, then read one brief in `docs/briefs/`.
+5. Every agent that ships something must update this file in the same PR (see the end).
+
+## 1. What the product is
+
+Students find places to volunteer or shadow. Each listing shows a status (accepting, opening soon, rolling, closed, or "not confirmed yet"), a check date, and how to apply. A signed-in student can save places, get alerts when a saved place changes, log hours (one-off or weekly recurring shifts), write journal entries, import and export hours as CSV, and get an application summary by system (AMCAS, CASPA, and others). A public read-only MCP connector at `/mcp` lets Claude and ChatGPT query the same directory.
+
+## 2. Strategy in 8 lines
+
+Source: `docs/product/2026-12-stickiness-decisions.md`, `docs/product/2026-12-account-wall.md`.
+
+1. Two kinds of student. Seekers look for a place and visit once (about 90% are seen on one day ever). Doers already volunteer and have a weekly reason to open the app. We lose almost everyone before they become doers.
+2. The directory is the front door. It has to be trustworthy before it is big. Unknown is better than wrong.
+3. Content stays public and crawlable. An account is asked for at the moment of intent (apply link, save, "show more", 4th map card), not before. Kill switch: `src/lib/accountWall.ts`.
+4. Alerts bring people back ("tell me when it opens", saved-place changes). Email is the single most valuable thing still off.
+5. Journal and hours keep them: recurring shifts with one-tap confirm, CSV import, application-ready export.
+6. Stop spending effort on partner clinics, reviews/Q&A (zero content) and Premium (no checkout since March). Code stays, dormant.
+7. One north-star number: students who come back in their second week (Admin > Growth).
+8. Student-reported status (private survey) is the cheapest fresh data we can get.
+
+## 3. Architecture map
+
+- **Frontend**: Vite + React + TypeScript SPA (`src/`). `npm run build` also runs `scripts/prerender-seo.ts` (writes static HTML, sitemaps, `llms.txt`, JSON-LD from the database at build time) and `scripts/indexnow.ts`.
+- **Database and auth**: Supabase project `txtzthvqbmcfciujrbpk` (free tier; watch load). Schemas: `public` (app), `crawl` (crawler), `directory` (taxonomy and statuses). Since round 7 (#90), `directory.entries_mv` is a plain view: the 6-hourly materialized view `directory.entries_base_mv` plus live rows for listings a live check just rewrote (`directory.entries_dirty`). Rebuild the materialized view under the name `entries_base_mv`, never `entries_mv`. About 242 migrations in `supabase/migrations/`; they are applied by hand and `supabase_migrations.schema_migrations` stops at `20261212000600`, so that table does not tell you what is applied.
+- **Edge functions** (`supabase/functions/`, Deno): see section 4 and `docs/briefs/tech-debt-and-cleanup.md`. Most of the 60-odd functions are dormant hospital-side code.
+- **Crawler** (`crawler/`): deterministic, no LLM. Reads each hospital system's volunteer page, stores status plus evidence. Runs in GitHub Actions: `crawl.yml` (daily 07:17 UTC, 700 pages), `crawl-heartbeat.yml`, `crawl-spotcheck.yml`, `rebuild-after-crawl.yml` (Mondays), `analytics-heartbeat.yml`. Detail: `docs/crawler/status-2026-12.md`.
+- **MCP connector** (`mcp/directory-server/`, served by `api/mcp.ts` at `/mcp`): six read-only tools, anon key only. Registry name `org.clinicalhours/directory` (`server.json`, not yet published). Spec review: `docs/mcp/spec-2026-07-28-review.md`.
+- **Vercel** (from session notes, unverified): project `clinical-hours` serves www.clinicalhours.org. A second project, `clinicalhours`, exists in the same team. Previews are behind Vercel login. The Mapbox token was replaced in `clinical-hours`.
+- **Email**: built on Resend, not configured. Shared code in `supabase/functions/_shared/email/`. Plan: `docs/product/2026-12-email-plan.md`.
+- **Analytics**: first-party `tracking_events` table filled by the `track` edge function; Admin pages read RPCs like `get_product_usage`, `get_growth_overview`. Bot rows are dropped at write time (since 2026-12-01).
+
+## 4. Where things live
+
+| Feature | Key files | Tables / RPCs / functions | Tests |
+| --- | --- | --- | --- |
+| Directory search, listing page | `src/pages/Opportunities.tsx`, `OpportunityDetail.tsx`, `src/lib/searchMatch.ts` | `opportunities`, `get_opportunities_by_distance`, `tracker_directory_status`, `directory.entries_mv` | `searchMatch.test.ts` |
+| Map | `src/pages/MapView.tsx`, `src/components/ImmersiveMap.tsx`, `src/lib/mapbox.ts` | Mapbox token env `VITE_MAPBOX_PUBLIC_TOKEN` | `mapbox.test.ts` |
+| Ask us to check | `supabase/functions/check-listing`, `src/lib/savedAlerts.ts`, `src/components/stickiness/` | `request_status_check`, `my_listing_check_state`, `listing_check_settings` (kill switch), `status_check_requests`, `check_listing_log` | `crawler/test/check-listing-*.test.ts` |
+| Private survey, reports | `src/components/stickiness/` | `listing_reports`, `admin_listing_reports` | `src/components/stickiness/hoursFollowUp.test.tsx` |
+| Saved places and alerts | `src/lib/savedAlerts.ts`, `src/components/dashboard/SavedChangesCard.tsx` | `saved_opportunities`, `saved_status_events`, `detect_saved_status_changes` | `savedAlerts.test.ts` |
+| Hours, shifts, import/export | `src/pages/HourTracker.tsx`, `src/lib/hoursCsv.ts`, `shiftSchedules.ts`, `pendingShifts.ts` | `experience_entries`, `shift_schedules`, `shift_skips` | `hoursCsv*.test.ts`, `shiftSchedules.test.ts`, `round6Hours.test.ts` |
+| Journal | `src/pages/Journal.tsx`, `src/lib/journal/` | `journal_entries` | `src/lib/journal/prompts.test.ts` |
+| Application summary | `src/lib/applicationSummary.ts`, `applicationFees.ts` | none (client side) | `applicationSummary.test.ts` |
+| Dashboard, setup, tour | `src/pages/Dashboard.tsx`, `src/components/dashboard/`, `onboarding/`, `tour/` | `profiles` | `promptOrder.test.ts`, `setupChecklist.test.ts` |
+| Account gate | `src/lib/accountWall.ts`, `src/components/wall/` | event `trackFeature("wall", ...)` | `accountWall.test.ts` |
+| Feedback, heard-about | `src/lib/feedback.ts`, `heardAbout.ts` | `student_feedback`, `submit_feedback`, `submit_search_miss` | `feedback.test.ts`, `heardAbout.test.ts` |
+| Email | `supabase/functions/_shared/email/`, `send-announcement`, `send-notifications`, `email-unsubscribe`, `email-status` | `email_preferences`, `email_log`, `email_unsubscribe_tokens` | `src/lib/email/email.test.ts` |
+| Admin | `src/pages/AdminDashboard.tsx`, `src/pages/analytics/`, `src/components/admin/` | `admin_student_profile`, `admin_student_timeline`, `get_growth_overview`, `platform_super_admins`, `is_super_admin()` | none; check on the live admin |
+| Crawler | `crawler/src/`, `.github/workflows/crawl*.yml` | `crawl.systems`, `crawl.pages`, `crawl.page_opportunities`, `crawl.runs`, `crawl_priority_requests` | `npm run crawl:test` |
+| MCP | `mcp/directory-server/`, `api/mcp.ts` | `mcp_search_opportunities`, `mcp_get_opportunity`, `mcp_list_upcoming_openings`, `mcp_directory_stats` | `npm run mcp:test` |
+| SEO, AEO | `scripts/prerender-seo.ts`, `public/robots.txt`, `public/llms.txt`, `src/lib/seo/` | `seo_directory_statuses`; `seo_requirement_slugs` exists as migration `20261207000100` but is NOT applied in production (the build logs a 404 and indexes by status only). Applying it changes noindex decisions, so ask the owner and SEO person first. Indexable rule: `src/lib/seo/indexable.ts` | `scripts/indexnow.test.ts` |
+| Security guards | `scripts/migrationPolicies.test.ts`, `scripts/security-lint.sql` | RLS on all tables | CI job `security` |
+
+## 5. How to run, test, build, deploy
+
+```
+npm install
+npm run dev                      # local app (local sign-in does not work, see section 6)
+npx vitest run                   # unit tests
+npm run lint                     # ~44 old errors; CI reports but does not block
+npm run build                    # needs VITE_SUPABASE_* env; also prerenders SEO pages
+npm run crawl:test && npm run mcp:test && npm run mcp:typecheck
+```
+
+- **Deploy the site**: merge to `main`; Vercel builds production. Previews are behind Vercel login, so you cannot browse them without the owner.
+- **Migrations are applied by hand**, not on merge: `supabase db query --linked -f supabase/migrations/<file>.sql` (project ref `txtzthvqbmcfciujrbpk`). Every migration must be idempotent and have a unique version prefix (two files share `20261212000100`; do not repeat that).
+- **Edge functions**: `supabase functions deploy <name> --project-ref txtzthvqbmcfciujrbpk`. A merged function change is not live until deployed.
+- **Read-only SQL**: `supabase db query --linked --project-ref txtzthvqbmcfciujrbpk "<sql>"`. Keep it cheap (free-tier DB).
+- **Secrets**: `supabase secrets set NAME=value`. Never print or commit a secret. Names only in docs.
+
+## 6. Conventions that bit us
+
+- Test DB changes as an authenticated role, not only as owner (RLS and grants differ). `scripts/run-sql-test-rolled-back.py` runs a test inside a rolled-back transaction.
+- Never trust `user_metadata` for authorization. Use `app_metadata`, `platform_super_admins`, or table rows.
+- Squash merges, one PR per area. Squash merging makes old branches look unmerged (see tech-debt brief).
+- Agents use their own scratch dir (`mktemp -d`) and their own git worktree. Do not write into another agent's checkout.
+- Local sign-in does not work. Verify signed-in flows on the live site with test accounts.
+- Test-account pattern: create `ch-persona-N@clinicalhours-test.example` with the Supabase admin API, then sign in by magic link (admin `generate_link`). These accounts are flagged internal and excluded from analytics (`is_internal_user`). Do not email them.
+- Do not touch `public/robots.txt`, sitemaps, canonicals or noindex rules without asking. An outside SEO person owns them.
+- Free-tier limits: DB load, Resend 100 mail/day, crawler 700 pages/day. Bot traffic once helped overload the DB (2026-12-01).
+- A positive status must be defensible. If unsure, show "not confirmed yet".
+
+## 7. Current state (as of 2026-12-02)
+
+Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a browser.
+
+| Area | State | Conf. |
+| --- | --- | --- |
+| Site, landing page, prerender | Live. Home and listing HTML include answer text, FAQ and JSON-LD (checked 2026-12-02). | V |
+| Directory data | About 26.5k listings; 165 confirmed positive statuses after the 2026-12-02 accuracy pass (was 1,329). About 19% ever checked. | V (docs) |
+| Crawler | One real Actions run (50 pages) green; 07:17 UTC schedule had not fired as of 12-02 evening. Verify it ran on 12-03. | V |
+| MCP `/mcp` | Healthy, six tools. Not in the registry yet. | V |
+| Map | Works again after the Mapbox token swap. Round 7 found it opens on a whole-world view. | V |
+| Account gate | Merged in #86. Shown/click counts undercounted in Admin. | U |
+| Ask us to check | Result and caps work. Round 7 (#90) makes a live result show on every screen right away and after reload (overlay view, tested in SQL as an authenticated student 2026-12-02). Not yet seen in a browser. | V (SQL), U (UI) |
+| Saved-place alerts (in-app) | Detect job every 6 h. The "Changes at your saved places" card has never been seen with real data. | N |
+| Recurring shifts, import/export, summary | Verified by personas in rounds 5 to 7. AMCAS category names unverified. | V (AI personas) |
+| Email | Built, not configured. Nothing has been sent. | U |
+| Admin Growth, student profile, Feedback | Live. Only one real student has answered "How did you hear about us" (social media). | V |
+| Security fixes (#78) | 2 critical and 6 high fixed; some function deploys and mediums pending. | V (docs) |
+| Usability evidence | All from AI personas (rounds 1 to 7). No real student interviews. | - |
+
+## 8. In flight
+
+Checked with `gh pr list` on 2026-12-02.
+
+- **#90** `fix/r7` (merged 2026-12-02; production deploy waits on the Vercel daily build limit, redeploy once it resets): round 7 fixes (live check result on every screen, request lifecycle, dashboard tracker block, conflict prompts in the dialog, weekly-shift place suggestions, one hours formatter, neutral wording before a path is chosen, generic-word search). Report: `docs/research/2026-12-persona-usability-round7.md`. Migration `20261218000100` is applied in production.
+- **#44** (draft, HOLD): one-time popup asking existing students how they heard about us. 1,055 students would be asked. Owner decides.
+- **Reliability and edge-case audit**: the first run never wrote its report. Re-run with six lenses (data integrity, accounts and sessions, loading and error states, cross-screen consistency, phone/accessibility/speed, background jobs and directory data); report at `docs/research/2026-12-reliability-audit.md`.
+- SEO strategy merged as #87 (`docs/seo/2026-12-seo-strategy.md`).
+
+## 9. Owner to-do
+
+All from session notes unless marked.
+
+1. Get a Resend API key, set up DNS for `updates.clinicalhours.org`, supply a postal address, set secrets. Brief: `docs/briefs/email-go-live.md`.
+2. Set `CRON_SECRET`.
+3. Add a Vercel WAF rate limit on `/mcp` (rule in `docs/crawler/status-2026-12.md`).
+4. Restrict the Mapbox token to clinicalhours.org URLs.
+5. Confirm the super-admin list (`platform_super_admins`).
+6. Tell the outside SEO person about the sign-up gate and the SEO PR.
+7. Set a role address for `CRAWLER_CONTACT` (the GitHub Actions secret may still be a personal email).
+8. Decide PR #44. Decide whether to delete the `ch-persona-*` test accounts. Decide about two junk user-created listings.
+9. MCP registry publish (DNS TXT for `org.clinicalhours`), set `OPENAI_APPS_CHALLENGE_TOKEN`, submit to Bing and Brave.
+10. Decide `tracking_events` retention. Decide whether admins may see journal text (today: no).
+11. Optional: free mail forwarding so `support@clinicalhours.org` receives mail (no MX today; the app shows the Gmail address).
+
+## 10. Next tasks (briefs)
+
+| Task | Brief |
+| --- | --- |
+| Answer engine optimization: why AI assistants stopped citing us | `docs/briefs/aeo-investigation.md` |
+| Email go-live | `docs/briefs/email-go-live.md` |
+| Directory coverage (the main product limiter) | `docs/briefs/directory-coverage.md` |
+| Retention loop ideas | `docs/briefs/retention-loop.md` |
+| Admin and analytics gaps | `docs/briefs/admin-and-analytics.md` |
+| Tech debt and cleanup | `docs/briefs/tech-debt-and-cleanup.md` |
+| Security follow-ups | `docs/briefs/security-follow-ups.md` |
+
+All docs are indexed in `docs/README.md`.
+
+## 11. Start a new agent session
+
+Paste this, then name one brief:
+
+```
+You are working on ClinicalHours (repo shivamkanodia19/ClinicalHours).
+Read CLAUDE.md, docs/HANDOFF.md, then docs/briefs/<BRIEF>.md. Do only that brief.
+Rules: work in your own git worktree and a mktemp scratch dir; open a PR to main; do not merge
+without green checks (npx vitest run, npm run build). Do not touch robots.txt, sitemaps or
+canonicals. Respect free-tier DB limits (cheap read-only SQL only). Never print secrets.
+Migrations are idempotent and applied by hand. Verify signed-in flows on the live site with test
+accounts. Update docs/HANDOFF.md (state, in-flight, changelog) in the same PR.
+Finish with: files changed, what you verified and how, what you could not verify.
+```
+
+## 12. Changelog
+
+Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
+
+- Updated 2026-12-02: rebased on #88; recorded the round 7 overlay view, the unapplied `seo_requirement_slugs` migration and the in-flight list.
+- Updated 2026-12-02: first handoff written. Added `CLAUDE.md`, `docs/README.md`, seven briefs. AEO light diagnosis recorded in `docs/briefs/aeo-investigation.md`.
