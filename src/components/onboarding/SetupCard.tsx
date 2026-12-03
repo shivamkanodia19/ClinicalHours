@@ -5,6 +5,7 @@ import { EDIT_GOAL_EVENT, goalNoteForPath, readStoredGoal } from "@/components/d
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CityPrompt } from "@/components/profile/NearbyOpenings";
+import { encodeHeard, HEARD_CHIPS } from "@/lib/heardAbout";
 import { normalizePath, PATH_CHOICES, type Path } from "@/lib/path";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   const path = chosen ?? normalizePath(profile?.pre_med_track);
   const [picked, setPicked] = useState<SetupAnswers>({ path: false, city: false });
   const [savedCity, setSavedCity] = useState<string | null>(null);
+  const [heardPick, setHeardPick] = useState<string | null>(null);
   const closing = useRef(false);
   const navigate = useNavigate();
   // Every surface starts as one line and opens when tapped, except the dashboard's first visit.
@@ -49,6 +51,15 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
     answered({ path: true, city: false });
     setGoalNote(goalNoteForPath(key, profile.hours_goal ?? readStoredGoal(state.userId), before));
     trackFeature("onboarding", "path_selected", { path: key, surface });
+  };
+
+  const pickHeard = async (label: string, encoded: string | null) => {
+    if (!encoded) return;
+    const prev = heardPick;
+    setHeardPick(label);
+    const ok = await update({ heard_about: encoded, heard_about_at: new Date().toISOString() });
+    if (!ok) setHeardPick(prev);
+    else trackFeature("onboarding", "heard_selected", { surface });
   };
 
   if (!expanded) {
@@ -93,7 +104,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
           <h2 id={headingId} className={cn("font-semibold text-foreground", compact ? "text-ui" : "text-body")}>
             {SETUP_LINE}
           </h2>
-          <p className="mt-0.5 text-meta text-muted-foreground">Both optional. Each answer saves when you tap it.</p>
+          <p className="mt-0.5 text-meta text-muted-foreground">All optional. Each answer saves when you tap it.</p>
         </div>
         <Button
           type="button"
@@ -166,6 +177,26 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
             <p role="status" className="min-h-[1rem] text-meta text-success">
               {savedCity ? `Saved. Openings near ${savedCity} come first.` : ""}
             </p>
+          </div>
+        )}
+        {questions.heard && (
+          <div className="space-y-1.5 sm:col-span-2">
+            <p id={`${headingId}-heard`} className="text-meta font-medium text-foreground">How did you find ClinicalHours?</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`${headingId}-heard`}>
+              {HEARD_CHIPS.map((c) => (
+                <Button
+                  key={c.label}
+                  type="button"
+                  size="sm"
+                  variant={heardPick === c.label ? "default" : "outline"}
+                  aria-pressed={heardPick === c.label}
+                  className="h-9 px-3 text-ui"
+                  onClick={() => void pickHeard(c.label, encodeHeard(c.value))}
+                >
+                  {c.label}
+                </Button>
+              ))}
+            </div>
           </div>
         )}
       </div>

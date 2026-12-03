@@ -2,10 +2,6 @@ import type { DriveStep } from "driver.js";
 
 export interface TourStepOptions {
   isMobile: boolean;
-  /** Touch device (coarse pointer): no keyboard shortcut hints even on a wide screen such as a tablet. */
-  isTouch?: boolean;
-  /** Application service named in the log step (applicationSystem(path).name). Defaults to AMCAS. */
-  applicationName?: string;
 }
 
 interface StepDef {
@@ -22,31 +18,33 @@ export function isElementVisible(el: Element): boolean {
   return h.offsetParent !== null || el.getClientRects().length > 0;
 }
 
-function definitions({ isMobile, isTouch = false, applicationName = "AMCAS" }: TourStepOptions): StepDef[] {
+function definitions({ isMobile }: TourStepOptions): StepDef[] {
   return [
-    {
-      selectors: [],
-      title: "Welcome to ClinicalHours",
-      description: "This takes 30 seconds: five quick stops on what you will use most. You can skip any time.",
-    },
     {
       selectors: isMobile ? ['[data-tour="tab-explore"]', '[aria-label="Open menu"]'] : ['[data-tour="nav-explore"]'],
       title: "Find places to volunteer",
-      description: "Search hospitals, clinics and hospices by city or ZIP. Each listing shows if they are taking volunteers.",
+      description: "Open Explore and search by city or ZIP. You will see hospitals, clinics and hospices near you.",
       side: isMobile ? "top" : "bottom",
     },
     {
-      selectors: ['[data-tour="nav-search"]'],
-      title: "Search from anywhere",
-      description: isMobile || isTouch
-        ? "Tap here to jump to any hospital, city or page."
-        : "Press Ctrl K or Cmd K, or click here, to jump to any hospital, city or page.",
-      side: "bottom",
+      selectors: [],
+      title: "Show who is taking applications",
+      description: "In Explore, turn on Taking applications. It hides places that are closed, so every result is worth a look.",
     },
     {
-      selectors: isMobile ? ['[data-tour="tab-tracker"]'] : ['[data-tour="nav-hours"]'],
-      title: "Log each shift when you do it",
-      description: `Hours, journal and tracker keep your experiences in one place, so ${applicationName} is easy later.`,
+      selectors: [],
+      title: "Check a listing, then apply",
+      description: "Open a listing to see its status and the date we last checked. Use the Apply link to go straight to their application.",
+    },
+    {
+      selectors: [],
+      title: "Save places you like",
+      description: "Tap Save on a listing. Saved places show up on your dashboard, so you can come back to them.",
+    },
+    {
+      selectors: isMobile ? ['[data-tour="tab-hours"]'] : ['[data-tour="nav-hours"]'],
+      title: "Track your hours",
+      description: "Log shifts and import past hours in Hours. Add reflections when you are ready.",
       side: isMobile ? "top" : "bottom",
     },
     {
@@ -59,7 +57,7 @@ function definitions({ isMobile, isTouch = false, applicationName = "AMCAS" }: T
 }
 
 /**
- * Pure builder for the five tour stops. Targets are resolved now, so call it right before starting.
+ * Pure builder for the six tour stops. Targets are resolved now, so call it right before starting.
  * `isVisible` and `root` are injectable for tests (jsdom has no layout).
  */
 export function buildTourSteps(
