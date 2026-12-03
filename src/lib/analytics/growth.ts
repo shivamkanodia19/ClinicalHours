@@ -216,3 +216,79 @@ export function groupFeatureActions(actions: { tool: string; action: string; cou
   for (const g of out) g.actions.sort((x, y) => y.count - x.count || x.action.localeCompare(y.action));
   return out.sort((x, y) => y.uses - x.uses || x.feature.localeCompare(y.feature));
 }
+
+// ---------------------------------------------------------------------------
+// Account gate: trackFeature("wall", "<event>.<surface>.<trigger>") rows from get_product_usage, no new SQL
+// ---------------------------------------------------------------------------
+
+export const WALL_SURFACES: { key: string; label: string }[] = [
+  { key: "listing", label: "Listing page" },
+  { key: "search", label: "Search" },
+  { key: "map", label: "Map" },
+  { key: "other", label: "Other pages" },
+];
+
+export const WALL_TRIGGER_LABELS: Record<string, string> = {
+  apply_link: "Application link",
+  save: "Save",
+  tell_me: "Tell me when it opens",
+  ask_check: "Ask us to check",
+  find_link: "Find application link",
+  reminder: "Email reminder",
+  see_more: "See more results",
+  map_card: "4th map card",
+  saved_only: "Saved only (map)",
+  meter: "3-listing nudge",
+  sticky_bar: "Sticky sign-up bar",
+};
+
+export interface WallRow {
+  key: string;
+  label: string;
+  /** Sheets opened (or nudges shown). */
+  shown: number;
+  /** Google + email + sign-in taps. */
+  clicks: number;
+  signups: number;
+  /** signups / shown. null when nothing was shown or signups exceed shown (shown is undercounted: see the card note). */
+  rate: number | null;
+}
+
+interface UsageAction {
+  tool: string;
+  action: string;
+  count: number;
+  users: number;
+}
+
+type Parsed = { event: string; surface: string; trigger: string; count: number };
+
+function parseWall(actions: UsageAction[]): Parsed[] {
+  const out: Parsed[] = [];
+  for (const a of actions) {
+    if (a.tool !== "wall") continue;
+    const [event, surface, trigger] = a.action.split(".");
+    if (event && surface && trigger) out.push({ event, surface, trigger, count: a.count });
+  }
+  return out;
+}
+
+const rateOf = (shown: number, signups: number) => (shown > 0 && signups <= shown ? signups / shown : null);
+
+function rowFor(rows: Parsed[], key: string, label: string): WallRow {
+  const n = (...events: string[]) => rows.filter((r) => events.includes(r.event)).reduce((s, r) => s + r.count, 0);
+  const shown = n("shown");
+  const signups = n("converted");
+  return { key, label, shown, clicks: n("google", "email", "signin"), signups, rate: rateOf(shown, signups) };
+}
+
+/** By surface (plus a total) and by what triggered the sheet. Triggers with no events are dropped. */
+export function wallSummary(actions: UsageAction[]): { rows: WallRow[]; total: WallRow; triggers: WallRow[] } {
+  const parsed = parseWall(actions);
+  const rows = WALL_SURFACES.map((s) => rowFor(parsed.filter((p) => p.surface === s.key), s.key, s.label));
+  const triggerKeys = [...new Set(parsed.map((p) => p.trigger))];
+  const triggers = triggerKeys
+    .map((t) => rowFor(parsed.filter((p) => p.trigger === t), t, WALL_TRIGGER_LABELS[t] ?? t))
+    .sort((a, b) => b.shown - a.shown || a.label.localeCompare(b.label));
+  return { rows, total: rowFor(parsed, "all", "All surfaces"), triggers };
+}

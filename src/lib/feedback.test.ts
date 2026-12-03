@@ -32,6 +32,16 @@ describe("searchMissBody", () => {
   it("handles filters only", () => expect(searchMissBody("", { type: "clinic" })).toBe("Searched with filters only | Filters: type=clinic"));
 });
 
+describe("feedbackToCsv who-sent-it columns", () => {
+  it("marks signed-out visitors and test accounts", () => {
+    const base: AdminFeedbackRow = { id: "1", created_at: "2026-12-14", user_id: null, student_name: null, student_email: null, is_internal: false, page: "/", kind: "search_miss", body: "x", read_at: null };
+    const lines = feedbackToCsv([base, { ...base, user_id: "u", student_name: "Ch Persona", student_email: "ch-persona-1@x.org", is_internal: true }]).split("\n");
+    expect(lines[0]).toContain("internal_test");
+    expect(lines[1]).toContain("Signed-out visitor");
+    expect(lines[2]).toContain('"yes"');
+  });
+});
+
 describe("feedbackToCsv", () => {
   it("neutralizes formula cells and escapes quotes", () => {
     const row: AdminFeedbackRow = {

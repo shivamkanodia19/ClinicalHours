@@ -16,6 +16,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
+import { clearWallShown, readWallShown } from "@/lib/accountWall";
 import { captureFirstTouch, firstTouchMetadata, readFirstTouch, type FirstTouch } from "@/lib/firstTouch";
 
 // ---------------------------------------------------------------------------
@@ -594,6 +595,12 @@ export function trackSignupStarted(method: AuthMethod, props: TrackingMetadata =
 export function trackSignupCompleted(method: AuthMethod, props: TrackingMetadata = {}): void {
   // Entry page / referrer / utm of the visitor's first touch, so a sign-up row carries its own source.
   enqueue("signup_completed", { method, ...firstTouchMetadata(getFirstTouch()), ...props });
+  // A wall was shown earlier in this session (see accountWall.ts): this sign-up counts as converted, once.
+  const wall = readWallShown();
+  if (wall) {
+    trackFeature("wall", `converted.${wall.surface}.${wall.trigger}`, { surface: wall.surface, trigger: wall.trigger, method });
+    clearWallShown();
+  }
 }
 
 /** Legacy: Auth.tsx calls trackSignup(userId, source). Emits signup_completed. */

@@ -19,6 +19,8 @@ import { isIndexableListing, loadConfirmedListings } from "@/lib/seo/indexable";
 import HospitalLogo from "@/components/HospitalLogo";
 import { FindApplicationButton } from "@/components/FindApplicationButton";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { ListingNudges } from "@/components/wall/ListingNudges";
+import { gateOn } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import {
   STATE_NAME_BY_ABBR,
@@ -388,7 +390,7 @@ const OpportunityDetail = () => {
   const handleSave = () => {
     if (!oppId) return;
     markFirstAction("save");
-    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId })) return;
+    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId, trigger: "save" })) return;
     void saved.toggle(oppId);
   };
 
@@ -396,7 +398,7 @@ const OpportunityDetail = () => {
   // the place, which turns the opening alert on.
   const requireAccountToSave = () => {
     if (!oppId) return;
-    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured) })) return;
+    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured), trigger: "tell_me" })) return;
     if (!isSaved) void saved.toggle(oppId);
   };
   const handleTellMe = () => {
@@ -695,7 +697,16 @@ const OpportunityDetail = () => {
           savePending={saved.pendingIds.has(opportunity.id)}
           onTellMe={handleTellMe}
           onFirstAction={markFirstAction}
-          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued) })}
+          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued), trigger: "ask_check" })}
+          onRequireApplyLink={
+            gateOn()
+              ? (url) =>
+                  void ensure(`get the application link for ${opportunity.name}`, {
+                    trigger: "apply_link",
+                    pending: { action: "open_apply_link", opportunityId: opportunity.id, url },
+                  })
+              : undefined
+          }
         />
 
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
@@ -909,7 +920,7 @@ const OpportunityDetail = () => {
                     opportunityName={opportunity.name}
                     websiteHint={opportunity.website}
                     isPremium={isPremium}
-                    onRequireAuth={() => ensure("find the application link")}
+                    onRequireAuth={() => ensure("find the application link", { trigger: "find_link" })}
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
                 )}
@@ -929,6 +940,7 @@ const OpportunityDetail = () => {
         </div>
       </div>
 
+      <ListingNudges slug={opportunity.slug ?? slug} />
       {gate}
     </PageShell>
   );

@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HospitalCard, HospitalCardSkeleton } from "@/components/HospitalCard";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { INTENT_EVENTS } from "@/components/opportunities/PendingIntentRunner";
+import { gateOn, mapCardAllowed } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import { useOpportunitySearch, type OpportunityFilters } from "@/components/opportunities/useOpportunitySearch";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
@@ -232,6 +234,11 @@ const Opportunities = () => {
 
   const handleMapSelect = useCallback(
     (id: string | null) => {
+      // Account gate: three place cards per session are free (shared with /map), the fourth asks for an account.
+      if (id && !user && gateOn() && !mapCardAllowed(id)) {
+        ensure("see more places on the map", { trigger: "map_card", pending: { action: "open_map", opportunityId: id } });
+        return;
+      }
       setSelectedId(id);
       if (!id) return;
       trackOpportunityViewed(id, { source: "map" });
@@ -239,7 +246,7 @@ const Opportunities = () => {
         document.getElementById(`opp-${id}`)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
       }
     },
-    [reduceMotion],
+    [reduceMotion, user, ensure],
   );
 
   // ── Filter handlers ────────────────────────────────────────────────
@@ -293,6 +300,35 @@ const Opportunities = () => {
       },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
     );
+  };
+
+  // Account gate: the first page is free; the next page needs an account (signed-in students are unaffected).
+  const askForMore = !user && gateOn();
+  const wantMore = useRef(false);
+  useEffect(() => {
+    // After sign-up the runner asks for the page they tapped (see PendingIntentRunner).
+    const onMore = () => {
+      wantMore.current = true;
+    };
+    window.addEventListener(INTENT_EVENTS.loadMore, onMore);
+    return () => window.removeEventListener(INTENT_EVENTS.loadMore, onMore);
+  }, []);
+  useEffect(() => {
+    if (wantMore.current && user && !loading && hasMore) {
+      wantMore.current = false;
+      void loadMore();
+    }
+  }, [user, loading, hasMore, loadMore]);
+  const handleLoadMore = () => {
+    if (askForMore) {
+      ensure("see all the places", {
+        trigger: "see_more",
+        heading: `Create a free account to see all ${total != null ? total.toLocaleString() : "the"} places${hasQuery ? ` for “${q}”` : ""}, and filter to the ones taking volunteers now`,
+        pending: { action: "see_more_results" },
+      });
+      return;
+    }
+    void loadMore();
   };
 
   const handleToggleSave = useCallback(
@@ -691,10 +727,18 @@ const Opportunities = () => {
               </RowList>
               {hasMore && (
                 <div className="flex justify-center pt-5">
-                  <Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore} className="min-w-[11rem]">
-                    {loadingMore ? <Loader2 className="animate-spin" /> : <ChevronDown strokeWidth={1.75} />}
-                    {loadingMore ? "Loading…" : "Show more places"}
-                  </Button>
+                  <div className="flex flex-col items-center gap-2 text-center">
+                    {askForMore && total != null && (
+                      <p className="max-w-md text-ui text-muted-foreground">
+                        See all <span className="tabular-nums">{total.toLocaleString()}</span> places
+                        {zip ? ` near ZIP ${zip}` : hasQuery ? ` for “${q}”` : ""}, and filter to the ones taking volunteers now.
+                      </p>
+                    )}
+                    <Button variant="outline" onClick={handleLoadMore} disabled={loadingMore} className="min-w-[11rem]">
+                      {loadingMore ? <Loader2 className="animate-spin" /> : <ChevronDown strokeWidth={1.75} />}
+                      {loadingMore ? "Loading…" : askForMore ? "Create a free account to see more" : "Show more places"}
+                    </Button>
+                  </div>
                 </div>
               )}
               {error && results.length > 0 && <p className="pt-3 text-center text-ui text-destructive">{error}</p>}
