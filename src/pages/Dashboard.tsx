@@ -18,6 +18,7 @@ import { InlineSetupCard } from "@/components/onboarding/SetupCard";
 import { useSetupCard } from "@/components/onboarding/useSetupCard";
 import { HoursImportDialog } from "@/components/hours/HoursImportDialog";
 import { ImportPrompt } from "@/components/hours/ImportPrompt";
+import { HeardAboutPopup } from "@/components/onboarding/HeardAboutPopup";
 import { ShiftsToConfirmCard } from "@/components/shifts/ShiftsToConfirmCard";
 import { useShifts } from "@/components/shifts/useShifts";
 import { HoursStartCard } from "@/components/dashboard/HoursStartCard";
@@ -147,6 +148,7 @@ const Dashboard = () => {
         savedCount={savedCount}
         onImport={() => openImport("dashboard_popup")}
       />
+      <HeardAboutPopup quiet={loaded && prompt === null && !importOpen} setupVisible={setup.visible} setupAsksHeard={setup.visible && setup.questions.heard} />
       <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source={importSource} onImported={data.refresh} />
 
       {loaded && settled && <FeedbackCard hasActivity={data.totalHours > 0} />}
