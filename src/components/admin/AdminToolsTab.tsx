@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { toast } from 'sonner';
 import { AdminHeardAbout } from './AdminHeardAbout';
+import { AdminListingTools } from './AdminListingTools';
 import {
   Database,
   Upload,
@@ -87,6 +88,8 @@ export default function AdminToolsTab() {
   const [showMassEmailConfirm, setShowMassEmailConfirm] = useState(false);
   const [showClearExistingConfirm, setShowClearExistingConfirm] = useState(false);
   const [showRemoveDuplicatesConfirm, setShowRemoveDuplicatesConfirm] = useState(false);
+  const [dupPreview, setDupPreview] = useState<{ wouldRemove: number; students: number; savedPlaces: number; hourEntries: number } | null>(null);
+  const [dupPreviewLoading, setDupPreviewLoading] = useState(false);
   const [showFixCoordinatesConfirm, setShowFixCoordinatesConfirm] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
@@ -283,6 +286,37 @@ export default function AdminToolsTab() {
     }
   }
 
+  async function openRemoveDuplicatesConfirm() {
+    setDupPreview(null);
+    setDupPreviewLoading(true);
+    setShowRemoveDuplicatesConfirm(true);
+    try {
+      const token = await getAuthToken();
+      if (!token) throw new Error('Not authenticated');
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/remove-duplicates`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ dry_run: true }),
+        }
+      );
+      const result = await response.json();
+      if (!result.success) throw new Error(result.error || 'Preview failed');
+      setDupPreview({
+        wouldRemove: result.would_remove ?? 0,
+        students: result.impact?.students ?? 0,
+        savedPlaces: result.impact?.saved_places ?? 0,
+        hourEntries: result.impact?.hour_entries ?? 0,
+      });
+    } catch (error) {
+      console.error('Duplicate preview error:', error);
+      toast.error('Could not check how many students are affected');
+    } finally {
+      setDupPreviewLoading(false);
+    }
+  }
+
   async function handleRemoveDuplicates() {
     setShowRemoveDuplicatesConfirm(false);
     setRemovingDuplicates(true);
@@ -296,7 +330,11 @@ export default function AdminToolsTab() {
       );
       const result = await response.json();
       if (!result.success) throw new Error(result.error || 'Operation failed');
-      setOperationResult({ success: true, message: `Removed ${result.removed} duplicate opportunities`, details: result });
+      setOperationResult({
+        success: true,
+        message: `Removed ${result.removed} duplicate opportunities. Moved ${result.moved?.saved_places ?? 0} saved places and ${result.moved?.hour_entries ?? 0} hour entries.`,
+        details: result,
+      });
       toast.success(`Removed ${result.removed} duplicates`);
     } catch (error) {
       console.error('Remove duplicates error:', error);
@@ -334,6 +372,7 @@ export default function AdminToolsTab() {
   return (
     <div className="space-y-6">
       <AdminHeardAbout />
+      <AdminListingTools />
       {/* Operation Result Banner */}
       {operationResult && (
         <Card className={operationResult.success ? 'border-green-500' : 'border-red-500'}>
@@ -534,6 +573,7 @@ export default function AdminToolsTab() {
                     <AlertDialogTitle className="text-destructive">Delete ALL existing opportunities?</AlertDialogTitle>
                     <AlertDialogDescription>
                       This will permanently delete every opportunity in the database before importing the CSV.
+                      Students' saved places become entries in their own tracker, and their hour entries keep the organization name, but they are no longer linked to a listing.
                       Type <strong>DELETE</strong> below to confirm.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
@@ -684,7 +724,7 @@ export default function AdminToolsTab() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Button variant="destructive" onClick={() => setShowRemoveDuplicatesConfirm(true)} disabled={removingDuplicates}>
+              <Button variant="destructive" onClick={openRemoveDuplicatesConfirm} disabled={removingDuplicates}>
                 {removingDuplicates ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
                 {removingDuplicates ? 'Processing...' : 'Remove Duplicates'}
               </Button>
@@ -695,11 +735,19 @@ export default function AdminToolsTab() {
                     <AlertDialogDescription>
                       This will permanently delete duplicate opportunity records (by matching name + location), keeping only the oldest entry.
                       This cannot be undone.
+                      <span className="block mt-2">
+                        {dupPreviewLoading && 'Checking how many students are affected...'}
+                        {!dupPreviewLoading && dupPreview && (
+                          dupPreview.students > 0
+                            ? `${dupPreview.students} ${dupPreview.students === 1 ? 'student has' : 'students have'} saved this or logged hours here (${dupPreview.savedPlaces} saved places, ${dupPreview.hourEntries} hour entries). Their data moves to the listing you keep.`
+                            : `${dupPreview.wouldRemove} listings will be removed. No students have saved them or logged hours there.`
+                        )}
+                      </span>
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleRemoveDuplicates} className="bg-destructive hover:bg-destructive/90">
+                    <AlertDialogAction onClick={handleRemoveDuplicates} disabled={dupPreviewLoading || !dupPreview} className="bg-destructive hover:bg-destructive/90">
                       Remove Duplicates
                     </AlertDialogAction>
                   </AlertDialogFooter>
@@ -973,7 +1021,7 @@ function PremiumSection() {
         <Card className="bg-card border-border">
           <CardContent className="pt-4 pb-3">
             <p className="text-2xl font-bold tabular-nums">{premiumProfiles.length}</p>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Crown className="h-3 w-3 text-amber-400" />Premium users</p>
+            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Crown className="h-3 w-3 text-amber-400" />Premium accounts (paid, promo and staff)</p>
           </CardContent>
         </Card>
         <Card className="bg-card border-border">
@@ -985,7 +1033,7 @@ function PremiumSection() {
         <Card className="bg-card border-border">
           <CardContent className="pt-4 pb-3">
             <p className="text-2xl font-bold tabular-nums">{recentVisitors.length}</p>
-            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users className="h-3 w-3 text-blue-400" />Recent page visitors</p>
+            <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1"><Users className="h-3 w-3 text-blue-400" />Signed-in visitors to /premium (latest 100 views)</p>
           </CardContent>
         </Card>
       </div>

@@ -1,5 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { getCorsHeaders, validateOrigin } from "../_shared/auth.ts";
+import { authenticateFromCookie, getCorsHeaders, validateOrigin } from "../_shared/auth.ts";
 
 /**
  * score-resume-match
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
-  const originCheck = validateOrigin(req);
+  const originCheck = validateOrigin(req, { requireOrigin: true });
   if (!originCheck.valid) {
     return new Response(JSON.stringify({ error: originCheck.error }), {
       status: 403,
@@ -80,6 +80,15 @@ Deno.serve(async (req) => {
   }
 
   try {
+    // Signed-in callers only; ownership of the application's position is checked below.
+    const auth = await authenticateFromCookie(req);
+    if (!auth.success || !auth.user?.id) {
+      return new Response(JSON.stringify({ error: "Authentication required" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { application_id, resume_text: providedText } = await req.json();
 
     if (!application_id) {
@@ -111,9 +120,22 @@ Deno.serve(async (req) => {
 
     const { data: position } = await supabaseAdmin
       .from("hospital_positions")
-      .select("match_keywords")
+      .select("match_keywords, hospital_page_id")
       .eq("id", app.position_id)
       .single();
+
+    // Only the clinic that owns the position (by user id) or a platform admin may score its applications.
+    const [{ data: ownerPage }, { data: adminRole }] = await Promise.all([
+      supabaseAdmin.from("hospital_pages").select("admin_user_id").eq("id", position?.hospital_page_id ?? "").maybeSingle(),
+      supabaseAdmin.from("user_roles").select("role").eq("user_id", auth.user.id).eq("role", "admin").maybeSingle(),
+    ]);
+    const isOwner = Boolean(ownerPage?.admin_user_id) && ownerPage?.admin_user_id === auth.user.id;
+    if (!isOwner && !adminRole) {
+      return new Response(JSON.stringify({ error: "Not authorized" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const matchKeywords: string[] = position?.match_keywords || [];
 

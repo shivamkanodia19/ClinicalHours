@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import logo from "@/assets/logo.png";
 import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
 import { SUPPORT_EMAIL } from "@/lib/site";
+import { useAuth } from "@/hooks/useAuth";
 
 type FooterLink = { label: string; to: string };
 
@@ -35,6 +36,9 @@ function Column({ title, children }: { title: string; children: React.ReactNode 
 /** Quiet band on --surface-sunken: plain link columns and small print (spec 6.10). */
 const Footer = () => {
   const year = new Date().getFullYear();
+  const { user } = useAuth();
+  // Signed-in students go straight to the in-app tracker; visitors get the marketing page.
+  const product = PRODUCT.map((l) => (user && l.to === "/clinical-hours-tracker" ? { label: "Hours", to: "/hours" } : l));
   return (
     <footer className="border-t border-border bg-surface-sunken">
       <div className="container pb-28 pt-12 md:pb-12">
@@ -52,7 +56,7 @@ const Footer = () => {
 
           <div className="md:col-span-2">
             <Column title="Product">
-              {PRODUCT.map((l) => (
+              {product.map((l) => (
                 <li key={l.to}>
                   <Link to={l.to} className={linkClass}>
                     {l.label}

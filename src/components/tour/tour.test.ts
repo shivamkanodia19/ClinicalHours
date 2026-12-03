@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTourSteps } from "./tourSteps";
-import { autoTourEligible, isNewAccount, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag } from "./tourLogic";
+import { tourPromptEligible, clearTourArtifacts, isNewAccount, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag } from "./tourLogic";
 
 
 function stubStorage(blocked = false) {
@@ -64,6 +64,16 @@ describe("buildTourSteps", () => {
   });
 });
 
+describe("tour shortcut hint", () => {
+  it("drops the Ctrl K hint on touch devices even on a wide screen", () => {
+    document.body.innerHTML = `<button data-tour="nav-search"></button>`;
+    const touch = buildTourSteps({ isMobile: false, isTouch: true }, () => true);
+    expect(touch[2].popover?.description).not.toMatch(/Ctrl|Cmd/);
+    const desktop = buildTourSteps({ isMobile: false }, () => true);
+    expect(desktop[2].popover?.description).toMatch(/Ctrl K/);
+  });
+});
+
 describe("tour storage and auto-start rules", () => {
   beforeEach(() => stubStorage());
   afterEach(() => vi.unstubAllGlobals());
@@ -105,21 +115,37 @@ describe("tour storage and auto-start rules", () => {
 
   const base = { pathname: "/dashboard", signedIn: true, isGuest: false, accountCreatedAt: days(2), storageFlag: null, serverDone: false, dialogOpen: false, now: NOW } as const;
 
-  it("auto-starts for a new signed-in student with no flags", () => {
-    expect(autoTourEligible({ ...base })).toBe(true);
+  it("shows the prompt for a new signed-in student with no flags", () => {
+    expect(tourPromptEligible({ ...base })).toBe(true);
   });
 
-  it("does not auto-start for old accounts, set flags, open dialogs or excluded paths", () => {
-    expect(autoTourEligible({ ...base, accountCreatedAt: days(40) })).toBe(false);
-    expect(autoTourEligible({ ...base, storageFlag: "skipped" })).toBe(false);
-    expect(autoTourEligible({ ...base, serverDone: true })).toBe(false);
-    expect(autoTourEligible({ ...base, dialogOpen: true })).toBe(false);
-    expect(autoTourEligible({ ...base, pathname: "/auth" })).toBe(false);
+  it("does not show the prompt for old accounts, set flags, open dialogs or excluded paths", () => {
+    expect(tourPromptEligible({ ...base, accountCreatedAt: days(40) })).toBe(false);
+    expect(tourPromptEligible({ ...base, storageFlag: "skipped" })).toBe(false);
+    expect(tourPromptEligible({ ...base, serverDone: true })).toBe(false);
+    expect(tourPromptEligible({ ...base, dialogOpen: true })).toBe(false);
+    expect(tourPromptEligible({ ...base, pathname: "/auth" })).toBe(false);
   });
 
-  it("auto-starts for first-time guests but never for anonymous visitors", () => {
-    expect(autoTourEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null })).toBe(true);
-    expect(autoTourEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null, storageFlag: "finished" })).toBe(false);
-    expect(autoTourEligible({ ...base, signedIn: false, isGuest: false, accountCreatedAt: null })).toBe(false);
+  it("shows the prompt for first-time guests but never for anonymous visitors", () => {
+    expect(tourPromptEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null })).toBe(true);
+    expect(tourPromptEligible({ ...base, signedIn: false, isGuest: true, accountCreatedAt: null, storageFlag: "finished" })).toBe(false);
+    expect(tourPromptEligible({ ...base, signedIn: false, isGuest: false, accountCreatedAt: null })).toBe(false);
+  });
+});
+
+describe("clearTourArtifacts", () => {
+  it("removes the body classes and leftover driver layers that block clicks", () => {
+    document.body.classList.add("driver-active", "driver-fade", "driver-no-scroll");
+    document.body.insertAdjacentHTML("beforeend", '<div class="driver-overlay"></div><div class="driver-popover"></div><button id="b" class="driver-active-element">x</button>');
+    clearTourArtifacts();
+    expect(document.body.classList.contains("driver-active")).toBe(false);
+    expect(document.body.classList.contains("driver-no-scroll")).toBe(false);
+    expect(document.querySelector(".driver-overlay")).toBeNull();
+    expect(document.querySelector(".driver-popover")).toBeNull();
+    expect(document.getElementById("b")?.classList.contains("driver-active-element")).toBe(false);
+  });
+  it("is safe when no tour ran", () => {
+    expect(() => clearTourArtifacts()).not.toThrow();
   });
 });

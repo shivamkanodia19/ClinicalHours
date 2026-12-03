@@ -9,6 +9,7 @@ import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageSkeleton } from "@/components/layout/Skeletons";
 import { SEO } from "@/components/SEO";
+import { HoursCsvDownload } from "@/components/settings/HoursCsvDownload";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trackFeature, trackLogout } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,9 @@ import { SummaryList } from "@/components/layout/SummaryList";
 import { tagBase } from "@/components/dashboard/types";
 import { cn } from "@/lib/utils";
 import { useProductTour } from "@/components/tour/useProductTour";
+import { tourStorageKey } from "@/components/tour/tourLogic";
+import { clearDismissedTips, writeKey } from "@/lib/deviceKeys";
+import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -32,6 +36,8 @@ import { Switch } from "@/components/ui/switch";
 import { logger } from "@/lib/logger";
 import { ProfileEditor } from "@/components/profile/ProfileEditor";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { EmailPreferences } from "@/components/profile/EmailPreferences";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 const Settings = () => {
   const { startTour } = useProductTour();
@@ -51,6 +57,7 @@ const Settings = () => {
   );
 
   // Delete account modal
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -62,9 +69,10 @@ const Settings = () => {
   useEffect(() => {
     if (!isReady) return;
     if (!user || isGuest) {
-      navigate(`/auth?redirect=${encodeURIComponent(location.pathname)}`);
+      // Keep ?tab=... so the same tab opens after sign-in.
+      navigate(`/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`);
     }
-  }, [user, isReady, isGuest, navigate, location.pathname]);
+  }, [user, isReady, isGuest, navigate, location.pathname, location.search]);
 
   const handleSignOut = async () => {
     trackLogout();
@@ -76,6 +84,17 @@ const Settings = () => {
     if (deleteConfirmText !== "DELETE") return;
     setDeleting(true);
     try {
+      // Remove the student's uploaded resumes first (best effort): the database function cannot delete
+      // storage objects, and the Privacy page promises uploaded files go with the account.
+      if (user?.id) {
+        try {
+          const { data: files } = await supabase.storage.from("resumes").list(user.id, { limit: 100 });
+          if (files?.length) await supabase.storage.from("resumes").remove(files.map((f) => `${user.id}/${f.name}`));
+        } catch (cleanupError) {
+          logger.error("Resume cleanup before account deletion failed", cleanupError);
+        }
+      }
+
       const { error } = await supabase.rpc("delete_user_account");
       if (error) throw error;
 
@@ -85,7 +104,7 @@ const Settings = () => {
     } catch (error: unknown) {
       logger.error("Error deleting account", error);
       toast.error(
-        "Failed to delete account. Please contact support at support@clinicalhours.org."
+        `Failed to delete account. Please contact support at ${SUPPORT_EMAIL}.`
       );
     } finally {
       setDeleting(false);
@@ -109,7 +128,8 @@ const Settings = () => {
     }
   };
 
-  if (authLoading || !isReady || (user && (hospitalLoading || memberLoading))) {
+  // Students only wait for the membership lookup; the hospital account row matters only to hospital users.
+  if (authLoading || !isReady || (user && (memberLoading || (hospitalMember && hospitalLoading)))) {
     return <PageSkeleton variant="list" />;
   }
 
@@ -265,30 +285,7 @@ const Settings = () => {
                   <h2 className="font-sans text-h3 font-semibold text-foreground">Emails</h2>
                   <p className="mt-1 text-ui text-muted-foreground">Pick what we email you about. Changes save right away.</p>
                 </header>
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-4 border-y border-border py-4">
-                    <div className="space-y-1">
-                      <Label htmlFor="email-opt-in-toggle" className="text-ui font-medium">
-                        New places near you
-                      </Label>
-                      <p className="text-meta text-muted-foreground">An email when we add hospitals or clinics near you, plus the odd note about new features.</p>
-                    </div>
-                    <Switch
-                      id="email-opt-in-toggle"
-                      checked={!!studentProfile?.email_opt_in}
-                      disabled={!studentProfile}
-                      onCheckedChange={async (checked) => {
-                        if (await updateProfile({ email_opt_in: checked })) {
-                          trackFeature("profile", "field_saved", { field: "email_opt_in" });
-                          toast.success(checked ? "You'll get these emails." : "Those emails are off.");
-                        }
-                      }}
-                    />
-                  </div>
-                  <p className="text-meta text-muted-foreground">
-                    We always send account emails: verification links, password resets and updates on applications you sent.
-                  </p>
-                </div>
+                <EmailPreferences email={user?.email ?? ""} userId={user?.id ?? ""} fullName={studentProfile?.full_name ?? ""} />
               </section>
             </TabsContent>
 
@@ -325,6 +322,40 @@ const Settings = () => {
                       </Button>
                     )}
                   </div>
+                </div>
+              </section>
+
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Help</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Come back to anything you skipped.</p>
+                </header>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => void startTour("settings")}>
+                    Replay the tour
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => navigate("/dashboard?setup=1")}>
+                    Set up your profile
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      clearDismissedTips(user?.id);
+                      if (user?.id) writeKey(tourStorageKey(user.id, false), null);
+                      toast.success("Dismissed tips will show again on your dashboard.");
+                    }}
+                  >
+                    Show dismissed tips again
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setFeedbackOpen(true)}>
+                    Send feedback
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" asChild>
+                    <Link to="/contact">Contact us</Link>
+                  </Button>
+                  <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
                 </div>
               </section>
 
@@ -371,6 +402,7 @@ const Settings = () => {
               This is permanent. Your saved opportunities, logged hours, reflections and application history will be deleted.
             </DialogDescription>
           </DialogHeader>
+          <HoursCsvDownload />
           <div className="space-y-3 py-2">
             <Label htmlFor="delete-confirm" className="text-ui font-normal text-foreground">
               Type <span className="font-mono font-semibold text-foreground">DELETE</span> to confirm.

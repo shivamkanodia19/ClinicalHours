@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { isSuperAdmin } from '@/lib/constants';
 import type { HospitalPageWithOpportunity } from '@/types/positions';
+import { fetchHospitalPagePrivate } from '@/lib/hospitalPagePrivate';
 
 function pageToContext(p: Record<string, unknown>): HospitalPageWithOpportunity {
   const opp = p.opportunities as Record<string, unknown> | null;
@@ -61,74 +62,38 @@ export function useHospitalPageByUser() {
         const { data: pages, error: pagesError } = await supabase
           .from('hospital_pages')
           .select(`
-            id, hospital_id, admin_email, is_claimed, claimed_at, created_at, created_by, interview_booking_url,
-            gmail_email, gmail_connected_at,
+            id, hospital_id, is_claimed, claimed_at, created_at, created_by, interview_booking_url,
             opportunities:hospital_id (id, name, location, type, website, logo_url, description)
           `)
           .order('created_at', { ascending: true });
-
-        if (pagesError?.message?.includes('gmail_')) {
-          const fallback = await supabase
-            .from('hospital_pages')
-            .select(`
-              id, hospital_id, admin_email, is_claimed, claimed_at, created_at, created_by, interview_booking_url,
-              opportunities:hospital_id (id, name, location, type, website, logo_url, description)
-            `)
-            .order('created_at', { ascending: true });
-          if (fallback.error) throw fallback.error;
-          const mapped = (fallback.data ?? []).map((p) =>
-            pageToContext({ ...p, gmail_email: null, gmail_connected_at: null })
-          );
-          setAllPages(mapped);
-          const selected = pageParam
-            ? mapped.find((x) => x.id === pageParam) ?? mapped[0]
-            : mapped[0];
-          if (selected) {
-            setHospitalPage(selected);
-            setPageId(selected.id);
-          } else setError('No clinics found');
-        } else {
-          if (pagesError) throw pagesError;
-          const mapped = (pages ?? []).map((p) => pageToContext(p as Record<string, unknown>));
-          setAllPages(mapped);
-          const selected = pageParam
-            ? mapped.find((x) => x.id === pageParam) ?? mapped[0]
-            : mapped[0];
-          if (selected) {
-            setHospitalPage(selected);
-            setPageId(selected.id);
-          } else setError('No clinics found');
-        }
+        if (pagesError) throw pagesError;
+        const priv = await fetchHospitalPagePrivate((pages ?? []).map((p) => p.id as string));
+        const mapped = (pages ?? []).map((p) =>
+          pageToContext({ ...(p as Record<string, unknown>), ...(priv.get(p.id as string) ?? {}) }));
+        setAllPages(mapped);
+        const selected = pageParam
+          ? mapped.find((x) => x.id === pageParam) ?? mapped[0]
+          : mapped[0];
+        if (selected) {
+          setHospitalPage(selected);
+          setPageId(selected.id);
+        } else setError('No clinics found');
         return;
       }
 
-      // 1. Try hospital_pages by admin_email
-      // Try with gmail fields; if the migration hasn't run yet these columns won't exist
-      // and Supabase will return an error — in that case retry without them.
-      let pageResult = await supabase
+      // 1. Try hospital_pages by admin_user_id (the account id, not the unverified email)
+      const pageResult = await supabase
         .from('hospital_pages')
         .select(`
-          id, hospital_id, admin_email, is_claimed, claimed_at, created_at, created_by, interview_booking_url,
-          gmail_email, gmail_connected_at,
+          id, hospital_id, is_claimed, claimed_at, created_at, created_by, interview_booking_url,
           opportunities:hospital_id (id, name, location, type, website, logo_url, description)
         `)
-        .eq('admin_email', user.email!)
+        .eq('admin_user_id', user.id)
         .limit(1)
         .maybeSingle();
 
-      if (pageResult.error?.message?.includes('gmail_')) {
-        pageResult = await supabase
-          .from('hospital_pages')
-          .select(`
-            id, hospital_id, admin_email, is_claimed, claimed_at, created_at, created_by, interview_booking_url,
-            opportunities:hospital_id (id, name, location, type, website, logo_url, description)
-          `)
-          .eq('admin_email', user.email!)
-          .limit(1)
-          .maybeSingle();
-      }
-
       const page = pageResult.data;
+      const priv = page ? (await fetchHospitalPagePrivate([page.id])).get(page.id) : undefined;
 
       if (page) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -147,14 +112,14 @@ export function useHospitalPageByUser() {
         setHospitalPage({
           id: page.id,
           hospital_id: page.hospital_id,
-          admin_email: page.admin_email,
+          admin_email: priv?.admin_email ?? user.email!,
           interview_booking_url: page.interview_booking_url ?? null,
           is_claimed: true, // always true after login
           claimed_at: page.claimed_at ?? new Date().toISOString(),
           created_at: page.created_at,
           created_by: page.created_by,
-          gmail_email: p.gmail_email ?? null,
-          gmail_connected_at: p.gmail_connected_at ?? null,
+          gmail_email: priv?.gmail_email ?? null,
+          gmail_connected_at: priv?.gmail_connected_at ?? null,
           opportunity: {
             id: opp?.id || page.hospital_id,
             name: opp?.name || 'Unknown Hospital',

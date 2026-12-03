@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCorsHeaders, validateOrigin } from "../_shared/auth.ts";
-import { sendViaGmail } from "../_shared/gmail.ts";
+import { getGmailSecrets, sendViaGmail } from "../_shared/gmail.ts";
 import { jsonRateLimitResponse, reserveGmailSendBatch } from "../_shared/rate-limit.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
@@ -367,7 +367,7 @@ const handler = async (req: Request): Promise<Response> => {
 
     const { data: hospitalPage, error: pageError } = await supabaseAdmin
       .from("hospital_pages")
-      .select("id, admin_email, interview_booking_url, gmail_refresh_token, gmail_email, opportunities:hospital_id(name)")
+      .select("id, admin_user_id, interview_booking_url, opportunities:hospital_id(name)")
       .eq("id", hospitalPageId)
       .maybeSingle();
 
@@ -378,7 +378,7 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    if ((hospitalPage.admin_email ?? "").trim().toLowerCase() !== userEmail) {
+    if (!hospitalPage.admin_user_id || hospitalPage.admin_user_id !== user.id) {
       return new Response(
         JSON.stringify({ success: false, error: "Hospital page access denied" }),
         { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } },
@@ -391,8 +391,9 @@ const handler = async (req: Request): Promise<Response> => {
 
     const bookingUrl = hospitalPage.interview_booking_url?.trim() ?? "";
     // Determine whether to send via the clinic admin's Gmail account or fall back to Resend.
-    const gmailRefreshToken = (hospitalPage as { gmail_refresh_token?: string | null }).gmail_refresh_token ?? null;
-    const gmailFrom = (hospitalPage as { gmail_email?: string | null }).gmail_email ?? null;
+    const gmailSecrets = await getGmailSecrets(supabaseAdmin, hospitalPageId);
+    const gmailRefreshToken = gmailSecrets.refreshToken;
+    const gmailFrom = gmailSecrets.gmailEmail;
     const useGmail = Boolean(gmailRefreshToken && gmailFrom);
 
     if (selectedEmailType === "interview_invite" && !bookingUrl) {

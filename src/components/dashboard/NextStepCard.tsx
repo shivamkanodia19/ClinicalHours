@@ -2,16 +2,19 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePath } from "@/components/profile/usePath";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { applicationSystem } from "@/lib/path";
+import { dismissTip, isDismissed, migrateLegacyDismissals } from "@/lib/deviceKeys";
+import { setupFlags, setupProgress, setupSummary } from "./setupChecklist";
 
 interface NextStepCardProps {
   isGuest: boolean;
   hasLocation: boolean;
   savedCount: number;
   totalHours: number;
-  reflectionCount: number;
-  isPremium: boolean;
-  /** Called on dismiss (signed-in users: marks the dashboard tutorial complete). */
-  onDismiss?: () => void;
+  /** Journal entries only. Notes on hours-log sessions are not journal entries. */
+  journalCount: number;
 }
 
 interface Step {
@@ -24,16 +27,6 @@ interface Step {
   setup?: boolean;
 }
 
-const DISMISS_PREFIX = "ch_next_step_dismissed:";
-
-function isDismissed(id: string) {
-  try {
-    return localStorage.getItem(DISMISS_PREFIX + id) === "1";
-  } catch {
-    return false;
-  }
-}
-
 /**
  * One calm "next step" card that replaces the stacked guest / upsell / onboarding /
  * checklist / feedback banners. Shows the first incomplete step that hasn't been dismissed.
@@ -43,14 +36,16 @@ export function NextStepCard({
   hasLocation,
   savedCount,
   totalHours,
-  reflectionCount,
-  isPremium,
-  onDismiss,
+  journalCount,
 }: NextStepCardProps) {
   const [hidden, setHidden] = useState(false);
+  const path = usePath();
+  const sys = applicationSystem(path);
+  const { userId } = useStudentProfile();
+  // Dismissals are per account. Old browser-wide ones move onto the first account that opens the app.
+  useMemo(() => migrateLegacyDismissals(userId), [userId]);
 
-  const setupDone = [hasLocation, savedCount > 0, totalHours > 0, reflectionCount > 0];
-  const setupCount = setupDone.filter(Boolean).length;
+  const progress = setupProgress(setupFlags({ hasLocation, savedCount, totalHours, journalCount }));
 
   const step = useMemo<Step | null>(() => {
     const steps: Step[] = [];
@@ -63,14 +58,14 @@ export function NextStepCard({
         href: "/auth?mode=signup",
       });
     } else {
-      if (!hasLocation)
+      // Path and city are asked in exactly one place, the setup card (and Settings afterwards). This card never asks them again.
+      if (progress.complete)
         steps.push({
-          id: "location",
-          title: "Add your city or school",
-          body: "We use it to sort hospitals and clinics by distance from you.",
-          cta: "Add your location",
-          href: "/settings",
-          setup: true,
+          id: "setup-done",
+          title: "Setup complete",
+          body: "You have a place saved, a shift logged and a journal entry started. Keep logging each shift the day you do it.",
+          cta: "Open your tracker",
+          href: "/tracker",
         });
       if (savedCount === 0)
         steps.push({
@@ -85,12 +80,12 @@ export function NextStepCard({
         steps.push({
           id: "first-hours",
           title: "Log your first shift",
-          body: "Date, place, hours and a line about what you did. That's what AMCAS asks for later.",
+          body: `Date, place, hours and a line about what you did. That's what ${sys.name} asks for later.`,
           cta: "Log hours",
           href: "/hours?log=1",
           setup: true,
         });
-      if (reflectionCount === 0)
+      if (journalCount === 0)
         steps.push({
           id: "first-reflection",
           title: "Start your journal with a recent shift",
@@ -99,35 +94,17 @@ export function NextStepCard({
           href: "/journal",
           setup: true,
         });
-      if (!isPremium)
-        steps.push({
-          id: "premium",
-          title: "Premium helps you write up your hours",
-          body: "It adds the AMCAS experience writer and school list tools. Searching and logging hours stay free.",
-          cta: "See Premium",
-          href: "/premium",
-        });
-      steps.push({
-        id: "feedback",
-        title: "Tell us what to fix",
-        body: "Something broken, missing or confusing? Send a note. A person reads every one.",
-        cta: "Send feedback",
-        href: "/contact?intent=student-feedback",
-      });
+      // Premium is no longer a top-of-page step: Dashboard shows one quiet line at the bottom.
+      // Feedback is no longer a step either: the quiet feedback card near the bottom of the page already asks.
     }
-    return steps.find((s) => !isDismissed(s.id)) ?? null;
-  }, [isGuest, hasLocation, savedCount, totalHours, reflectionCount, isPremium]);
+    return steps.find((s) => !isDismissed(isGuest ? null : userId, s.id)) ?? null;
+  }, [isGuest, userId, savedCount, totalHours, journalCount, progress.complete, sys.name]);
 
   if (!step || hidden) return null;
 
   const dismiss = () => {
-    try {
-      localStorage.setItem(DISMISS_PREFIX + step.id, "1");
-    } catch {
-      // ignore
-    }
+    dismissTip(isGuest ? null : userId, step.id);
     setHidden(true);
-    onDismiss?.();
   };
 
   return (
@@ -140,7 +117,7 @@ export function NextStepCard({
             {step.cta}
           </Link>
           {step.setup && (
-            <span className="text-meta text-muted-foreground tabular-nums">{setupCount} of 4 setup steps done</span>
+            <span className="text-meta text-muted-foreground">{setupSummary(progress)}</span>
           )}
         </p>
       </div>

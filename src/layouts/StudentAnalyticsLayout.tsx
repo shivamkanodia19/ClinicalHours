@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { ArrowLeft, BarChart3, LayoutDashboard, Mail, Megaphone, Repeat, Search, Users, Wrench } from "lucide-react";
+import { ArrowLeft, BarChart3, LayoutDashboard, Sprout, Mail, Megaphone, MessageSquare, Repeat, Search, Users, Wrench } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,7 @@ import { DataHealthStrip } from "@/components/analytics/DataHealthStrip";
 /**
  * Student analytics hub (admin only). Routes are defined in App.tsx:
  *   /analytics            Overview
+ *   /analytics/growth       Signups, activation, feature usage, listing health
  *   /analytics/acquisition  Acquisition & funnel
  *   /analytics/content      Content & search
  *   /analytics/students     Students (+ /:id detail)
@@ -20,11 +21,13 @@ import { DataHealthStrip } from "@/components/analytics/DataHealthStrip";
  */
 const NAV = [
   { to: "/analytics", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/analytics/growth", label: "Growth & usage", icon: Sprout },
   { to: "/analytics/acquisition", label: "Acquisition", icon: Megaphone },
   { to: "/analytics/content", label: "Content & search", icon: Search },
   { to: "/analytics/students", label: "Students", icon: Users },
   { to: "/analytics/retention", label: "Retention", icon: Repeat },
   { to: "/analytics/email", label: "Email", icon: Mail },
+  { to: "/analytics/feedback", label: "Feedback", icon: MessageSquare },
 ];
 
 export default function StudentAnalyticsLayout() {

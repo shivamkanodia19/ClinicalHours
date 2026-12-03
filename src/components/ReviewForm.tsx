@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useEmailVerified } from "@/hooks/useEmailVerified";
 import { useProfileComplete } from "@/hooks/useProfileComplete";
 import { ProfileGate } from "@/components/ProfileGate";
+import { gateMissing } from "@/components/profile/profileLogic";
 import { SignInPrompt } from "@/components/opportunities/SignInPrompt";
 import { VerificationGate } from "@/components/VerificationGate";
 import { Button } from "@/components/ui/button";
@@ -107,7 +108,7 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
     try {
       const { data: profileData, error: profileError } = await supabase
         .from("profiles")
-        .select("full_name, university, major, graduation_year")
+        .select("full_name, university, major, graduation_year, pre_med_track")
         .eq("id", user.id)
         .single();
 
@@ -118,20 +119,8 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
       }
 
       // Check required fields
-      const REQUIRED_FIELDS = [
-        { key: "full_name", label: "Full Name" },
-        { key: "university", label: "University" },
-        { key: "major", label: "Major" },
-        { key: "graduation_year", label: "Graduation Year" },
-      ];
-
-      const missing: string[] = [];
-      REQUIRED_FIELDS.forEach(({ key, label }) => {
-        const value = profileData?.[key as keyof typeof profileData];
-        if (!value || (typeof value === "string" && value.trim() === "")) {
-          missing.push(label);
-        }
-      });
+      // Same field list as the Settings meter (high school students are not asked for a major).
+      const missing = profileData ? gateMissing(profileData).map((f) => f.label) : [];
 
       if (missing.length > 0) {
         setShowProfileGate(true);
@@ -279,6 +268,7 @@ const ReviewForm = ({ opportunityId, opportunityName, onReviewSubmitted }: Revie
         onOpenChange={setShowProfileGate}
         missingFields={missingFields}
         action="leave a review"
+        onContinue={() => setOpen(true)}
       />
 
       <SignInPrompt

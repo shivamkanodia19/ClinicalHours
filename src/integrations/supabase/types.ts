@@ -1417,6 +1417,7 @@ export type Database = {
         Row: {
           activity_type: string | null
           amcas_description: string | null
+          care_level: string | null
           created_at: string
           custom_organization_name: string | null
           entry_date: string
@@ -1432,6 +1433,7 @@ export type Database = {
         Insert: {
           activity_type?: string | null
           amcas_description?: string | null
+          care_level?: string | null
           created_at?: string
           custom_organization_name?: string | null
           entry_date?: string
@@ -1446,6 +1448,7 @@ export type Database = {
         Update: {
           activity_type?: string | null
           amcas_description?: string | null
+          care_level?: string | null
           created_at?: string
           custom_organization_name?: string | null
           entry_date?: string
@@ -2897,6 +2900,7 @@ export type Database = {
           full_name: string
           gpa: number | null
           graduation_year: number | null
+          hours_goal: number | null
           id: string
           is_premium: boolean
           journey_stage: string | null
@@ -2933,6 +2937,7 @@ export type Database = {
           full_name: string
           gpa?: number | null
           graduation_year?: number | null
+          hours_goal?: number | null
           id: string
           is_premium?: boolean
           journey_stage?: string | null
@@ -2968,6 +2973,7 @@ export type Database = {
           full_name?: string
           gpa?: number | null
           graduation_year?: number | null
+          hours_goal?: number | null
           id?: string
           is_premium?: boolean
           journey_stage?: string | null
@@ -3177,6 +3183,7 @@ export type Database = {
           is_active_experience: boolean | null
           last_contact_date: string | null
           notes: string | null
+          notify_on_open: boolean
           opportunity_id: string
           reminder_date: string | null
           role_title: string | null
@@ -3199,6 +3206,7 @@ export type Database = {
           is_active_experience?: boolean | null
           last_contact_date?: string | null
           notes?: string | null
+          notify_on_open?: boolean
           opportunity_id: string
           reminder_date?: string | null
           role_title?: string | null
@@ -3220,6 +3228,7 @@ export type Database = {
           is_active_experience?: boolean | null
           last_contact_date?: string | null
           notes?: string | null
+          notify_on_open?: boolean
           opportunity_id?: string
           reminder_date?: string | null
           role_title?: string | null
@@ -3241,6 +3250,34 @@ export type Database = {
             columns: ["opportunity_id"]
             isOneToOne: false
             referencedRelation: "opportunities_with_ratings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      saved_status_events: {
+        Row: {
+          checked_on: string
+          created_at: string
+          emailed_at: string | null
+          from_status: string | null
+          id: string
+          opens_on: string | null
+          opportunity_id: string
+          seen_at: string | null
+          to_status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: never
+        Update: {
+          seen_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_status_events_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
             referencedColumns: ["id"]
           },
         ]
@@ -3326,6 +3363,101 @@ export type Database = {
             columns: ["sequence_id"]
             isOneToOne: false
             referencedRelation: "message_sequences"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_schedules: {
+        Row: {
+          activity_type: string
+          care_level: string | null
+          created_at: string
+          ends_on: string | null
+          hours: number
+          id: string
+          opportunity_id: string | null
+          organization_name: string
+          paused: boolean
+          start_time: string | null
+          starts_on: string
+          user_id: string
+          weekday: number
+        }
+        ComputedFields: never
+        Insert: {
+          activity_type?: string
+          care_level?: string | null
+          created_at?: string
+          ends_on?: string | null
+          hours: number
+          id?: string
+          opportunity_id?: string | null
+          organization_name: string
+          paused?: boolean
+          start_time?: string | null
+          starts_on?: string
+          user_id: string
+          weekday: number
+        }
+        Update: {
+          activity_type?: string
+          care_level?: string | null
+          created_at?: string
+          ends_on?: string | null
+          hours?: number
+          id?: string
+          opportunity_id?: string | null
+          organization_name?: string
+          paused?: boolean
+          start_time?: string | null
+          starts_on?: string
+          user_id?: string
+          weekday?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_schedules_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "opportunities_with_ratings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shift_schedules_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shift_skips: {
+        Row: {
+          schedule_id: string
+          shift_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          schedule_id: string
+          shift_date: string
+        }
+        Update: {
+          schedule_id?: string
+          shift_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shift_skips_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "shift_schedules"
             referencedColumns: ["id"]
           },
         ]
@@ -4720,6 +4852,7 @@ export type Database = {
         }
         Returns: string
       }
+      admin_saved_alerts_stats: { Args: Record<PropertyKey, never>; Returns: Json }
       tracker_directory_status: { Args: { p_slugs: string[] }; Returns: Json }
     }
     Enums: {

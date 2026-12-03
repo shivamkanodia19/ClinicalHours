@@ -1,17 +1,19 @@
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { localSelect, localDelete, TABLES } from "@/lib/localStore";
 import { clearGuestTutorialPending } from "@/lib/dashboardTutorial";
 
-const GUEST_MIGRATION_FLAG_PREFIX = "clinicalhours_guest_migrated_for_user_";
-
-type LocalActivityLog = {
+export type LocalActivityLog = {
   id: string;
   custom_organization_name: string | null;
+  activity_type?: string | null;
   session_date: string;
   hours: number;
+  supervisor_name?: string | null;
+  notes?: string | null;
 };
 
-type LocalReflection = {
+export type LocalReflection = {
   id: string;
   activity_log_id: string;
   what_happened: string | null;
@@ -19,29 +21,76 @@ type LocalReflection = {
   what_learned: string | null;
 };
 
-function hasAlreadyMigrated(userId: string): boolean {
-  try {
-    return localStorage.getItem(GUEST_MIGRATION_FLAG_PREFIX + userId) === "true";
-  } catch {
-    return false;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Reflection text per local log id (several reflections on one log are joined). */
+export function reflectionTextByLog(reflections: LocalReflection[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of reflections) {
+    const parts = [r.what_happened, r.what_stood_out, r.what_learned].filter(Boolean);
+    if (!parts.length) continue;
+    const combined = parts.join(" — ");
+    const existing = out.get(r.activity_log_id);
+    out.set(r.activity_log_id, existing ? `${existing}\n\n${combined}` : combined);
   }
+  return out;
 }
 
-function markMigrated(userId: string): void {
+/**
+ * experience_entries rows for every local guest log. Every field the guest typed is kept:
+ * organization, activity type, supervisor, and moment = reflection || notes.
+ * The local id is reused as the row id (when it is a UUID; always, in practice) so a retry after a half-finished run
+ * cannot insert the same session twice.
+ */
+export function buildMigrationRows(userId: string, logs: LocalActivityLog[], reflections: LocalReflection[]) {
+  const reflectionByLog = reflectionTextByLog(reflections);
+  return logs.map((log) => ({
+    id: UUID.test(log.id) ? log.id : crypto.randomUUID(),
+    user_id: userId,
+    opportunity_id: null as string | null,
+    custom_organization_name: log.custom_organization_name?.trim() || null,
+    activity_type: log.activity_type || "other",
+    supervisor_name: log.supervisor_name?.trim() || null,
+    hours: Number(log.hours) || 0,
+    entry_date: log.session_date,
+    moment: reflectionByLog.get(log.id) || log.notes?.trim() || null,
+  }));
+}
+
+let inFlight: Promise<void> | null = null;
+
+async function migrateLocalLogs(userId: string): Promise<void> {
   try {
-    localStorage.setItem(GUEST_MIGRATION_FLAG_PREFIX + userId, "true");
-  } catch {
-    // ignore
+    const localLogs = localSelect<LocalActivityLog>(TABLES.ACTIVITY_LOGS);
+    const localReflections = localSelect<LocalReflection>(TABLES.REFLECTIONS);
+    if (!localLogs.length) return;
+
+    const rows = buildMigrationRows(userId, localLogs, localReflections);
+    // ignoreDuplicates: a row that already landed (earlier run, other tab) is skipped, never doubled.
+    const { error } = await supabase.from("experience_entries").upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+    if (error) {
+      console.error("Failed to migrate guest activity logs:", error);
+      return; // keep the local data; the next sign-in tries again
+    }
+
+    // Only after a successful insert: remove what was moved.
+    for (const log of localLogs) localDelete(TABLES.ACTIVITY_LOGS, log.id);
+    const moved = new Set(localLogs.map((l) => l.id));
+    for (const r of localReflections) if (moved.has(r.activity_log_id)) localDelete(TABLES.REFLECTIONS, r.id);
+
+    toast.success(`Moved ${rows.length} ${rows.length === 1 ? "session" : "sessions"} from this browser into your account.`);
+  } catch (error) {
+    console.error("Error during guest data migration:", error);
   }
 }
 
 /**
- * Migrate local guest data (hour tracker + reflections) into the authenticated user's account.
+ * Move local guest data (hour tracker + reflections) into the signed-in user's account.
  *
- * - Creates `experience_entries` rows from local ACTIVITY_LOGS/REFLECTIONS
- * - Clears the local tables after a successful migration to avoid double-counting
- * - Idempotent per user via a localStorage flag
- * - Marks guest->account conversions so onboarding stays silent for the new account
+ * - Runs whenever local guest logs exist at sign-in (no per-user "already done" flag: hours logged as a guest
+ *   after an earlier sign-in still move).
+ * - Local rows are deleted only after the insert succeeds, and calls are overlap-safe (one run at a time).
+ * - Marks guest->account conversions so onboarding stays silent for the new account.
  */
 export async function migrateGuestDataToUser(
   userId: string,
@@ -57,64 +106,10 @@ export async function migrateGuestDataToUser(
       .eq("id", userId);
   }
 
-  if (hasAlreadyMigrated(userId)) return;
-
-  try {
-    const localLogs = localSelect<LocalActivityLog>(TABLES.ACTIVITY_LOGS);
-    const localReflections = localSelect<LocalReflection>(TABLES.REFLECTIONS);
-
-    if (!localLogs.length && !localReflections.length) {
-      markMigrated(userId);
-      return;
-    }
-
-    const reflectionByLogId = new Map<string, string>();
-    for (const r of localReflections) {
-      const parts = [r.what_happened, r.what_stood_out, r.what_learned].filter(Boolean);
-      if (!parts.length) continue;
-      const combined = parts.join(" — ");
-      if (!reflectionByLogId.has(r.activity_log_id)) {
-        reflectionByLogId.set(r.activity_log_id, combined);
-      } else {
-        // append additional reflection text if multiple reflections exist for same log
-        const existing = reflectionByLogId.get(r.activity_log_id)!;
-        reflectionByLogId.set(r.activity_log_id, `${existing}\n\n${combined}`);
-      }
-    }
-
-    const rows = localLogs.map((log) => {
-      const moment = reflectionByLogId.get(log.id) || null;
-      return {
-        user_id: userId,
-        opportunity_id: null as string | null,
-        hours: Number(log.hours) || 0,
-        entry_date: log.session_date,
-        moment,
-      };
+  if (!inFlight) {
+    inFlight = migrateLocalLogs(userId).finally(() => {
+      inFlight = null;
     });
-
-    if (rows.length) {
-      const { error } = await supabase
-        .from("experience_entries")
-        .insert(rows);
-
-      if (error) {
-        console.error("Failed to migrate guest activity logs:", error);
-        return;
-      }
-    }
-
-    // Clear local tables to avoid double‑counting after migration
-    for (const log of localLogs) {
-      localDelete(TABLES.ACTIVITY_LOGS, log.id);
-    }
-    for (const r of localReflections) {
-      localDelete(TABLES.REFLECTIONS, r.id);
-    }
-
-    markMigrated(userId);
-  } catch (error) {
-    console.error("Error during guest data migration:", error);
   }
+  await inFlight;
 }
-

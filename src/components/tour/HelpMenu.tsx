@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { HelpCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { FeedbackDialog } from "@/components/feedback/FeedbackDialog";
 import { stopTour, useProductTour } from "./useProductTour";
 import { tourAllowedOnPath } from "./tourLogic";
 
@@ -24,9 +25,12 @@ export function HelpMenu({ signedIn, hidden }: HelpMenuProps) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const { startTour } = useProductTour();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   // The tour points at this page's header, so end it when the route changes or this page goes away.
   useEffect(() => () => stopTour(), [pathname]);
+  // ...and when the header itself unmounts (sign-out, route group change).
+  useEffect(() => stopTour, []);
 
   // /opportunities?tour=1 (the landing page link) starts the tour once, then cleans the URL.
   useEffect(() => {
@@ -41,6 +45,7 @@ export function HelpMenu({ signedIn, hidden }: HelpMenuProps) {
   if (hidden || !tourAllowedOnPath(pathname)) return null;
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
@@ -68,11 +73,17 @@ export function HelpMenu({ signedIn, hidden }: HelpMenuProps) {
         <DropdownMenuItem asChild>
           <Link to="/guides">Browse guides</Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link to="/contact?intent=student-feedback">Send feedback</Link>
-        </DropdownMenuItem>
+        {signedIn ? (
+          <DropdownMenuItem onSelect={() => window.setTimeout(() => setFeedbackOpen(true), 150)}>Send feedback</DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem asChild>
+            <Link to="/contact?intent=student-feedback">Send feedback</Link>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
+    {signedIn && <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+    </>
   );
 }
 

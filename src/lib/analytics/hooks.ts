@@ -4,6 +4,10 @@ import {
   fetchAcquisition,
   fetchContentEngagement,
   fetchDataHealth,
+  fetchGrowthBreakdown,
+  fetchGrowthOverview,
+  fetchListingHealth,
+  fetchProductUsage,
   fetchRetentionCohorts,
   fetchSignupFunnel,
   fetchStudentDetail,
@@ -30,6 +34,10 @@ export const analyticsKeys = {
   students: (p: StudentListParams) => [ROOT, "students", p] as const,
   student: (id: string) => [ROOT, "student", id] as const,
   retention: (w: number) => [ROOT, "retention", w] as const,
+  growth: (s: string, u: string) => [ROOT, "growth", s, u] as const,
+  usage: (s: string, u: string) => [ROOT, "usage", s, u] as const,
+  breakdown: (s: string, u: string) => [ROOT, "breakdown", s, u] as const,
+  listings: () => [ROOT, "listings"] as const,
 };
 
 /** Don't retry when the backend is not migrated or access is denied. */
@@ -123,6 +131,37 @@ export function useRetention(weeks: number) {
     placeholderData: keepPreviousData,
     ...base,
   });
+}
+
+export function useGrowth(r: ResolvedRange) {
+  return useQuery({
+    queryKey: analyticsKeys.growth(keyOf(r.since), keyOf(r.until)),
+    queryFn: () => fetchGrowthOverview(r.since, r.until),
+    placeholderData: keepPreviousData,
+    ...base,
+  });
+}
+
+export function useProductUsage(r: ResolvedRange) {
+  return useQuery({
+    queryKey: analyticsKeys.usage(keyOf(r.since), keyOf(r.until)),
+    queryFn: () => fetchProductUsage(r.since, r.until),
+    placeholderData: keepPreviousData,
+    ...base,
+  });
+}
+
+export function useGrowthBreakdown(r: ResolvedRange) {
+  return useQuery({
+    queryKey: analyticsKeys.breakdown(keyOf(r.since), keyOf(r.until)),
+    queryFn: () => fetchGrowthBreakdown(r.since, r.until),
+    placeholderData: keepPreviousData,
+    ...base,
+  });
+}
+
+export function useListingHealth() {
+  return useQuery({ queryKey: analyticsKeys.listings(), queryFn: fetchListingHealth, ...base, staleTime: 5 * 60_000 });
 }
 
 /** Zero-clean-event day ranges from get_data_health plus the documented outage. */

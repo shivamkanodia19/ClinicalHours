@@ -3,7 +3,7 @@ import type React from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { HelmetProvider } from "react-helmet-async";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -14,6 +14,7 @@ import { HospitalOnlyRoute } from "./components/HospitalOnlyRoute";
 import { AdminOnlyRoute } from "./components/AdminOnlyRoute";
 import { useAppKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { AuthProvider } from "./hooks/useAuth";
+import { PendingSaveRunner } from "./components/opportunities/PendingSaveRunner";
 import { PageSkeleton } from "./components/layout/Skeletons";
 
 const CHUNK_RELOAD_KEY = "chunk_reload";
@@ -93,12 +94,14 @@ const AnalyticsStudentDetailPage = lazyRetry(() => import("./pages/analytics/Stu
 const AnalyticsAcquisitionPage = lazyRetry(() => import("./pages/analytics/AcquisitionPage"));
 const AnalyticsContentPage = lazyRetry(() => import("./pages/analytics/ContentPage"));
 const AnalyticsRetentionPage = lazyRetry(() => import("./pages/analytics/RetentionPage"));
+const AnalyticsGrowthPage = lazyRetry(() => import("./pages/analytics/GrowthPage"));
 const HospitalAdmin = lazyRetry(() => import("./pages/HospitalAdmin"));
 const Journal = lazyRetry(() => import("./pages/Journal"));
 const Tracker = lazyRetry(() => import("./pages/Tracker"));
 const ApplicationKit = lazyRetry(() => import("./pages/ApplicationKit"));
 const Unsubscribe = lazyRetry(() => import("./pages/Unsubscribe"));
 const AnalyticsEmailPage = lazyRetry(() => import("./pages/analytics/EmailPage"));
+const AnalyticsFeedbackPage = lazyRetry(() => import("./pages/analytics/FeedbackPage"));
 const AnalyticsStudentWorkspacePage = lazyRetry(() => import("./pages/analytics/StudentWorkspacePage"));
 const PendingApproval = lazyRetry(() => import("./pages/PendingApproval"));
 const NotFound = lazyRetry(() => import("./pages/NotFound"));
@@ -169,6 +172,12 @@ function ApplyRedirect() {
   return <Navigate to={slug ? `/opportunities/${slug}` : "/opportunities"} replace />;
 }
 
+/** /explore is an alias for /opportunities; keep the query string (?q=Houston) and hash. */
+function ExploreRedirect() {
+  const { search, hash } = useLocation();
+  return <Navigate to={`/opportunities${search}${hash}`} replace />;
+}
+
 function AppContent() {
   return (
     <>
@@ -176,6 +185,7 @@ function AppContent() {
       <Sonner />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <KeyboardShortcuts />
+        <PendingSaveRunner />
         <ScrollToTop />
         <PageViewTracker />
         <Suspense fallback={<PageLoader />}>
@@ -199,6 +209,7 @@ function AppContent() {
               <Route path="/my-applications" element={<Navigate to="/tracker" replace />} />
               <Route path="/unsubscribe" element={<Unsubscribe />} />
               <Route path="/map" element={<MapView />} />
+              <Route path="/explore" element={<ExploreRedirect />} />
               <Route path="/terms" element={<Terms />} />
               <Route path="/privacy" element={<Privacy />} />
               <Route path="/connect" element={<Connect />} />
@@ -230,9 +241,11 @@ function AppContent() {
                 <Route path="students/:id" element={<AnalyticsStudentDetailPage />} />
                 <Route path="students/:id/view" element={<AnalyticsStudentWorkspacePage />} />
                 <Route path="email" element={<AnalyticsEmailPage />} />
+                <Route path="feedback" element={<AnalyticsFeedbackPage />} />
                 <Route path="acquisition" element={<AnalyticsAcquisitionPage />} />
                 <Route path="content" element={<AnalyticsContentPage />} />
                 <Route path="retention" element={<AnalyticsRetentionPage />} />
+                <Route path="growth" element={<AnalyticsGrowthPage />} />
                 {/* Legacy paths */}
                 <Route path="reports" element={<Navigate to="/analytics/acquisition" replace />} />
                 <Route path="events" element={<Navigate to="/analytics/content" replace />} />

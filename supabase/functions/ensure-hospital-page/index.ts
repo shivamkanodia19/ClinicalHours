@@ -118,6 +118,7 @@ Deno.serve(async (req) => {
       .insert({
         hospital_id: opp.id,
         admin_email: user.email.toLowerCase().trim(),
+        admin_user_id: user.id,
         is_claimed: true,
         created_by: user.id,
       })

@@ -35,7 +35,7 @@ export default function RetentionPage() {
 
       <ReportCard
         title="Cohort retention"
-        info="Cohort = students grouped by the UTC week (Monday) they signed up. A student is active in a week if they had a clean event, saved an opportunity, logged hours, or signed in that week. Week 0 is 100% by definition. Empty cells are weeks the cohort hasn't reached yet. The Oct 30 – Nov 23 data gap lowers the weeks it covers."
+        info="Cohort = students grouped by the Central-time week (Monday) they signed up. A student is active in a week if they had a clean event, saved an opportunity, logged hours, or signed in that week. Week 0 is 100% by definition. Empty cells are weeks the cohort hasn't reached yet. The Oct 30 – Nov 23 data gap lowers the weeks it covers."
         description="Percent of each cohort active in week N after signup"
       >
         <ReportState query={retention} skeleton={<BodySkeleton rows={8} />}>

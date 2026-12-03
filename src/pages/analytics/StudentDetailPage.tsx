@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { StudentFeedbackList } from "@/components/admin/StudentFeedbackList";
 import {
   ArrowLeft,
   Bookmark,
@@ -32,7 +33,8 @@ import { cn } from "@/lib/utils";
 import type { StudentDetail, TimelineItem } from "@/lib/analytics/api";
 import { AI_LABELS, CHANNEL_LABELS } from "@/lib/analytics/definitions";
 import { exportJson } from "@/lib/analytics/exportCsv";
-import { fmtDate, fmtDateTime, fmtInt, fmtNumber, fmtRelative, humanize } from "@/lib/analytics/format";
+import { fmtDate, fmtDateTime, fmtInt, fmtNumber, fmtRelative, fmtTime, humanize } from "@/lib/analytics/format";
+import { centralDayOf } from "@/lib/analytics/centralTime";
 import { useStudentDetail } from "@/lib/analytics/hooks";
 import { useStudentWorkspace } from "@/lib/analytics/useWorkspace";
 import {
@@ -133,7 +135,7 @@ function Timeline({ items }: { items: TimelineItem[] }) {
   const groups = useMemo(() => {
     const map = new Map<string, TimelineItem[]>();
     for (const it of shown) {
-      const day = it.occurred_at ? it.occurred_at.slice(0, 10) : "unknown";
+      const day = it.occurred_at ? centralDayOf(it.occurred_at) : "unknown";
       const list = map.get(day) ?? [];
       list.push(it);
       map.set(day, list);
@@ -186,7 +188,7 @@ function Timeline({ items }: { items: TimelineItem[] }) {
                   </div>
                   <time className="shrink-0 text-xs tabular-nums text-muted-foreground" dateTime={it.occurred_at ?? undefined}>
                     {it.occurred_at
-                      ? new Date(it.occurred_at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+                      ? fmtTime(it.occurred_at)
                       : ""}
                   </time>
                 </li>
@@ -354,7 +356,6 @@ export default function StudentDetailPage() {
             <Fact label="Joined" value={fmtDate(p.created_at)} />
             <Fact label="Last sign-in" value={p.last_sign_in_at ? fmtRelative(p.last_sign_in_at) : "—"} />
             <Fact label="Last activity" value={s.last_seen_at ? fmtRelative(s.last_seen_at) : "—"} />
-            <Fact label="Applications" value={fmtInt(s.applications)} />
           </dl>
         </ReportCard>
         <div className="lg:col-span-2">
@@ -375,13 +376,14 @@ export default function StudentDetailPage() {
         </div>
       )}
 
+      <StudentFeedbackList userId={p.id} />
+
       <ReportCard title="Activity" bodyClassName="pt-2">
         <Tabs defaultValue="timeline">
           <TabsList className="mb-4">
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
             <TabsTrigger value="saves">Saves ({fmtInt(d.saves.length)})</TabsTrigger>
             <TabsTrigger value="hours">Hours ({fmtInt(d.experience.length)})</TabsTrigger>
-            <TabsTrigger value="applications">Applications ({fmtInt(d.applications.length)})</TabsTrigger>
           </TabsList>
           <TabsContent value="timeline">
             <Timeline items={d.timeline} />
@@ -428,23 +430,6 @@ export default function StudentDetailPage() {
                       <p className="text-sm font-medium tabular-nums">{fmtNumber(x.hours)}h</p>
                       <p className="text-xs tabular-nums text-muted-foreground">{fmtDate(x.entry_date)}</p>
                     </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </TabsContent>
-          <TabsContent value="applications">
-            {d.applications.length === 0 ? (
-              <EmptyNote>No in-platform applications.</EmptyNote>
-            ) : (
-              <ul className="divide-y divide-border">
-                {d.applications.map((x) => (
-                  <li key={x.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-mono text-xs text-muted-foreground">Position {x.position_id ?? "—"}</p>
-                      <p className="text-xs text-muted-foreground">Submitted {fmtDateTime(x.submitted_at)}</p>
-                    </div>
-                    {x.status && <Badge variant="outline">{humanize(x.status)}</Badge>}
                   </li>
                 ))}
               </ul>

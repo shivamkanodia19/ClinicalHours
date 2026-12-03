@@ -38,8 +38,8 @@ export function VerificationGate({
           </DialogDescription>
         </DialogHeader>
 
-        <Callout variant="warning" className="my-2 text-ui">
-          If the email isn't verified within 24 hours of signing up, we delete the account.
+        <Callout className="my-2 text-ui">
+          Can't find it? Check spam, or open the next page to send a new link.
         </Callout>
 
         <DialogFooter className="gap-2">

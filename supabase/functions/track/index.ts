@@ -22,6 +22,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
+import { isBotUserAgent } from "../_shared/botUa.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -81,9 +82,6 @@ const PRODUCTION_HOSTS = new Set(["clinicalhours.org", "www.clinicalhours.org"])
 // Our own Vercel deployments (production alias + team previews). Allowed for CORS
 // here only; their events are always marked internal.
 const VERCEL_ORIGIN_RE = /^https:\/\/clinical-?hours[a-z0-9-]*\.vercel\.app$/i;
-
-const BOT_UA_RE =
-  /(bot|crawl|spider|slurp|bingpreview|mediapartners|facebookexternalhit|embedly|quora link preview|whatsapp|telegrambot|discordbot|headless|lighthouse|pagespeed|gtmetrix|pingdom|uptime|monitor|python-requests|python-urllib|aiohttp|httpx|curl\/|wget|axios|node-fetch|undici|go-http-client|okhttp|java\/|libwww|phantomjs|puppeteer|playwright|selenium|scrapy|httpclient|ahrefs|semrush|mj12|dataforseo|gptbot|claudebot|claude-web|anthropic-ai|perplexitybot|ccbot|bytespider|applebot|yandex|baiduspider|duckduckbot|petalbot|inspectiontool|vercel-screenshot|prerender)/i;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -374,7 +372,7 @@ const handler = async (req: Request): Promise<Response> => {
       const screenHeight = typeof ev.screen_height === "number" && ev.screen_height > 0 && ev.screen_height < 10000
         ? Math.floor(ev.screen_height)
         : null;
-      const bot = missingOrigin || !ua || BOT_UA_RE.test(ua);
+      const bot = missingOrigin || isBotUserAgent(ua);
 
       let userId: string | null = auth.userId;
       if (!auth.present && ACCEPT_BODY_USER_ID && !isBatch && isUUID(ev.user_id)) {
@@ -462,6 +460,20 @@ const handler = async (req: Request): Promise<Response> => {
       p_delta: rows.length,
     });
     if (!rlErr && rl && (rl as { allowed?: boolean }).allowed === false) {
+      return json({ success: false, error: "Rate limit exceeded" }, 429, cors);
+    }
+
+    // Second, session-independent cap on the network address (session ids are client-chosen, so rotating them
+    // defeats the limit above). Generous: shared campus/hospital networks send many real students.
+    const hops = (req.headers.get("x-forwarded-for") ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+    const ip = req.headers.get("cf-connecting-ip")?.trim() || hops[hops.length - 1] || "unknown";
+    const { data: ipRl, error: ipRlErr } = await admin.rpc("reserve_edge_rate_limit", {
+      p_key: `track:ip:${ip}`,
+      p_window_seconds: RATE_WINDOW_SECONDS,
+      p_max: RATE_MAX_EVENTS * 10,
+      p_delta: rows.length,
+    });
+    if (!ipRlErr && ipRl && (ipRl as { allowed?: boolean }).allowed === false) {
       return json({ success: false, error: "Rate limit exceeded" }, 429, cors);
     }
 

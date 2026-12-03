@@ -1,4 +1,5 @@
 /** Pure helpers for the student profile, journey chip, benchmark and application kit. */
+import { asksApplicationYear, normalizePath, type Path } from "@/lib/path";
 
 export type JourneyStage = "exploring" | "building" | "applying" | "accepted";
 
@@ -28,38 +29,60 @@ export function stateToCode(state: string | null | undefined): string | null {
   return STATE_CODES[s.toLowerCase()] ?? null;
 }
 
+/**
+ * Splits a trailing ", <US state>" off a city ("Bryan, Texas" -> city "Bryan", state "TX"). A city with no
+ * recognised state suffix is returned as is, with state null.
+ */
+export function splitCityText(city: string): { city: string; state: string | null } {
+  const i = city.lastIndexOf(",");
+  if (i < 0) return { city: city.trim(), state: null };
+  const code = stateToCode(city.slice(i + 1));
+  if (!code) return { city: city.trim(), state: null };
+  return { city: city.slice(0, i).trim(), state: code };
+}
+
+/**
+ * The one way to read a profile's location. Older rows hold "Bryan, Texas" in `city`; this returns the clean
+ * city and a state code (the state column wins; the suffix fills in when the column is empty or not a US state).
+ */
+export function profileCityState(p: { city?: string | null; state?: string | null } | null | undefined): { city: string; state: string | null } {
+  const sp = splitCityText((p?.city ?? "").trim());
+  return { city: sp.city, state: stateToCode(p?.state) ?? sp.state };
+}
+
 /** Year of the next AMCAS opening (June 1). Jan-June -> this year, July-Dec -> next year. */
 export function thisCycleYear(now = new Date()): number {
   return now.getMonth() <= 5 ? now.getFullYear() : now.getFullYear() + 1;
 }
 
-export type JourneyChoice = "this" | "next" | "later" | "exploring" | "accepted";
+export type ApplicationChoice = string;
 
-export const JOURNEY_CHOICES: { key: JourneyChoice; label: string }[] = [
-  { key: "this", label: "This cycle" },
-  { key: "next", label: "Next year" },
-  { key: "later", label: "2+ years" },
-  { key: "exploring", label: "Just exploring" },
-  { key: "accepted", label: "Already accepted" },
-];
+/** Hint shown wherever the application year is asked, so the years are not mistaken for graduation years. */
+export const APPLICATION_YEAR_HINT =
+  "The year you plan to submit applications. Applications open around June 1 of that year. Separate from your graduation year.";
 
-export function journeyToProfile(
-  choice: JourneyChoice,
+/**
+ * One option list for every place that asks "When are you applying?" (onboarding, the dashboard prompt, Settings):
+ * explicit years, then "Not sure yet" and "Already accepted". Keys are the year as a string, "exploring" or "accepted".
+ */
+export function applicationYearOptions(now = new Date()): { key: string; label: string }[] {
+  const base = thisCycleYear(now);
+  return [
+    ...Array.from({ length: 4 }, (_, i) => ({ key: String(base + i), label: String(base + i) })),
+    { key: "exploring", label: "Not sure yet" },
+    { key: "accepted", label: "Already accepted" },
+  ];
+}
+
+/** Profile columns for a picked option. Only this choice ever sets the application year, never the graduation year. */
+export function applicationChoiceToProfile(
+  choice: ApplicationChoice,
   now = new Date(),
 ): { application_cycle: number | null; journey_stage: JourneyStage } {
-  const base = thisCycleYear(now);
-  switch (choice) {
-    case "this":
-      return { application_cycle: base, journey_stage: "applying" };
-    case "next":
-      return { application_cycle: base + 1, journey_stage: "building" };
-    case "later":
-      return { application_cycle: base + 2, journey_stage: "building" };
-    case "accepted":
-      return { application_cycle: null, journey_stage: "accepted" };
-    default:
-      return { application_cycle: null, journey_stage: "exploring" };
-  }
+  if (choice === "accepted") return { application_cycle: null, journey_stage: "accepted" };
+  const y = parseInt(choice, 10);
+  if (!Number.isFinite(y)) return { application_cycle: null, journey_stage: "exploring" };
+  return { application_cycle: y, journey_stage: stageForCycle(y, now) };
 }
 
 /** Stage implied by picking a specific cycle year in the profile editor. */
@@ -87,8 +110,10 @@ export interface ProfileLike {
   phone?: string | null;
   linkedin_url?: string | null;
   resume_url?: string | null;
+  gpa?: number | null;
   application_cycle?: number | null;
   journey_stage?: string | null;
+  pre_med_track?: string | null;
 }
 
 const filled = (v: unknown): boolean => (typeof v === "number" ? true : typeof v === "string" && v.trim() !== "");
@@ -106,7 +131,8 @@ export interface FieldStatus {
 
 /** Fields that count toward the meter. Phone and LinkedIn are optional extras, weighted like the rest. */
 export function profileFields(p: ProfileLike): FieldStatus[] {
-  return [
+  const hs = !asksApplicationYear(normalizePath(p.pre_med_track));
+  const all: FieldStatus[] = [
     { key: "full_name", label: "Name", done: isRealName(p.full_name) },
     { key: "university", label: "School", done: filled(p.university) },
     { key: "graduation_year", label: "Graduation year", done: filled(p.graduation_year) },
@@ -115,7 +141,24 @@ export function profileFields(p: ProfileLike): FieldStatus[] {
     { key: "location", label: "City and state", done: filled(p.city) && filled(p.state) },
     { key: "resume_url", label: "Resume", done: filled(p.resume_url) },
     { key: "linkedin_url", label: "LinkedIn", done: filled(p.linkedin_url) },
+    { key: "phone", label: "Phone", done: filled(p.phone) },
+    { key: "gpa", label: "GPA", done: filled(p.gpa) },
   ];
+  // High schoolers have no application year or major to give yet.
+  return hs ? all.filter((f) => f.key !== "application_cycle" && f.key !== "major") : all;
+}
+
+/** What a student must have before posting a review, question or answer. Same labels and rules as the Settings meter. */
+export const GATE_FIELD_KEYS = ["full_name", "university", "major", "graduation_year"] as const;
+
+/** Gate fields still empty. Major is dropped for high school, exactly as in the Settings meter. */
+export function gateMissing(p: ProfileLike): FieldStatus[] {
+  return profileFields(p).filter((f) => (GATE_FIELD_KEYS as readonly string[]).includes(f.key) && !f.done);
+}
+
+/** The `profile_completed` event: school, graduation year and state are all filled. */
+export function isProfileComplete(p: ProfileLike | null | undefined): boolean {
+  return !!p && filled(p.university) && filled(p.graduation_year) && filled(p.state);
 }
 
 export function completenessPercent(p: ProfileLike): number {
@@ -129,11 +172,14 @@ export interface Unlock {
   done: boolean;
 }
 
-export function profileUnlocks(p: ProfileLike): Unlock[] {
+/** One-line payoff shown under the fields that nothing student-facing uses. Matches the hospital applicant views. */
+export const HOSPITAL_ONLY_PAYOFF = "Used for: hospital applications. A hospital sees it only when you apply to one of its openings.";
+
+export function profileUnlocks(p: ProfileLike & { gpa?: number | null }): Unlock[] {
   const f = Object.fromEntries(profileFields(p).map((x) => [x.key, x.done]));
   const location = !!f.location;
   const school = !!f.university;
-  return [
+  const unlocks: Unlock[] = [
     { feature: "Openings near you", needs: "City and state, or school", done: location || school },
     { feature: "Class benchmark", needs: "Graduation year", done: !!f.graduation_year },
     { feature: "Pace to your cycle", needs: "Application year", done: !!f.application_cycle },
@@ -142,7 +188,13 @@ export function profileUnlocks(p: ProfileLike): Unlock[] {
       needs: "Name, school, grad year, and your logged hours",
       done: !!f.full_name && school && !!f.graduation_year,
     },
+    {
+      feature: "Hospital applications",
+      needs: "Phone, LinkedIn, GPA, resume and major go to a hospital only when you apply to one of its openings",
+      done: [p.phone, p.linkedin_url, p.resume_url, p.major, p.gpa].some(filled),
+    },
   ];
+  return asksApplicationYear(normalizePath(p.pre_med_track)) ? unlocks : unlocks.filter((u) => u.feature !== "Pace to your cycle");
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +210,30 @@ export interface BenchmarkData {
 }
 
 export const ADVISOR_BANDS = [100, 150, 250] as const;
+
+export interface AdvisorTargets {
+  bands: readonly number[];
+  /** What the numbers count, for the caption: "hours", "patient care hours", "shadowing hours". */
+  unit: string;
+}
+
+/**
+ * Reference hour bands per path. Pre-nursing and high school have no common advisor target, so they get none
+ * (null) rather than the MD-generic 100/150/250.
+ */
+export function advisorTargets(path: Path | null | undefined): AdvisorTargets | null {
+  switch (path) {
+    case "pre_pa":
+      return { bands: [500, 1000, 2000], unit: "patient care hours" };
+    case "pre_dental":
+      return { bands: [50, 100, 150], unit: "shadowing hours" };
+    case "pre_nursing":
+    case "high_school":
+      return null;
+    default:
+      return { bands: ADVISOR_BANDS, unit: "hours" };
+  }
+}
 export const MIN_COHORT = 10;
 
 export type BenchmarkView =
@@ -165,14 +241,14 @@ export type BenchmarkView =
   | { kind: "bands"; hours: number; nextBand: number | null; reached: number[] }
   | { kind: "cohort"; percentile: number; classYear: number; median: number | null };
 
-export function benchmarkView(b: BenchmarkData | null | undefined, myHoursFallback = 0): BenchmarkView {
+export function benchmarkView(b: BenchmarkData | null | undefined, myHoursFallback = 0, bandList: readonly number[] = ADVISOR_BANDS): BenchmarkView {
   if (!b || !b.graduation_year) return { kind: "need_year" };
   const cohort = b.cohort_size ?? 0;
   const hours = Number(b.my_hours ?? myHoursFallback) || 0;
   // Zero data (no hours yet, or a cohort median of 0) would read as "ahead of 0%": show goal bands instead.
   if (cohort < MIN_COHORT || b.percentile == null || hours <= 0 || !(Number(b.median_hours) > 0)) {
-    const reached = ADVISOR_BANDS.filter((x) => hours >= x);
-    const next = ADVISOR_BANDS.find((x) => hours < x) ?? null;
+    const reached = bandList.filter((x) => hours >= x);
+    const next = bandList.find((x) => hours < x) ?? null;
     return { kind: "bands", hours, nextBand: next, reached: [...reached] };
   }
   return {

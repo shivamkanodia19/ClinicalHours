@@ -5,8 +5,10 @@ import { Input } from "@/components/ui/input";
 import { isOverdue, type TrackerRow } from "@/lib/tracker/rows";
 import { cn } from "@/lib/utils";
 import { EditableCell } from "./EditableCell";
+import { ReminderDateCell } from "./ReminderDateCell";
 import { StatusSelect } from "./StatusSelect";
 import { DeleteRowButton } from "./DeleteRowButton";
+import { TypedHoursNote } from "./TypedHoursNote";
 import { ApplicationsCell, SiteName, type GridActions } from "./TrackerGrid";
 
 function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
@@ -35,7 +37,7 @@ export function TrackerCards({ rows, actions, today }: { rows: TrackerRow[]; act
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
               <StatusSelect value={r.status} label={`Status for ${r.name}`} onChange={(v) => actions.updateCell(r, "status", v)} />
-              {r.kind === "clinicalhours" && <ApplicationsCell row={r} />}
+              {r.kind === "clinicalhours" && <ApplicationsCell row={r} actions={actions} />}
               <span className="text-meta tabular-nums text-muted-foreground">{r.hours ?? 0} h</span>
             </div>
             <div className="mt-1 grid grid-cols-2 gap-x-1">
@@ -46,10 +48,10 @@ export function TrackerCards({ rows, actions, today }: { rows: TrackerRow[]; act
                 <EditableCell type="date" value={r.appliedOn ?? ""} label={`Applied date for ${r.name}`} onCommit={(v) => actions.updateCell(r, "applied", v)} />
               </Field>
               <Field label="Deadline">
-                <EditableCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} onCommit={(v) => actions.updateCell(r, "deadline", v)} />
+                <ReminderDateCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} onCommit={(v) => actions.updateCell(r, "deadline", v)} />
               </Field>
               <Field label={overdue ? "Follow-up (overdue)" : "Follow-up"}>
-                <EditableCell
+                <ReminderDateCell
                   type="date"
                   value={r.followUp ?? ""}
                   label={`Follow-up date for ${r.name}${overdue ? " (overdue)" : ""}`}
@@ -58,8 +60,9 @@ export function TrackerCards({ rows, actions, today }: { rows: TrackerRow[]; act
                 />
               </Field>
               {r.kind === "custom" && (
-                <Field label="Hours">
-                  <EditableCell type="number" value={r.hours == null ? "" : String(r.hours)} label={`Hours for ${r.name}`} placeholder="0" onCommit={(v) => actions.updateCell(r, "hours", v)} />
+                <Field label="Prior hours">
+                  <EditableCell type="number" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="0" onCommit={(v) => actions.updateCell(r, "hours", v)} />
+                  <TypedHoursNote row={r} onConvert={actions.convertTypedHours} />
                 </Field>
               )}
               <Field label="Contact">

@@ -6,6 +6,7 @@ export interface Opportunity {
   name: string;
   type: string;
   location: string;
+  state_code?: string | null;
   address?: string;
   latitude?: number | null;
   longitude?: number | null;

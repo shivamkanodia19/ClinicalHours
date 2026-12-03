@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Bookmark, BookmarkCheck, ChevronRight, ExternalLink, Loader2, Mail, Phone } from "lucide-react";
+import { ChevronRight, ExternalLink, Mail, Phone } from "lucide-react";
 import {
   Callout,
   DataLabel,
@@ -23,18 +23,28 @@ import { useSavedOpportunities } from "@/components/opportunities/useSavedOpport
 import {
   STATE_NAME_BY_ABBR,
   cleanHours,
+  displayName,
   ensureHttps,
+  formatLocation,
+  humanizeDescription,
   formatDistance,
   hostOf,
   opportunityPath,
-  formatChecked,
   parseLocation,
   typeLabel,
+  requirementsBoilerplate,
 } from "@/components/opportunities/opportunityUtils";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
+import { useEmailConfigured } from "@/hooks/useEmailConfigured";
+import { signUpAlertHeading } from "@/lib/savedAlerts";
+import { signedOutCheckHeading } from "@/lib/stickiness/logic";
 import { logger } from "@/lib/logger";
+import { ListingFirstScreen, type FirstAction } from "@/components/stickiness/ListingFirstScreen";
+import { ListingSurvey } from "@/components/stickiness/ListingSurvey";
+import { announceFirstAction } from "@/components/onboarding/sheetSignal";
+import { trackListing, useQuestionCount } from "@/lib/stickiness/data";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -69,6 +79,8 @@ interface DetailOpportunity {
   application_method?: string | null;
   seasonality?: string | null;
   link_status?: string | null;
+  state_code?: string | null;
+  city?: string | null;
 }
 
 interface NearbyOpportunity {
@@ -104,7 +116,7 @@ function toDetail(row: Record<string, unknown>): DetailOpportunity {
   const num = (v: unknown) => (v == null ? null : Number(v));
   return {
     id: String(row.id),
-    name: String(row.name ?? ""),
+    name: displayName(String(row.name ?? "")),
     type: String(row.type ?? ""),
     slug: (row.slug as string) ?? null,
     location: String(row.location ?? ""),
@@ -113,7 +125,7 @@ function toDetail(row: Record<string, unknown>): DetailOpportunity {
     longitude: num(row.longitude),
     hours_required: (row.hours_required as string) ?? null,
     acceptance_likelihood: (row.acceptance_likelihood as string) ?? null,
-    description: (row.description as string) ?? null,
+    description: humanizeDescription(row.description as string | null) || null,
     requirements: ((row.requirements as string[] | null) ?? []).filter(Boolean),
     phone: (row.phone as string) ?? null,
     email: (row.email as string) ?? null,
@@ -195,8 +207,9 @@ const OpportunityDetail = () => {
   const location = useLocation();
   const { user, isGuest } = useAuth();
   const { isPremium } = usePremiumStatus();
+  const { configured: emailConfigured } = useEmailConfigured();
   const { ensure, gate } = useAccountGate();
-  const saved = useSavedOpportunities("detail");
+  const saved = useSavedOpportunities("detail", { alwaysUndo: true });
 
   const [opportunity, setOpportunity] = useState<DetailOpportunity | null>(null);
   const [loading, setLoading] = useState(true);
@@ -239,7 +252,7 @@ const OpportunityDetail = () => {
         // Trust fields live on the base table only.
         const { data: extra } = await supabase
           .from("opportunities")
-          .select("last_verified_at, verification_source, application_method, seasonality, link_status")
+          .select("last_verified_at, verification_source, application_method, seasonality, link_status, state_code, city")
           .eq("id", detail.id)
           .maybeSingle();
         if (!cancelled && extra) setOpportunity((prev) => (prev && prev.id === detail.id ? { ...prev, ...extra } : prev));
@@ -258,6 +271,24 @@ const OpportunityDetail = () => {
   }, [slug]);
 
   const oppId = opportunity?.id;
+
+  // Reviews and questions collapse to one quiet line when the place has neither.
+  const [communityOpen, setCommunityOpen] = useState(false);
+  const noReviews = opportunity?.review_count === 0;
+  const questionCount = useQuestionCount(oppId, noReviews);
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location.hash === "#community") setCommunityOpen(true);
+  }, [oppId]);
+
+  // First thing a visitor taps on the listing, once per place (which button, not who).
+  const firstActionFor = useRef<string | null>(null);
+  const markFirstAction = (which: FirstAction | "visit_website") => {
+    // The compact setup card waits for this (or 20 seconds) before it appears.
+    if (which === "save" || which === "tell_me" || which === "ask_check") announceFirstAction();
+    if (!oppId || firstActionFor.current === oppId) return;
+    firstActionFor.current = oppId;
+    trackListing("listing_first_action", { button: which });
+  };
 
   // View event: once per opportunity.
   const trackedRef = useRef<string | null>(null);
@@ -294,15 +325,19 @@ const OpportunityDetail = () => {
         .filter((r) => r.id !== opportunity.id)
         .slice(0, 6);
       let slugMap = new Map<string, string | null>();
+      const cols = new Map<string, { city: string | null; state_code: string | null }>();
       if (rows.length) {
-        const { data: s } = await supabase.from("opportunities").select("id, slug").in("id", rows.map((r) => r.id));
+        const { data: s } = await supabase.from("opportunities").select("id, slug, city, state_code").in("id", rows.map((r) => r.id));
         slugMap = new Map((s ?? []).map((r) => [r.id, r.slug]));
+        for (const r of s ?? []) cols.set(r.id, { city: r.city, state_code: r.state_code });
       }
+      // The location text can carry an internal import label; the city and state columns are the public fallback.
+      for (const r of rows) r.location = formatLocation(r.location, cols.get(r.id)?.state_code, cols.get(r.id)?.city);
       if (cancelled) return;
       setNearby(
         rows.map((r) => ({
           id: r.id,
-          name: r.name,
+          name: displayName(r.name),
           type: r.type,
           location: r.location,
           slug: slugMap.get(r.id) ?? null,
@@ -328,8 +363,9 @@ const OpportunityDetail = () => {
   };
 
   // ── Derived ────────────────────────────────────────────────────────
-  const place = useMemo(() => parseLocation(opportunity?.location), [opportunity?.location]);
-  const placeLabel = opportunity ? (place.state ? `${place.city}, ${place.state}` : opportunity.location) : "";
+  const fullLocation = formatLocation(opportunity?.location, opportunity?.state_code, opportunity?.city);
+  const place = useMemo(() => parseLocation(fullLocation), [fullLocation]);
+  const placeLabel = opportunity ? (place.state ? `${place.city}, ${place.state}` : fullLocation) : "";
   const isSaved = oppId ? saved.savedIds.has(oppId) : false;
   const websiteUrl = opportunity?.website ? ensureHttps(opportunity.website) : null;
   const websiteHost = hostOf(opportunity?.website);
@@ -338,12 +374,26 @@ const OpportunityDetail = () => {
 
   const handleSave = () => {
     if (!oppId) return;
-    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity")) return;
+    markFirstAction("save");
+    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId })) return;
     void saved.toggle(oppId);
+  };
+
+  // "Tell me when this opens": signed out opens the sign-in prompt (the save is remembered and done after sign-in); signed in saves
+  // the place, which turns the opening alert on.
+  const requireAccountToSave = () => {
+    if (!oppId) return;
+    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured) })) return;
+    if (!isSaved) void saved.toggle(oppId);
+  };
+  const handleTellMe = () => {
+    markFirstAction("tell_me");
+    requireAccountToSave();
   };
 
   const onOutbound = (url: string | null | undefined, label: string) => {
     if (oppId) trackOutboundApplyClick(oppId, url, { source: "detail", label });
+    if (label === "website" || label === "found_link") markFirstAction("visit_website");
   };
 
 
@@ -369,7 +419,7 @@ const OpportunityDetail = () => {
       address: {
         "@type": "PostalAddress",
         ...(opportunity.address ? { streetAddress: opportunity.address } : {}),
-        addressLocality: place.city || opportunity.location,
+        addressLocality: place.city || fullLocation,
         ...(place.state ? { addressRegion: place.state } : {}),
         addressCountry: "US",
       },
@@ -437,7 +487,6 @@ const OpportunityDetail = () => {
   }
 
   const stateName = place.state ? STATE_NAME_BY_ABBR[place.state] : null;
-  const checked = formatChecked(opportunity.last_verified_at);
   const methodLabel = opportunity.application_method ? METHOD_LABEL[opportunity.application_method] : undefined;
   const acceptanceLabel = opportunity.acceptance_likelihood ? ACCEPTANCE_LABEL[opportunity.acceptance_likelihood] : undefined;
   const correctionLink = (
@@ -486,20 +535,18 @@ const OpportunityDetail = () => {
           },
         ]
       : []),
-    ...(hours ? [{ label: "Time commitment", value: <span className="tabular-nums">{hours}</span> }] : []),
-    ...(acceptanceLabel ? [{ label: "Availability", value: acceptanceLabel }] : []),
-    ...(methodLabel ? [{ label: "How to apply", value: methodLabel }] : []),
+    // Commitment, openings and how to apply are in the summary box above; not repeated here.
     ...(opportunity.seasonality
       ? [{ label: "Season", value: SEASON_LABEL[opportunity.seasonality] ?? opportunity.seasonality }]
       : []),
     ...(opportunity.last_verified_at
       ? [
           {
-            label: "Last checked",
+            // The directory facts (address, phone, type). The volunteer status has its own "Checked <date>" on the first screen.
+            label: "Directory details verified",
             value: (
               <span className="tabular-nums">
                 {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
-                {opportunity.verification_source ? ` · ${opportunity.verification_source}` : ""}
               </span>
             ),
           },
@@ -507,30 +554,13 @@ const OpportunityDetail = () => {
       : []),
   ];
 
-  const summary: Array<{ label: string; value: string }> = [
-    { label: "Typical commitment", value: hours ?? "Not listed. Ask the volunteer office." },
+  // "Varies" says nothing; treat it as not listed so the line is either real or absent.
+  const hoursKnown = hours && !/^(varies|vary|unknown|tbd|n\/a|none)\b/i.test(hours) ? hours : null;
+  // Openings now lead the page (ListingFirstScreen), so the box keeps only the two facts that are not there.
+  const summary: Array<{ label: string; value: ReactNode }> = [
+    { label: "Typical commitment", value: hoursKnown ?? "Not listed. Ask the volunteer office." },
     { label: "How to apply", value: methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office") },
-    ...(acceptanceLabel ? [{ label: "Openings", value: acceptanceLabel }] : []),
   ];
-
-  const saveButton = (full = false) => (
-    <Button
-      variant={isSaved ? "outline" : "default"}
-      onClick={handleSave}
-      disabled={saved.loading || saved.pendingIds.has(opportunity.id)}
-      aria-pressed={isSaved}
-      className={cn(full && "w-full", isSaved && "bg-primary-soft hover:bg-primary-soft")}
-    >
-      {saved.pendingIds.has(opportunity.id) ? (
-        <Loader2 className="animate-spin" />
-      ) : isSaved ? (
-        <BookmarkCheck className="text-primary" strokeWidth={1.75} />
-      ) : (
-        <Bookmark strokeWidth={1.75} />
-      )}
-      {isSaved ? "Saved" : "Save place"}
-    </Button>
-  );
 
   const websiteButton = (full = false) =>
     websiteUrl ? (
@@ -621,21 +651,31 @@ const OpportunityDetail = () => {
                     </a>
                   </>
                 )}
-                {checked && <> · <span className="tabular-nums">{checked}</span></>}
               </p>
             </div>
           </div>
-          <div className="hidden shrink-0 gap-2 sm:flex">
-            {saveButton()}
-            {websiteButton()}
-          </div>
+          <div className="hidden shrink-0 gap-2 sm:flex">{websiteButton()}</div>
         </header>
+
+        <ListingFirstScreen
+          key={opportunity.id}
+          opportunity={{ id: opportunity.id, slug: opportunity.slug, name: opportunity.name }}
+          websiteUrl={websiteUrl}
+          isSaved={isSaved}
+          signedIn={!!user}
+          hasTabBar={hasTabBar}
+          onToggleSave={handleSave}
+          savePending={saved.pendingIds.has(opportunity.id)}
+          onTellMe={handleTellMe}
+          onFirstAction={markFirstAction}
+          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued) })}
+        />
 
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
           {/* ── Main column ───────────────────────────────────── */}
           <div className="min-w-0 space-y-12">
             {/* Summary box */}
-            <dl className="grid gap-4 rounded-lg bg-surface-sunken p-6 sm:grid-cols-3 sm:gap-6">
+            <dl className="grid gap-4 rounded-lg bg-surface-sunken p-6 sm:grid-cols-2 sm:gap-6">
               {summary.map((row) => (
                 <div key={row.label}>
                   <DataLabel as="dt">{row.label}</DataLabel>
@@ -670,9 +710,7 @@ const OpportunityDetail = () => {
                 </ul>
               ) : (
                 <p className="max-w-prose text-body text-foreground">
-                  They haven't listed any. Most hospital programs ask for a minimum age (often 16 or 18), a background check,
-                  immunization records (usually a TB test and a flu shot) and an orientation. Confirm with them before you
-                  apply.
+                  {requirementsBoilerplate(opportunity.type)}
                 </p>
               )}
             </DetailSection>
@@ -711,7 +749,7 @@ const OpportunityDetail = () => {
               <Callout className="mt-6 max-w-prose">
                 Call the volunteer office before you show up. Most sites need you to finish an orientation first.
               </Callout>
-              {(opportunity.phone || opportunity.email) && (
+              {(opportunity.phone || opportunity.email || websiteUrl) && (
                 <div className="mt-6 flex flex-wrap gap-2">
                   {opportunity.phone && (
                     <Button variant="outline" asChild>
@@ -732,6 +770,9 @@ const OpportunityDetail = () => {
                 </div>
               )}
             </DetailSection>
+
+            {/* One private question at a time, after the main actions and below the fold on a phone. */}
+            <ListingSurvey opportunityId={opportunity.id} placeName={opportunity.name} context="listing" />
 
             {(opportunity.latitude != null || nearbyRows.length > 0) && (
               <DetailSection id="nearby" title="Nearby places">
@@ -773,8 +814,22 @@ const OpportunityDetail = () => {
               </DetailSection>
             )}
 
-            {/* Community: lazy-loaded */}
-            <DetailSection id="community" title="Reviews and questions" description="From students who've volunteered or shadowed here.">
+            {/* Community: lazy-loaded. A place with no reviews and no questions shows one quiet line until a student opens it. */}
+            {opportunity.review_count === 0 && !communityOpen && (questionCount.data ?? 0) === 0 ? (
+              <section id="community" aria-label="Reviews and questions" className="scroll-mt-24">
+                <p className="text-ui text-muted-foreground">
+                  No reviews yet. Volunteered here?{" "}
+                  <button type="button" className="link" onClick={() => setCommunityOpen(true)}>
+                    Write one.
+                  </button>
+                </p>
+              </section>
+            ) : (
+            <DetailSection id="community" title="Reviews and questions" description={
+                opportunity.review_count > 0
+                  ? "From students who've volunteered or shadowed here."
+                  : "No reviews yet. Students who've volunteered or shadowed here can add the first one."
+              }>
               <LazyMount fallback={<div className="space-y-3"><Skeleton className="h-10 w-full" /><Skeleton className="h-24 w-full" /></div>}>
                 <Tabs defaultValue="reviews" className="w-full">
                   <TabsList>
@@ -793,6 +848,7 @@ const OpportunityDetail = () => {
                 </Tabs>
               </LazyMount>
             </DetailSection>
+            )}
           </div>
 
           {/* ── Sidebar ─────────────────────────────────────────── */}
@@ -805,7 +861,12 @@ const OpportunityDetail = () => {
                 {websiteHost ? `Applications happen on ${websiteHost}, not here.` : "You apply by contacting them directly."}
               </p>
               <div className="mt-4 flex flex-col gap-2">
-                <FindApplicationButton
+                {/* One apply action: "Visit website" when we have their site (phones only: wider screens have it in the header),
+                    otherwise the lookup for a direct application link. One reminder control below it. */}
+                {websiteUrl ? (
+                  <div className="sm:hidden">{websiteButton(true)}</div>
+                ) : (
+                  <FindApplicationButton
                     key={opportunity.id}
                     opportunityId={opportunity.id}
                     opportunityName={opportunity.name}
@@ -814,38 +875,20 @@ const OpportunityDetail = () => {
                     onRequireAuth={() => ensure("find the application link")}
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
-                {user && (
-                  <Suspense fallback={<Skeleton className="h-10 w-full" />}>
-                    <ReminderDialog
-                      opportunityId={opportunity.id}
-                      opportunityName={opportunity.name}
-                      opportunityLocation={opportunity.location}
-                      opportunityDescription={opportunity.description || undefined}
-                      opportunityWebsite={opportunity.website || undefined}
-                      userId={user.id}
-                    />
-                  </Suspense>
                 )}
+                <Suspense fallback={<Skeleton className="h-10 w-full" />}>
+                  <ReminderDialog
+                    opportunityId={opportunity.id}
+                    opportunityName={opportunity.name}
+                    opportunityLocation={opportunity.location}
+                    opportunityDescription={opportunity.description || undefined}
+                    opportunityWebsite={opportunity.website || undefined}
+                    userId={user?.id}
+                  />
+                </Suspense>
               </div>
             </div>
           </aside>
-        </div>
-      </div>
-
-      {/* Mobile sticky actions */}
-      <div
-        className="fixed inset-x-0 z-30 border-t border-border bg-background p-3 sm:hidden"
-        style={{ bottom: hasTabBar ? "calc(56px + env(safe-area-inset-bottom))" : 0, paddingBottom: hasTabBar ? undefined : "calc(0.75rem + env(safe-area-inset-bottom))" }}
-      >
-        <div className="flex gap-2">
-          <div className="flex-1">{saveButton(true)}</div>
-          {websiteUrl ? (
-            <div className="flex-1">{websiteButton(true)}</div>
-          ) : (
-            <Button asChild variant="outline" className="flex-1">
-              <a href="#how-to-apply">How to apply</a>
-            </Button>
-          )}
         </div>
       </div>
 

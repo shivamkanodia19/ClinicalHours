@@ -5,6 +5,7 @@ import { MapPinOff } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { logger } from "@/lib/logger";
+import { MAPBOX_TOKEN } from "@/lib/mapbox";
 import { tokenColor } from "./opportunityUtils";
 
 export interface MapPoint {
@@ -29,9 +30,11 @@ interface MapCanvasProps {
   padding?: { top: number; right: number; bottom: number; left: number };
   className?: string;
   ariaLabel?: string;
+  /** Called when the map can't render (no token, or the token was rejected). */
+  onUnavailable?: () => void;
 }
 
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_PUBLIC_TOKEN || "";
+const UNAVAILABLE = "The map is unavailable right now. Use the list view to browse places.";
 const US_CENTER: [number, number] = [-98.58, 39.83];
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -68,13 +71,19 @@ export default function MapCanvas({
   padding = { top: 48, right: 48, bottom: 48, left: 48 },
   className,
   ariaLabel = "Map of clinical opportunities",
+  onUnavailable,
 }: MapCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapboxMap | null>(null);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState<string | null>(MAPBOX_TOKEN ? null : "Map unavailable");
+  const [error, setError] = useState<string | null>(MAPBOX_TOKEN ? null : UNAVAILABLE);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onUnavailableRef = useRef(onUnavailable);
+  onUnavailableRef.current = onUnavailable;
+  useEffect(() => {
+    if (error) onUnavailableRef.current?.();
+  }, [error]);
   const paddingRef = useRef(padding);
   paddingRef.current = padding;
   // Basemap follows the site theme: light-v11 on paper, dark-v11 in dark mode.
@@ -212,13 +221,18 @@ export default function MapCanvas({
           }
           setReady(true);
         });
-        map.on("error", (e) => logger.error("Mapbox error", e?.error));
+        map.on("error", (e) => {
+          logger.error("Mapbox error", e?.error);
+          // Style/token rejected (401/403): nothing will render, so say so instead of showing a blank canvas.
+          const status = (e?.error as { status?: number } | undefined)?.status;
+          if (status === 401 || status === 403) setError(UNAVAILABLE);
+        });
 
         ro = new ResizeObserver(() => map.resize());
         ro.observe(containerRef.current);
       } catch (err) {
         logger.error("Failed to load map", err);
-        if (!cancelled) setError("Map failed to load");
+        if (!cancelled) setError(UNAVAILABLE);
       }
     })();
 
@@ -306,7 +320,7 @@ export default function MapCanvas({
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-sunken text-center text-ui text-muted-foreground">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-sunken px-6 text-center text-ui text-muted-foreground">
           <MapPinOff className="h-5 w-5" aria-hidden="true" />
           {error}
         </div>

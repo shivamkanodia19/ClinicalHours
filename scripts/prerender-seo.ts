@@ -63,9 +63,12 @@ import {
 } from "../src/lib/seo/hubCopy";
 import { parseGuide, formatGuideDate, type Guide } from "../src/lib/seo/guides";
 import { renderGuideMarkdown } from "../src/lib/seo/markdown";
-import { placeLabel } from "../src/lib/seo/location";
+import { isImportLocation, placeLabel } from "../src/lib/seo/location";
 import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
+
+/** Never print an internal import label ("Batch CSV 5 (Raghav)") in public text. */
+const publicLoc = (v: string | null | undefined): string => (isImportLocation(v) ? "" : (v ?? "").trim());
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -358,7 +361,7 @@ const HOME_FAQS: Faq[] = [
   },
   {
     q: "How do I find clinical volunteering near me?",
-    a: "Search your city or ZIP on ClinicalHours. Results are sorted by distance and show whether each hospital, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
+    a: "Search your city or ZIP on ClinicalHours. Add your city, ZIP code or location and results sort by distance; otherwise they are A to Z. Each one shows whether, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
   },
   {
     q: "Does ClinicalHours show if a hospital is accepting volunteers?",
@@ -410,7 +413,7 @@ function homePage(s: DatasetSummary | null, guides: Guide[]): PageSpec {
       `Search ${total} hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours, with live volunteer application status. Free for pre-med, pre-PA and pre-nursing students.`,
     jsonLd: [organizationJsonLd(), websiteJsonLd(), faqJsonLd(HOME_FAQS)],
     body: `<h1>Find clinical volunteering near you. Track every hour.</h1>
-<p>ClinicalHours is a free directory of ${esc(total)} hospitals, clinics and hospices in all 50 states, with application links and volunteer status where we can find it. Made for pre-med, pre-PA and pre-nursing students.</p>
+<p>A free directory of ${esc(total)} hospitals, clinics and hospices, with application links and live volunteer status. For pre-med, pre-PA and pre-nursing students.</p>
 <p>${a(OPENINGS_PATH, "Hospitals accepting volunteers now")} · ${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")} · ${a("/connect", "Use it in Claude or ChatGPT")}</p>
 <h2>What is ClinicalHours?</h2>
 <p>${esc(HOME_FAQS[0].a)}</p>
@@ -657,7 +660,7 @@ function opportunityPage(
 ): PageSpec | null {
   if (!o.slug) return null;
   const path = `/opportunities/${o.slug}`;
-  const label = placeLabel(place) || (o.location ?? "").trim() || "the United States";
+  const label = placeLabel(place) || publicLoc(o.location) || "the United States";
   const typeLabel = OPPORTUNITY_TYPE_LABEL[o.type] ?? "Clinical site";
   const desc = (o.description ?? "").trim();
   const fallback = `${typeLabel} in ${label}. See how to volunteer or shadow at ${o.name}, hours, requirements and student reviews on ClinicalHours.`;
@@ -676,7 +679,7 @@ function opportunityPage(
     address: {
       "@type": "PostalAddress",
       ...(o.address ? { streetAddress: o.address } : {}),
-      ...(place.city || o.location ? { addressLocality: place.city || o.location } : {}),
+      ...(place.city || publicLoc(o.location) ? { addressLocality: place.city || publicLoc(o.location) } : {}),
       ...(place.state ? { addressRegion: place.state.abbr } : {}),
       addressCountry: "US",
     },
@@ -934,7 +937,7 @@ function buildOpenings(data: Data): OpeningsSnapshot {
     items.push({
       slug: o.slug,
       name: o.name,
-      place: (pl && placeLabel(pl)) || (o.location ?? "").trim(),
+      place: (pl && placeLabel(pl)) || publicLoc(o.location),
       stateSlug: pl?.state?.slug ?? null,
       stateName: pl?.state?.name ?? null,
       status: st.status,

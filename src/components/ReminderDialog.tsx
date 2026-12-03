@@ -23,6 +23,10 @@ import { format } from "date-fns";
 import { enUS } from "date-fns/locale";
 import { downloadIcsFile, createOpportunityReminder } from "@/lib/calendar";
 import { useAuth } from "@/hooks/useAuth";
+import { trackFeature } from "@/lib/tracking";
+import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { EmailReachHint } from "@/components/profile/EmailReachHint";
+import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 
 interface ReminderDialogProps {
   opportunityId: string;
@@ -30,7 +34,8 @@ interface ReminderDialogProps {
   opportunityLocation?: string;
   opportunityDescription?: string;
   opportunityWebsite?: string;
-  userId: string;
+  /** Signed-in user id. Omit for signed-out visitors: they can still add to their calendar. */
+  userId?: string;
 }
 
 export function ReminderDialog({
@@ -47,6 +52,10 @@ export function ReminderDialog({
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
   const { user, isGuest } = useAuth();
+  const { ensure, gate } = useAccountGate();
+  const signedIn = !!user && !!userId && !isGuest;
+  // Only ask once the dialog is open. While email sending is off, the email option is hidden.
+  const { configured: emailConfigured } = useEmailConfigured({ enabled: open });
 
   // Get user's timezone
   const getUserTimezone = () => {
@@ -77,12 +86,14 @@ export function ReminderDialog({
   const timezoneAbbr = getTimezoneAbbr();
 
   const handleSetReminder = async () => {
-    if (!user || isGuest) {
-      toast({
-        title: "Sign up to set reminders",
-        description: "Create a free account to get email reminders for opportunities.",
-        variant: "destructive",
-      });
+    if (!signedIn) {
+      // Close this dialog first so the sign-in prompt is the only one on screen.
+      if (!date) {
+        toast({ title: "Please select a date", variant: "destructive" });
+        return;
+      }
+      setOpen(false);
+      ensure("get an email reminder");
       return;
     }
 
@@ -102,20 +113,21 @@ export function ReminderDialog({
       reminderDate.setHours(hours, minutes, 0, 0);
 
       const { error } = await supabase.from("reminders").insert({
-        user_id: userId,
+        user_id: userId!,
         opportunity_id: opportunityId,
         remind_at: reminderDate.toISOString(),
       });
 
       if (error) throw error;
+      trackFeature("reminder", "set", { source: "listing" });
 
       // Format with timezone info
       const formattedDate = format(reminderDate, "PPP 'at' p", { locale: enUS });
       const timezoneInfo = `(${timezoneAbbr})`;
 
       toast({
-        title: "Reminder set",
-        description: `You'll receive an email reminder on ${formattedDate} ${timezoneInfo}`,
+        title: "Reminder saved",
+        description: `We'll email you on ${formattedDate} ${timezoneInfo}.`,
       });
 
       setOpen(false);
@@ -153,6 +165,7 @@ export function ReminderDialog({
     );
 
     downloadIcsFile(event);
+    trackFeature("reminder", "ics_downloaded", { source: "listing" });
 
     toast({
       title: "Calendar file downloaded",
@@ -165,31 +178,20 @@ export function ReminderDialog({
     return [`${hour}:00`, `${hour}:30`];
   }).flat();
 
-  const handleOpenChange = (next: boolean) => {
-    if (next && (!user || isGuest)) {
-      toast({
-        title: "Sign up to set reminders",
-        description: "Create a free account to get email reminders for opportunities.",
-        variant: "destructive",
-      });
-      return;
-    }
-    setOpen(next);
-  };
-
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" onClick={() => handleOpenChange(true)}>
+        <Button variant="outline" size="sm">
           <Bell className="h-4 w-4 mr-2" />
-          Remind Me
+          Add a calendar reminder
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Set Reminder</DialogTitle>
+          <DialogTitle>Add a calendar reminder</DialogTitle>
           <DialogDescription>
-            Get an email reminder or add to your calendar for "{opportunityName}"
+            Pick a day and time to follow up on "{opportunityName}".
           </DialogDescription>
         </DialogHeader>
 
@@ -224,42 +226,27 @@ export function ReminderDialog({
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Reminder will be sent at this time in your local timezone ({timezoneAbbr})
+              Your calendar alerts you at this time ({timezoneAbbr}).
             </p>
           </div>
-
-          {date && (
-            <div className="space-y-1">
-              <p className="text-sm text-muted-foreground text-center">
-                Reminder: {format(date, "EEEE, MMMM d, yyyy", { locale: enUS })} at {time} {timezoneAbbr}
-              </p>
-              <p className="text-xs text-muted-foreground text-center">
-                Email will be sent at this time in your local timezone
-              </p>
-            </div>
-          )}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <Button
-            onClick={handleSetReminder}
-            disabled={!date || saving}
-            className="flex-1"
-          >
-            <Bell className="h-4 w-4 mr-2" />
-            {saving ? "Setting..." : "Set Email Reminder"}
-          </Button>
-          <Button
-            onClick={handleDownloadCalendar}
-            disabled={!date}
-            variant="secondary"
-            className="flex-1"
-          >
+        <div className="flex flex-col gap-2">
+          <Button onClick={handleDownloadCalendar} disabled={!date} className="w-full">
             <CalendarPlus className="h-4 w-4 mr-2" />
-            Download .ics
+            Add to calendar
           </Button>
+          {emailConfigured && (
+            <Button onClick={handleSetReminder} disabled={!date || saving} variant="outline" className="w-full">
+              <Bell className="h-4 w-4 mr-2" />
+              {saving ? "Saving..." : "Also email me"}
+            </Button>
+          )}
+          {emailConfigured && signedIn && <EmailReachHint />}
         </div>
       </DialogContent>
     </Dialog>
+    {gate}
+    </>
   );
 }

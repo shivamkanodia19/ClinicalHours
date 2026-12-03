@@ -33,9 +33,9 @@ export default function Unsubscribe() {
       <SEO title="Unsubscribe" noindex />
       {state === "confirm" || state === "working" ? (
         <>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Unsubscribe from ClinicalHours updates?</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Unsubscribe from ClinicalHours emails?</h1>
           <p className="text-muted-foreground">
-            You'll stop getting update emails. Account and security notices may still be sent.
+            You'll stop getting reminders, summaries and news. Account and security emails (like password resets) still come through.
           </p>
           <Button onClick={() => void unsubscribe()} disabled={state === "working"}>
             {state === "working" ? "Updating..." : "Unsubscribe"}
@@ -53,14 +53,24 @@ export default function Unsubscribe() {
           </h1>
           <p role="status" className="text-muted-foreground">
             {ok
-              ? "You won't get update emails from ClinicalHours anymore. Account and security notices may still be sent."
+              ? "You won't get reminders, summaries or news from ClinicalHours anymore. Account and security emails (like password resets) still come through. You can turn them back on any time."
               : state === "error"
-                ? "We couldn't update your preferences. Please try again, or turn off email updates in your profile settings."
-                : "The unsubscribe link is invalid or expired. You can turn off email updates in your profile settings."}
+                ? "We couldn't update your preferences. Please try again, or turn emails off in your settings."
+                : "The unsubscribe link is invalid or expired. You can turn emails off in your settings."}
           </p>
-          <Button asChild variant="outline">
-            <Link to="/profile">Profile settings</Link>
-          </Button>
+          {ok && (
+            <p className="text-muted-foreground">
+              Changed your mind?{" "}
+              <Link to="/settings?tab=notifications" className="link font-medium">
+                Turn emails back on
+              </Link>
+            </p>
+          )}
+          {!ok && (
+            <Button asChild variant="outline">
+              <Link to="/settings?tab=notifications">Email settings</Link>
+            </Button>
+          )}
         </>
       )}
     </main>

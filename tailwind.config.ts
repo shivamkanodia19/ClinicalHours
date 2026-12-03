@@ -20,7 +20,7 @@ export default {
     },
     fontSize: {
       // Paper Ledger type scale (docs/revamp/ui-direction-paper-ledger.md section 2).
-      display: ["clamp(2.5rem, 5vw, 3.75rem)", { lineHeight: "1.05", letterSpacing: "-0.025em" }],
+      display: ["clamp(2.5rem, 5vw, 3.75rem)", { lineHeight: "1.04", letterSpacing: "-0.032em" }],
       h1: ["2.25rem", { lineHeight: "1.1", letterSpacing: "-0.022em" }],
       h2: ["1.75rem", { lineHeight: "1.15", letterSpacing: "-0.02em" }],
       h3: ["1.25rem", { lineHeight: "1.3", letterSpacing: "-0.012em" }],
@@ -223,6 +223,10 @@ export default {
           from: { opacity: "0" },
           to: { opacity: "1" },
         },
+        "ch-caret": {
+          "0%, 49%": { opacity: "1" },
+          "50%, 100%": { opacity: "0" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.15s ease-out",
@@ -230,6 +234,8 @@ export default {
         // A 150ms fade for state changes. Reveal-style names are retired no-ops so nothing can
         // sit at partial opacity.
         "fade-in": "fade-in 150ms ease-out",
+        // Landing search demo caret.
+        "ch-caret": "ch-caret 1s steps(1) infinite",
         "fade-in-up": "none",
         "fade-in-left": "none",
         "fade-in-right": "none",

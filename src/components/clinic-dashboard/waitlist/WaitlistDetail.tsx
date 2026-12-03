@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { csvQuote } from '@/lib/csvSafe';
 import { ArrowLeft, Mail, Pencil, Loader2, Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -40,7 +41,7 @@ export default function WaitlistDetail({ waitlist, onBack, onUpdated }: Props) {
       new Date(s.submitted_at).toISOString(),
     ]);
     const csv = [headers, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .map((r) => r.map(csvQuote).join(','))
       .join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);

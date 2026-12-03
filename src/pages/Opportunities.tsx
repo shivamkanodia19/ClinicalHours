@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SearchMissAsk } from "@/components/feedback/SearchMissAsk";
 import { Link, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, List, Loader2, LocateFixed, Map as MapIcon, Search, X } from "lucide-react";
 import { Callout, EmptyState, PageHeader, PageShell, RowList } from "@/components/layout";
@@ -11,6 +13,11 @@ import { HospitalCard, HospitalCardSkeleton } from "@/components/HospitalCard";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import { useOpportunitySearch, type OpportunityFilters } from "@/components/opportunities/useOpportunitySearch";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
+import { profileCityState } from "@/components/profile/profileLogic";
+import { CityPrompt } from "@/components/profile/NearbyOpenings";
+import { geocodeCity, geocodeZip } from "@/lib/api/placeLookup";
+import { MAP_AVAILABLE } from "@/lib/mapbox";
 import {
   DEFAULT_RADIUS,
   OPPORTUNITY_TYPES,
@@ -18,14 +25,21 @@ import {
   STATE_NAME_BY_ABBR,
   STATE_OPTIONS,
   formatNear,
+  cleanHours,
+  farNote,
+  resultCountText,
+  displayName,
+  formatLocation,
   opportunityPath,
   parseNear,
+  parseZip,
+  resolveNear,
   typeLabel,
 } from "@/components/opportunities/opportunityUtils";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import { trackFilterChanged, trackOpportunitySearch, trackOpportunityViewed } from "@/lib/tracking";
+import { trackFeature, trackFilterChanged, trackOpportunitySearch, trackOpportunityViewed } from "@/lib/tracking";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { Opportunity } from "@/types";
@@ -73,13 +87,56 @@ const Opportunities = () => {
   const radiusParam = Number(params.get("radius"));
   const radius = (RADIUS_OPTIONS as readonly number[]).includes(radiusParam) ? radiusParam : DEFAULT_RADIUS;
   const q = (params.get("q") ?? "").slice(0, 100);
-  const view = params.get("view") === "map" ? "map" : "list";
+  const sortAz = params.get("sort") === "az";
+  // /explore?city=Atlanta&state=GA: the city becomes the search text (then ?q owns it, so clearing works).
+  const cityParam = (params.get("city") ?? "").slice(0, 100);
+  // Set when the map turns out to be unusable at runtime (rejected token), so its entry points disappear.
+  const [mapDown, setMapDown] = useState(false);
+  const mapOk = MAP_AVAILABLE && !mapDown;
+  const view = mapOk && params.get("view") === "map" ? "map" : "list";
+
+  // A ZIP in the search box sorts by distance from that ZIP. There is no ZIP column, so geocode it.
+  const zip = parseZip(q);
+  const zipQuery = useQuery({
+    queryKey: ["geocode-zip", zip],
+    enabled: !!zip && !near,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => geocodeZip(zip!),
+  });
+  const zipLoc = zip && !near ? (zipQuery.data ?? null) : null;
+  const zipFailed = !!zip && !near && !zipQuery.isLoading && !zipLoc;
+
+  // Signed-in students with a saved city get distance order from it by default.
+  const { profile, canEdit, isLoading: profileLoading, update: updateProfile } = useStudentProfile();
+  const { city: homeCity, state: homeCode } = profileCityState(profile);
+  const wantsHome = canEdit && !near && !zip && !stateCode && !sortAz;
+  const homeQuery = useQuery({
+    queryKey: ["geocode-city", homeCity.toLowerCase(), homeCode],
+    enabled: wantsHome && !!homeCity && !!homeCode,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: () => geocodeCity(homeCity, STATE_NAME_BY_ABBR[homeCode!]),
+  });
+  const homeLoc = wantsHome ? (homeQuery.data ?? null) : null;
+  const { near: sortFrom, kind: nearKind } = resolveNear({ urlNear: near, zip, zipLoc, homeLoc, stateCode, sortAz });
+  const homeLabel = homeCity && homeCode ? `${homeCity}, ${homeCode}` : "";
+  // Hold the first query until we know where to sort from, so the list doesn't reshuffle.
+  const originPending =
+    (!!zip && !near && zipQuery.isLoading) ||
+    (wantsHome && (profileLoading || (!!homeCity && !!homeCode && homeQuery.isLoading)));
 
   const filters: OpportunityFilters = useMemo(
-    () => ({ q, type, state: near ? "" : stateCode, near, radius }),
-    // near is a fresh object per render; key on its string form
+    () => ({
+      q: zipLoc ? "" : q,
+      type,
+      state: sortFrom ? "" : stateCode,
+      near: sortFrom,
+      radius: nearKind === "home" ? null : radius,
+    }),
+    // sortFrom is a fresh object per render; key on its coordinates
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [q, type, stateCode, params.get("near"), radius],
+    [q, type, stateCode, sortFrom?.lat, sortFrom?.lng, nearKind, radius, zipLoc],
   );
   const filterKey = JSON.stringify(filters);
   const hasFilters = Boolean(q || type || stateCode || near);
@@ -100,6 +157,11 @@ const Opportunities = () => {
     },
     [setParams],
   );
+
+  useEffect(() => {
+    if (!cityParam) return;
+    updateParams({ city: null, q: q || cityParam });
+  }, [cityParam, q, updateParams]);
 
   // ── Search input (debounced into ?q) ───────────────────────────────
   const [searchInput, setSearchInput] = useState(q);
@@ -122,7 +184,7 @@ const Opportunities = () => {
   }, [searchInput, q, updateParams]);
 
   // ── Data ───────────────────────────────────────────────────────────
-  const { results, total, loading, loadingMore, hasMore, error, loadMore, retry } = useOpportunitySearch(filters);
+  const { results, total, loading, loadingMore, hasMore, error, loadMore, retry } = useOpportunitySearch(filters, !originPending);
   const { ensure, gate } = useAccountGate();
   const { user, isGuest } = useAuth();
   const hasTabBar = !!user || isGuest;
@@ -152,7 +214,7 @@ const Opportunities = () => {
   const [showMapPref, setShowMapPref] = useState(readMapPref);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const mapVisible = isDesktop ? showMapPref : view === "map";
+  const mapVisible = mapOk && (isDesktop ? showMapPref : view === "map");
   const selected = results.find((r) => r.id === selectedId) ?? null;
 
   useEffect(() => setSelectedId(null), [filterKey]);
@@ -235,20 +297,30 @@ const Opportunities = () => {
 
   const handleToggleSave = useCallback(
     (id: string) => {
-      if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities")) return;
+      if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities", { saveOpportunityId: id })) return;
       void saved.toggle(id);
     },
     [ensure, saved],
   );
 
   // ── Copy ───────────────────────────────────────────────────────────
+  const sortOrigin = nearKind === "zip" ? `ZIP ${zip}` : "you";
+  const hasQuery = !zip && q.trim().length > 0;
   const countLabel = (() => {
-    if (loading && !results.length) return "Searching…";
-    if (near) return `${results.length}${hasMore ? "+" : ""} within ${radius} mi of you`;
-    const n = total ?? results.length;
-    return `${n.toLocaleString()} ${n === 1 ? "place" : "places"}`;
+    if ((loading || originPending) && !results.length) return "Searching…";
+    if (sortFrom && nearKind !== "home") return resultCountText({ shown: results.length, total: null, hasMore, scope: `within ${radius} mi of ${sortOrigin}` });
+    if (nearKind === "home") {
+      // Unfiltered: the catalog size is already known. Filtered or searched: the hook counted it exactly.
+      const known = total ?? (!q && !type ? catalogTotal : null);
+      return resultCountText({ shown: results.length, total: known, hasMore });
+    }
+    return resultCountText({ shown: results.length, total: total ?? results.length, hasMore: false });
   })();
-  const sortLabel = near ? "Nearest first" : "A to Z";
+  // The list is A to Z, except that a typed name pushes closer name matches to the top.
+  const listOrder = hasQuery ? "Best match first" : "A to Z";
+  const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : listOrder;
+  const farLabel = sortFrom && results.length > 0 ? farNote(results[0].distance) : null;
+  const hasVariesRow = results.some((r) => /^varies\b/i.test(cleanHours(r.hours_required) ?? ""));
   const activeFilterCount = [q, type, near ? "near" : stateCode].filter(Boolean).length;
 
   const headline = stateCode
@@ -256,7 +328,7 @@ const Opportunities = () => {
     : "Find a hospital, clinic or hospice that takes student volunteers";
 
   const mapPoints = results;
-  const splitWithMap = isDesktop && showMapPref;
+  const splitWithMap = mapOk && isDesktop && showMapPref;
 
   return (
     <PageShell contained={false} footer={view !== "map" || isDesktop} mainClassName="!pb-24 md:!pb-12">
@@ -371,12 +443,12 @@ const Opportunities = () => {
               </Select>
             </div>
 
-            <div className={cn("flex gap-2 lg:flex-col lg:gap-2", near ? "shrink-0" : "min-w-0 flex-[1.4] lg:flex-none")}>
+            <div className={cn("flex gap-2 lg:flex-col lg:gap-2", near || zipLoc ? "shrink-0" : "min-w-0 flex-[1.4] lg:flex-none")}>
               <span className="mb-[-0.125rem] hidden text-ui font-medium text-foreground lg:block">Location</span>
-              {near ? (
+              {near || zipLoc ? (
                 <div className="flex shrink-0 items-center gap-1 rounded-md border border-border-strong bg-primary-soft pl-3 text-ui text-foreground">
                   <LocateFixed className="h-4 w-4 text-primary" strokeWidth={1.75} aria-hidden="true" />
-                  <span className="whitespace-nowrap">Near you</span>
+                  <span className="whitespace-nowrap">{near ? "Near you" : `Near ${zip}`}</span>
                   <Select value={String(radius)} onValueChange={setRadius}>
                     <SelectTrigger className="h-9 w-[5.75rem] border-0 bg-transparent px-2 shadow-none" aria-label="Search radius">
                       <SelectValue />
@@ -391,9 +463,9 @@ const Opportunities = () => {
                   </Select>
                   <button
                     type="button"
-                    onClick={clearNear}
+                    onClick={near ? clearNear : () => { setSearchInput(""); lastPushedQ.current = ""; updateParams({ q: null }); }}
                     className="ml-auto mr-1 inline-flex h-7 w-7 items-center justify-center rounded-sm hover:bg-accent"
-                    aria-label="Stop searching near your location"
+                    aria-label={near ? "Stop searching near your location" : "Clear ZIP code"}
                   >
                     <X className="h-4 w-4" strokeWidth={1.75} />
                   </button>
@@ -435,8 +507,10 @@ const Opportunities = () => {
           <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p className="text-ui text-muted-foreground" aria-live="polite">
               <span className="font-semibold text-foreground tabular-nums">{countLabel}</span>
-              {!loading && results.length > 0 && <span> · {sortLabel}</span>}
+              {!loading && results.length > 0 && sortFrom && nearKind !== "home" && <span> · {sortLabel}</span>}
+              {!loading && farLabel && <span> · {farLabel}</span>}
             </p>
+            {mapOk && (
             <div
               role="group"
               aria-label="Map"
@@ -460,7 +534,71 @@ const Opportunities = () => {
                 </button>
               ))}
             </div>
+            )}
           </div>
+
+          {params.get("notice") === "map" && (
+            <p role="status" className="mb-3 text-ui text-muted-foreground">
+              The map is unavailable right now, so here is the list.{" "}
+              <button type="button" className="link" onClick={() => updateParams({ notice: null })}>
+                Dismiss
+              </button>
+            </p>
+          )}
+          {zipFailed && (
+            <p className="mb-3 text-ui text-muted-foreground">
+              We couldn't find ZIP {zip}. Try a city name instead, or check the digits.
+            </p>
+          )}
+          {hasVariesRow && !loading && (
+            <p className="mb-3 text-meta text-muted-foreground">
+              “Varies” is the time commitment: it differs by role. It says nothing about openings.
+            </p>
+          )}
+          {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (
+            <div className="mb-3 space-y-2 text-meta text-muted-foreground">
+              <p>
+                {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."} To sort by distance, use your location, enter a ZIP code
+                {!canEdit ? ", or sign in and add your city" : ", or add your city here"}.
+              </p>
+              {canEdit && (!homeCity || !homeCode) && (
+                <div className="max-w-xs">
+                  <CityPrompt
+                    id="explore-city"
+                    onSave={async (c, st) => {
+                      const ok = await updateProfile({ city: c, state: st });
+                      if (ok) trackFeature("profile", "field_saved", { field: "location" });
+                      return ok;
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          {nearKind === "home" && (
+            <p className="mb-3 text-meta text-muted-foreground">
+              Nearest to {homeLabel}, from your profile.{" "}
+              <button
+                type="button"
+                onClick={() => updateParams({ sort: "az" })}
+                className="text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]"
+              >
+                Sort A to Z
+              </button>
+            </p>
+          )}
+          {sortAz && !sortFrom && (
+            <p className="mb-3 text-meta text-muted-foreground">
+              {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."}{" "}
+              <button
+                type="button"
+                onClick={() => updateParams({ sort: null })}
+                className="text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]"
+              >
+                Sort by distance
+              </button>
+            </p>
+          )}
 
           {hasFilters && (
             <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -492,6 +630,7 @@ const Opportunities = () => {
               ))}
             </RowList>
           ) : !results.length ? (
+            <>
             <EmptyState
               title={
                 q
@@ -503,7 +642,7 @@ const Opportunities = () => {
               description="Try a nearby city, a wider radius, or drop a filter."
               action={
                 <>
-                  {near && radius < 250 && (
+                  {sortFrom && nearKind !== "home" && radius < 250 && (
                     <Button
                       variant="outline"
                       onClick={() => setRadius(String(RADIUS_OPTIONS.find((r) => r > radius) ?? 250))}
@@ -525,6 +664,11 @@ const Opportunities = () => {
                 </>
               }
             />
+            <SearchMissAsk
+              query={q}
+              filters={{ type, state: stateCode, near: Boolean(near), radius: near ? radius : null }}
+            />
+            </>
           ) : (
             <>
               <RowList
@@ -583,11 +727,15 @@ const Opportunities = () => {
                 selectedId={selectedId}
                 hoveredId={hoveredId}
                 onSelect={handleMapSelect}
-                center={near}
+                center={nearKind === "home" ? null : sortFrom}
+                onUnavailable={() => {
+                  setMapDown(true);
+                  trackFeature("map", "unavailable_shown", { source: "list" });
+                }}
                 fitKey={`${filterKey}|${results.length > 0 ? results[0].id : ""}`}
               />
             </Suspense>
-            {near && hasMore && (
+            {sortFrom && hasMore && (
               <div className="pointer-events-none absolute left-3 top-3 rounded-sm border border-border bg-background px-2 py-1 text-meta text-muted-foreground">
                 Showing the <span className="tabular-nums">{results.length}</span> nearest
               </div>
@@ -598,7 +746,7 @@ const Opportunities = () => {
       </div>
 
       {/* ── Mobile list/map toggle ───────────────────────────────── */}
-      {!isDesktop && (
+      {!isDesktop && mapOk && (
         <div
           className="pointer-events-none fixed inset-x-0 z-40 flex justify-center"
           style={{ bottom: hasTabBar ? "calc(56px + 1rem + env(safe-area-inset-bottom))" : "calc(1.25rem + env(safe-area-inset-bottom))" }}
@@ -655,13 +803,13 @@ function MobilePreview({
           transition={{ duration: 0.15, ease: EASE_OUT }}
           className="absolute inset-x-3 bottom-3 z-10 rounded-lg border border-border bg-surface p-4 shadow-md"
           role="dialog"
-          aria-label={opportunity.name}
+          aria-label={displayName(opportunity.name)}
         >
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="font-sans text-h4 font-semibold leading-snug text-foreground">{opportunity.name}</p>
+              <p className="font-sans text-h4 font-semibold leading-snug text-foreground">{displayName(opportunity.name)}</p>
               <p className="mt-0.5 text-meta text-muted-foreground">
-                <span className="text-indigo">{typeLabel(opportunity.type)}</span> · {opportunity.location}
+                <span className="text-indigo">{typeLabel(opportunity.type)}</span> · {formatLocation(opportunity.location, opportunity.state_code)}
               </p>
             </div>
             <button

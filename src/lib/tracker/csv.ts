@@ -1,5 +1,7 @@
 import Papa from "papaparse";
-import { normalizeStatus, type TrackerRow, type TrackerStatus } from "./rows";
+import { normalizeOrgName } from "@/lib/hoursMatching";
+import { displayName } from "@/components/opportunities/opportunityUtils";
+import { isKnownStatus, normalizeStatus, type TrackerRow, type TrackerStatus } from "./rows";
 
 export const CSV_HEADERS = [
   "Site",
@@ -50,8 +52,18 @@ export interface ImportRow {
   website: string | null;
 }
 
+/** A cell that will not import as typed. `row` is the 1-based data row (header excluded). */
+export interface ImportWarning {
+  row: number;
+  site: string;
+  field: "Status" | "Applied" | "Deadline" | "Follow-up" | "Hours";
+  value: string;
+  message: string;
+}
+
 export interface ImportResult {
   rows: ImportRow[];
+  warnings: ImportWarning[];
   skipped: number;
   /** True when no recognizable site/name column was found. */
   missingSiteColumn: boolean;
@@ -109,11 +121,14 @@ export function parseImport(text: string): ImportResult {
   const fields = parsed.meta.fields ?? [];
   const pick = (key: string): string | undefined => ALIASES[key].find((a) => fields.includes(a));
   const cols = Object.fromEntries(Object.keys(ALIASES).map((k) => [k, pick(k)])) as Record<string, string | undefined>;
-  if (!cols.name) return { rows: [], skipped: 0, missingSiteColumn: true };
+  if (!cols.name) return { rows: [], warnings: [], skipped: 0, missingSiteColumn: true };
 
   const rows: ImportRow[] = [];
+  const warnings: ImportWarning[] = [];
   let skipped = 0;
+  let dataRow = 0;
   for (const rec of parsed.data) {
+    dataRow += 1;
     const get = (k: string) => (cols[k] ? rec[cols[k] as string] : undefined);
     const name = clip(get("name"), 200);
     if (!name) {
@@ -122,6 +137,17 @@ export function parseImport(text: string): ImportResult {
     }
     const hoursRaw = (get("hours") ?? "").trim();
     const hoursNum = hoursRaw === "" ? NaN : Number(hoursRaw);
+    const warn = (field: ImportWarning["field"], value: string, message: string) =>
+      warnings.push({ row: dataRow, site: name, field, value, message });
+    const statusRaw = (get("status") ?? "").trim();
+    if (!isKnownStatus(statusRaw)) warn("Status", statusRaw, `"${statusRaw}" isn't a status, so this row will be Saved.`);
+    for (const [key, field] of [["applied", "Applied"], ["deadline", "Deadline"], ["followUp", "Follow-up"]] as const) {
+      const raw = (get(key) ?? "").trim();
+      if (raw && !parseDateCell(raw)) warn(field, raw, `"${raw}" isn't a valid date, so ${field.toLowerCase()} will be left blank. Use YYYY-MM-DD.`);
+    }
+    if (hoursRaw !== "" && !(Number.isFinite(hoursNum) && hoursNum >= 0 && hoursNum <= 100000)) {
+      warn("Hours", hoursRaw, `"${hoursRaw}" isn't a number of hours, so hours will be left blank.`);
+    }
     rows.push({
       organization_name: name,
       role_title: clip(get("role"), 200),
@@ -137,5 +163,17 @@ export function parseImport(text: string): ImportResult {
       website: clip(get("website"), 500),
     });
   }
-  return { rows, skipped, missingSiteColumn: false };
+  return { rows, warnings, skipped, missingSiteColumn: false };
+}
+
+/** Key two names compare by: the cleaned display name, normalized (case, "&", punctuation and a leading "the" ignored). */
+const dupKey = (name: string) => normalizeOrgName(displayName(name));
+
+/**
+ * For each import row, true when a place with the same name is already in the tracker (a saved ClinicalHours place
+ * or one of the student's own rows). Rows that repeat an earlier row of the same file are not flagged.
+ */
+export function flagAlreadyTracked(rows: Pick<ImportRow, "organization_name">[], existingNames: string[]): boolean[] {
+  const have = new Set(existingNames.map(dupKey).filter(Boolean));
+  return rows.map((r) => have.has(dupKey(r.organization_name)));
 }

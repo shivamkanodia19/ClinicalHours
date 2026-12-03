@@ -7,7 +7,9 @@ import { logger } from "@/lib/logger";
 import { trackFeature } from "@/lib/tracking";
 import { profileQueryKey, type StudentProfile } from "@/components/profile/useStudentProfile";
 import { buildTourSteps } from "./tourSteps";
-import { readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag, type TourSource, type TourStatus } from "./tourLogic";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
+import { clearTourArtifacts, readTourFlag, tourAllowedOnPath, tourStorageKey, writeTourFlag, type TourSource, type TourStatus } from "./tourLogic";
 
 /**
  * One tour at a time, shared by every caller. Navigation remounts on each page,
@@ -21,6 +23,8 @@ export function stopTour(): void {
   const d = active;
   active = null;
   d?.destroy();
+  // destroy() is a no-op when driver thinks it is already gone; never leave body.driver-active behind.
+  clearTourArtifacts();
 }
 
 export function isTourRunning(): boolean {
@@ -30,6 +34,7 @@ export function isTourRunning(): boolean {
 const REPLAY_SOURCES: TourSource[] = ["help_menu", "account_menu", "settings"];
 
 export function useProductTour() {
+  const applicationName = applicationSystem(usePath()).name;
   const { user, isGuest } = useAuth();
   const qc = useQueryClient();
   const userId = user?.id;
@@ -75,7 +80,8 @@ export function useProductTour() {
 
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       const isMobile = !(window.matchMedia?.("(min-width: 1024px)").matches ?? true);
-      const steps = buildTourSteps({ isMobile });
+      const isTouch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+      const steps = buildTourSteps({ isMobile, isTouch, applicationName });
       let lastSeen = 0;
 
       const drv: Driver = driverFn({
@@ -110,7 +116,11 @@ export function useProductTour() {
         },
         onDestroyed: (_el, _step, opts) => {
           window.removeEventListener("keydown", onEscape, true);
-          if (active === drv) active = null;
+          if (active === drv) {
+            active = null;
+            // Done, Skip, Escape and the X all end here: make sure the overlay layer is really gone.
+            clearTourArtifacts();
+          }
           if (opts.reason === "replaced") return;
           const finished = opts.reason === "done" || lastSeen === steps.length - 1;
           markDone(finished ? "finished" : "skipped");
@@ -131,7 +141,7 @@ export function useProductTour() {
       if (REPLAY_SOURCES.includes(source)) trackFeature("tour", "tour_replayed", { source });
       drv.drive();
     },
-    [markDone],
+    [markDone, applicationName],
   );
 
   return { startTour, isDone, markDone, stopTour };

@@ -5,7 +5,7 @@ name: Crawl
 
 on:
   schedule:
-    - cron: "17 7 * * *"        # 07:17 UTC daily, off-peak minute (tiers need about 570 fetches a day)
+    - cron: "17 7 * * *"        # 07:17 UTC daily, off-peak minute. Daily, not weekly: see "Schedule decision" in docs/crawler/status-2026-12.md (about 530 pages a day, cap 700)
   workflow_dispatch:
     inputs:
       limit:
@@ -25,6 +25,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write      # only used by the "Report failure" step to open or update one tracking issue
 
 jobs:
   crawl:
@@ -65,9 +66,16 @@ jobs:
             esac
           done
           EXTRA=""
-          if [ "$DRY_RUN" = "true" ] || [ -z "$CRAWLER_DATABASE_URL" ]; then EXTRA="--dry-run"; fi
+          if [ "$DRY_RUN" = "true" ]; then
+            EXTRA="--dry-run"
+          elif [ -z "$CRAWLER_DATABASE_URL" ]; then
+            # A scheduled run must never fall back to a dry run silently: a green check that writes nothing hides a deleted or expired secret.
+            if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then echo "::error::secret CRAWLER_DATABASE_URL is empty; refusing to run a scheduled crawl as a dry run"; exit 1; fi
+            EXTRA="--dry-run"
+          fi
           echo "limit: $LIMIT, discover limit: $DISCOVER_LIMIT, extra: $EXTRA"
-          npm run crawl -- --limit "$LIMIT" --discover-limit "$DISCOVER_LIMIT" $EXTRA 2>&1 | tee out/crawl.log
+          # --max-minutes stops starting new work at 75 min so the run closes cleanly inside the 90 min job timeout.
+          npm run crawl -- --limit "$LIMIT" --discover-limit "$DISCOVER_LIMIT" --max-minutes 75 $EXTRA 2>&1 | tee out/crawl.log
       - name: Run summary
         if: always()
         env:
@@ -79,7 +87,7 @@ jobs:
             echo "- commit: $GITHUB_SHA"
             echo "- limit: $LIMIT, discover limit: $DISCOVER_LIMIT"
             echo '```'
-            grep -E "^(User-Agent|\[dry-run|done in|warning|note)" out/crawl.log | sed -E 's/\(\+[^)]*\)/(+bot-page)/' || true
+            grep -E "^(User-Agent|\[dry-run|done in|warning|note|error)" out/crawl.log | sed -E 's/\(\+[^)]*\)/(+bot-page)/' || true
             echo '```'
           } | tee out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -88,3 +96,15 @@ jobs:
           name: crawl-summary-${{ github.run_id }}
           path: out/summary.md
           retention-days: 30
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # One open issue titled "Crawler run failed"; later failures add a comment instead of a new issue. Counters only, no secrets.
+          title="Crawler run failed"
+          body="The ${GITHUB_EVENT_NAME} crawl failed: ${RUN_URL}. Follow the runbook in docs/crawler/status-2026-12.md. Stored statuses are not changed by a failed run."
+          n=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty' || true)
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body" || true
+          else gh issue create --title "$title" --body "$body" || true; fi

@@ -1,10 +1,12 @@
 import { memo } from "react";
 import { Link } from "react-router-dom";
-import { Bookmark, BookmarkCheck } from "lucide-react";
+import { Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Opportunity } from "@/types";
 import {
   cleanHours,
+  displayName,
+  formatLocation,
   formatChecked,
   formatDistance,
   opportunityPath,
@@ -66,19 +68,23 @@ export const HospitalCard = memo(function HospitalCard({
             state={{ from: "list", position }}
             className="decoration-1 underline-offset-[0.16em] after:absolute after:inset-0 after:content-[''] group-hover:underline focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
           >
-            {opp.name}
+            {displayName(opp.name)}
           </Link>
         </h3>
 
         <p className="mt-0.5 text-meta text-muted-foreground">
           <span className="text-indigo">{typeLabel(opp.type)}</span>
-          {opp.location && <> · {opp.location}</>}
+          {opp.location && <> · {formatLocation(opp.location, opp.state_code)}</>}
           {distance && <> · <span className="tabular-nums">{distance}</span></>}
         </p>
 
         {(hours || reqs.length > 0 || rated || checked) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
-            {hours && <span className="tabular-nums">{hours}</span>}
+            {hours && (
+              <span className="tabular-nums" title={/^varies\b/i.test(hours) ? "Time commitment varies by role." : undefined}>
+                {hours}
+              </span>
+            )}
             {reqs.map((r) => (
               <span key={r} className="max-w-[14rem] truncate">
                 {r}
@@ -100,19 +106,21 @@ export const HospitalCard = memo(function HospitalCard({
         onClick={() => onToggleSave(opp.id)}
         disabled={isSavedLoading || isSaving}
         aria-pressed={isSaved}
-        aria-label={isSaved ? `Remove ${opp.name} from saved` : `Save ${opp.name}`}
-        title={isSaved ? "Saved" : "Save"}
+        aria-label={isSaved ? `Remove ${displayName(opp.name)} from saved` : `Save ${displayName(opp.name)}`}
         className={cn(
-          "relative z-10 -mr-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-[background-color,color] duration-150",
+          "relative z-10 -mr-1 inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-meta font-medium transition-[background-color,color] duration-150",
           "disabled:opacity-60",
           isSaved ? "text-primary hover:bg-primary/10" : "text-muted-foreground hover:bg-surface hover:text-foreground",
         )}
       >
-        {isSaved ? (
+        {isSaving ? (
+          <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.75} />
+        ) : isSaved ? (
           <BookmarkCheck className="h-5 w-5" strokeWidth={1.75} />
         ) : (
           <Bookmark className="h-5 w-5" strokeWidth={1.75} />
         )}
+        <span aria-hidden="true">{isSaving ? (isSaved ? "Saving" : "Removing") : isSaved ? "Saved" : "Save"}</span>
       </button>
     </li>
   );

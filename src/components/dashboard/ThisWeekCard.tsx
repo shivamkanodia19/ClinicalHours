@@ -1,45 +1,41 @@
 import { useMemo } from "react";
+import { Link } from "react-router-dom";
 import { BentoCard } from "./BentoCard";
 import { formatHours, hoursThisWeek } from "./goals";
-import { type HourEntry, type Opportunity, daysUntil, deadlineLabel } from "./types";
+import { type HourEntry } from "./types";
+import { mergeComingUp, nextUpcoming, snoozeOneWeek } from "./dashboardValue";
+import { useTrackerActions } from "@/components/tracker/useTrackerData";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatShortDate, toISODate, type TrackerRow } from "@/lib/tracker/rows";
 import { cn } from "@/lib/utils";
 
 interface ThisWeekCardProps {
   entries: HourEntry[];
-  opportunities: Opportunity[];
+  /** Saved sites and the student's own clinics (shared tracker query). */
+  trackerRows: TrackerRow[];
+  trackerLoading?: boolean;
   className?: string;
 }
 
 const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-export function ThisWeekCard({ entries, opportunities, className }: ThisWeekCardProps) {
+export function ThisWeekCard({ entries, trackerRows, trackerLoading, className }: ThisWeekCardProps) {
   const days = useMemo(() => hoursThisWeek(entries), [entries]);
   const total = days.reduce((a, b) => a + b, 0);
   const max = Math.max(4, ...days);
   const todayIdx = (new Date().getDay() + 6) % 7;
 
-  const upcoming = useMemo(() => {
-    const items: { id: string; name: string; label: string; kind: "deadline" | "reminder"; days: number }[] = [];
-    for (const o of opportunities) {
-      if (o.deadline) {
-        const d = daysUntil(o.deadline);
-        if (d >= 0 && d <= 21) items.push({ id: `${o.id}-d`, name: o.name, label: deadlineLabel(o.deadline) ?? "", kind: "deadline", days: d });
-      }
-      if (o.reminder_date) {
-        const d = daysUntil(o.reminder_date);
-        if (d >= 0 && d <= 14)
-          items.push({
-            id: `${o.id}-r`,
-            name: o.name,
-            label: d === 0 ? "Follow up today" : d === 1 ? "Follow up tomorrow" : `Follow up in ${d} days`,
-            kind: "reminder",
-            days: d,
-          });
-      }
-    }
-    return items.sort((a, b) => a.days - b.days).slice(0, 3);
-  }, [opportunities]);
+  const today = toISODate(new Date());
+  const upcoming = useMemo(() => mergeComingUp(trackerRows, today, 4), [trackerRows, today]);
+  // After "+1 week" a follow-up can land past the window above: say when the next one is instead of "Nothing due".
+  const next = useMemo(() => (upcoming.length === 0 ? nextUpcoming(trackerRows, today) : null), [upcoming.length, trackerRows, today]);
+  const { updateCell } = useTrackerActions();
+  const act = (u: (typeof upcoming)[number], value: string) => {
+    const row = trackerRows.find((r) => r.key === u.rowKey);
+    if (row) void updateCell(row, u.kind === "deadline" ? "deadline" : "followUp", value);
+  };
 
   return (
     <BentoCard title="This week" className={className}>
@@ -68,18 +64,55 @@ export function ThisWeekCard({ entries, opportunities, className }: ThisWeekCard
       </div>
 
       <h3 className="mt-4 text-ui font-semibold text-foreground">Coming up</h3>
-      {upcoming.length === 0 ? (
-        <p className="mt-1 text-ui text-muted-foreground">
-          Nothing due in the next two weeks. You can set a follow-up date on any saved place.
-        </p>
+      {trackerLoading ? (
+        <div className="mt-2 space-y-2" aria-busy="true" aria-label="Loading what is coming up">
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-3/5" />
+        </div>
+      ) : upcoming.length === 0 ? (
+        next ? (
+          <p className="mt-1 text-ui text-muted-foreground">
+            Next: <span className="tabular-nums">{formatShortDate(next.date)}</span> ·{" "}
+            <Link to={`/tracker?q=${encodeURIComponent(next.name)}`} className="text-foreground hover:underline">
+              {next.name}
+            </Link>
+          </p>
+        ) : (
+          <p className="mt-1 text-ui text-muted-foreground">Nothing due. Add a follow-up date to any saved place.</p>
+        )
       ) : (
         <ul className="mt-1 divide-y divide-border">
           {upcoming.map((u) => (
-            <li key={u.id} className="flex items-baseline justify-between gap-3 py-2 text-ui">
-              <span className="min-w-0 truncate text-foreground">{u.name}</span>
-              <span className={cn("shrink-0 text-meta", u.kind === "deadline" && u.days <= 3 ? "font-medium text-warning" : "text-muted-foreground")}>
-                {u.label}
-              </span>
+            <li key={u.id} className="py-2 text-ui">
+              <div className="flex items-baseline justify-between gap-3">
+                <Link to={`/tracker?q=${encodeURIComponent(u.name)}`} className="min-w-0 truncate text-foreground hover:underline">
+                  {u.name}
+                </Link>
+                <span
+                  className={cn(
+                    "shrink-0 text-meta",
+                    u.overdue ? "font-medium text-destructive" : u.kind === "deadline" && u.days <= 3 ? "font-medium text-warning" : "text-muted-foreground",
+                  )}
+                >
+                  {u.label}{" "}
+                  <span className="tabular-nums">· {formatShortDate(u.date)}</span>
+                </span>
+              </div>
+              <div className="mt-1 flex gap-1">
+                <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-meta" aria-label={`Mark ${u.name} done`} onClick={() => act(u, "")}>
+                  Done
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-meta"
+                  aria-label={`Push ${u.name} back one week`}
+                  onClick={() => act(u, snoozeOneWeek(u.date, today))}
+                >
+                  +1 week
+                </Button>
+              </div>
             </li>
           ))}
         </ul>

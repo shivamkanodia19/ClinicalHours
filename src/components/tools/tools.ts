@@ -17,6 +17,8 @@ export interface ToolDef {
   tier: ToolTier;
   /** What is free vs. premium inside the tool (only for "freemium"). */
   tierNote?: string;
+  /** Only useful for MD (AMCAS) applicants: shown last, labelled "For MD applicants", on other paths. */
+  mdOnly?: boolean;
   /** Short right-aligned data label on the Tools hub ("Free", "700 chars"). Uppercased by DataLabel. */
   dataLabel: string;
 }
@@ -86,6 +88,7 @@ export const TOOLS: ToolDef[] = [
     href: "/amcas",
     icon: FileText,
     tier: "premium",
+    mdOnly: true,
     dataLabel: "700 chars",
   },
   {
@@ -98,6 +101,7 @@ export const TOOLS: ToolDef[] = [
     href: "/competencies",
     icon: Target,
     tier: "premium",
+    mdOnly: true,
     dataLabel: "17 competencies",
   },
   {
@@ -115,3 +119,22 @@ export const TOOLS: ToolDef[] = [
 ];
 
 export const getTool = (id: string): ToolDef | undefined => TOOLS.find((t) => t.id === id);
+
+/**
+ * The tools as one path should read them: AMCAS and MD-fee wording swapped for the student's own application
+ * service, and MD-only tools marked "For MD applicants" and moved after the general ones.
+ */
+export function toolsForPath(tools: ToolDef[], appName: string, md: boolean): ToolDef[] {
+  if (md) return tools;
+  const adapted = tools.map((t): ToolDef => {
+    if (t.id === "hours") {
+      return { ...t, tagline: `Add each shift as you go. Export a summary for ${appName} when you apply.` };
+    }
+    if (t.id === "costs") {
+      return { ...t, tagline: "Application fees, tests and interview travel, with or without a fee waiver." };
+    }
+    if (t.mdOnly) return { ...t, tierNote: "For MD applicants" };
+    return t;
+  });
+  return [...adapted.filter((t) => !t.mdOnly), ...adapted.filter((t) => t.mdOnly)];
+}

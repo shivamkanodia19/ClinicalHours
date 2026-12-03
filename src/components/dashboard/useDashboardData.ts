@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
+import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { localSelect, TABLES } from "@/lib/localStore";
+import { insertableRow, isBareSavedRow, offerUndo } from "@/lib/undoRemove";
 import {
   trackOpportunitySaved,
   trackOpportunityUnsaved,
@@ -75,15 +77,27 @@ function readLocal<T extends { id: string }>(table: string): T[] {
  * (guest) hour-tracker data in localStorage is merged in for both.
  */
 export function useDashboardData() {
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const signedIn = !!user && !isGuest;
 
-  const [loading, setLoading] = useState(signedIn);
+  // True until the first fetch settles. Starting false would flash the empty state while auth is still resolving.
+  const [dataLoaded, setDataLoaded] = useState(false);
+  // A failed load must never look like an empty account ("no hours", setup prompts).
+  const [loadError, setLoadError] = useState(false);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [dbEntries, setDbEntries] = useState<EntryRow[]>([]);
   const [applications, setApplications] = useState<DashboardApplication[]>([]);
-  const [profile, setProfile] = useState<DashboardProfile>({ dashboardTutorialComplete: true, hasLocation: false });
+  // Shared profile query: onboarding and Settings write to it, so the checklist never goes stale.
+  const { profile: sharedProfile, isLoading: profileLoading, update: updateProfile } = useStudentProfile();
+  const profile = useMemo<DashboardProfile>(
+    () => ({
+      // Until the profile loads, behave as "done" so the tutorial prompt and location nudge do not flash.
+      dashboardTutorialComplete: sharedProfile ? Boolean(sharedProfile.dashboard_tutorial_complete) : true,
+      hasLocation: !!(sharedProfile?.city?.trim() || sharedProfile?.university?.trim() || sharedProfile?.state?.trim()),
+    }),
+    [sharedProfile],
+  );
   const [tick, setTick] = useState(0);
 
   const localLogs = useMemo(() => readLocal<LocalLog>(TABLES.ACTIVITY_LOGS), []);
@@ -92,18 +106,15 @@ export function useDashboardData() {
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
-    if (!signedIn || !user) {
-      setLoading(false);
-      return;
-    }
+    if (!signedIn || !user) return;
     let cancelled = false;
     const userId = user.id;
 
     (async () => {
       // Skeletons show only on the first load; refreshes swap data in place.
+      setLoadError(false);
       try {
-        const [profileRes, savedRes, entriesRes, appsRes] = await Promise.all([
-          supabase.from("profiles").select("dashboard_tutorial_complete, city, university, state").eq("id", userId).maybeSingle(),
+        const [savedRes, entriesRes, appsRes] = await Promise.all([
           supabase
             .from("saved_opportunities")
             .select(
@@ -132,12 +143,6 @@ export function useDashboardData() {
         if (savedRes.error) throw savedRes.error;
         if (entriesRes.error) throw entriesRes.error;
 
-        const p = profileRes.data;
-        setProfile({
-          dashboardTutorialComplete: Boolean(p?.dashboard_tutorial_complete),
-          hasLocation: !!(p?.city?.trim() || p?.university?.trim() || p?.state?.trim()),
-        });
-
         const entries = (entriesRes.data ?? []) as EntryRow[];
         setDbEntries(entries);
 
@@ -164,7 +169,7 @@ export function useDashboardData() {
             reflectionCount: reflByOpp[row.opportunity_id] ?? 0,
             logo_url: opp?.logo_url ?? null,
             notes: row.notes ?? null,
-            reminder_date: row.reminder_date ?? null,
+            reminder_date: row.reminder_date ? row.reminder_date.slice(0, 10) : null,
             last_contact_date: row.last_contact_date ?? null,
           };
         });
@@ -188,20 +193,16 @@ export function useDashboardData() {
       } catch (err) {
         if (cancelled) return;
         console.error("Dashboard fetch error:", err);
-        toast({
-          title: "Couldn't load your dashboard",
-          description: "Check your connection and try again.",
-          variant: "destructive",
-        });
+        setLoadError(true);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setDataLoaded(true);
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [signedIn, user, toast, tick]);
+  }, [signedIn, user, tick]);
 
   // ── Derived ────────────────────────────────────────────────────────────────
   const nameByOpp = useMemo(() => {
@@ -212,9 +213,12 @@ export function useDashboardData() {
 
   const hourEntries = useMemo<HourEntry[]>(() => {
     const db = dbEntries.map((e) => ({ id: e.id, date: e.entry_date, hours: Number(e.hours) || 0 }));
+    // Signed in: the account is the source of truth. Local guest logs migrate at sign-in; merging them here made the
+    // dashboard total disagree with /hours.
+    if (signedIn) return db;
     const local = localLogs.map((l) => ({ id: `local-${l.id}`, date: l.session_date, hours: Number(l.hours) || 0 }));
     return [...db, ...local];
-  }, [dbEntries, localLogs]);
+  }, [dbEntries, localLogs, signedIn]);
 
   const totalHours = useMemo(() => roundHours(hourEntries.reduce((s, e) => s + e.hours, 0)), [hourEntries]);
 
@@ -229,7 +233,7 @@ export function useDashboardData() {
         text: e.moment ?? "",
       }));
     const logMap = new Map(localLogs.map((l) => [l.id, l]));
-    const fromLocal: Reflection[] = localReflections.map((r) => {
+    const fromLocal: Reflection[] = (signedIn ? [] : localReflections).map((r) => {
       const log = logMap.get(r.activity_log_id);
       const text = [r.what_happened, r.what_stood_out, r.what_learned].filter(Boolean).join(" — ");
       return {
@@ -242,7 +246,7 @@ export function useDashboardData() {
       };
     });
     return [...fromDb, ...fromLocal].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [dbEntries, localReflections, localLogs, nameByOpp]);
+  }, [dbEntries, localReflections, localLogs, nameByOpp, signedIn]);
 
   // ── Mutations ──────────────────────────────────────────────────────────────
   const updateStatus = useCallback(
@@ -274,15 +278,24 @@ export function useDashboardData() {
       if (!signedIn) return;
       const target = opportunities.find((o) => o.id === id);
       setOpportunities((prev) => prev.filter((o) => o.id !== id));
-      const { error } = await supabase.from("saved_opportunities").delete().eq("id", id);
+      const { data: removed, error } = await supabase.from("saved_opportunities").delete().eq("id", id).select();
       if (error) {
         if (target) setOpportunities((prev) => [target, ...prev]);
         toast({ title: "Couldn't remove opportunity", variant: "destructive" });
         return;
       }
       if (target) trackOpportunityUnsaved(target.opportunityId, { source: "dashboard" });
+      const row = (removed?.[0] ?? null) as Record<string, unknown> | null;
+      if (row && !isBareSavedRow(row)) {
+        offerUndo(`Removed ${target?.name ?? "this place"}.`, async () => {
+          const { error: reinsertError } = await supabase.from("saved_opportunities").insert(insertableRow(row) as never);
+          if (reinsertError) return false;
+          refresh();
+          return true;
+        });
+      }
     },
-    [signedIn, opportunities, toast],
+    [signedIn, opportunities, toast, refresh],
   );
 
   const saveOpportunity = useCallback(
@@ -321,13 +334,13 @@ export function useDashboardData() {
 
   const markTutorialComplete = useCallback(async () => {
     if (!signedIn || !user) return;
-    setProfile((p) => ({ ...p, dashboardTutorialComplete: true }));
-    await supabase.from("profiles").update({ dashboard_tutorial_complete: true }).eq("id", user.id);
-  }, [signedIn, user]);
+    await updateProfile({ dashboard_tutorial_complete: true });
+  }, [signedIn, user, updateProfile]);
 
   return {
     signedIn,
-    loading,
+    loadError,
+    loading: authLoading || (signedIn && (!dataLoaded || profileLoading)),
     profile,
     opportunities,
     applications,

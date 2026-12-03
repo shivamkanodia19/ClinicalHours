@@ -1,8 +1,10 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import { Link } from "react-router-dom";
 import { PageShell, PageHeader, ListSkeleton } from "@/components/layout";
 import { HoursLogMoments } from "@/components/journal/HoursLogMoments";
-import { JournalComposer } from "@/components/journal/JournalComposer";
+import { JournalComposer, type StartFromShift } from "@/components/journal/JournalComposer";
 import { JournalExportMenu } from "@/components/journal/JournalExportMenu";
 import { JournalImportDialog } from "@/components/journal/JournalImportDialog";
 import { JournalList } from "@/components/journal/JournalList";
@@ -14,6 +16,7 @@ import {
 } from "@/components/journal/useJournal";
 
 export default function Journal() {
+  const appName = applicationSystem(usePath()).name;
   const { userId, isGuest, isReady } = useJournalUser();
   const entriesQuery = useJournalEntries();
   const sitesQuery = useJournalSites();
@@ -31,6 +34,8 @@ export default function Journal() {
   }, [sitesQuery.data, entries]);
   const meaningfulCount = useMemo(() => entries.filter((e) => e.is_most_meaningful).length, [entries]);
   const moments = momentsQuery.data ?? [];
+  const [startFrom, setStartFrom] = useState<StartFromShift | null>(null);
+  const latestShift = moments[0];
 
   return (
     <PageShell mainClassName="max-w-4xl">
@@ -38,7 +43,7 @@ export default function Journal() {
         size="app"
         className="mb-4 md:mb-5"
         title="Journal"
-        description="Write down what you see and feel as it happens. When AMCAS asks, the details are already here."
+        description={`Write down what you see and feel as it happens. When ${appName} asks, the details are already here.`}
         actions={
           userId ? (
             <div className="flex items-center gap-2">
@@ -60,7 +65,7 @@ export default function Journal() {
         </div>
       ) : (
         <div className="space-y-4">
-          <JournalComposer userId={userId} sites={sites} meaningfulCount={meaningfulCount} />
+          <JournalComposer userId={userId} sites={sites} meaningfulCount={meaningfulCount} startFrom={startFrom} />
           {entriesQuery.isLoading ? (
             <ListSkeleton />
           ) : entriesQuery.isError ? (
@@ -71,7 +76,15 @@ export default function Journal() {
               </button>
             </p>
           ) : (
-            <JournalList entries={entries} sites={sites} />
+            <JournalList
+              entries={entries}
+              sites={sites}
+              onStartFromShift={
+                latestShift
+                  ? () => setStartFrom({ key: Date.now(), site: latestShift.site, date: latestShift.entry_date, hours: latestShift.hours })
+                  : undefined
+              }
+            />
           )}
           <HoursLogMoments moments={moments} defaultOpen={entries.length === 0} />
         </div>

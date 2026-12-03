@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Bookmark,
@@ -20,12 +20,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { logger } from "@/lib/logger";
+import { MAP_AVAILABLE } from "@/lib/mapbox";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import {
   trackFilterChanged,
   trackOpportunitySearch,
   trackOpportunityViewed,
+  trackFeature,
   trackOutboundApplyClick,
 } from "@/lib/tracking";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
@@ -35,6 +37,8 @@ import {
   OPPORTUNITY_TYPES,
   RADIUS_OPTIONS,
   cleanHours,
+  displayName,
+  formatLocation,
   ensureHttps,
   formatDistance,
   haversineMiles,
@@ -53,6 +57,7 @@ interface MapOpportunity {
   latitude: number;
   longitude: number;
   slug: string | null;
+  state_code?: string | null;
   distance?: number;
 }
 
@@ -65,43 +70,50 @@ interface SelectedDetail {
 }
 
 const BATCH = 1000;
+const WAVE = 4; // concurrent page requests; 27 at once overwhelmed the API (500s)
 
-/** All geocoded opportunities, light columns only (~9.5k rows), fetched in parallel batches. */
+type PointRow = { id: string; name: string; type: string; location: string; latitude: unknown; longitude: unknown; slug: string | null; state_code: string | null };
+
+async function fetchPage(i: number, withCount: boolean) {
+  const run = () =>
+    supabase
+      .from("opportunities")
+      .select("id, name, type, location, latitude, longitude, slug, state_code", withCount ? { count: "exact" } : undefined)
+      .not("latitude", "is", null)
+      .not("longitude", "is", null)
+      .order("id")
+      .range(i * BATCH, i * BATCH + BATCH - 1);
+  const res = await run();
+  if (!res.error) return res;
+  await new Promise((r) => setTimeout(r, 400)); // one retry for transient 5xx
+  return run();
+}
+
+/** All geocoded opportunities (~26k rows), light columns only. First page carries the count; the rest load in small waves. */
 async function fetchAllPoints(): Promise<MapOpportunity[]> {
-  const { count, error } = await supabase
-    .from("opportunities")
-    .select("id", { count: "exact", head: true })
-    .not("latitude", "is", null)
-    .not("longitude", "is", null);
-  if (error) throw error;
-  const pages = Math.max(1, Math.ceil((count ?? 0) / BATCH));
-  const batches = await Promise.all(
-    Array.from({ length: pages }, (_, i) =>
-      supabase
-        .from("opportunities")
-        .select("id, name, type, location, latitude, longitude, slug")
-        .not("latitude", "is", null)
-        .not("longitude", "is", null)
-        .order("id")
-        .range(i * BATCH, i * BATCH + BATCH - 1),
-    ),
-  );
-  const out: MapOpportunity[] = [];
-  for (const b of batches) {
-    if (b.error) throw b.error;
-    for (const r of b.data ?? []) {
-      out.push({
-        id: r.id,
-        name: r.name,
-        type: r.type,
-        location: r.location,
-        latitude: Number(r.latitude),
-        longitude: Number(r.longitude),
-        slug: r.slug,
-      });
+  const first = await fetchPage(0, true);
+  if (first.error) throw first.error;
+  const rows: PointRow[] = [...((first.data as PointRow[] | null) ?? [])];
+  const pages = Math.max(1, Math.ceil((first.count ?? rows.length) / BATCH));
+  for (let start = 1; start < pages; start += WAVE) {
+    const wave = await Promise.all(
+      Array.from({ length: Math.min(WAVE, pages - start) }, (_, k) => fetchPage(start + k, false)),
+    );
+    for (const b of wave) {
+      if (b.error) throw b.error;
+      rows.push(...((b.data as PointRow[] | null) ?? []));
     }
   }
-  return out;
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    type: r.type,
+    location: r.location,
+    latitude: Number(r.latitude),
+    longitude: Number(r.longitude),
+    slug: r.slug,
+    state_code: r.state_code,
+  }));
 }
 
 const ANY = "any";
@@ -130,8 +142,26 @@ const ImmersiveMap = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<SelectedDetail | null>(null);
 
+  // The map can't render without a valid token (or if Mapbox rejects it). Don't download 26k points for nothing,
+  // and don't leave "Loading sites…" on screen under the fallback message.
+  const [mapDown, setMapDown] = useState(!MAP_AVAILABLE);
+  // Nothing useful is left on a dead map, so send the student to the list with a one-line notice.
+  const navigate = useNavigate();
   useEffect(() => {
+    if (!mapDown) return;
+    trackFeature("map", "unavailable_shown", { source: "map_page", token_present: MAP_AVAILABLE });
+    navigate("/opportunities?notice=map", { replace: true });
+  }, [mapDown, navigate]);
+
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!MAP_AVAILABLE) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     fetchAllPoints()
       .then((p) => !cancelled && setPoints(p))
       .catch((err) => {
@@ -142,7 +172,7 @@ const ImmersiveMap = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -241,7 +271,7 @@ const ImmersiveMap = () => {
     });
   };
   const toggleSave = (id: string) => {
-    if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities")) return;
+    if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities", { saveOpportunityId: id })) return;
     void saved.toggle(id);
   };
 
@@ -321,7 +351,14 @@ const ImmersiveMap = () => {
         </Button>
       </div>
       <p className="text-ui text-muted-foreground" aria-live="polite">
-        {loading ? (
+        {mapDown ? (
+          <>
+            The map is unavailable right now.{" "}
+            <Link to="/opportunities" className="link">
+              Browse the list
+            </Link>
+          </>
+        ) : loading ? (
           "Loading sites…"
         ) : (
           <>
@@ -338,9 +375,9 @@ const ImmersiveMap = () => {
     <div className="space-y-3">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="font-sans text-h4 font-semibold leading-snug text-foreground">{selected.name}</h2>
+          <h2 className="font-sans text-h4 font-semibold leading-snug text-foreground">{displayName(selected.name)}</h2>
           <p className="mt-0.5 text-meta text-muted-foreground">
-            <span className={typeBadgeClass(selected.type)}>{typeLabel(selected.type)}</span> · {selected.location}
+            <span className={typeBadgeClass(selected.type)}>{typeLabel(selected.type)}</span> · {formatLocation(selected.location, selected.state_code)}
             {formatDistance(selectedDistance) && <> · <span className="tabular-nums">{formatDistance(selectedDistance)}</span></>}
           </p>
         </div>
@@ -374,8 +411,15 @@ const ImmersiveMap = () => {
           disabled={saved.pendingIds.has(selected.id)}
           aria-pressed={saved.savedIds.has(selected.id)}
           aria-label={saved.savedIds.has(selected.id) ? "Remove from saved" : "Save"}
+          title={saved.savedIds.has(selected.id) ? "Saved" : "Save"}
         >
-          {saved.savedIds.has(selected.id) ? <BookmarkCheck className="text-primary" strokeWidth={1.75} /> : <Bookmark strokeWidth={1.75} />}
+          {saved.pendingIds.has(selected.id) ? (
+            <Loader2 className="animate-spin" />
+          ) : saved.savedIds.has(selected.id) ? (
+            <BookmarkCheck className="text-primary" strokeWidth={1.75} />
+          ) : (
+            <Bookmark strokeWidth={1.75} />
+          )}
         </Button>
         <Button asChild>
           <Link to={opportunityPath(selected)} state={{ from: "map" }}>
@@ -410,6 +454,7 @@ const ImmersiveMap = () => {
           selectedId={selectedId}
           onSelect={handleSelect}
           center={near}
+          onUnavailable={() => setMapDown(true)}
           fitKey={fitKey}
           padding={{ top: 64, right: 64, bottom: 64, left: 64 }}
         />
@@ -420,7 +465,14 @@ const ImmersiveMap = () => {
         <div className="rounded-lg border border-border bg-surface p-4 shadow-md">
           <h1 className="mb-3 font-sans text-h4 font-semibold">Places on the map</h1>
           {filtersUI}
-          {error && <p className="mt-2 text-ui text-destructive">{error}</p>}
+          {error && (
+            <p className="mt-2 text-ui text-destructive">
+              {error}{" "}
+              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="link">
+                Try again
+              </button>
+            </p>
+          )}
         </div>
         {selectedCard ? (
           <div className="rounded-lg border border-border bg-surface p-4 shadow-md">{selectedCard}</div>
@@ -436,9 +488,9 @@ const ImmersiveMap = () => {
                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-accent"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-ui font-semibold text-foreground">{p.name}</span>
+                      <span className="block truncate text-ui font-semibold text-foreground">{displayName(p.name)}</span>
                       <span className="block truncate text-meta text-muted-foreground">
-                        <span className="text-indigo">{typeLabel(p.type)}</span> · {p.location}
+                        <span className="text-indigo">{typeLabel(p.type)}</span> · {formatLocation(p.location, p.state_code)}
                       </span>
                     </span>
                     <span className="shrink-0 text-meta tabular-nums text-muted-foreground">{formatDistance(p.distance)}</span>
@@ -511,7 +563,7 @@ const ImmersiveMap = () => {
             transition={{ duration: 0.15, ease: EASE_OUT }}
             className="absolute inset-x-0 bottom-0 z-10 rounded-t-lg border-t border-border bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg md:hidden"
             role="dialog"
-            aria-label={selected.name}
+            aria-label={displayName(selected.name)}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border-strong" aria-hidden="true" />
             {selectedCard}

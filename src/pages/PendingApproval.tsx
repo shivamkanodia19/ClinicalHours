@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Clock, XCircle, LogOut } from "lucide-react";
 import { SummaryList } from "@/components/layout/SummaryList";
 import { SEO } from "@/components/SEO";
+import { SUPPORT_EMAIL } from "@/lib/site";
 import { AuthShell, AuthStatusIcon } from "@/components/auth/AuthShell";
 
 export default function PendingApproval() {
@@ -91,8 +92,8 @@ export default function PendingApproval() {
         {isRejected ? (
           <>
             If you think this is a mistake, email{" "}
-            <a href="mailto:support@clinicalhours.org" className="link">
-              support@clinicalhours.org
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="link">
+              {SUPPORT_EMAIL}
             </a>
             .
           </>

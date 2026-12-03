@@ -1,5 +1,6 @@
+import { safeInternalPath } from "@/lib/safeRedirect";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +10,7 @@ import { toast } from "sonner";
 import { logAuthEvent } from "@/lib/auditLogger";
 import { googleFill } from "@/components/profile/profileLogic";
 import {
+  OAUTH_PENDING_KEY,
   trackAuthViewed,
   trackFeature,
   trackGuestModeEntered,
@@ -16,7 +18,7 @@ import {
   trackSignupCompleted,
   trackSignupStarted,
 } from "@/lib/tracking";
-import { setRememberMePreference, getRememberMePreference, useAuth } from "@/hooks/useAuth";
+import { setRememberMePreference, getRememberMePreference, useAuth, IDLE_SIGNOUT_FLAG } from "@/hooks/useAuth";
 import { migrateGuestDataToUser } from "@/lib/guestMigration";
 import { z } from "zod";
 import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
@@ -27,13 +29,13 @@ import { FieldError } from "@/components/auth/PasswordInput";
 import SignInForm from "@/components/auth/SignInForm";
 import SignUpForm from "@/components/auth/SignUpForm";
 import type { AuthField, FieldErrors, HospitalOption } from "@/components/auth/types";
+import { SUPPORT_EMAIL } from "@/lib/site";
+import { useEmailConfigured } from "@/hooks/useEmailConfigured";
+import { RESET_PAUSED_COPY, SIGN_IN_FAILED_COPY, resetOutcome, signupEmailCopy } from "@/lib/email/clientLogic";
+import { sendVerificationEmail } from "@/lib/email/sendVerification";
+import { markSignupTracked, oauthReturnKind, recordSignupContext, wasSignupTracked } from "@/lib/signupContext";
 
 type AuthMode = "signin" | "signup";
-
-/** Set before the Google OAuth redirect so the return trip can tell sign-up from sign-in. */
-const OAUTH_PENDING_KEY = "ch_oauth_pending";
-/** A Google user created this recently is treated as a new sign-up. */
-const NEW_USER_WINDOW_MS = 2 * 60 * 1000;
 
 const emailField = z.string().trim().email({ message: "Enter a valid email address." }).max(255);
 const fieldSchemas: Record<AuthField, z.ZodTypeAny> = {
@@ -93,7 +95,7 @@ const Auth = () => {
   const { enterGuestMode, isGuest } = useAuth();
   // Only allow same-origin relative paths as redirect targets to prevent open redirect.
   const rawRedirect = new URLSearchParams(location.search).get('redirect');
-  const redirectTo = rawRedirect?.startsWith('/') ? rawRedirect : null;
+  const redirectTo = safeInternalPath(rawRedirect);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [email, setEmail] = useState("");
@@ -102,6 +104,26 @@ const Auth = () => {
   const [phone, setPhone] = useState("");
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
+  const [resetPaused, setResetPaused] = useState(false);
+  const emailStatus = useEmailConfigured();
+  // While sending is off, say so up front instead of promising a link.
+  const resetUnavailable = resetPaused || (!emailStatus.isLoading && !emailStatus.configured);
+  // Set by useAuth when it signed the person out after a long time away.
+  const [idleNotice] = useState(() => {
+    try {
+      return sessionStorage.getItem(IDLE_SIGNOUT_FLAG) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (!idleNotice) return;
+    try {
+      sessionStorage.removeItem(IDLE_SIGNOUT_FLAG);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [idleNotice]);
   const [rememberMe, setRememberMe] = useState(() => getRememberMePreference());
   const [showPassword, setShowPassword] = useState(false);
   const [emailOptIn, setEmailOptIn] = useState(false);
@@ -192,19 +214,29 @@ const Auth = () => {
     if (first) document.getElementById(`${prefix}-${first === "fullName" ? "name" : first}`)?.focus();
   };
 
-  const trackOAuthReturn = (user: { id: string; created_at?: string }) => {
-    let pending: string | null = null;
+  const trackOAuthReturn = (user: { id: string; created_at?: string; app_metadata?: Record<string, unknown> }) => {
+    let pending = false;
     try {
-      pending = sessionStorage.getItem(OAUTH_PENDING_KEY);
+      pending = !!sessionStorage.getItem(OAUTH_PENDING_KEY);
       sessionStorage.removeItem(OAUTH_PENDING_KEY);
     } catch {
       /* storage unavailable */
     }
-    if (!pending) return;
-    const created = user.created_at ? Date.parse(user.created_at) : NaN;
-    const isNew = Number.isFinite(created) && Date.now() - created < NEW_USER_WINDOW_MS;
-    if (isNew) trackSignupCompleted("google");
-    else trackLogin(user.id, "google");
+    const providers = Array.isArray(user.app_metadata?.providers) ? (user.app_metadata?.providers as string[]) : [];
+    const kind = oauthReturnKind({
+      pending,
+      createdAtMs: user.created_at ? Date.parse(user.created_at) : NaN,
+      nowMs: Date.now(),
+      isGoogle: user.app_metadata?.provider === "google" || providers.includes("google"),
+      alreadyTracked: wasSignupTracked(user.id),
+    });
+    if (kind === "signup") {
+      trackSignupCompleted("google");
+      markSignupTracked(user.id);
+      void recordSignupContext(user);
+    } else if (kind === "login") {
+      trackLogin(user.id, "google");
+    }
   };
 
   /** After Google sign-in, fill a blank name/avatar from Google's profile. Never blocks or asks anything. */
@@ -260,7 +292,7 @@ const Auth = () => {
         const { data: page } = await supabase
           .from("hospital_pages")
           .select("id")
-          .eq("admin_email", userEmail)
+          .eq("admin_user_id", currentUser?.id ?? "")
           .limit(1)
           .maybeSingle();
         if (page) {
@@ -270,7 +302,7 @@ const Auth = () => {
       }
       const stored = sessionStorage.getItem('postAuthRedirect');
       if (stored) sessionStorage.removeItem('postAuthRedirect');
-      navigate(redirectTo || stored || "/dashboard");
+      navigate(redirectTo || safeInternalPath(stored) || "/dashboard");
       return;
     }
 
@@ -364,29 +396,7 @@ const Auth = () => {
     searchOpportunities();
   }, [debouncedHospitalSearch, isHospitalSignup, selectedOpportunity]);
 
-  // Auto-fill email from hospital_pages when an opportunity is selected
-  useEffect(() => {
-    if (!selectedOpportunity) return;
-
-    const fetchAdminEmail = async () => {
-      try {
-        const { data } = await supabase
-          .from("hospital_pages")
-          .select("admin_email")
-          .eq("hospital_id", selectedOpportunity.id)
-          .single();
-
-        if (data?.admin_email) {
-          setEmail(data.admin_email);
-          setEmailPreFilled(true);
-        }
-      } catch {
-        // No hospital page exists — that's fine
-      }
-    };
-
-    fetchAdminEmail();
-  }, [selectedOpportunity]);
+  // The clinic admin address is no longer prefilled here: it is private (hospital_pages_private) and must not be readable before sign-in.
 
   const handleGoogleSignIn = async () => {
     if (googleLoading) return;
@@ -417,28 +427,6 @@ const Auth = () => {
       console.error("Google sign-in error:", error);
       toast.error("Failed to sign in with Google. Try again in a moment.");
       setGoogleLoading(false);
-    }
-  };
-
-  const sendVerificationEmail = async (userId: string, userEmail: string, userName: string) => {
-    try {
-      const { error } = await supabase.functions.invoke("send-verification-email", {
-        body: {
-          userId,
-          email: userEmail,
-          fullName: userName,
-          origin: window.location.origin,
-        },
-      });
-
-      if (error) {
-        // Error logged silently - user will see toast message
-        return false;
-      }
-      return true;
-    } catch (error) {
-      // Error logged silently - user will see toast message
-      return false;
     }
   };
 
@@ -492,10 +480,22 @@ const Auth = () => {
           profileUpdates.phone = validatedData.phone;
         }
 
-        await supabase
+        const { error: profileError } = await supabase
           .from("profiles")
           .update(profileUpdates)
           .eq("id", data.user.id);
+        if (profileError) console.error("Sign-up profile update failed", profileError);
+
+        // The checkbox is the real "new places" preference too, not only the older profile flag.
+        if (emailOptIn && !isHospitalSignup) {
+          const prefs = supabase as unknown as {
+            from: (t: string) => { upsert: (row: Record<string, unknown>, opts: { onConflict: string }) => PromiseLike<{ error: unknown }> };
+          };
+          const { error: prefError } = await prefs
+            .from("email_preferences")
+            .upsert({ user_id: data.user.id, openings: true }, { onConflict: "user_id" });
+          if (prefError) console.error("Sign-up email preference save failed", prefError);
+        }
 
         if (isHospitalSignup && hospitalName.trim()) {
           try {
@@ -506,13 +506,14 @@ const Auth = () => {
                 name: hospitalName.trim(),
                 address: hospitalAddress.trim() || null,
                 website: hospitalWebsite.trim() || null,
+                submitted_by_user_id: data.user.id,
               })
               .select("id")
               .single();
 
             if (hospitalInsertError || !hospital) {
               console.error("Hospital insert failed:", hospitalInsertError);
-              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+              toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
               return;
             }
 
@@ -531,7 +532,7 @@ const Auth = () => {
 
             if (accountError || !account) {
               console.error("Hospital account insert failed:", accountError);
-              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+              toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
               return;
             }
 
@@ -546,18 +547,14 @@ const Auth = () => {
 
             if (memberError) {
               console.error("Hospital member insert failed:", memberError);
-              toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+              toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
               return;
             }
 
-            // 4) Mark email as verified so hospital users skip verification
-            await supabase
-              .from("profiles")
-              .update({ email_verified: true })
-              .eq("id", data.user.id);
+            // (Hospital sign-ups no longer self-mark email_verified: the column is server-controlled.)
           } catch (hospitalFlowError) {
             console.error("Hospital signup flow failed:", hospitalFlowError);
-            toast.error("Account created but hospital profile failed to save. Email support@clinicalhours.org and we will sort it out.");
+            toast.error(`Account created but hospital profile failed to save. Email ${SUPPORT_EMAIL} and we will sort it out.`);
             return;
           }
         }
@@ -568,6 +565,7 @@ const Auth = () => {
         const convertedFromGuest = isGuest;
         logAuthEvent("signup", { email: validatedData.email });
         trackSignupCompleted(isHospitalSignup ? "hospital" : "email");
+        void recordSignupContext(data.user); // no-op without a session; PageViewTracker retries after the first sign-in
         await migrateGuestDataToUser(userId, { convertedFromGuest });
 
         if (isHospitalSignup) {
@@ -580,13 +578,13 @@ const Auth = () => {
             .update({ dashboard_tutorial_complete: convertedFromGuest })
             .eq("id", userId);
           // Student accounts: send verification email but allow immediate use
-          await sendVerificationEmail(
+          const outcome = await sendVerificationEmail({
             userId,
-            validatedData.email,
-            validatedData.fullName || "User"
-          );
-          toast.success("Account created. Click the link we emailed you within 24 hours to keep it.");
-          const checkEmailUrl = `/check-email?email=${encodeURIComponent(validatedData.email)}&uid=${encodeURIComponent(userId)}&name=${encodeURIComponent(validatedData.fullName || "User")}${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`;
+            email: validatedData.email,
+            fullName: validatedData.fullName || "User",
+          });
+          toast.success(signupEmailCopy(outcome));
+          const checkEmailUrl = `/check-email?email=${encodeURIComponent(validatedData.email)}&uid=${encodeURIComponent(userId)}&name=${encodeURIComponent(validatedData.fullName || "User")}&status=${outcome}${redirectTo ? `&redirect=${encodeURIComponent(redirectTo)}` : ''}`;
           navigate(checkEmailUrl);
         }
       }
@@ -690,7 +688,7 @@ const Auth = () => {
         const errorMsg = error instanceof Error ? error.message.toLowerCase() : "";
 
         if (errorMsg.includes('invalid login credentials') || errorMsg.includes('invalid_credentials')) {
-          setAuthError("Incorrect email or password. Try again or reset your password.");
+          setAuthError(SIGN_IN_FAILED_COPY);
         } else if (errorMsg.includes('rate') || errorMsg.includes('too many')) {
           setAuthError("Too many login attempts. Wait a minute, then try again.");
         } else if (errorMsg.includes('email not confirmed')) {
@@ -725,8 +723,13 @@ const Auth = () => {
         body: { email: emailCheck.data, origin: window.location.origin },
       });
 
-      if (error) throw error;
-      if (data.error) throw new Error(data.error);
+      const failure = error ?? (data?.error ? new Error(data.error) : null);
+      const outcome = resetOutcome(data, failure);
+      if (outcome === "paused") {
+        setResetPaused(true);
+        return;
+      }
+      if (outcome === "failed") throw failure ?? new Error("reset failed");
 
       setResetEmailSent(true);
       toast.success("If an account exists, a password reset email will be sent.");
@@ -784,13 +787,25 @@ const Auth = () => {
           onClick={() => {
             setShowForgotPassword(false);
             setResetEmailSent(false);
+            setResetPaused(false);
             trackAuthViewed({ mode });
           }}
           className="mb-6 inline-flex items-center gap-1.5 rounded-md text-ui text-muted-foreground transition-[color] duration-150 hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden /> Back to sign in
         </button>
-        {resetEmailSent ? (
+        {resetUnavailable ? (
+          <div>
+            <h1 className="font-display text-h2 font-medium text-foreground">Reset by email is paused</h1>
+            <p className="mt-2 text-ui text-muted-foreground">{RESET_PAUSED_COPY}</p>
+            <p className="mt-2 text-ui text-muted-foreground">
+              Or email <a className="link" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+            </p>
+            <Button asChild className="mt-6 w-full">
+              <Link to="/contact">Contact us</Link>
+            </Button>
+          </div>
+        ) : resetEmailSent ? (
           <div>
             <AuthStatusIcon>
               <MailCheck className="h-6 w-6" aria-hidden />
@@ -875,6 +890,11 @@ const Auth = () => {
             ? "Save places you want to call and keep your hours somewhere safer than your notes app."
             : "Your saved places and hours are where you left them."}
         </p>
+        {idleNotice && !isSignup && (
+          <p className="inset-text mt-4 text-ui text-foreground" role="status">
+            You were signed out after a long time away. Your work was saved.
+          </p>
+        )}
       </div>
 
       <Tabs value={mode} onValueChange={(v) => changeMode(v as AuthMode)} className="w-full">

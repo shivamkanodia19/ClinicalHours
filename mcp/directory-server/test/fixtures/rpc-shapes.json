@@ -1,0 +1,225 @@
+{
+ "_comment": "Real responses of the four public RPCs captured from production on 2026-12-02, after the scope/coverage migration 20261212000600 (public directory data, trimmed to 1-2 rows). The contract test feeds these through the MCP server and checks every tool output against its schema, so a change to an RPC's JSON shape that the server cannot map fails CI. To refresh: run the RPC in SQL (select public.mcp_...(...)::text) and paste the result.",
+ "search": {
+  "as_of": "2026-12-02",
+  "total": 2504,
+  "results": [
+   {
+    "city": "Carrollton",
+    "name": "Carrollton Regional Medical Center",
+    "slug": "carrollton-regional-medical-center",
+    "tags": [],
+    "links": {
+     "facility_website": "https://www.crmc.health/",
+     "system_volunteer_page": null
+    },
+    "state": "TX",
+    "min_age": null,
+    "category": "hospital",
+    "application": {
+     "scope": "facility",
+     "stale": false,
+     "source": "facility_website",
+     "status": "opening_soon",
+     "program": "general_volunteer",
+     "evidence": "This program first comes, first served, and applications open on April 1 each year. [ages: 16,18]",
+     "opens_on": "2027-04-01",
+     "apply_url": "https://crmc.health/wp-content/uploads/2025/04/CRMC_Volunteer_Application_2025-1.pdf",
+     "closes_on": null,
+     "checked_on": "2026-12-01",
+     "confidence": "high",
+     "closed_reason": null
+    },
+    "distance_miles": null
+   },
+   {
+    "slug": "bayridge-hospital",
+    "name": "BayRidge Hospital",
+    "category": "hospital",
+    "tags": [],
+    "city": "Lynn",
+    "state": "MA",
+    "distance_miles": null,
+    "application": {
+     "scope": "unverified",
+     "stale": false,
+     "source": "facility_website",
+     "status": "unknown",
+     "program": "general_volunteer",
+     "evidence": null,
+     "opens_on": null,
+     "apply_url": null,
+     "closes_on": null,
+     "checked_on": "2026-12-01",
+     "confidence": null,
+     "closed_reason": null
+    },
+    "min_age": null,
+    "links": {
+     "facility_website": "https://www.beverlyhospital.org/locations--services/locations/bayridge-hospital",
+     "system_volunteer_page": "https://beverlyhospital.org/volunteer"
+    }
+   }
+  ],
+  "next_offset": 25,
+  "suggestions": [],
+  "data_version": "20261202T180017Z",
+  "status_counts": {
+   "closed": 4,
+   "rolling": 11,
+   "unknown": 2486,
+   "accepting": 0,
+   "opening_soon": 3
+  }
+ },
+ "get": {
+  "as_of": "2026-12-02",
+  "opportunity": {
+   "city": "Waco",
+   "name": "Ascension Providence",
+   "slug": "ascension-providence",
+   "tags": [],
+   "links": {
+    "facility_website": "https://healthcare.ascension.org/en/locations/texas/txwac/waco-ascension-providence",
+    "system_volunteer_page": null
+   },
+   "phone": "+1 254 751 4000",
+   "state": "TX",
+   "min_age": null,
+   "category": "hospital",
+   "programs": [
+    {
+     "scope": "unverified",
+     "source": "facility_website",
+     "status": "unknown",
+     "program": "general_volunteer",
+     "evidence": null,
+     "opens_on": null,
+     "apply_url": null,
+     "closes_on": null,
+     "checked_on": "2026-12-01",
+     "confidence": null,
+     "source_url": "https://healthcare.ascension.org/volunteer/kswic-manhattan-ks-ascension-via-christi-hospital-volunteer/volunteer-application"
+    },
+    {
+     "scope": "unverified",
+     "source": "facility_website",
+     "status": "unknown",
+     "program": "student_volunteer",
+     "evidence": null,
+     "opens_on": null,
+     "apply_url": null,
+     "closes_on": null,
+     "checked_on": "2026-12-01",
+     "confidence": null,
+     "source_url": "https://healthcare.ascension.org/volunteer/wiapa-chilton-wi-ascension-calumet-hospital-volunteer/student-program"
+    }
+   ],
+   "application": {
+    "scope": "unverified",
+    "stale": false,
+    "source": "facility_website",
+    "status": "unknown",
+    "program": "general_volunteer",
+    "evidence": null,
+    "opens_on": null,
+    "apply_url": null,
+    "closes_on": null,
+    "checked_on": "2026-12-01",
+    "confidence": null,
+    "closed_reason": null
+   },
+   "requirements": null,
+   "distance_miles": null,
+   "status_history": []
+  },
+  "data_version": "20261202T180331Z"
+ },
+ "upcoming": {
+  "as_of": "2026-12-02",
+  "total": 4,
+  "results": [
+   {
+    "city": "State College",
+    "name": "Mount Nittany Medical Center",
+    "slug": "mount-nittany-medical-center",
+    "tags": [],
+    "links": {
+     "facility_website": "http://www.mountnittany.org",
+     "system_volunteer_page": null
+    },
+    "state": "PA",
+    "min_age": null,
+    "category": "hospital",
+    "application": {
+     "scope": "facility",
+     "stale": false,
+     "source": "facility_website",
+     "status": "opening_soon",
+     "program": "student_volunteer",
+     "evidence": "Summer semester applications will be accepted from January 1st through February 15th.",
+     "opens_on": "2027-01-01",
+     "apply_url": null,
+     "closes_on": null,
+     "checked_on": "2026-12-01",
+     "confidence": "high",
+     "closed_reason": null
+    },
+    "distance_miles": null
+   },
+   {
+    "city": "Germantown",
+    "name": "Holy Cross Germantown Hospital",
+    "slug": "holy-cross-germantown-hospital",
+    "tags": [],
+    "links": {
+     "facility_website": "https://www.holycrosshealth.org/hcgh",
+     "system_volunteer_page": null
+    },
+    "state": "MD",
+    "min_age": null,
+    "category": "hospital",
+    "application": {
+     "scope": "facility",
+     "stale": false,
+     "source": "facility_website",
+     "status": "opening_soon",
+     "program": "student_volunteer",
+     "evidence": "Applications for High School Summer 2027 applications will open January 4, 2027 at 3:30 p.m.",
+     "opens_on": "2027-01-04",
+     "apply_url": null,
+     "closes_on": null,
+     "checked_on": "2026-12-01",
+     "confidence": "high",
+     "closed_reason": null
+    },
+    "distance_miles": null
+   }
+  ],
+  "next_offset": 2,
+  "data_version": "20261202T180017Z"
+ },
+ "stats": {
+  "scope": "US",
+  "by_status": {
+   "closed": 43,
+   "rolling": 183,
+   "unknown": 25774,
+   "accepting": 9,
+   "opening_soon": 16
+  },
+  "data_as_of": "2026-12-02",
+  "facilities": 26025,
+  "by_category": {
+   "other": 151,
+   "clinic": 318,
+   "hospice": 6445,
+   "hospital": 8582,
+   "free_clinic": 1,
+   "community_health_center": 10528
+  },
+  "data_version": "20261202T180017Z",
+  "status_method": "Automated checks of facility websites, plus partner-reported positions.",
+  "checked_last_30_days_pct": 19.3
+ }
+}

@@ -2,6 +2,10 @@ import type { DriveStep } from "driver.js";
 
 export interface TourStepOptions {
   isMobile: boolean;
+  /** Touch device (coarse pointer): no keyboard shortcut hints even on a wide screen such as a tablet. */
+  isTouch?: boolean;
+  /** Application service named in the log step (applicationSystem(path).name). Defaults to AMCAS. */
+  applicationName?: string;
 }
 
 interface StepDef {
@@ -18,12 +22,12 @@ export function isElementVisible(el: Element): boolean {
   return h.offsetParent !== null || el.getClientRects().length > 0;
 }
 
-function definitions({ isMobile }: TourStepOptions): StepDef[] {
+function definitions({ isMobile, isTouch = false, applicationName = "AMCAS" }: TourStepOptions): StepDef[] {
   return [
     {
       selectors: [],
       title: "Welcome to ClinicalHours",
-      description: "This takes 30 seconds. We will show you the four things you will use most.",
+      description: "This takes 30 seconds: five quick stops on what you will use most. You can skip any time.",
     },
     {
       selectors: isMobile ? ['[data-tour="tab-explore"]', '[aria-label="Open menu"]'] : ['[data-tour="nav-explore"]'],
@@ -34,7 +38,7 @@ function definitions({ isMobile }: TourStepOptions): StepDef[] {
     {
       selectors: ['[data-tour="nav-search"]'],
       title: "Search from anywhere",
-      description: isMobile
+      description: isMobile || isTouch
         ? "Tap here to jump to any hospital, city or page."
         : "Press Ctrl K or Cmd K, or click here, to jump to any hospital, city or page.",
       side: "bottom",
@@ -42,7 +46,7 @@ function definitions({ isMobile }: TourStepOptions): StepDef[] {
     {
       selectors: isMobile ? ['[data-tour="tab-tracker"]'] : ['[data-tour="nav-hours"]'],
       title: "Log each shift when you do it",
-      description: "Hours, journal and tracker keep your experiences in one place, so AMCAS is easy later.",
+      description: `Hours, journal and tracker keep your experiences in one place, so ${applicationName} is easy later.`,
       side: isMobile ? "top" : "bottom",
     },
     {

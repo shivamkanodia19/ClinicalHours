@@ -10,13 +10,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { APPLICATION_COSTS } from "@/lib/premium";
+import { FAP_AMCAS_CAP, TRANSCRIPT_FEE, defaultCostInputs, estimateCosts, hasMedProgram, type CostInputs } from "@/lib/costEstimate";
+import { usePath } from "@/components/profile/usePath";
 import { absoluteUrl } from "@/lib/site";
 import { trackToolUsed } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 
 const TOOL = getTool("costs")!;
-const TRANSCRIPT_FEE = 15;
-const FAP_AMCAS_CAP = 1068;
 
 const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 const clampInt = (v: string, min: number, max: number) => {
@@ -25,18 +25,8 @@ const clampInt = (v: string, min: number, max: number) => {
   return Math.min(max, Math.max(min, n));
 };
 
-// Total for the calculator's default inputs (used in the FAQ copy so it never drifts from the math).
-const DEFAULT_TOTAL =
-  APPLICATION_COSTS.amcas_first +
-  19 * APPLICATION_COSTS.amcas_additional +
-  20 * APPLICATION_COSTS.secondary_avg +
-  APPLICATION_COSTS.mcat +
-  APPLICATION_COSTS.casper_base +
-  3 * APPLICATION_COSTS.casper_additional +
-  APPLICATION_COSTS.preview +
-  APPLICATION_COSTS.msar +
-  8 * 500 +
-  2 * TRANSCRIPT_FEE;
+// Total for the MD default inputs (used in the FAQ copy so it never drifts from the math).
+const DEFAULT_TOTAL = estimateCosts(defaultCostInputs(null)).total;
 
 const FAQ: Array<{ q: string; a: string }> = [
   {
@@ -145,43 +135,20 @@ function CostRow({ label, amount, tone }: { label: string; amount: number; tone?
 }
 
 const CostSimulator = () => {
-  const [mdSchools, setMdSchools] = useState(20);
-  const [doSchools, setDoSchools] = useState(0);
-  const [txSchools, setTxSchools] = useState(0);
-  const [secondaryAvg, setSecondaryAvg] = useState<number>(APPLICATION_COSTS.secondary_avg);
-  const [interviews, setInterviews] = useState(8);
-  const [interviewCost, setInterviewCost] = useState(500);
-  const [takingMCAT, setTakingMCAT] = useState(true);
-  const [takingCASPer, setTakingCASPer] = useState(true);
-  const [casperPrograms, setCasperPrograms] = useState(10);
-  const [msar, setMsar] = useState(true);
-  const [transcripts, setTranscripts] = useState(2);
-  const [feeAssistance, setFeeAssistance] = useState(false);
-
-  const costs = useMemo(() => {
-    const amcas = mdSchools > 0 ? APPLICATION_COSTS.amcas_first + Math.max(0, mdSchools - 1) * APPLICATION_COSTS.amcas_additional : 0;
-    const aacomas = doSchools > 0 ? APPLICATION_COSTS.aacomas_first + Math.max(0, doSchools - 1) * APPLICATION_COSTS.aacomas_additional : 0;
-    const tmdsas = txSchools > 0 ? APPLICATION_COSTS.tmdsas_flat : 0;
-    const secondaries = (mdSchools + doSchools) * secondaryAvg;
-    const mcat = takingMCAT ? APPLICATION_COSTS.mcat : 0;
-    const casper = takingCASPer
-      ? APPLICATION_COSTS.casper_base +
-        Math.max(0, casperPrograms - APPLICATION_COSTS.casper_free_programs) * APPLICATION_COSTS.casper_additional
-      : 0;
-    const preview = APPLICATION_COSTS.preview;
-    const msarCost = msar ? APPLICATION_COSTS.msar : 0;
-    const interviewTotal = interviews * interviewCost;
-    const transcriptTotal = transcripts * TRANSCRIPT_FEE;
-
-    let total = amcas + aacomas + tmdsas + secondaries + mcat + casper + preview + msarCost + interviewTotal + transcriptTotal;
-    let feeAssistanceSavings = 0;
-    if (feeAssistance) {
-      feeAssistanceSavings = Math.min(amcas, FAP_AMCAS_CAP) + (takingMCAT ? APPLICATION_COSTS.mcat : 0);
-      total -= feeAssistanceSavings;
-    }
-    const applying = amcas + aacomas + tmdsas + secondaries;
-    return { amcas, aacomas, tmdsas, secondaries, mcat, casper, preview, msarCost, interviewTotal, transcriptTotal, feeAssistanceSavings, total, applying };
-  }, [mdSchools, doSchools, txSchools, secondaryAvg, interviews, interviewCost, takingMCAT, takingCASPer, casperPrograms, msar, transcripts, feeAssistance]);
+  const path = usePath();
+  const [inputs, setInputs] = useState<CostInputs>(() => defaultCostInputs(path));
+  // The profile loads after first paint: follow the path until the visitor has changed something themselves.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!touched.current) setInputs(defaultCostInputs(path));
+  }, [path]);
+  const set = (patch: Partial<CostInputs>) => {
+    touched.current = true;
+    setInputs((cur) => ({ ...cur, ...patch }));
+  };
+  const { md: mdSchools, do: doSchools, tx: txSchools, pa: paSchools, dental: dentalSchools, secondaryAvg, interviews, interviewCost, mcat: takingMCAT, casper: takingCASPer, casperPrograms, msar, transcripts, fap: feeAssistance } = inputs;
+  const med = hasMedProgram(inputs);
+  const costs = useMemo(() => estimateCosts(inputs), [inputs]);
 
   // tool_used once, after the visitor has actually changed an input and paused.
   const firstRender = useRef(true);
@@ -192,6 +159,7 @@ const CostSimulator = () => {
       return;
     }
     if (tracked.current) return;
+    if (!touched.current) return; // a path default loading in is not the visitor using the tool
     const t = setTimeout(() => {
       tracked.current = true;
       trackToolUsed("costs", "estimate", { md: mdSchools, do: doSchools, tx: txSchools, fap: feeAssistance });
@@ -199,7 +167,7 @@ const CostSimulator = () => {
     return () => clearTimeout(t);
   }, [costs, mdSchools, doSchools, txSchools, feeAssistance]);
 
-  const schoolCount = mdSchools + doSchools + (txSchools > 0 ? txSchools : 0);
+  const schoolCount = mdSchools + doSchools + txSchools + paSchools + dentalSchools;
 
   const jsonLd = [
     {
@@ -228,9 +196,9 @@ const CostSimulator = () => {
       width="narrow"
       description="Put in how many schools you're applying to and get an itemized estimate for primaries, secondaries, tests and interviews, with or without AAMC Fee Assistance."
       seo={{
-        title: "Medical school application cost calculator (AMCAS, AACOMAS, TMDSAS)",
+        title: "Health professions application cost calculator (AMCAS, AACOMAS, TMDSAS, CASPA, AADSAS)",
         description:
-          "Free calculator for the full cost of applying to medical school: AMCAS, AACOMAS and TMDSAS fees, secondaries, MCAT, CASPer, interviews and AAMC Fee Assistance savings.",
+          "Free calculator for the full cost of applying to medical school: AMCAS, AACOMAS, TMDSAS, CASPA and AADSAS fees, secondaries, MCAT, CASPer, interviews and AAMC Fee Assistance savings.",
         path: "/costs",
         jsonLd,
       }}
@@ -239,51 +207,74 @@ const CostSimulator = () => {
         <div className="space-y-6 lg:col-span-3">
           <ToolPanel title="Schools" description="How many programs you plan to apply to.">
             <div className="grid gap-4 sm:grid-cols-3">
-              <NumberField id="md" label="MD (AMCAS)" value={mdSchools} onChange={setMdSchools} max={60} />
-              <NumberField id="do" label="DO (AACOMAS)" value={doSchools} onChange={setDoSchools} max={40} />
-              <NumberField id="tx" label="Texas (TMDSAS)" value={txSchools} onChange={setTxSchools} max={15} />
+              <NumberField id="md" label="MD (AMCAS)" value={mdSchools} onChange={(n) => set({ md: n })} max={60} />
+              <NumberField id="do" label="DO (AACOMAS)" value={doSchools} onChange={(n) => set({ do: n })} max={40} />
+              <NumberField id="tx" label="Texas (TMDSAS)" value={txSchools} onChange={(n) => set({ tx: n })} max={15} />
+              <NumberField id="pa" label="PA (CASPA)" value={paSchools} onChange={(n) => set({ pa: n })} max={40} />
+              <NumberField id="dental" label="Dental (AADSAS)" value={dentalSchools} onChange={(n) => set({ dental: n })} max={40} />
             </div>
+            {path === "high_school" && (
+              <p className="mt-3 text-meta text-muted-foreground">
+                This is for application year. Nothing here applies until you apply to programs, so it starts at zero.
+              </p>
+            )}
+            {path === "pre_nursing" && (
+              <p className="mt-3 text-meta text-muted-foreground">
+                Nursing application fees vary by school and are not modeled here. Add transcripts and interviews below.
+              </p>
+            )}
+            <p className="mt-3 text-meta text-muted-foreground">
+              CASPA {usd(APPLICATION_COSTS.caspa_first)} first program, {usd(APPLICATION_COSTS.caspa_additional)} each additional. AADSAS{" "}
+              {usd(APPLICATION_COSTS.aadsas_first)} first, {usd(APPLICATION_COSTS.aadsas_additional)} each additional. Fees as of the 2026-27 cycle, from
+              the official CASPA and ADEA AADSAS help pages. Programs can add supplemental fees, which are not included.
+            </p>
           </ToolPanel>
 
           <ToolPanel title="Tests and resources">
             <div className="divide-y divide-border">
-              <ToggleRow id="mcat" label="MCAT registration" hint={usd(APPLICATION_COSTS.mcat)} checked={takingMCAT} onChange={setTakingMCAT} />
+              {med && <ToggleRow id="mcat" label="MCAT registration" hint={usd(APPLICATION_COSTS.mcat)} checked={takingMCAT} onChange={(v) => set({ mcat: v })} />}
               <ToggleRow
                 id="casper"
                 label="CASPer"
                 hint={`${usd(APPLICATION_COSTS.casper_base)} + ${usd(APPLICATION_COSTS.casper_additional)} per program after ${APPLICATION_COSTS.casper_free_programs}`}
                 checked={takingCASPer}
-                onChange={setTakingCASPer}
+                onChange={(v) => set({ casper: v })}
               >
                 <div className="mt-3 max-w-[10rem]">
-                  <NumberField id="casper-programs" label="CASPer programs" value={casperPrograms} onChange={setCasperPrograms} min={1} max={40} />
+                  <NumberField id="casper-programs" label="CASPer programs" value={casperPrograms} onChange={(n) => set({ casperPrograms: n })} min={1} max={40} />
                 </div>
               </ToggleRow>
-              <ToggleRow id="msar" label="MSAR subscription" hint={usd(APPLICATION_COSTS.msar)} checked={msar} onChange={setMsar} />
+              {med && <ToggleRow id="msar" label="MSAR subscription" hint={usd(APPLICATION_COSTS.msar)} checked={msar} onChange={(v) => set({ msar: v })} />}
             </div>
-            <p className="mt-3 text-meta text-muted-foreground">PREview ({usd(APPLICATION_COSTS.preview)}) is always included.</p>
+            <p className="mt-3 text-meta text-muted-foreground">
+              {med
+                ? `PREview (${usd(APPLICATION_COSTS.preview)}) is included with MD, DO and Texas applications.`
+                : "MCAT, MSAR and PREview show up when you add MD, DO or Texas schools."}
+            </p>
           </ToolPanel>
 
           <ToolPanel title="Secondaries, interviews and transcripts">
             <div className="grid gap-4 sm:grid-cols-2">
-              <NumberField
-                id="secondary"
-                label="Average secondary fee ($)"
-                value={secondaryAvg}
-                onChange={setSecondaryAvg}
-                max={300}
-                hint={`Typically ${usd(APPLICATION_COSTS.secondary_min)}–${usd(APPLICATION_COSTS.secondary_max)}`}
-              />
-              <NumberField id="interviews" label="Expected interviews" value={interviews} onChange={setInterviews} max={40} />
+              {mdSchools + doSchools > 0 && (
+                <NumberField
+                  id="secondary"
+                  label="Average secondary fee ($)"
+                  value={secondaryAvg}
+                  onChange={(n) => set({ secondaryAvg: n })}
+                  max={300}
+                  hint={`Typically ${usd(APPLICATION_COSTS.secondary_min)}–${usd(APPLICATION_COSTS.secondary_max)}`}
+                />
+              )}
+              <NumberField id="interviews" label="Expected interviews" value={interviews} onChange={(n) => set({ interviews: n })} max={40} />
               <NumberField
                 id="interview-cost"
                 label="Average cost per interview ($)"
                 value={interviewCost}
-                onChange={setInterviewCost}
+                onChange={(n) => set({ interviewCost: n })}
                 max={3000}
                 hint="Use $0 for virtual interviews"
               />
-              <NumberField id="transcripts" label="Transcript orders" value={transcripts} onChange={setTranscripts} max={10} hint={`${usd(TRANSCRIPT_FEE)} each`} />
+              <NumberField id="transcripts" label="Transcript orders" value={transcripts} onChange={(n) => set({ transcripts: n })} max={10} hint={`${usd(TRANSCRIPT_FEE)} each`} />
             </div>
           </ToolPanel>
 
@@ -294,7 +285,7 @@ const CostSimulator = () => {
             )}
           >
             <div className="flex items-center gap-4">
-              <Switch id="fap" checked={feeAssistance} onCheckedChange={setFeeAssistance} />
+              <Switch id="fap" checked={feeAssistance} onCheckedChange={(v) => set({ fap: v })} />
               <label htmlFor="fap" className="min-w-0 cursor-pointer">
                 <span className="block text-ui font-medium text-foreground">AAMC Fee Assistance Program (FAP)</span>
                 <span className="block text-meta text-muted-foreground">
@@ -320,10 +311,12 @@ const CostSimulator = () => {
                 {costs.amcas > 0 && <CostRow label={`AMCAS (${mdSchools} school${mdSchools === 1 ? "" : "s"})`} amount={costs.amcas} />}
                 {costs.aacomas > 0 && <CostRow label={`AACOMAS (${doSchools} school${doSchools === 1 ? "" : "s"})`} amount={costs.aacomas} />}
                 {costs.tmdsas > 0 && <CostRow label="TMDSAS" amount={costs.tmdsas} />}
+                {costs.caspa > 0 && <CostRow label={`CASPA (${paSchools} program${paSchools === 1 ? "" : "s"})`} amount={costs.caspa} />}
+                {costs.aadsas > 0 && <CostRow label={`AADSAS (${dentalSchools} school${dentalSchools === 1 ? "" : "s"})`} amount={costs.aadsas} />}
                 {costs.secondaries > 0 && <CostRow label={`Secondaries (${mdSchools + doSchools} × ${usd(secondaryAvg)})`} amount={costs.secondaries} />}
                 {costs.mcat > 0 && <CostRow label="MCAT" amount={costs.mcat} />}
                 {costs.casper > 0 && <CostRow label="CASPer" amount={costs.casper} />}
-                <CostRow label="PREview" amount={costs.preview} />
+                {costs.preview > 0 && <CostRow label="PREview" amount={costs.preview} />}
                 {costs.msarCost > 0 && <CostRow label="MSAR" amount={costs.msarCost} />}
                 {costs.interviewTotal > 0 && <CostRow label={`Interviews (${interviews} × ${usd(interviewCost)})`} amount={costs.interviewTotal} />}
                 {costs.transcriptTotal > 0 && <CostRow label="Transcripts" amount={costs.transcriptTotal} />}
@@ -372,7 +365,7 @@ const CostSimulator = () => {
       <Section spacing="sm" divider aria-labelledby="more-tools">
         <SectionHeading id="more-tools" as="h3" title="More tools" />
         <RowList aria-labelledby="more-tools">
-          {TOOLS.filter((t) => ["hours", "opportunities", "amcas"].includes(t.id)).map((t) => (
+          {TOOLS.filter((t) => (med || path === null || path === "pre_med" || path === "other" ? ["hours", "opportunities", "amcas"] : ["hours", "opportunities"]).includes(t.id)).map((t) => (
             <Row
               key={t.id}
               to={t.href}

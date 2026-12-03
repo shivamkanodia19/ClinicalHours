@@ -1,14 +1,28 @@
-import { useEffect, useId, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { cn } from "@/lib/utils";
+import { trackFeature } from "@/lib/tracking";
+import { CARE_LEVELS, normalizeCareLevel, type CareLevel } from "@/lib/path";
+import { matchSavedPlace, normalizeOrgName } from "@/lib/hoursMatching";
+import { MAX_SESSION_HOURS, validateSessionDate, validateSessionHours } from "@/lib/hourLogValidation";
 
 export interface HourLogValues {
   activity_type: string;
@@ -20,6 +34,8 @@ export interface HourLogValues {
   supervisor_name: string;
   department: string;
   notes: string;
+  /** Pre-PA only: patient care vs healthcare experience. "" = untagged. */
+  care_level: CareLevel | "";
 }
 
 interface LogHoursDialogProps {
@@ -27,68 +43,123 @@ interface LogHoursDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Present when editing an entry. */
   initial?: Partial<HourLogValues> | null;
+  /** Starting values for a NEW session (e.g. "Log hours here", "Duplicate last shift"). Ignored when `initial` is set. */
+  prefill?: Partial<HourLogValues> | null;
+  /** One line shown under the form for a new session started from a prefill ("Copied from your last shift..."). */
+  prefillNote?: string | null;
   trackedOpportunities?: Array<{ id: string; name: string }>;
+  /** Names of the student's own tracker clinics: suggested like saved places (they match hours by name). */
+  extraPlaceNames?: string[];
+  /** Heading for the suggestion chips: "Saved places", or "Recent places" when they all come from past entries. */
+  suggestionLabel?: string;
+  /** Id of the session being edited (or null for a new one). The form re-seeds only when it opens or this changes. */
+  editingId?: string | null;
+  /** Changes when the open form must be refilled from `initial` (the newest saved row after "Reload"). */
+  reseedKey?: number;
   canReflect?: boolean;
   /** Department is only stored for local (browser) logs. */
   showDepartment?: boolean;
+  /** Pre-PA students tag each session PCE or HCE. */
+  showCareLevel?: boolean;
   onSubmit: (values: HourLogValues, addReflection: boolean) => Promise<boolean> | boolean;
+  /** When set, a small "Have many to add? Import instead" link shows under the form for a new session. */
+  onImportInstead?: () => void;
 }
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
-const CUSTOM = "__custom__";
 
 export function LogHoursDialog({
   open,
   onOpenChange,
   initial,
+  prefill,
+  prefillNote,
   trackedOpportunities = [],
+  extraPlaceNames = [],
+  suggestionLabel = "Saved places",
+  editingId = null,
+  reseedKey = 0,
   canReflect,
   showDepartment,
+  showCareLevel,
   onSubmit,
+  onImportInstead,
 }: LogHoursDialogProps) {
   const uid = useId();
   const editing = !!initial;
   const [type, setType] = useState("clinical_volunteering");
-  const [oppId, setOppId] = useState<string>(CUSTOM);
   const [org, setOrg] = useState("");
+  /** An entry already linked to a place that is no longer saved keeps its link while the name is unchanged. */
+  const linked = useRef<{ id: string; name: string } | null>(null);
   const [date, setDate] = useState(today());
-  const [hours, setHours] = useState("2");
+  const [hours, setHours] = useState("");
   const [supervisor, setSupervisor] = useState("");
   const [department, setDepartment] = useState("");
   const [notes, setNotes] = useState("");
+  const [careLevel, setCareLevel] = useState<CareLevel | "">("");
   const [addReflection, setAddReflection] = useState(false);
   const [touched, setTouched] = useState(false);
+  /** Fields the user has left; their errors show before Save is pressed. */
+  const [blurred, setBlurred] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** The form as it was seeded, to tell whether the student has typed anything since. */
+  const seedSig = useRef("");
+  const sig = (v: unknown[]) => JSON.stringify(v);
+  const currentSig = sig([type, org, date, hours, supervisor, department, notes, careLevel, addReflection]);
+  const dirty = open && currentSig !== seedSig.current;
 
   // Reset the form each time the dialog opens.
   useEffect(() => {
     if (!open) return;
-    setType(initial?.activity_type || "clinical_volunteering");
-    setOppId(initial?.opportunity_id || (initial ? CUSTOM : trackedOpportunities[0]?.id ?? CUSTOM));
-    setOrg(initial?.organization ?? "");
-    setDate(initial?.session_date || today());
-    setHours(initial?.hours != null ? String(initial.hours) : "2");
+    const seed = initial ?? prefill ?? null;
+    const seedType = seed?.activity_type || "clinical_volunteering";
+    setType(seedType);
+    const seededName = seed?.opportunity_id ? trackedOpportunities.find((t) => t.id === seed.opportunity_id)?.name : undefined;
+    const name = seed?.organization || seededName || "";
+    setOrg(name);
+    linked.current = seed?.opportunity_id && name ? { id: seed.opportunity_id, name } : null;
+    const seedDate = initial?.session_date || today();
+    setDate(seedDate);
+    // No default: a quick Save must not record an unintended 2-hour shift.
+    const seedHours = seed?.hours != null ? String(seed.hours) : "";
+    setHours(seedHours);
     setSupervisor(initial?.supervisor_name ?? "");
     setDepartment(initial?.department ?? "");
     setNotes(initial?.notes ?? "");
+    const seedCare = normalizeCareLevel(seed?.care_level) ?? "";
+    setCareLevel(seedCare);
     setAddReflection(false);
+    seedSig.current = sig([seedType, name, seedDate, seedHours, initial?.supervisor_name ?? "", initial?.department ?? "", initial?.notes ?? "", seedCare, false]);
+    setConfirmDiscard(false);
     setTouched(false);
+    setBlurred({});
     setSaving(false);
+    // Re-seed only when the dialog opens or a different session is being edited. `initial` gets a new identity
+    // whenever the care-level map refreshes (focus refetch), which used to wipe what the student was typing.
     // trackedOpportunities intentionally read only on open
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial]);
+  }, [open, editingId, prefill, reseedKey]);
 
+  /** Close from Esc, outside tap, X or Cancel: ask first when there is something typed to lose. */
+  const requestClose = (next: boolean) => {
+    if (!next && dirty && !saving) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onOpenChange(next);
+  };
+
+  // Saved places first, then the student's own tracker clinics (names only; hours match them by name).
+  const suggestionNames = [
+    ...trackedOpportunities.map((t) => t.name),
+    ...extraPlaceNames.filter((n) => !trackedOpportunities.some((t) => normalizeOrgName(t.name) === normalizeOrgName(n))),
+  ];
   const hoursNum = parseFloat(hours);
-  const custom = oppId === CUSTOM;
   const errors = {
-    org: custom && !org.trim() ? "Add the organization name." : "",
-    hours:
-      !Number.isFinite(hoursNum) || hoursNum <= 0
-        ? "Enter hours greater than 0."
-        : hoursNum > 24
-          ? "A single session can't be more than 24 hours."
-          : "",
-    date: !date ? "Pick a date." : date > today() ? "Sessions can't be in the future." : "",
+    org: !org.trim() ? "Add the organization name." : "",
+    hours: validateSessionHours(hours),
+    date: validateSessionDate(date, today()),
   };
   const valid = !errors.org && !errors.hours && !errors.date;
 
@@ -97,17 +168,20 @@ export function LogHoursDialog({
     setTouched(true);
     if (!valid || saving) return;
     setSaving(true);
-    const trackedName = trackedOpportunities.find((t) => t.id === oppId)?.name ?? "";
+    // Link by id when the name is a saved place (picked or typed); anything else stays free text.
+    const keptLink = linked.current && normalizeOrgName(linked.current.name) === normalizeOrgName(org) ? linked.current.id : "";
+    const match = matchSavedPlace(org, trackedOpportunities);
     const ok = await onSubmit(
       {
         activity_type: type,
-        organization: custom ? org.trim() : trackedName,
-        opportunity_id: custom ? "" : oppId,
+        organization: org.trim(),
+        opportunity_id: match?.id ?? keptLink,
         session_date: date,
         hours: Math.round(hoursNum * 100) / 100,
         supervisor_name: supervisor.trim(),
         department: department.trim(),
         notes: notes.trim(),
+        care_level: showCareLevel ? careLevel : "",
       },
       addReflection,
     );
@@ -115,15 +189,19 @@ export function LogHoursDialog({
     if (ok) onOpenChange(false);
   };
 
-  const fieldError = (msg: string, id: string) =>
-    touched && msg ? (
+  const blur = (field: string) => setBlurred((b) => (b[field] ? b : { ...b, [field]: true }));
+  const show = (field: "org" | "hours" | "date") => (touched || !!blurred[field]) && !!errors[field];
+
+  const fieldError = (field: "org" | "hours" | "date", id: string) =>
+    show(field) ? (
       <p id={id} className="mt-1.5 text-xs text-destructive" role="alert">
-        {msg}
+        {errors[field]}
       </p>
     ) : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+    <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{editing ? "Edit session" : "Log hours"}</DialogTitle>
@@ -149,56 +227,87 @@ export function LogHoursDialog({
                 </SelectContent>
               </Select>
             </div>
-            {trackedOpportunities.length > 0 ? (
-              <div>
-                <Label htmlFor={`${uid}-opp`}>Where</Label>
-                <Select value={oppId} onValueChange={setOppId}>
-                  <SelectTrigger id={`${uid}-opp`} className="mt-1.5">
-                    <SelectValue placeholder="Choose a saved opportunity" />
+            <details className="text-meta text-muted-foreground sm:col-span-2 [&_summary]:cursor-pointer [&_summary]:font-medium [&_summary]:text-foreground">
+              <summary>What counts as clinical hours?</summary>
+              <p className="mt-1">
+                Patient-facing volunteering, scribing, EMT, CNA and medical assistant work count as clinical. Shadowing is tracked
+                separately. Volunteering with no patient contact is non-clinical.
+              </p>
+            </details>
+            {showCareLevel && (
+              <div className="sm:col-span-2">
+                <Label htmlFor={`${uid}-care`}>
+                  Experience type <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Select value={careLevel || "none"} onValueChange={(v) => setCareLevel(v === "none" ? "" : (v as CareLevel))}>
+                  <SelectTrigger id={`${uid}-care`} className="mt-1.5">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {trackedOpportunities.map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {t.name}
+                    <SelectItem value="none">Not tagged</SelectItem>
+                    {CARE_LEVELS.map((c) => (
+                      <SelectItem key={c.key} value={c.key}>
+                        {c.label}
                       </SelectItem>
                     ))}
-                    <SelectItem value={CUSTOM}>Somewhere else…</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-            ) : null}
-            {custom && (
-              <div className={cn(trackedOpportunities.length > 0 && "sm:col-span-2")}>
-                <Label htmlFor={`${uid}-org`}>Organization</Label>
-                <Input
-                  id={`${uid}-org`}
-                  className="mt-1.5"
-                  placeholder="e.g. Houston Methodist"
-                  value={org}
-                  maxLength={150}
-                  onChange={(e) => setOrg(e.target.value)}
-                  aria-invalid={touched && !!errors.org}
-                  aria-describedby={errors.org ? `${uid}-org-err` : undefined}
-                />
-                {fieldError(errors.org, `${uid}-org-err`)}
+                <p className="mt-1.5 text-xs text-muted-foreground">PCE is hands-on care (EMT, CNA, MA). HCE is scribing, shadowing and similar.</p>
               </div>
             )}
+            <div className="sm:col-span-2">
+              <Label htmlFor={`${uid}-org`}>Organization</Label>
+              <Input
+                id={`${uid}-org`}
+                className="mt-1.5 pr-9"
+                placeholder={suggestionNames.length > 0 ? "Pick a saved place or type a name" : "e.g. Houston Methodist"}
+                value={org}
+                maxLength={150}
+                list={suggestionNames.length > 0 ? `${uid}-places` : undefined}
+                autoComplete="off"
+                onChange={(e) => setOrg(e.target.value)}
+                onBlur={() => blur("org")}
+                aria-invalid={show("org")}
+                aria-describedby={show("org") ? `${uid}-org-err` : undefined}
+              />
+              {suggestionNames.length > 0 && (
+                <datalist id={`${uid}-places`}>
+                  {suggestionNames.map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
+              )}
+              {fieldError("org", `${uid}-org-err`)}
+              {suggestionNames.length > 0 && !org.trim() && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={suggestionLabel}>
+                  <span className="text-meta text-muted-foreground">{suggestionLabel}:</span>
+                  {suggestionNames.slice(0, 4).map((n) => (
+                    <Button key={n} type="button" variant="outline" size="sm" className="h-7 max-w-full truncate px-2.5 text-meta" onClick={() => setOrg(n)}>
+                      {n}
+                    </Button>
+                  ))}
+                </div>
+              )}
+              {matchSavedPlace(org, trackedOpportunities) && (
+                <p className="mt-1.5 text-xs text-muted-foreground">Counts toward this place on your tracker.</p>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label htmlFor={`${uid}-date`}>Date</Label>
-              <Input
+              <DateInput
                 id={`${uid}-date`}
-                type="date"
                 className="mt-1.5"
                 value={date}
                 max={today()}
                 onChange={(e) => setDate(e.target.value)}
-                aria-invalid={touched && !!errors.date}
-                aria-describedby={errors.date ? `${uid}-date-err` : undefined}
+                onBlur={() => blur("date")}
+                aria-invalid={show("date")}
+                aria-describedby={show("date") ? `${uid}-date-err` : undefined}
               />
-              {fieldError(errors.date, `${uid}-date-err`)}
+              {fieldError("date", `${uid}-date-err`)}
             </div>
             <div>
               <Label htmlFor={`${uid}-hours`}>Hours</Label>
@@ -208,14 +317,22 @@ export function LogHoursDialog({
                 inputMode="decimal"
                 step="0.25"
                 min="0"
-                max="24"
+                max={MAX_SESSION_HOURS}
                 className="mt-1.5 tabular-nums"
                 value={hours}
+                placeholder="e.g. 4"
                 onChange={(e) => setHours(e.target.value)}
-                aria-invalid={touched && !!errors.hours}
-                aria-describedby={errors.hours ? `${uid}-hours-err` : undefined}
+                onBlur={() => blur("hours")}
+                aria-invalid={show("hours")}
+                aria-describedby={show("hours") ? `${uid}-hours-err` : `${uid}-hours-hint`}
               />
-              {fieldError(errors.hours, `${uid}-hours-err`)}
+              {show("hours") ? (
+                fieldError("hours", `${uid}-hours-err`)
+              ) : (
+                <p id={`${uid}-hours-hint`} className="mt-1.5 text-xs text-muted-foreground">
+                  Max {MAX_SESSION_HOURS} hours per session
+                </p>
+              )}
             </div>
           </div>
 
@@ -265,27 +382,26 @@ export function LogHoursDialog({
             />
           </div>
 
-          {!editing &&
-            (canReflect ? (
-              <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface-sunken p-3">
-                <Switch checked={addReflection} onCheckedChange={setAddReflection} />
-                <span>
-                  <span className="block text-sm font-medium text-foreground">Add a guided reflection next</span>
-                  <span className="block text-xs text-muted-foreground">Three quick prompts while it's fresh.</span>
-                </span>
-              </label>
-            ) : (
-              <p className="rounded-r-md border-l-4 border-premium bg-premium-soft px-3 py-2.5 text-meta text-foreground">
-                Guided reflections for AMCAS Most Meaningful essays are part of{" "}
-                <Link to="/premium" className="font-medium text-premium hover:underline">
-                  Premium
-                </Link>
-                .
-              </p>
-            ))}
+          {!editing && canReflect && (
+            <label className="flex cursor-pointer items-center gap-3 rounded-md border border-border bg-surface-sunken p-3">
+              <Switch checked={addReflection} onCheckedChange={setAddReflection} />
+              <span>
+                <span className="block text-sm font-medium text-foreground">Add a guided reflection next</span>
+                <span className="block text-xs text-muted-foreground">Three quick prompts while it's fresh.</span>
+              </span>
+            </label>
+          )}
+
+          {touched && !valid && (
+            <p className="text-sm text-destructive" role="alert">
+              {[errors.org, errors.date, errors.hours].filter(Boolean)[0]}
+            </p>
+          )}
+
+          {!editing && prefillNote && <p className="text-meta text-muted-foreground">{prefillNote}</p>}
 
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="ghost" onClick={() => requestClose(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
@@ -293,8 +409,43 @@ export function LogHoursDialog({
             </Button>
           </div>
         </form>
+        {!editing && onImportInstead && (
+          <p className="text-center text-meta text-muted-foreground">
+            Have many to add?{" "}
+            <button
+              type="button"
+              className="link font-medium"
+              onClick={() => {
+                trackFeature("hours", "import_instead_clicked");
+                onImportInstead();
+              }}
+            >
+              Import instead
+            </button>
+          </p>
+        )}
       </DialogContent>
     </Dialog>
+    <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard this session?</AlertDialogTitle>
+          <AlertDialogDescription>What you typed here won't be saved.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setConfirmDiscard(false);
+              onOpenChange(false);
+            }}
+          >
+            Discard
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 

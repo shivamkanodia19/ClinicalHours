@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { logger } from "@/lib/logger";
+import { completenessPercent, isProfileComplete } from "@/components/profile/profileLogic";
+import { trackProfileCompleted } from "@/lib/tracking";
 import { writeApplyYear } from "@/components/dashboard/goals";
 import type { TablesUpdate } from "@/integrations/supabase/types";
 
@@ -22,6 +24,7 @@ export interface StudentProfile {
   gpa: number | null;
   clinical_hours: number | null;
   application_cycle: number | null;
+  hours_goal: number | null;
   journey_stage: string | null;
   email_opt_in: boolean | null;
   pre_med_track: string | null;
@@ -31,7 +34,7 @@ export interface StudentProfile {
 }
 
 const COLUMNS =
-  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, journey_stage, email_opt_in, pre_med_track, onboarding_complete, dashboard_tutorial_complete, heard_about";
+  "id, full_name, avatar_url, university, major, graduation_year, city, state, phone, linkedin_url, resume_url, gpa, clinical_hours, application_cycle, hours_goal, journey_stage, email_opt_in, pre_med_track, onboarding_complete, dashboard_tutorial_complete, heard_about";
 
 export type ProfilePatch = TablesUpdate<"profiles">;
 
@@ -54,7 +57,7 @@ export function useStudentProfile() {
     queryFn: async (): Promise<StudentProfile | null> => {
       const { data, error } = await supabase.from("profiles").select(COLUMNS).eq("id", userId!).maybeSingle();
       if (error) throw error;
-      if (data?.application_cycle) writeApplyYear(data.application_cycle);
+      if (data?.application_cycle) writeApplyYear(data.application_cycle, userId);
       return (data as StudentProfile | null) ?? null;
     },
   });
@@ -73,7 +76,16 @@ export function useStudentProfile() {
         toast.error("Could not save that change. Try again in a moment.");
         return false;
       }
-      if ("application_cycle" in patch) writeApplyYear((patch.application_cycle as number | null) ?? null);
+      // First time school, graduation year and state are all set (the edit that completed it, not every later save).
+      const after = { ...prev, ...patch } as StudentProfile;
+      if (prev && !isProfileComplete(prev) && isProfileComplete(after)) {
+        trackProfileCompleted({
+          fields_filled: ["university", "graduation_year", "state"],
+          completeness: completenessPercent(after),
+        });
+      }
+      if ("graduation_year" in patch) void qc.invalidateQueries({ queryKey: ["hours-benchmark", userId] });
+      if ("application_cycle" in patch) writeApplyYear((patch.application_cycle as number | null) ?? null, userId);
       return true;
     },
     [qc, userId],

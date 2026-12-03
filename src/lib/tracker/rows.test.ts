@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   countByStatus,
+  dateOnly,
   filterRows,
   isOverdue,
   mergeRows,
   nextDeadline,
   normalizeStatus,
   sortRows,
+  statusBreakdown,
+  statusBreakdownText,
   upcomingDates,
   type CustomInput,
   type SavedInput,
@@ -122,6 +125,12 @@ describe("summaries", () => {
   it("counts statuses", () => {
     expect(countByStatus(rows)).toMatchObject({ Applied: 1, Rejected: 1, Saved: 1, Interview: 0 });
   });
+  it("breaks down every status with the tracker's own words", () => {
+    expect(statusBreakdown(rows).map((x) => x.status)).toEqual(["Saved", "Applied", "Rejected"]);
+    expect(statusBreakdownText(rows)).toBe("1 Saved · 1 Applied · 1 Rejected");
+    expect(statusBreakdown(rows).reduce((n, x) => n + x.count, 0)).toBe(rows.length);
+    expect(statusBreakdownText([])).toBe("");
+  });
   it("lists upcoming dates ignoring closed rows", () => {
     const u = upcomingDates(rows, 3);
     expect(u.map((x) => x.date)).toEqual(["2026-02-10", "2026-02-20", "2026-03-01"]);
@@ -129,5 +138,19 @@ describe("summaries", () => {
   it("finds the next future deadline", () => {
     expect(nextDeadline(rows, "2026-02-15")?.date).toBe("2026-02-20");
     expect(nextDeadline([], "2026-02-15")).toBeNull();
+  });
+});
+
+describe("dateOnly / timestamptz follow-up", () => {
+  it("trims timestamps to a date input value", () => {
+    expect(dateOnly("2026-12-08T00:00:00+00:00")).toBe("2026-12-08");
+    expect(dateOnly("2026-12-08")).toBe("2026-12-08");
+    expect(dateOnly("")).toBeNull();
+    expect(dateOnly(null)).toBeNull();
+    expect(dateOnly("garbage")).toBeNull();
+  });
+  it("mergeRows exposes a saved row's timestamptz reminder as a plain date", () => {
+    const [row] = mergeRows([saved({ reminder_date: "2026-12-08T00:00:00+00:00" })], []);
+    expect(row.followUp).toBe("2026-12-08");
   });
 });

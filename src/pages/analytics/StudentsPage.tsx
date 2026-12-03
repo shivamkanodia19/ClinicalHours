@@ -23,6 +23,7 @@ import {
 import { SEGMENT_INFO } from "@/lib/analytics/definitions";
 import { exportToCsv } from "@/lib/analytics/exportCsv";
 import { fmtDate, fmtInt, fmtNumber, fmtRelative } from "@/lib/analytics/format";
+import { centralDayOf, centralStamp } from "@/lib/analytics/centralTime";
 import { useStudentList } from "@/lib/analytics/hooks";
 
 const PAGE_SIZE = 50;
@@ -37,7 +38,6 @@ const SORTS: { value: StudentSort; label: string }[] = [
   { value: "saves", label: "Saves" },
   { value: "apply_clicks", label: "Apply clicks" },
   { value: "hours", label: "Hours logged" },
-  { value: "applications", label: "Applications" },
 ];
 
 const SEGMENT_VARIANT: Record<StudentSegment, "soft" | "success" | "warning" | "secondary" | "outline"> = {
@@ -63,14 +63,13 @@ const CSV_COLUMNS: { key: keyof StudentListRow; label: string }[] = [
   { key: "university", label: "University" },
   { key: "graduation_year", label: "Graduation year" },
   { key: "state", label: "State" },
-  { key: "joined_at", label: "Joined" },
-  { key: "last_seen_at", label: "Last seen" },
+  { key: "joined_at", label: "Joined (CT)" },
+  { key: "last_seen_at", label: "Last seen (CT)" },
   { key: "segment", label: "Segment" },
   { key: "sessions_30d", label: "Sessions (30d)" },
   { key: "saves", label: "Saves" },
   { key: "apply_clicks", label: "Outbound apply clicks" },
   { key: "hours_logged", label: "Hours logged" },
-  { key: "applications", label: "Applications" },
   { key: "is_premium", label: "Premium" },
 ];
 
@@ -155,8 +154,10 @@ export default function StudentsPage() {
         toast.info("No students match these filters.");
         return;
       }
-      const stamp = new Date().toISOString().slice(0, 10);
-      exportToCsv(all, CSV_COLUMNS, `clinicalhours-students-${segment}-${stamp}.csv`);
+      const stamp = centralDayOf(new Date());
+      exportToCsv(
+        all.map((r) => ({ ...r, joined_at: centralStamp(r.joined_at), last_seen_at: centralStamp(r.last_seen_at) })),
+        CSV_COLUMNS, `clinicalhours-students-${segment}-${stamp}.csv`);
       toast.success(`Exported ${fmtInt(all.length)} students`);
     } catch (e) {
       toast.error(`Export failed: ${analyticsErrorMessage(e)}`);
@@ -278,7 +279,6 @@ export default function StudentsPage() {
                   <SortHeader label="Saves" sort="saves" current={sort} onSort={(s) => update({ sort: s })} className="text-right" />
                   <SortHeader label="Apply" sort="apply_clicks" current={sort} onSort={(s) => update({ sort: s })} className="hidden text-right md:table-cell" />
                   <SortHeader label="Hours" sort="hours" current={sort} onSort={(s) => update({ sort: s })} className="hidden text-right md:table-cell" />
-                  <SortHeader label="Apps" sort="applications" current={sort} onSort={(s) => update({ sort: s })} className="hidden text-right lg:table-cell" />
                   <TableHead className="pr-5">
                     <span className="inline-flex items-center gap-1">
                       Segment
@@ -327,7 +327,6 @@ export default function StudentsPage() {
                     <TableCell className="text-right tabular-nums">{fmtInt(r.saves)}</TableCell>
                     <TableCell className="hidden text-right tabular-nums md:table-cell">{fmtInt(r.apply_clicks)}</TableCell>
                     <TableCell className="hidden text-right tabular-nums md:table-cell">{fmtNumber(r.hours_logged)}</TableCell>
-                    <TableCell className="hidden text-right tabular-nums lg:table-cell">{fmtInt(r.applications)}</TableCell>
                     <TableCell className="pr-5">
                       <SegmentBadge segment={r.segment} />
                     </TableCell>

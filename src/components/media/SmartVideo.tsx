@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { markMuted, useResilientPlay } from "./useResilientPlay";
 import { cn } from "@/lib/utils";
 import {
   posterFor,
   prefersLightMedia,
   prefersReducedMotion,
   releasePrefetch,
+  remainingSources,
+  sourcesExhausted,
   sourcesFor,
 } from "./mediaSources";
 
@@ -67,6 +70,8 @@ export function SmartVideo({
   const [near, setNear] = useState(priority);
   const [visible, setVisible] = useState(false);
   const [ready, setReady] = useState(false);
+  // How many sources have failed (network error, decode error or stall). Skipped on remount.
+  const [failed, setFailed] = useState(0);
 
   // Mount the <video> when within ~1 viewport; track ≥25% visibility for play/pause.
   useEffect(() => {
@@ -110,19 +115,19 @@ export function SmartVideo({
 
   const shouldPlay = near && visible && active && pageVisible;
 
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (shouldPlay) {
-      const p = v.play();
-      if (p && typeof p.catch === "function") p.catch(() => {});
-    } else {
-      v.pause();
-    }
-  }, [shouldPlay, near]);
+  const allSources = sourcesFor(name, light);
+  const dead = sourcesExhausted(allSources, failed);
+  const sources = remainingSources(allSources, failed);
+  const canFallBack = sources.length > 1;
+
+  const failSource = useCallback(() => {
+    setReady(false);
+    setFailed((n) => n + 1);
+  }, []);
+
+  useResilientPlay(videoRef, shouldPlay, { resetKey: `${near}-${failed}`, canFallBack, onStall: failSource });
 
   const fitClass = fit === "cover" ? "object-cover" : "object-contain";
-  const sources = sourcesFor(name, light);
 
   return (
     <div
@@ -145,9 +150,13 @@ export function SmartVideo({
         className={cn("absolute inset-0 h-full w-full select-none", fitClass)}
         style={objectPosition ? { objectPosition } : undefined}
       />
-      {!reduce && near && (
+      {!reduce && near && !dead && (
         <video
-          ref={videoRef}
+          key={failed}
+          ref={(el) => {
+            videoRef.current = el;
+            markMuted(el);
+          }}
           muted
           playsInline
           loop={loop}
@@ -171,6 +180,7 @@ export function SmartVideo({
               : undefined
           }
           onEnded={onEnded}
+          onError={failSource}
           className={cn(
             "absolute inset-0 h-full w-full transition-opacity duration-500 ease-ledger",
             fitClass,
@@ -179,7 +189,13 @@ export function SmartVideo({
           style={objectPosition ? { objectPosition } : undefined}
         >
           {sources.map((s) => (
-            <source key={s.src} src={s.src} type={s.type} />
+            // The video's own error event only fires when the LAST source fails to load.
+            <source
+              key={s.src}
+              src={s.src}
+              type={s.type}
+              onError={s === sources[sources.length - 1] ? failSource : undefined}
+            />
           ))}
         </video>
       )}

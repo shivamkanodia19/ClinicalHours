@@ -3,6 +3,14 @@
 export const AMCAS_LIMIT = 700;
 export const AMCAS_MEANINGFUL_LIMIT = 1325;
 export const MAX_MEANINGFUL = 3;
+
+/** Character limit that applies to an entry: 700 normally, 1,325 for Most Meaningful. */
+export const bodyLimit = (mostMeaningful: boolean) => (mostMeaningful ? AMCAS_MEANINGFUL_LIMIT : AMCAS_LIMIT);
+
+/** How many characters (trimmed, as counted for AMCAS) the body is over its limit; 0 when within it. */
+export function overLimitBy(body: string, mostMeaningful: boolean): number {
+  return Math.max(0, body.trim().length - bodyLimit(mostMeaningful));
+}
 export const MAX_IMPORT_ENTRIES = 500;
 export const MAX_TITLE = 200;
 export const MAX_BODY = 20000;

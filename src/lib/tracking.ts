@@ -16,6 +16,7 @@
  */
 
 import { supabase } from "@/integrations/supabase/client";
+import { captureFirstTouch, firstTouchMetadata, readFirstTouch, type FirstTouch } from "@/lib/firstTouch";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -101,6 +102,8 @@ interface SessionState {
 
 const ANON_KEY = "ch_anon_id";
 const SESSION_KEY = "ch_session_v2";
+/** Set (sessionStorage) before any Google OAuth redirect so the return trip on /auth emits signup_completed or login. */
+export const OAUTH_PENDING_KEY = "ch_oauth_pending";
 const IDENTIFIED_KEY = "ch_identified_user";
 const LEGACY_DEVICE_KEYS = ["clinicalhours_tracking_session_id", "clinicalhours_guest_session_id"];
 
@@ -429,6 +432,7 @@ function cleanMetadata(md: TrackingMetadata): TrackingMetadata {
 export function initTracking(): void {
   if (initialized || !isBrowser()) return;
   initialized = true;
+  recordFirstTouch();
 
   try {
     supabase.auth.onAuthStateChange((_event, session) => {
@@ -542,6 +546,34 @@ export function identify(userId: string | null | undefined): void {
   enqueue("identify", {});
 }
 
+/**
+ * The visitor's first arrival (landing path, referrer host, utm_*), kept across sessions and the OAuth
+ * redirect. Captured once on the first page load. See src/lib/firstTouch.ts.
+ */
+export function getFirstTouch(): FirstTouch | null {
+  if (!isBrowser()) return null;
+  return readFirstTouch(Date.now(), { local: local(), session: sessionStore() });
+}
+
+function recordFirstTouch(): void {
+  try {
+    captureFirstTouch(
+      {
+        pathname: window.location.pathname,
+        search: window.location.search,
+        referrer: document.referrer,
+        host: window.location.hostname,
+        now: Date.now(),
+        // Returning from Google: the page is /auth, not an arrival (the original landing was stored before the redirect).
+        oauthReturn: safeGet(sessionStore(), OAUTH_PENDING_KEY) !== null,
+      },
+      { local: local(), session: sessionStore() },
+    );
+  } catch {
+    /* tracking must never break the app */
+  }
+}
+
 /** For call sites that need it (e.g. to skip work for signed-out users). */
 export function getTrackedUserId(): string | null {
   return currentUserId;
@@ -560,7 +592,8 @@ export function trackSignupStarted(method: AuthMethod, props: TrackingMetadata =
 }
 
 export function trackSignupCompleted(method: AuthMethod, props: TrackingMetadata = {}): void {
-  enqueue("signup_completed", { method, ...props });
+  // Entry page / referrer / utm of the visitor's first touch, so a sign-up row carries its own source.
+  enqueue("signup_completed", { method, ...firstTouchMetadata(getFirstTouch()), ...props });
 }
 
 /** Legacy: Auth.tsx calls trackSignup(userId, source). Emits signup_completed. */
@@ -696,7 +729,24 @@ export function trackToolUsed(tool: ToolName, action?: string, props: TrackingMe
 }
 
 /** Student product areas tracked through `tool_used` (accepted by the deployed `track` function). */
-export type FeatureName = "journal" | "tracker" | "profile" | "onboarding" | "application_kit" | "nearby" | "tour";
+export type FeatureName =
+  | "journal"
+  | "tracker"
+  | "profile"
+  | "onboarding"
+  | "application_kit"
+  | "nearby"
+  | "tour"
+  | "goal"
+  | "checklist"
+  | "hours"
+  | "reminder"
+  | "map"
+  | "school"
+  | "dashboard"
+  | "feedback"
+  // Any new product area works without a code change here: the server accepts arbitrary feature/action strings in `tool_used`.
+  | (string & {});
 
 /**
  * Product action in a student feature, e.g. trackFeature("journal", "entry_created", { words: 120 }).

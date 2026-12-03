@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import Papa from "papaparse";
-import { parseDateCell, parseImport, rowsToCsv, safeCell } from "./csv";
+import { flagAlreadyTracked, parseDateCell, parseImport, rowsToCsv, safeCell } from "./csv";
 import { mergeRows } from "./rows";
 
 describe("parseDateCell", () => {
@@ -36,6 +36,13 @@ describe("parseImport", () => {
       contact_email: "a@b.org",
     });
     expect(r.rows[1]).toMatchObject({ status: "Saved", hours: null });
+  });
+  it("warns per cell about invalid dates, unknown statuses and bad hours", () => {
+    const r = parseImport("Site,Status,Applied,Follow-up,Hours\nA,Applied,2026-13-40,,5\nB,Hired,2026-01-02,3/4/2026,lots\nC,,,,");
+    expect(r.rows[0].applied_on).toBeNull();
+    expect(r.warnings.map((w) => [w.row, w.field])).toEqual([[1, "Applied"], [2, "Status"], [2, "Hours"]]);
+    expect(r.warnings[0]).toMatchObject({ site: "A", value: "2026-13-40" });
+    expect(parseImport("Site\nA").warnings).toEqual([]);
   });
   it("skips rows with no name and reports a missing site column", () => {
     expect(parseImport("Site,Role\n,Scribe\nA,B").skipped).toBe(1);
@@ -78,5 +85,17 @@ describe("rowsToCsv", () => {
     expect(back[1][0]).toBe("'=cmd");
     expect(back[1][1]).toBe("Scribe, night");
     expect(back[1][8]).toBe("3");
+  });
+});
+
+describe("flagAlreadyTracked", () => {
+  it("flags rows whose place is already in the tracker, ignoring case, punctuation and import suffixes", () => {
+    const rows = [
+      { organization_name: "Massachusetts General Hospital" },
+      { organization_name: "the Valle del Sol_502" },
+      { organization_name: "Brand New Clinic" },
+    ];
+    expect(flagAlreadyTracked(rows, ["massachusetts general hospital", "Valle del Sol", "Other"])).toEqual([true, true, false]);
+    expect(flagAlreadyTracked(rows, [])).toEqual([false, false, false]);
   });
 });

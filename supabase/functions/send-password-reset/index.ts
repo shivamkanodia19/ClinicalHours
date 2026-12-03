@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
+import { reserveRateLimit } from "../_shared/rate-limit.ts";
+import { clientIpFrom, sha256Hex } from "../_shared/tokens.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
@@ -57,7 +59,7 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   // Validate Origin header
-  const originValidation = validateOrigin(req);
+  const originValidation = validateOrigin(req, { requireOrigin: true });
   if (!originValidation.valid) {
     console.warn(`Origin validation failed: ${originValidation.error}`);
     return new Response(
@@ -97,6 +99,16 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
+    // Email sending is off for everyone, so say so before any account lookup. The answer does not depend
+    // on whether the address has an account, so it reveals nothing about who is registered.
+    if (!RESEND_API_KEY) {
+      console.error("RESEND_API_KEY is not configured");
+      return new Response(
+        JSON.stringify({ success: false, configured: false, message: "Password reset email is unavailable right now" }),
+        { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
     // Check rate limit per email
     if (isEmailRateLimited(email)) {
       console.warn(`Rate limit exceeded for email: ${email}`);
@@ -117,6 +129,19 @@ const handler = async (req: Request): Promise<Response> => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
+
+    // Shared DB limits (per address and per source IP). Same generic answer when limited, so nothing leaks.
+    const emailKey = await sha256Hex(email.toLowerCase().trim());
+    const [byEmail, byIp] = await Promise.all([
+      reserveRateLimit(supabaseAdmin, `pwreset:email:${emailKey}`, 3, 3600),
+      reserveRateLimit(supabaseAdmin, `pwreset:ip:${clientIpFrom(req)}`, 20, 3600),
+    ]);
+    if (!byEmail.allowed || !byIp.allowed) {
+      return new Response(
+        JSON.stringify({ success: true, message: "If an account exists, a reset email will be sent" }),
+        { status: 200, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
 
     // Helper function to ensure constant-time response
     const ensureMinResponseTime = async () => {
@@ -176,7 +201,7 @@ const handler = async (req: Request): Promise<Response> => {
       .insert({
         user_id: user.id,
         email: email,
-        token: token,
+        token: await sha256Hex(token), // only the hash is stored; the raw token lives in the emailed link
         expires_at: expiresAt.toISOString(),
       });
 
@@ -230,7 +255,8 @@ const handler = async (req: Request): Promise<Response> => {
     // Send branded email via Resend HTTP API
     // Use root domain clinicalhours.org since that's what's verified in Resend
     const emailPayload = {
-      from: "ClinicalHours <support@clinicalhours.org>",
+      from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <support@clinicalhours.org>",
+      reply_to: Deno.env.get("EMAIL_REPLY_TO")?.trim() || undefined,
       to: [email],
       subject: "Reset your ClinicalHours password",
       html: `

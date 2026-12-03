@@ -11,11 +11,11 @@ export const DEFINITIONS = {
     "Distinct sessions with a clean event. A session ends after 30 minutes without activity; legacy rows were sessionized with the same rule.",
   page_views: "Clean page_view events in the range.",
   new_signups:
-    "Student accounts created in the range (analytics_students: profiles joined to auth.users, excluding admins, moderators, hospital/clinic staff, test and internal emails).",
+    "Student accounts created in the range (analytics_students: profiles joined to auth.users, excluding admins, moderators, hospital/clinic staff, test personas and test/internal emails).",
   visitor_to_signup_rate:
     "New signups ÷ anonymous visitors in the same range. A ratio of two counts, not a tracked per-person conversion.",
   active_students: "Distinct students (non-internal accounts) with at least one clean event in the range.",
-  returning_students: "Students with clean events on 2 or more distinct UTC days in the range.",
+  returning_students: "Students with clean events on 2 or more distinct Central-time days in the range.",
   opportunity_views:
     "Clean opportunity_viewed events (list, detail page, dialog, map). Zero before the v2 tracking call sites shipped.",
   opportunity_page_views:
@@ -48,7 +48,7 @@ export const FUNNEL_NOTES = {
   visitor:
     "Distinct browsers with clean events in the range. Steps are counted independently (not strictly ordered), so a later step can occasionally exceed an earlier one.",
   student:
-    "The cohort of student accounts created in the range, followed forward: verified email, saved or logged hours within 7 days of signup, and any apply signal (outbound apply click, internal application, or the self-reported 'applied' checkbox).",
+    "The cohort of student accounts created in the range, followed forward: email confirmed (Google sign-ins are confirmed automatically, so this step is near 100% and says little), saved or logged hours within 7 days of signup, and any apply signal (outbound apply click, internal application, or the self-reported 'applied' checkbox).",
   guest: "Browsers that entered guest mode in the range, and how many of those browsers were later signed in.",
 } as const;
 

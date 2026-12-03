@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { formatHours, startOfWeek } from "./goals";
 import { type HourEntry, parseDay } from "./types";
@@ -57,9 +57,16 @@ export function HoursHeatmap({ entries, weeks = 26, className }: HoursHeatmapPro
     return { columns: cols, months: monthLabels, activeDays: active };
   }, [entries, weeks]);
 
+  // On a narrow screen the grid is wider than the card: start at the newest weeks so the last column is never the clipped one.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [columns.length]);
+
   return (
     <div className={cn("min-w-0", className)}>
-      <div className="overflow-x-auto scrollbar-none">
+      <div ref={scroller} className="overflow-x-auto scrollbar-none">
         <div className="inline-block">
           <div className="relative mb-1.5 h-4 text-[11px] text-muted-foreground" aria-hidden>
             {months.map((m, i) =>

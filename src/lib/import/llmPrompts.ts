@@ -44,3 +44,23 @@ Details:
 
 My list:
 [paste your list here]`;
+
+export const HOURS_IMPORT_PROMPT = `I want to import the clinical hours I already logged into ClinicalHours. Turn the notes I paste below into CSV. You are only formatting, not editing.
+
+${SHARED_RULES}
+
+Use exactly this header row:
+Date,Organization,Activity,Hours,Supervisor,Notes
+
+Details:
+- One row per shift. If I only have a total for a place over a period, make ONE row for it and write the period in the Date column as YYYY-MM-DD to YYYY-MM-DD, with the total in Hours.
+- Date as YYYY-MM-DD. If my notes give no date, leave it blank.
+- Organization is the place name exactly as I wrote it.
+- Activity must be one of: Clinical volunteering, Shadowing, Paid clinical work, Non-clinical volunteering, Community service, Research, Teaching / tutoring, Leadership, Other. Use the closest one only if my notes make it clear. Otherwise leave it blank.
+- Hours as a plain number like 4 or 3.5. If I gave minutes, convert them (90 minutes is 1.5). If no hours are given, leave it blank.
+- Supervisor and Notes are optional. Copy my words exactly.
+- Put quotes around any value that contains a comma.
+- Output only the CSV in one code block, nothing else.
+
+My notes:
+[paste your notes here]`;

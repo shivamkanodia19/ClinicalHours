@@ -1,9 +1,12 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
+import { DateInput } from "@/components/ui/date-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { usePath } from "@/components/profile/usePath";
+import { applicationSystem } from "@/lib/path";
 import {
   AMCAS_LIMIT,
   AMCAS_MEANINGFUL_LIMIT,
@@ -11,6 +14,8 @@ import {
   MAX_LABEL,
   MAX_MEANINGFUL,
   MAX_TITLE,
+  bodyLimit,
+  overLimitBy,
   PRESET_TAGS,
 } from "@/lib/journal/types";
 import type { JournalInput, SiteOption } from "./useJournal";
@@ -27,6 +32,10 @@ interface EntryFormProps {
   aboveBody?: ReactNode;
   onSubmitShortcut?: () => void;
   autoFocusBody?: boolean;
+  /** New-entry layout: one box that opens on focus; title, hours, tags, prompts and Most Meaningful sit behind "More". */
+  compact?: boolean;
+  /** Changing this number moves focus into the text box (e.g. after "Start from a shift you logged"). */
+  focusSignal?: number;
 }
 
 function Counter({ n, limit, label, active }: { n: number; limit: number; label: string; active: boolean }) {
@@ -54,10 +63,23 @@ export function EntryForm({
   aboveBody,
   onSubmitShortcut,
   autoFocusBody,
+  compact = false,
+  focusSignal,
 }: EntryFormProps) {
   const uid = useId();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [more, setMore] = useState(false);
+  const expanded = !compact || focused || !!value.body || !!value.title || !!value.experience_label || value.tags.length > 0 || value.hours != null;
+  const hideUnlessMore = compact && !more ? "hidden" : "";
+  useEffect(() => {
+    if (focusSignal) bodyRef.current?.focus();
+  }, [focusSignal]);
+  const sys = applicationSystem(usePath());
+  const mdPath = sys.name === "AMCAS";
   const [customTag, setCustomTag] = useState("");
   const chars = value.body.trim().length;
+  const over = overLimitBy(value.body, value.is_most_meaningful);
   const limitReached = !value.is_most_meaningful && meaningfulOthers >= MAX_MEANINGFUL;
   const tagOptions = [...PRESET_TAGS, ...value.tags.filter((t) => !(PRESET_TAGS as readonly string[]).includes(t))];
 
@@ -80,21 +102,20 @@ export function EntryForm({
   };
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-[9.5rem_1fr_1fr_5.5rem]">
+    <div className={cn(compact ? "flex flex-col gap-3" : "space-y-3")}>
+      <div className={cn("grid grid-cols-2 gap-2 md:grid-cols-[9.5rem_1fr_1fr_5.5rem]", compact && "order-2 md:grid-cols-[9.5rem_1fr]", compact && !expanded && "hidden")}>
         <div>
           <Label htmlFor={`${uid}-date`} className="mb-1 block text-meta text-muted-foreground">
             Date
           </Label>
-          <Input
+          <DateInput
             id={`${uid}-date`}
-            type="date"
             value={value.entry_date}
             onChange={(e) => e.target.value && onChange({ entry_date: e.target.value })}
             className="h-9"
           />
         </div>
-        <div className="col-span-2 md:col-span-1 md:order-none">
+        <div className={cn("col-span-2 md:col-span-1 md:order-none", hideUnlessMore)}>
           <Label htmlFor={`${uid}-title`} className="mb-1 block text-meta text-muted-foreground">
             Title (optional)
           </Label>
@@ -109,7 +130,7 @@ export function EntryForm({
         </div>
         <div className="col-span-2 md:col-span-1">
           <Label htmlFor={`${uid}-site`} className="mb-1 block text-meta text-muted-foreground">
-            Site (optional)
+            {compact ? "Place (optional)" : "Site (optional)"}
           </Label>
           <Input
             id={`${uid}-site`}
@@ -127,7 +148,7 @@ export function EntryForm({
             ))}
           </datalist>
         </div>
-        <div>
+        <div className={hideUnlessMore}>
           <Label htmlFor={`${uid}-hours`} className="mb-1 block text-meta text-muted-foreground">
             Hours
           </Label>
@@ -149,17 +170,19 @@ export function EntryForm({
         </div>
       </div>
 
-      <div>
+      <div className={cn(compact && "order-1")}>
         <Label htmlFor={`${uid}-body`} className="sr-only">
           Journal entry
         </Label>
-        {aboveBody}
+        {aboveBody && <div className={hideUnlessMore}>{aboveBody}</div>}
         <Textarea
           id={`${uid}-body`}
+          ref={bodyRef}
           value={value.body}
           maxLength={MAX_BODY}
-          rows={4}
+          rows={compact && !expanded ? 2 : 4}
           autoFocus={autoFocusBody}
+          onFocus={() => setFocused(true)}
           onChange={(e) => onChange({ body: e.target.value })}
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && onSubmitShortcut) {
@@ -167,12 +190,30 @@ export function EntryForm({
               onSubmitShortcut();
             }
           }}
-          placeholder="What happened? What did you see, do, feel, learn?"
-          className="min-h-[7rem] resize-y"
+          placeholder={compact ? "What happened today that you want to remember?" : "What happened? What did you see, do, feel, learn?"}
+          aria-invalid={over > 0}
+          className={cn(compact && !expanded ? "min-h-[3.5rem] resize-y" : "min-h-[7rem] resize-y", over > 0 && "border-destructive focus-visible:ring-destructive")}
         />
+        {over > 0 && (
+          <p role="alert" className="mt-1 text-meta font-medium text-destructive">
+            {over.toLocaleString()} over the {bodyLimit(value.is_most_meaningful).toLocaleString()}-character limit. Trim it to save
+            {value.is_most_meaningful ? "." : `, or turn on Most Meaningful for ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()}.`}
+          </p>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Tags">
+      {compact && expanded && (
+        <button
+          type="button"
+          aria-expanded={more}
+          onClick={() => setMore((m) => !m)}
+          className="order-3 self-start text-meta font-medium text-primary hover:underline"
+        >
+          {more ? "Fewer options" : "More: title, hours, tags, prompts, Most Meaningful"}
+        </button>
+      )}
+
+      <div className={cn("flex flex-wrap items-center gap-1.5", compact && "order-4", hideUnlessMore)} role="group" aria-label="Tags">
         {tagOptions.map((tag) => {
           const on = value.tags.includes(tag);
           return (
@@ -209,8 +250,8 @@ export function EntryForm({
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", compact && "order-5", compact && !more && "justify-end", compact && !expanded && "hidden")}>
+        <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1", hideUnlessMore)}>
           <Counter n={chars} limit={AMCAS_LIMIT} label="description" active={!value.is_most_meaningful} />
           <Counter n={chars} limit={AMCAS_MEANINGFUL_LIMIT} label="Most Meaningful" active={value.is_most_meaningful} />
           <div className="flex items-center gap-2">
@@ -230,6 +271,11 @@ export function EntryForm({
         </div>
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
+      <p className={cn("text-meta text-muted-foreground", compact && "order-6", hideUnlessMore)}>
+        {mdPath
+          ? `AMCAS lets you mark up to ${MAX_MEANINGFUL} entries as Most Meaningful. Those get ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters; other descriptions get ${AMCAS_LIMIT.toLocaleString()}.`
+          : `Entries are kept to ${AMCAS_LIMIT.toLocaleString()} characters so they paste into most application forms.${sys.named ? ` Check the current ${sys.name} instructions for its own limits.` : ""} Most Meaningful (up to ${MAX_MEANINGFUL}, ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters) is optional.`}
+      </p>
     </div>
   );
 }

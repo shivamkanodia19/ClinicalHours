@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
+import { reserveRateLimit } from "../_shared/rate-limit.ts";
+import { clientIpFrom, sha256Hex } from "../_shared/tokens.ts";
 
 interface VerifyEmailRequest {
   token: string;
@@ -67,7 +69,7 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   // Validate Origin header
-  const originValidation = validateOrigin(req);
+  const originValidation = validateOrigin(req, { requireOrigin: true });
   if (!originValidation.valid) {
     console.warn(`Origin validation failed: ${originValidation.error}`);
     return new Response(
@@ -81,9 +83,7 @@ const handler = async (req: Request): Promise<Response> => {
   // Users clicking email links won't have CSRF cookies set in their new browser context
 
   // Get client IP for rate limiting
-  const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || 
-                   req.headers.get("cf-connecting-ip") || 
-                   "unknown";
+  const clientIp = clientIpFrom(req);
 
   // Check rate limit
   const rateLimitStatus = getRateLimitStatus(clientIp);
@@ -103,8 +103,6 @@ const handler = async (req: Request): Promise<Response> => {
   try {
     const { token }: VerifyEmailRequest = await req.json();
 
-    console.log(`Verifying email with token: ${token?.substring(0, 8)}...`);
-
     if (!token || typeof token !== 'string' || token.length < 10 || token.length > 200) {
       recordFailedAttempt(clientIp);
       return new Response(
@@ -120,15 +118,27 @@ const handler = async (req: Request): Promise<Response> => {
       { auth: { autoRefreshToken: false, persistSession: false } }
     );
 
-    // Find the token
+    // Shared DB limiter (works across isolates, keyed on the edge-provided address). Fails closed.
+    const dbLimit = await reserveRateLimit(supabaseAdmin, `verify-email:ip:${clientIp}`, 30, 3600);
+    if (!dbLimit.allowed) {
+      return new Response(
+        JSON.stringify({ error: "Too many requests. Please try again later." }),
+        { status: 429, headers: { "Content-Type": "application/json", ...corsHeaders } }
+      );
+    }
+
+    // Tokens are stored as sha256 (rows from before hashing never match). Claim atomically so one link verifies once.
+    const tokenHash = await sha256Hex(token);
     const { data: tokenData, error: tokenError } = await supabaseAdmin
       .from("email_verification_tokens")
-      .select("*")
-      .eq("token", token)
-      .single();
+      .update({ verified_at: new Date().toISOString() })
+      .eq("token", tokenHash)
+      .is("verified_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .select("id, user_id, email")
+      .maybeSingle();
 
     if (tokenError || !tokenData) {
-      console.error("Token not found:", tokenError);
       recordFailedAttempt(clientIp);
       return new Response(
         JSON.stringify({ error: "Invalid or expired verification link" }),
@@ -136,33 +146,15 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    // Check if already verified
-    if (tokenData.verified_at) {
+    // The link only counts for the address the account actually has. If the account email changed (or the
+    // token was issued for another address), the token is spent and nothing is marked verified.
+    const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(tokenData.user_id);
+    const accountEmail = authUser?.user?.email?.trim().toLowerCase();
+    if (!accountEmail || accountEmail !== String(tokenData.email ?? "").trim().toLowerCase()) {
       return new Response(
-        JSON.stringify({ error: "Email already verified", alreadyVerified: true }),
+        JSON.stringify({ error: "Invalid or expired verification link" }),
         { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
       );
-    }
-
-    // Check if expired
-    const expiresAt = new Date(tokenData.expires_at);
-    if (expiresAt < new Date()) {
-      console.error("Token expired");
-      return new Response(
-        JSON.stringify({ error: "Verification link has expired. Please request a new one." }),
-        { status: 400, headers: { "Content-Type": "application/json", ...corsHeaders } }
-      );
-    }
-
-    // Mark token as verified
-    const { error: updateTokenError } = await supabaseAdmin
-      .from("email_verification_tokens")
-      .update({ verified_at: new Date().toISOString() })
-      .eq("id", tokenData.id);
-
-    if (updateTokenError) {
-      console.error("Error updating token:", updateTokenError);
-      throw new Error("Failed to verify email");
     }
 
     // Update user profile to mark email as verified
