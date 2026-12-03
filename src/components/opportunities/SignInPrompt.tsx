@@ -1,5 +1,5 @@
 import { safeInternalPath } from "@/lib/safeRedirect";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Check, Loader2, Mail } from "lucide-react";
 import {
@@ -29,6 +29,8 @@ interface SignInPromptProps {
   trigger?: string;
   /** Where to land after sign-in (defaults to the current URL). */
   returnTo?: string;
+  /** Called when the visitor picks Google, email sign-up or Sign in, before we leave the page. */
+  onMethodChosen?: () => void;
 }
 
 /** Starts the Google round trip and returns to `safeTarget` afterwards. Throws when Google sign-in cannot start. */
@@ -57,7 +59,17 @@ export function GoogleMark() {
 }
 
 /** The three buttons, the sign-in line and the fine print. Shared by the sheet and the metered nudge. Fires the gate funnel events. */
-export function SignUpActions({ trigger, returnTo, onNavigate }: { trigger: string; returnTo?: string; onNavigate?: () => void }) {
+export function SignUpActions({
+  trigger,
+  returnTo,
+  onNavigate,
+  onMethodChosen,
+}: {
+  trigger: string;
+  returnTo?: string;
+  onNavigate?: () => void;
+  onMethodChosen?: () => void;
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -67,6 +79,7 @@ export function SignUpActions({ trigger, returnTo, onNavigate }: { trigger: stri
   const handleGoogle = async () => {
     if (googleLoading) return;
     trackWallClick("google", surface, trigger);
+    onMethodChosen?.();
     setGoogleLoading(true);
     try {
       await startGoogleSignup(target, "sign_in_prompt");
@@ -79,6 +92,7 @@ export function SignUpActions({ trigger, returnTo, onNavigate }: { trigger: stri
 
   const handleEmail = (mode: "signup" | "signin") => {
     trackWallClick(mode === "signup" ? "email" : "signin", surface, trigger);
+    onMethodChosen?.();
     onNavigate?.();
     navigate(`/auth?mode=${mode}&redirect=${encodeURIComponent(target)}`);
   };
@@ -128,7 +142,7 @@ export function GateBullets({ className }: { className?: string }) {
  * reminder, review, Q&A, load more, the 4th map card). Keeps the visitor on the page and returns them here after authenticating.
  * Only ever opens from a tap.
  */
-export function SignInPrompt({ open, onOpenChange, action = "continue", heading, trigger, returnTo }: SignInPromptProps) {
+export function SignInPrompt({ open, onOpenChange, action = "continue", heading, trigger, returnTo, onMethodChosen }: SignInPromptProps) {
   const location = useLocation();
   const t = trigger ?? triggerOf(action);
 
@@ -146,7 +160,7 @@ export function SignInPrompt({ open, onOpenChange, action = "continue", heading,
           <DialogDescription className="sr-only">Sign up free to continue.</DialogDescription>
         </DialogHeader>
         <GateBullets />
-        <SignUpActions trigger={t} returnTo={returnTo} onNavigate={() => onOpenChange(false)} />
+        <SignUpActions trigger={t} returnTo={returnTo} onNavigate={() => onOpenChange(false)} onMethodChosen={onMethodChosen} />
       </DialogContent>
     </Dialog>
   );
@@ -171,6 +185,9 @@ export interface GateIntent {
 export function useAccountGate() {
   const { user, isReady } = useAuth();
   const [prompt, setPrompt] = useState<{ action: string; heading?: string; trigger?: string } | null>(null);
+  // Held in memory while the sheet is open. Written to storage only when the visitor picks a sign-up method,
+  // so dismissing the sheet leaves nothing behind to fire after some later sign-up.
+  const stagedRef = useRef<{ saveId?: string; pending?: GateIntent["pending"]; here: string } | null>(null);
 
   const ensure = useCallback(
     (action: string, intent?: GateIntent): boolean => {
@@ -178,8 +195,7 @@ export function useAccountGate() {
       if (!user) {
         const here = `${window.location.pathname}${window.location.search}`;
         // The save is done for them right after sign-in (see PendingSaveRunner), on both the Google and email paths.
-        if (intent?.saveOpportunityId) rememberPendingSave(intent.saveOpportunityId, Date.now(), here);
-        if (intent?.pending) rememberPendingIntent(intent.pending, here);
+        stagedRef.current = { saveId: intent?.saveOpportunityId, pending: intent?.pending, here };
         setPrompt({ action, heading: intent?.heading, trigger: intent?.trigger });
         return false;
       }
@@ -192,7 +208,23 @@ export function useAccountGate() {
     if (!open) setPrompt(null);
   }, []);
 
-  const gate = <SignInPrompt open={!!prompt} onOpenChange={close} action={prompt?.action} heading={prompt?.heading} trigger={prompt?.trigger} />;
+  const commitStaged = useCallback(() => {
+    const staged = stagedRef.current;
+    if (!staged) return;
+    if (staged.saveId) rememberPendingSave(staged.saveId, Date.now(), staged.here);
+    if (staged.pending) rememberPendingIntent(staged.pending, staged.here);
+  }, []);
+
+  const gate = (
+    <SignInPrompt
+      open={!!prompt}
+      onOpenChange={close}
+      action={prompt?.action}
+      heading={prompt?.heading}
+      trigger={prompt?.trigger}
+      onMethodChosen={commitStaged}
+    />
+  );
 
   return { ensure, gate, user };
 }
