@@ -50,11 +50,12 @@ describe("return to the listing after sign-in", () => {
     rememberPendingSave("opp1", 1000, "//evil.com");
     expect(takePendingSave(2000)?.returnTo).toBeUndefined();
   });
-  it("navigates back from any page except the sign-in pages", () => {
+  it("navigates back from wherever sign-in left them, and waits only on the sign-in pages (round 7: emailed link landed on /dashboard)", () => {
     expect(shouldReturnToListing("/dashboard", "/opportunities/x")).toBe(true);
-    expect(shouldReturnToListing("/hours", "/opportunities/x")).toBe(true);
+    expect(shouldReturnToListing("/", "/opportunities/x")).toBe(true);
+    expect(shouldReturnToListing("/onboarding", "/opportunities/x?a=1")).toBe(true);
+    expect(shouldReturnToListing("/opportunities/x", "/opportunities/x?a=1")).toBe(false);
     expect(shouldReturnToListing("/auth", "/opportunities/x")).toBe(false);
-    expect(shouldReturnToListing("/opportunities/x", "/opportunities/x")).toBe(false);
     expect(shouldReturnToListing("/dashboard", undefined)).toBe(false);
     expect(returnStillPossible("/auth")).toBe(true);
     expect(returnStillPossible("/hours")).toBe(false);

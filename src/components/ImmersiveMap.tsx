@@ -100,11 +100,27 @@ async function fetchPage(i: number, withCount: boolean) {
   return safeRun();
 }
 
-/** All geocoded opportunities (~26k rows), light columns only. First page carries the count; the rest load in small waves. */
-async function fetchAllPoints(): Promise<{ points: MapOpportunity[]; partial: boolean }> {
+const toPoint = (r: PointRow): MapOpportunity => ({
+  id: r.id,
+  name: r.name,
+  type: r.type,
+  location: r.location,
+  latitude: Number(r.latitude),
+  longitude: Number(r.longitude),
+  slug: r.slug,
+  state_code: r.state_code,
+});
+
+/**
+ * All geocoded opportunities (~26k rows), light columns only. The first page carries the count; the rest load in small waves.
+ * `onBatch` gets everything loaded so far after the first page and after each wave, so the map shows places within a moment
+ * and "Loading sites…" is gone after the first page instead of after the last of ~27.
+ */
+async function fetchAllPoints(onBatch: (points: MapOpportunity[]) => void): Promise<{ partial: boolean }> {
   const first = await fetchPage(0, true);
   if (first.error) throw first.error;
   const rows: PointRow[] = [...((first.data as PointRow[] | null) ?? [])];
+  onBatch(rows.map(toPoint));
   const pages = Math.max(1, Math.ceil((first.count ?? rows.length) / BATCH));
   let partial = false;
   for (let start = 1; start < pages; start += WAVE) {
@@ -118,18 +134,9 @@ async function fetchAllPoints(): Promise<{ points: MapOpportunity[]; partial: bo
       }
       rows.push(...((b.data as PointRow[] | null) ?? []));
     }
+    onBatch(rows.map(toPoint));
   }
-  const points = rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    type: r.type,
-    location: r.location,
-    latitude: Number(r.latitude),
-    longitude: Number(r.longitude),
-    slug: r.slug,
-    state_code: r.state_code,
-  }));
-  return { points, partial };
+  return { partial };
 }
 
 const DETAIL_UNAVAILABLE: SelectedDetail = { website: null, hours_required: null, avg_rating: null, review_count: 0, description: null };
@@ -181,16 +188,21 @@ const ImmersiveMap = () => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    let gotAny = false;
     setPartial(false);
-    fetchAllPoints()
+    fetchAllPoints((p) => {
+      if (cancelled) return;
+      gotAny = true;
+      setPoints(p);
+      setLoading(false);
+    })
       .then((r) => {
-        if (cancelled) return;
-        setPoints(r.points);
-        setPartial(r.partial);
+        if (!cancelled) setPartial(r.partial);
       })
       .catch((err) => {
         logger.error("Map data failed", err);
-        if (!cancelled) setError("Couldn't load opportunities.");
+        // A later page failing leaves the places already loaded on the map; only an empty map needs the error.
+        if (!cancelled && !gotAny) setError("Couldn't load opportunities.");
       })
       .finally(() => !cancelled && setLoading(false));
     return () => {
@@ -227,6 +239,13 @@ const ImmersiveMap = () => {
   }, [debouncedQuery, filtered.length, loading, type, near]);
 
   const selected = useMemo(() => points.find((p) => p.id === selectedId) ?? null, [points, selectedId]);
+  // A new search or filter makes the open place sheet stale: close it (it is also closed when the place is no longer in the results).
+  useEffect(() => {
+    setSelectedId(null);
+  }, [debouncedQuery, type, savedOnly, near, radius]);
+  useEffect(() => {
+    if (selectedId && !loading && !filtered.some((p) => p.id === selectedId)) setSelectedId(null);
+  }, [filtered, selectedId, loading]);
   const selectedDistance = selected && near ? haversineMiles(near.lat, near.lng, selected.latitude, selected.longitude) : null;
 
   // Account gate: three place cards per session are free; the fourth asks for an account (then opens by itself after sign-up).

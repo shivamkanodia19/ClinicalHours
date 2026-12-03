@@ -23,6 +23,8 @@ interface MapCanvasProps {
   onSelect?: (id: string | null) => void;
   /** Visitor's location (drawn as a dot). */
   center?: { lat: number; lng: number } | null;
+  /** The student's profile city: when given, the map opens there at about zoom 10 instead of on the whole country. */
+  homeCenter?: { lat: number; lng: number } | null;
   /** Change this value to re-fit the camera to `points`. */
   fitKey?: string;
   cluster?: boolean;
@@ -35,7 +37,10 @@ interface MapCanvasProps {
 }
 
 const UNAVAILABLE = "The map is unavailable right now. Use the list view to browse places.";
-const US_CENTER: [number, number] = [-98.58, 39.83];
+/** The lower 48 (west, south, east, north): the default view, so Alaska, Hawaii and territories never stretch it into a globe. */
+const CONTINENTAL_US: [[number, number], [number, number]] = [[-125.5, 24.2], [-66.5, 49.8]];
+const inContinentalUs = (lng: number, lat: number) =>
+  lng >= CONTINENTAL_US[0][0] && lng <= CONTINENTAL_US[1][0] && lat >= CONTINENTAL_US[0][1] && lat <= CONTINENTAL_US[1][1];
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 function prefersReducedMotion() {
@@ -66,6 +71,7 @@ export default function MapCanvas({
   hoveredId = null,
   onSelect,
   center = null,
+  homeCenter = null,
   fitKey,
   cluster = true,
   padding = { top: 48, right: 48, bottom: 48, left: 48 },
@@ -84,6 +90,12 @@ export default function MapCanvas({
   useEffect(() => {
     if (error) onUnavailableRef.current?.();
   }, [error]);
+  const homeCenterRef = useRef(homeCenter);
+  homeCenterRef.current = homeCenter;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
   const paddingRef = useRef(padding);
   paddingRef.current = padding;
   // Basemap follows the site theme: light-v11 on paper, dark-v11 in dark mode.
@@ -109,8 +121,11 @@ export default function MapCanvas({
         const map = new mapboxgl.Map({
           container: containerRef.current,
           style: isDark ? "mapbox://styles/mapbox/dark-v11" : "mapbox://styles/mapbox/light-v11",
-          center: US_CENTER,
-          zoom: 3.2,
+          // Flat map: Mapbox GL 3 draws a globe at low zoom, which reads as a broken map.
+          projection: "mercator",
+          ...(homeCenterRef.current
+            ? { center: [homeCenterRef.current.lng, homeCenterRef.current.lat] as [number, number], zoom: 10 }
+            : { bounds: CONTINENTAL_US, fitBoundsOptions: { padding: 16 } }),
           attributionControl: false,
           cooperativeGestures: false,
           fadeDuration: prefersReducedMotion() ? 0 : 200,
@@ -215,6 +230,14 @@ export default function MapCanvas({
             const hit = map.queryRenderedFeatures(e.point, { layers: ["points", "clusters"] });
             if (!hit.length) onSelectRef.current?.(null);
           });
+          // The student pans or zooms away from the open place: close its sheet instead of leaving it for somewhere else.
+          map.on("moveend", (e) => {
+            const id = selectedIdRef.current;
+            if (!id || !(e as { originalEvent?: unknown }).originalEvent) return;
+            const p = pointsRef.current.find((x) => x.id === id);
+            if (!p || p.latitude == null || p.longitude == null) return;
+            if (!map.getBounds()?.contains([Number(p.longitude), Number(p.latitude)])) onSelectRef.current?.(null);
+          });
           for (const layer of ["clusters", "points"]) {
             map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
             map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
@@ -295,6 +318,9 @@ export default function MapCanvas({
       .map((p) => [Number(p.longitude), Number(p.latitude)] as [number, number]);
     if (center) coords.push([center.lng, center.lat]);
     if (!coords.length) return;
+    // Alaska, Hawaii and territories would stretch a national fit into a world view: fit the lower 48 when there are any in the set.
+    const lower48 = coords.filter(([x, y]) => inContinentalUs(x, y));
+    if (lower48.length) coords.splice(0, coords.length, ...lower48);
     let minX = coords[0][0], minY = coords[0][1], maxX = minX, maxY = minY;
     for (const [x, y] of coords) {
       if (x < minX) minX = x;

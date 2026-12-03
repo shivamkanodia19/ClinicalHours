@@ -149,7 +149,7 @@ const Dashboard = () => {
       />
       <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source={importSource} onImported={data.refresh} />
 
-      {loaded && !setup.visible && settled && <FeedbackCard />}
+      {loaded && settled && <FeedbackCard hasActivity={data.totalHours > 0} />}
 
       {/* Upsell stays below everything, as one quiet line. */}
       {!data.loading && signedIn && !isPremium && settled && (

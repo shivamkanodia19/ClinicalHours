@@ -105,5 +105,9 @@ describe("setup sheet timing and goal note", () => {
     expect(goalNoteForPath("pre_pa", null)).toBe("Goal set to 2,000 hours for Pre-PA.");
     expect(goalNoteForPath("pre_pa", 500)).toBeNull();
     expect(goalNoteForPath(null, null)).toBeNull();
+    // round 7: nothing changed (no path was 150, Other is 150), so nothing is said
+    expect(goalNoteForPath("other", null, null)).toBeNull();
+    expect(goalNoteForPath("pre_pa", null, "pre_med")).toBe("Goal set to 2,000 hours for Pre-PA.");
+    expect(goalNoteForPath("pre_pa", null, "pre_pa")).toBeNull();
   });
 });

@@ -171,7 +171,7 @@ export function TrackerGrid({
                 <TableCell className={cell}>
                   {r.kind === "custom" ? (
                     <>
-                      <EditableCell type="number" align="right" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="0" rowIndex={i} column="hours" onCommit={(v) => actions.updateCell(r, "hours", v)} />
+                      <EditableCell type="number" align="right" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="e.g. 10" rowIndex={i} column="hours" onCommit={(v) => actions.updateCell(r, "hours", v)} />
                       <TypedHoursNote row={r} onConvert={actions.convertTypedHours} />
                     </>
                   ) : (
@@ -230,8 +230,10 @@ export function ApplicationsCell({ row, actions }: { row: TrackerRow; actions?: 
   const closed = data?.status === "closed" && !["Archived", "Rejected", "Accepted"].includes(row.status);
   return (
     <div>
-      <DirectoryStatusChip slug={row.slug} />
-      <SavedAlertToggle opportunityId={row.opportunityId} slug={row.slug} trackerStatus={row.status} />
+      <span className="inline-flex items-center gap-1.5">
+        <DirectoryStatusChip slug={row.slug} />
+        <SavedAlertToggle compact opportunityId={row.opportunityId} slug={row.slug} trackerStatus={row.status} />
+      </span>
       {closed && actions && (
         <span className="mt-1 flex flex-wrap gap-x-2 text-meta">
           <button type="button" className="link" onClick={() => void actions.updateCell(row, "status", "Archived")}>

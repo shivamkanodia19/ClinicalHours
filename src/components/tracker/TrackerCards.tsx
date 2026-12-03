@@ -61,7 +61,7 @@ export function TrackerCards({ rows, actions, today }: { rows: TrackerRow[]; act
               </Field>
               {r.kind === "custom" && (
                 <Field label="Prior hours">
-                  <EditableCell type="number" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="0" onCommit={(v) => actions.updateCell(r, "hours", v)} />
+                  <EditableCell type="number" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="e.g. 10" onCommit={(v) => actions.updateCell(r, "hours", v)} />
                   <TypedHoursNote row={r} onConvert={actions.convertTypedHours} />
                 </Field>
               )}

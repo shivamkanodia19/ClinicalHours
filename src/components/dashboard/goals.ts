@@ -15,10 +15,12 @@ export const EDIT_GOAL_EVENT = "ch:edit-goal";
 
 /**
  * The line shown where picking a path changed the hours goal: "Goal set to 2,000 hours for Pre-PA."
- * Null when the student already had a goal of their own (a path pick never changes that) or the path is unknown.
+ * Null when the student already had a goal of their own (a path pick never changes that), the path is unknown, or the goal is the same as before.
  */
-export function goalNoteForPath(path: Path | null | undefined, customGoal: number | null | undefined): string | null {
+export function goalNoteForPath(path: Path | null | undefined, customGoal: number | null | undefined, previousPath?: Path | null): string | null {
   if (!path || (customGoal != null && customGoal > 0)) return null;
+  // The goal did not change (e.g. no path -> "Other", both 150): saying "Goal set to 150" would announce nothing.
+  if (defaultGoalForPath(previousPath) === defaultGoalForPath(path)) return null;
   const label = PATH_CHOICES.find((c) => c.key === path)?.label ?? "your path";
   return `Goal set to ${defaultGoalForPath(path).toLocaleString("en-US")} hours for ${label}.`;
 }
