@@ -12,17 +12,16 @@
 
 ## Verified live on 2026-12-03 (test account `ch-persona-36`, one-time link)
 
-Day-one dashboard; Password section in Settings; "Houston, Texas" search (288, was 13); Texas state filter (2,504, matches the database); "Show more" and the application link with no gate when signed in; map loads 26,021 places; weekly-shift setup suggests saved places; two-tab conflict dialog appears and Reload shows the newer version.
+Day-one dashboard; Password section in Settings; "Houston, Texas" search (288, was 13); Texas state filter (2,504, matches the database); "Show more" and the application link with no gate when signed in; map loads 26,021 places; weekly-shift setup suggests saved places; two-tab conflict dialog appears and Reload shows the newer version. After #110: `/opportunities?open=1` shows 490 places with status chips, and the default list (26,025 places) puts places taking applications first.
 
 ## Not verified live
 
 - Return to the listing after sign-up: it needs typing a password into production, which agents don't do. Check it on a Vercel preview with a fresh test account, or ask the owner.
 - An actual account deletion (tested only in a rolled-back transaction; don't delete real or test accounts without the owner).
-- The Explore "Taking applications" filter and status chips (#110) were merged after the last live check.
 
 ## Open work, in order
 
-1. Look at #110 on production: `/opportunities?open=1`, chips on cards, open places first. Watch Explore query time on the free tier (warm 45 to 97 ms, cold up to about 900 ms).
+1. Watch Explore query time on the free tier after #110 (warm 45 to 97 ms, cold up to about 900 ms).
 2. Weekly AEO prompt run (`docs/seo/aeo-prompts.md`); none has been done.
 3. Deferred audit items: status chips in map popups; rest of the map speed-up (M16: React Query, static points file, which touches the SEO-owned prerender); remapping 11 saves that point at suppressed listings; near-search total count ignores suppression; saint/mount synonyms in near search; dashboard and tracker duplicate requests (L20); queueing never-crawled saved places for discovery (M23 crawler side, 75 no-system places retry 2027-03-01, 167 blocked systems need a manual look); L7, L13, L14 copy and design items.
 4. Owner decisions waiting: repair of the 2 zero-hour rows and the 3 rows with no organisation (L5); the M2 trigger that would clear a password when Google later proves the address; PR #44 (HOLD).
