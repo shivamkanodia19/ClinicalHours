@@ -39,6 +39,6 @@ export function geocodeZip(zip: string): Promise<LatLng | null> {
   return cached(`zip:${zip}`, { postalcode: zip });
 }
 
-export function geocodeCity(city: string, stateCode: string): Promise<LatLng | null> {
-  return cached(`city:${city.toLowerCase()}|${stateCode}`, { city, state: stateCode });
+export function geocodeCity(city: string, state?: string): Promise<LatLng | null> {
+  return cached(`city:${city.toLowerCase()}|${state ?? ""}`, state ? { city, state } : { city });
 }

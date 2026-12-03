@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanHours,
+  addressWithPlace,
   displayAddress,
   displayName,
   farNote,
@@ -195,5 +196,17 @@ describe("round 4 data trust helpers", () => {
   it("formatChecked labels the verified month as details, not as a status check", () => {
     expect(formatChecked("2026-11-15T12:00:00Z")).toBe("Details verified Nov 2026");
     expect(formatChecked(null)).toBeNull();
+  });
+});
+
+describe("addressWithPlace", () => {
+  it("does not repeat a city and state the address already has", () => {
+    expect(addressWithPlace("Dallas, TX 75246", "Dallas, TX")).toBe("Dallas, TX 75246");
+    expect(addressWithPlace("100 Main St, Dallas, TX 75246", "Dallas, TX")).toBe("100 Main St, Dallas, TX 75246");
+    expect(addressWithPlace("100 Main St, Dallas TX 75246", "Dallas, TX")).toBe("100 Main St, Dallas TX 75246");
+  });
+  it("adds the place when the address is only a street", () => {
+    expect(addressWithPlace("100 Main St", "Dallas, TX")).toBe("100 Main St, Dallas, TX");
+    expect(addressWithPlace(null, "Dallas, TX")).toBe("Dallas, TX");
   });
 });

@@ -56,6 +56,42 @@ export function abbreviateTrailingState(query: string): string {
   return query;
 }
 
+const STATE_CODES = new Set([...Object.values(US_STATE_ABBREVIATIONS), "DC"].map((c) => c.toLowerCase()));
+/** Codes that are also everyday words: read as a state only when typed in capitals or after a comma ("Boston, ME"). */
+const AMBIGUOUS_CODES = new Set(["in", "or", "me", "hi", "ok", "oh", "id"]);
+
+/**
+ * "Dallas, Texas" / "Austin TX" -> { text: "Dallas", state: "TX" }. A state at the END of the query (after at least one
+ * other word) becomes a state filter and the rest is searched as the city or name, because many listings have a city but
+ * no state in their location text ("Dallas"), so a "tx" word would never match them. Anything else is returned unchanged.
+ */
+export function splitTrailingState(query: string): { text: string; state: string } {
+  const trimmed = query.trim();
+  const words = abbreviateTrailingState(trimmed).split(/\s+/).filter(Boolean);
+  if (words.length < 2) return { text: trimmed, state: "" };
+  const code = words[words.length - 1].replace(/[.,]+$/, "");
+  if (!STATE_CODES.has(code.toLowerCase())) return { text: trimmed, state: "" };
+  const typedLast = trimmed.split(/\s+/).pop()!.replace(/[.,]+$/, "");
+  const afterComma = /,\s*\S+$/.test(trimmed);
+  if (AMBIGUOUS_CODES.has(typedLast.toLowerCase()) && typedLast !== typedLast.toUpperCase() && !afterComma) {
+    return { text: trimmed, state: "" };
+  }
+  const text = words.slice(0, -1).join(" ").replace(/[\s,]+$/, "");
+  return { text, state: code.toUpperCase() };
+}
+
+/**
+ * The text to search and the state to filter by. A state at the end of the typed query ("Dallas, Texas") becomes a
+ * state_code filter and the rest is searched as the city or name; the state picked in the filter wins when both are set.
+ */
+export function resolveSearch(typed: string, pickedState: string): { text: string; state: string } {
+  const cleaned = cleanSearchQuery(typed.trim().slice(0, 100));
+  const split = splitTrailingState(cleaned);
+  if (!split.state) return { text: cleaned, state: pickedState };
+  if (!pickedState || pickedState === split.state) return { text: split.text, state: split.state };
+  return { text: cleaned, state: pickedState };
+}
+
 /** Split a typed query into tokens the way the list search does (commas and spaces, trailing dots dropped). */
 export function queryTokens(query: string): string[] {
   return query

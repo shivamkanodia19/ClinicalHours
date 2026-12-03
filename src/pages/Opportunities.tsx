@@ -115,18 +115,18 @@ const Opportunities = () => {
   const wantsHome = canEdit && !near && !zip && !stateCode && !sortAz;
   const homeQuery = useQuery({
     queryKey: ["geocode-city", homeCity.toLowerCase(), homeCode],
-    enabled: wantsHome && !!homeCity && !!homeCode,
+    enabled: wantsHome && !!homeCity,
     staleTime: Infinity,
     retry: false,
-    queryFn: () => geocodeCity(homeCity, STATE_NAME_BY_ABBR[homeCode!]),
+    queryFn: () => geocodeCity(homeCity, homeCode ? STATE_NAME_BY_ABBR[homeCode] : undefined),
   });
   const homeLoc = wantsHome ? (homeQuery.data ?? null) : null;
   const { near: sortFrom, kind: nearKind } = resolveNear({ urlNear: near, zip, zipLoc, homeLoc, stateCode, sortAz });
-  const homeLabel = homeCity && homeCode ? `${homeCity}, ${homeCode}` : "";
+  const homeLabel = homeCity ? (homeCode ? `${homeCity}, ${homeCode}` : homeCity) : "";
   // Hold the first query until we know where to sort from, so the list doesn't reshuffle.
   const originPending =
     (!!zip && !near && zipQuery.isLoading) ||
-    (wantsHome && (profileLoading || (!!homeCity && !!homeCode && homeQuery.isLoading)));
+    (wantsHome && (profileLoading || (!!homeCity && homeQuery.isLoading)));
 
   const filters: OpportunityFilters = useMemo(
     () => ({
@@ -358,7 +358,7 @@ const Opportunities = () => {
     return resultCountText({ shown: results.length, total: total ?? results.length, hasMore: false });
   })();
   // The list is A to Z, except that a typed name pushes closer name matches to the top.
-  const orderNote = hasQuery ? "Best matches first, then A to Z." : openOnly ? "Sorted A to Z." : "Places taking applications first, then A to Z.";
+  const orderNote = hasQuery ? "Best matches first, then A to Z." : openOnly ? "Sorted A to Z." : "Open and opening soon places first, then A to Z.";
   const listOrder = hasQuery ? "Best match first" : "A to Z";
   const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : listOrder;
   const farLabel = sortFrom && results.length > 0 ? farNote(results[0].distance) : null;
@@ -551,8 +551,15 @@ const Opportunities = () => {
                   openOnly ? "border-border-strong bg-primary-soft text-foreground" : "border-border-strong bg-surface text-muted-foreground hover:bg-accent hover:text-foreground",
                 )}
               >
-                Taking applications
+                Open or opening soon
               </button>
+              <details className="mt-1.5 hidden text-meta text-muted-foreground lg:block">
+                <summary className="cursor-pointer select-none hover:text-foreground">What the status words mean</summary>
+                <p className="mt-1">
+                  Accepting: taking applications now. Rolling: applications reviewed year-round. Opening soon: opens on a known date.
+                  Closed: not taking applications. "Checked" is the day we last read the program's own page.
+                </p>
+              </details>
             </div>
           </div>
         </aside>
@@ -612,7 +619,7 @@ const Opportunities = () => {
                 {orderNote} To sort by distance, use your location, enter a ZIP code
                 {!canEdit ? ", or sign in and add your city" : ", or add your city here"}.
               </p>
-              {canEdit && (!homeCity || !homeCode) && (
+              {canEdit && !homeCity && (
                 <div className="max-w-xs">
                   <CityPrompt
                     id="explore-city"
@@ -625,18 +632,6 @@ const Opportunities = () => {
                 </div>
               )}
             </div>
-          )}
-          {nearKind === "home" && (
-            <p className="mb-3 text-meta text-muted-foreground">
-              Nearest to {homeLabel}, from your profile.{" "}
-              <button
-                type="button"
-                onClick={() => updateParams({ sort: "az" })}
-                className="text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]"
-              >
-                Sort A to Z
-              </button>
-            </p>
           )}
           {sortAz && !sortFrom && (
             <p className="mb-3 text-meta text-muted-foreground">
@@ -651,13 +646,14 @@ const Opportunities = () => {
             </p>
           )}
 
-          {hasFilters && (
+          {(hasFilters || nearKind === "home") && (
             <div className="mb-4 flex flex-wrap items-center gap-2">
+              {nearKind === "home" && <FilterChip label={`Nearest to ${homeLabel}`} onRemove={() => updateParams({ sort: "az" })} />}
               {q && <FilterChip label={`Search: “${q}”`} onRemove={() => { setSearchInput(""); lastPushedQ.current = ""; updateParams({ q: null }); }} />}
               {type && <FilterChip label={`Type: ${typeLabel(type)}`} onRemove={() => setType(ANY)} />}
               {stateCode && !near && <FilterChip label={`State: ${stateCode}`} onRemove={() => setStateFilter(ANY)} />}
               {near && <FilterChip label={`Within ${radius} mi of you`} onRemove={clearNear} />}
-              {openOnly && <FilterChip label="Taking applications" onRemove={toggleOpenOnly} />}
+              {openOnly && <FilterChip label="Open or opening soon" onRemove={toggleOpenOnly} />}
               {activeFilterCount > 1 && (
                 <button type="button" onClick={clearAll} className="text-meta text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]">
                   Clear all

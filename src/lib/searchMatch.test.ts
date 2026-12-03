@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abbreviateTrailingState, matchRank, matchesQuery, nameSearchFilter, rankByMatch, tokenFilter } from "./searchMatch";
+import { abbreviateTrailingState, resolveSearch, splitTrailingState, matchRank, matchesQuery, nameSearchFilter, rankByMatch, tokenFilter } from "./searchMatch";
 
 describe("searchMatch", () => {
   it("short tokens are word-start only", () => {
@@ -57,5 +57,33 @@ describe("searchMatch reliability batch C", () => {
     expect(matchesQuery("Saint Jude Medical Center", "Fullerton, CA", "st jude")).toBe(true);
     expect(matchesQuery("Mt. Sinai Hospital", "New York, NY", "mount sinai")).toBe(true);
     expect(matchesQuery("Stanford Jude Clinic", "Palo Alto, CA", "saint jude")).toBe(false);
+  });
+});
+
+describe("splitTrailingState", () => {
+  it("turns a trailing state name or code into a state filter", () => {
+    expect(splitTrailingState("Dallas, Texas")).toEqual({ text: "Dallas", state: "TX" });
+    expect(splitTrailingState("austin tx")).toEqual({ text: "austin", state: "TX" });
+    expect(splitTrailingState("Kansas City Kansas")).toEqual({ text: "Kansas City", state: "KS" });
+    expect(splitTrailingState("Boston, ME")).toEqual({ text: "Boston", state: "ME" });
+  });
+  it("leaves names, a lone state and everyday words alone", () => {
+    expect(splitTrailingState("Texas Children's")).toEqual({ text: "Texas Children's", state: "" });
+    expect(splitTrailingState("Texas")).toEqual({ text: "Texas", state: "" });
+    expect(splitTrailingState("tx")).toEqual({ text: "tx", state: "" });
+    expect(splitTrailingState("Mercy or")).toEqual({ text: "Mercy or", state: "" });
+    expect(splitTrailingState("")).toEqual({ text: "", state: "" });
+  });
+});
+
+describe("resolveSearch", () => {
+  it("turns a typed state into a filter and keeps the rest as text", () => {
+    expect(resolveSearch("Dallas, Texas", "")).toEqual({ text: "Dallas", state: "TX" });
+    expect(resolveSearch("Dallas, Texas", "TX")).toEqual({ text: "Dallas", state: "TX" });
+  });
+  it("lets the picked state win, and drops filler words first", () => {
+    expect(resolveSearch("Dallas, Texas", "OH")).toEqual({ text: "Dallas, Texas", state: "OH" });
+    expect(resolveSearch("volunteer Boston", "MA")).toEqual({ text: "Boston", state: "MA" });
+    expect(resolveSearch("", "TX")).toEqual({ text: "", state: "TX" });
   });
 });
