@@ -1425,6 +1425,8 @@ export type Database = {
           id: string
           moment: string | null
           opportunity_id: string | null
+          source_schedule_id: string | null
+          source_shift_date: string | null
           supervisor_name: string | null
           updated_at: string
           user_id: string
@@ -1441,6 +1443,8 @@ export type Database = {
           id?: string
           moment?: string | null
           opportunity_id?: string | null
+          source_schedule_id?: string | null
+          source_shift_date?: string | null
           supervisor_name?: string | null
           updated_at?: string
           user_id: string
@@ -1456,6 +1460,8 @@ export type Database = {
           id?: string
           moment?: string | null
           opportunity_id?: string | null
+          source_schedule_id?: string | null
+          source_shift_date?: string | null
           supervisor_name?: string | null
           updated_at?: string
           user_id?: string
@@ -4342,6 +4348,10 @@ export type Database = {
           review_count: number | null
           slug: string | null
           source: string | null
+          state_code: string | null
+          suppressed: boolean | null
+          app_status: string | null
+          status_rank: number | null
           type: Database["public"]["Enums"]["opportunity_type"] | null
           updated_at: string | null
           website: string | null

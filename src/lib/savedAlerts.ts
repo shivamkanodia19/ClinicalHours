@@ -18,10 +18,11 @@ export type DirStatusName = "accepting" | "opening_soon" | "rolling" | "closed" 
 
 const RANK: Record<string, number> = { accepting: 2, rolling: 2, opening_soon: 1 };
 
-/** Mirrors public.saved_status_transition(): "opened" = moved up the ladder, "closed" = an open place closed. */
-export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | null {
+/** Mirrors public.saved_status_transition(): "opened" = moved up the ladder, "closed" = an open place closed, "first_check" = first read of an unknown place (not mailed). */
+export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | "first_check" | null {
   const f = RANK[from ?? ""] ?? 0;
   const t = RANK[to] ?? 0;
+  if (t === 2 && f === 0 && (from ?? "unknown") === "unknown") return "first_check";   // first read of a place we had no status for: nothing changed
   if (t > 0 && t > f) return "opened";
   if (to === "closed" && f > 0) return "closed";
   return null;
@@ -81,6 +82,9 @@ export function alertLabel(status: string | null | undefined, notifyOn: boolean,
     ? { text: "We'll tell you when this place opens", detail: "By email and on your dashboard.", bell: true }
     : { text: ALERT_WHERE_PAUSED.replace(/\.$/, ""), detail: ALERT_EMAIL_SOON, bell: true };
 }
+
+/** A saved place with no crawled page: no alert can ever fire for it, so say so instead of showing a bell. */
+export const CANNOT_CHECK = "We can't check this place automatically yet.";
 
 /** Kept for callers that show only the second line. */
 export const DASHBOARD_ONLY_LINE = ALERT_EMAIL_SOON;
@@ -157,7 +161,7 @@ export function parseEvent(r: EventRowRaw): SavedEvent {
 export const alertFlagsKey = (userId: string | undefined) => ["saved-alerts", "flags", userId] as const;
 export const savedEventsKey = (userId: string | undefined) => ["saved-alerts", "events", userId] as const;
 
-/** Per-place bell: opportunity_id -> notify_on_open. A missing id (or a failed read) means on, the default. */
+/** Per-place bell: opportunity_id -> notify_on_open. A missing id means on, the default; a failed read is `loadError`, not "on". */
 export function useAlertFlags() {
   const { user, isGuest } = useAuth();
   const qc = useQueryClient();
@@ -167,12 +171,13 @@ export function useAlertFlags() {
     queryKey: alertFlagsKey(userId),
     enabled,
     staleTime: 60_000,
-    retry: false,
+    retry: 1,
     queryFn: async (): Promise<Record<string, boolean>> => {
       const { data, error } = await supabase.from("saved_opportunities").select("opportunity_id, notify_on_open").eq("user_id", userId!);
       if (error) {
+        // Throw, so a failed read is not cached as "every bell is on".
         logger.warn("saved alert flags unavailable", error);
-        return {};
+        throw new Error(error.message);
       }
       return Object.fromEntries((data ?? []).map((r) => [r.opportunity_id, r.notify_on_open !== false]));
     },
@@ -202,7 +207,32 @@ export function useAlertFlags() {
     [qc, userId],
   );
 
-  return { isOn, setOn, enabled, isLoading: enabled && q.isLoading };
+  // loadError: the flags could not be read and none are cached, so the bell state is unknown (show no bell).
+  return { isOn, setOn, enabled, isLoading: enabled && q.isLoading, loadError: enabled && q.isError && !flags };
+}
+
+/**
+ * Ids of the student's saved places that were never crawled (no page to read), from public.my_uncheckable_saved_ids().
+ * A failed or missing read gives an empty set, so the line only ever shows when we know it is true.
+ */
+export function useUncheckableSaved(): Set<string> {
+  const { user, isGuest } = useAuth();
+  const userId = user?.id;
+  const q = useQuery({
+    queryKey: ["saved-alerts", "uncheckable", userId],
+    enabled: !!userId && !isGuest,
+    staleTime: 5 * 60_000,
+    retry: 0,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await supabase.rpc("my_uncheckable_saved_ids" as never);
+      if (error) {
+        logger.warn("uncheckable saved places unavailable", error);
+        return [];
+      }
+      return (data ?? []) as unknown as string[];
+    },
+  });
+  return useMemo(() => new Set(q.data ?? []), [q.data]);
 }
 
 /** The student's saved-place events (newest first). Empty when signed out or the table is not there yet. */

@@ -15,10 +15,12 @@ export const EDIT_GOAL_EVENT = "ch:edit-goal";
 
 /**
  * The line shown where picking a path changed the hours goal: "Goal set to 2,000 hours for Pre-PA."
- * Null when the student already had a goal of their own (a path pick never changes that) or the path is unknown.
+ * Null when the student already had a goal of their own (a path pick never changes that), the path is unknown, or the goal is the same as before.
  */
-export function goalNoteForPath(path: Path | null | undefined, customGoal: number | null | undefined): string | null {
+export function goalNoteForPath(path: Path | null | undefined, customGoal: number | null | undefined, previousPath?: Path | null): string | null {
   if (!path || (customGoal != null && customGoal > 0)) return null;
+  // The goal did not change (e.g. no path -> "Other", both 150): saying "Goal set to 150" would announce nothing.
+  if (defaultGoalForPath(previousPath) === defaultGoalForPath(path)) return null;
   const label = PATH_CHOICES.find((c) => c.key === path)?.label ?? "your path";
   return `Goal set to ${defaultGoalForPath(path).toLocaleString("en-US")} hours for ${label}.`;
 }
@@ -246,12 +248,17 @@ export function weeksUntilCycle(applyYear: number): number {
 }
 
 /**
- * The one formatter for an amount of hours (totals, goals, defaults): one decimal at most, thousands separators
- * ("2,000", "1,234.5"). Use it for every hours number a student reads, so "2000" never sits beside "2,000".
+ * The one formatter for an amount of hours (totals, goals, defaults): two decimals at most (trailing zeros trimmed, so quarter hours
+ * read the same here as in the summary and CSV), thousands separators ("2,000", "1,234.5"). Use it for every hours number a student reads, so "2000" never sits beside "2,000".
  */
 export function formatHours(n: number): string {
-  const r = Math.round(n * 10) / 10;
-  return r.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(r) ? 0 : 1, maximumFractionDigits: 1 });
+  const r = Math.round(n * 100) / 100;
+  return r.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+/** "1 hour", "2.5 hours": the unit agrees with the number. */
+export function hoursPhrase(n: number): string {
+  return `${formatHours(n)} ${Math.round(n * 100) / 100 === 1 ? "hour" : "hours"}`;
 }
 
 export const MAX_HOURS_GOAL = 9999;

@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PageSkeleton } from "@/components/layout/Skeletons";
 import { SEO } from "@/components/SEO";
 import { HoursCsvDownload } from "@/components/settings/HoursCsvDownload";
+import { ChangePassword } from "@/components/settings/ChangePassword";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trackFeature, trackLogout } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
@@ -84,19 +85,31 @@ const Settings = () => {
     if (deleteConfirmText !== "DELETE") return;
     setDeleting(true);
     try {
-      // Remove the student's uploaded resumes first (best effort): the database function cannot delete
-      // storage objects, and the Privacy page promises uploaded files go with the account.
+      // List the resumes first, while the account still exists. Nothing is removed until the delete succeeds,
+      // so a failed delete never leaves an account with missing files.
+      let resumePaths: string[] = [];
       if (user?.id) {
         try {
           const { data: files } = await supabase.storage.from("resumes").list(user.id, { limit: 100 });
-          if (files?.length) await supabase.storage.from("resumes").remove(files.map((f) => `${user.id}/${f.name}`));
-        } catch (cleanupError) {
-          logger.error("Resume cleanup before account deletion failed", cleanupError);
+          resumePaths = (files ?? []).map((f) => `${user.id}/${f.name}`);
+        } catch (listError) {
+          logger.error("Resume listing before account deletion failed", listError);
         }
       }
 
       const { error } = await supabase.rpc("delete_user_account");
       if (error) throw error;
+
+      // The database function cannot delete storage objects, and the Privacy page promises uploaded files go with
+      // the account. Best effort, using the session that is still valid until sign-out. A failure here is only logged.
+      if (resumePaths.length) {
+        try {
+          const { error: removeError } = await supabase.storage.from("resumes").remove(resumePaths);
+          if (removeError) throw removeError;
+        } catch (cleanupError) {
+          logger.error("Resume cleanup after account deletion failed", cleanupError);
+        }
+      }
 
       toast.success("Account deleted successfully.");
       await signOut();
@@ -357,6 +370,14 @@ const Settings = () => {
                   </Button>
                   <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
                 </div>
+              </section>
+
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Password</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Change your password. If you signed up with Google, this adds a password you can also sign in with.</p>
+                </header>
+                <ChangePassword />
               </section>
 
               <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">

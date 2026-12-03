@@ -17,6 +17,8 @@ export const PLATFORMS: Platform[] = [
   { id: "galaxydigital", re: /galaxydigital\.com|(?:^|[/.])getconnected\./ },
   { id: "betterimpact", re: /betterimpact\.com|myimpactpage\.com/ },
   { id: "vsys", re: /vsys\.(?:com|net)|vsys\.live/ },
+  { id: "givepulse", re: /givepulse\.com/ },
+  { id: "volunteerlocal", re: /volunteerlocal\.com/ },
   { id: "samaritan", re: /samaritan(?:technologies)?\.com|samaritan\.(?:app|io)/ },
   { id: "myworkdayjobs", re: /myworkdayjobs\.com/, weak: true },
   { id: "icims", re: /icims\.com/, weak: true },

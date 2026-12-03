@@ -150,11 +150,40 @@ const OWNERSHIP_LABEL: Record<string, string> = {
 };
 
 /**
+ * The HRSA import wrote "Federally designated community health center look-alike site operated by X in City, ST." on
+ * hundreds of rows. "Look-alike site" is program jargon a student reads as "fake", so say it as "Community health center".
+ */
+function lookAlikeToPlain(text: string): string {
+  return text.replace(/^Federally designated community health center look-alike site\b/i, "Community health center");
+}
+
+/** Street address as shown: the import appends "Apartment 103" / "Apt 4B" to some clinic addresses, which is noise on a listing. */
+export function displayAddress(address: string | null | undefined): string {
+  return (address ?? "").replace(/,?\s+(?:apartment|apt\.?)\s+#?[\w-]+\s*$/i, "").trim();
+}
+
+/**
+ * Address line on a listing: street address plus "City, ST". Some imported addresses already end in the city and state
+ * ("Dallas, TX 75246"), so the place is added only when the address does not already name it.
+ */
+export function addressWithPlace(address: string | null | undefined, placeLabel: string): string {
+  const street = displayAddress(address);
+  if (!street) return placeLabel;
+  if (!placeLabel) return street;
+  const lower = street.toLowerCase();
+  if (lower.includes(placeLabel.toLowerCase())) return street;
+  const city = placeLabel.split(",")[0].trim().toLowerCase();
+  const endsWithState = /,?\s+[A-Z]{2}(\s+\d{5}(-\d{4})?)?$/.test(street);
+  if (city && endsWithState && lower.includes(city)) return street;
+  return `${street}, ${placeLabel}`;
+}
+
+/**
  * Imported hospital descriptions look like "General Acute Care Hospital. Ownership: Proprietary. Beds: 22.
  * Helipad: Y. Trauma: III". Rewrite those raw fields as plain words; other text passes through unchanged.
  */
 export function humanizeDescription(text: string | null | undefined): string {
-  const raw = (text ?? "").trim();
+  const raw = lookAlikeToPlain((text ?? "").trim());
   if (!/(?:^|\. )(?:Ownership|Beds|Helipad|Trauma): /.test(raw)) return raw;
   const out: string[] = [];
   for (const part of raw.split(/\.\s+/)) {
@@ -184,6 +213,13 @@ export function cleanHours(hours: string | null | undefined): string | null {
   const h = (hours ?? "").trim();
   if (!h || /^-?\d+\.\d{4,}$/.test(h)) return null;
   return h;
+}
+
+/** What a card or map popup shows for the hours field: a bare "Varies" is a time commitment with no answer, not an application status, so it says so plainly. */
+export function hoursChip(hours: string | null | undefined): string | null {
+  const h = cleanHours(hours);
+  if (!h) return null;
+  return /^varies\.?$/i.test(h) ? "Hours not listed" : h;
 }
 
 export function formatDistance(miles: number | null | undefined): string | null {

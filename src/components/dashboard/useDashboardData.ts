@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { localSelect, TABLES } from "@/lib/localStore";
+import { hoursBySite } from "@/lib/hoursMatching";
+import { displayName } from "@/components/opportunities/opportunityUtils";
 import { insertableRow, isBareSavedRow, offerUndo } from "@/lib/undoRemove";
 import {
   trackOpportunitySaved,
@@ -122,11 +125,14 @@ export function useDashboardData() {
             )
             .eq("user_id", userId)
             .order("created_at", { ascending: false }),
-          supabase
-            .from("experience_entries")
-            .select("id, opportunity_id, hours, moment, entry_date, custom_organization_name")
-            .eq("user_id", userId)
-            .order("entry_date", { ascending: false }),
+          fetchAllRows(() =>
+            supabase
+              .from("experience_entries")
+              .select("id, opportunity_id, hours, moment, entry_date, custom_organization_name")
+              .eq("user_id", userId)
+              .order("entry_date", { ascending: false })
+              .order("id"),
+          ),
           supabase
             .from("student_applications")
             .select(
@@ -146,11 +152,15 @@ export function useDashboardData() {
         const entries = (entriesRes.data ?? []) as EntryRow[];
         setDbEntries(entries);
 
-        const hoursByOpp: Record<string, number> = {};
+        // Same matching as the tracker: entries linked by id, plus typed place names that match a saved place.
+        const savedSites = ((savedRes.data ?? []) as unknown as SavedJoinRow[]).map((row) => {
+          const opp = Array.isArray(row.opportunities) ? row.opportunities[0] ?? null : row.opportunities;
+          return { opportunityId: row.opportunity_id, names: [opp?.name, opp?.name ? displayName(opp.name) : null] };
+        });
+        const hoursByOpp = hoursBySite(entries, savedSites);
         const reflByOpp: Record<string, number> = {};
         for (const e of entries) {
           if (!e.opportunity_id) continue;
-          hoursByOpp[e.opportunity_id] = (hoursByOpp[e.opportunity_id] ?? 0) + (Number(e.hours) || 0);
           if (e.moment) reflByOpp[e.opportunity_id] = (reflByOpp[e.opportunity_id] ?? 0) + 1;
         }
 

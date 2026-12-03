@@ -30,12 +30,14 @@ const sheet = (over: Partial<SetupCardInput> = {}) => inline({ surface: "sheet",
 
 describe("missingQuestions", () => {
   it("asks only what the profile has no answer for", () => {
-    expect(missingQuestions(empty)).toEqual({ path: true, city: true });
-    expect(missingQuestions({ ...empty, pre_med_track: "pre_med" })).toEqual({ path: false, city: true });
-    expect(missingQuestions({ ...empty, city: "Austin", state: "TX" })).toEqual({ path: true, city: false });
-    expect(missingQuestions({ ...empty, city: "Austin" })).toEqual({ path: true, city: true });
+    expect(missingQuestions(empty)).toEqual({ path: true, city: true, heard: true });
+    expect(missingQuestions({ ...empty, pre_med_track: "pre_med" })).toEqual({ path: false, city: true, heard: true });
+    expect(missingQuestions({ ...empty, city: "Austin", state: "TX" })).toEqual({ path: true, city: false, heard: true });
+    expect(missingQuestions({ ...empty, city: "Austin" })).toEqual({ path: true, city: true, heard: true });
     expect(missingQuestions({ ...empty, pre_med_track: "Pre-PA Track" }).path).toBe(true);
-    expect(missingQuestions(answered)).toEqual({ path: false, city: false });
+    expect(missingQuestions(answered)).toEqual({ path: false, city: false, heard: true });
+    expect(missingQuestions({ ...answered, heard_about: "ai_assistant: Claude" }).heard).toBe(false);
+    expect(missingQuestions({ ...answered, heard_about: "  " }).heard).toBe(true);
   });
 });
 
@@ -118,7 +120,7 @@ describe("one-liner everywhere, open only on the dashboard's first visit", () =>
     expect(setupStartsExpanded("inline", false, true)).toBe(true);
   });
   it("one wording", () => {
-    expect(SETUP_LINE).toBe("Two quick questions so results fit you");
+    expect(SETUP_LINE).toBe("A few quick questions so results fit you");
   });
 });
 

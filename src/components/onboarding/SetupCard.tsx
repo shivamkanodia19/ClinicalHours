@@ -5,6 +5,7 @@ import { EDIT_GOAL_EVENT, goalNoteForPath, readStoredGoal } from "@/components/d
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CityPrompt } from "@/components/profile/NearbyOpenings";
+import { encodeHeard, HEARD_CHIPS } from "@/lib/heardAbout";
 import { normalizePath, PATH_CHOICES, type Path } from "@/lib/path";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,7 @@ import { useSetupCard, type SetupAnswers, type SetupCardState } from "./useSetup
 /**
  * The ONE setup prompt, on every page. It starts as a one-line "Two quick questions so results fit you · Answer" and opens in place
  * when tapped (the dashboard's very first visit starts open). Everything is optional and answers save as they are given.
- * Answering either question, "Skip for now", the X and Escape all end it for good; Settings has the same fields.
+ * Answering either question, Done, the X and Escape all end it for good; Settings has the same fields.
  */
 export function SetupCardView({ state }: { state: SetupCardState }) {
   const { open, surface, profile, questions, close, answered, update, startExpanded } = state;
@@ -24,6 +25,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   const path = chosen ?? normalizePath(profile?.pre_med_track);
   const [picked, setPicked] = useState<SetupAnswers>({ path: false, city: false });
   const [savedCity, setSavedCity] = useState<string | null>(null);
+  const [heardPick, setHeardPick] = useState<string | null>(null);
   const closing = useRef(false);
   const navigate = useNavigate();
   // Every surface starts as one line and opens when tapped, except the dashboard's first visit.
@@ -41,13 +43,23 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   };
 
   const pickPath = async (key: Path) => {
+    const before = path;
     setPath(key);
     const ok = await update({ pre_med_track: key });
     if (!ok) return;
     setPicked((p) => ({ ...p, path: true }));
     answered({ path: true, city: false });
-    setGoalNote(goalNoteForPath(key, profile.hours_goal ?? readStoredGoal(state.userId)));
+    setGoalNote(goalNoteForPath(key, profile.hours_goal ?? readStoredGoal(state.userId), before));
     trackFeature("onboarding", "path_selected", { path: key, surface });
+  };
+
+  const pickHeard = async (label: string, encoded: string | null) => {
+    if (!encoded) return;
+    const prev = heardPick;
+    setHeardPick(label);
+    const ok = await update({ heard_about: encoded, heard_about_at: new Date().toISOString() });
+    if (!ok) setHeardPick(prev);
+    else trackFeature("onboarding", "heard_selected", { surface });
   };
 
   if (!expanded) {
@@ -92,7 +104,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
           <h2 id={headingId} className={cn("font-semibold text-foreground", compact ? "text-ui" : "text-body")}>
             {SETUP_LINE}
           </h2>
-          <p className="mt-0.5 text-meta text-muted-foreground">Both optional. Each answer saves when you tap it.</p>
+          <p className="mt-0.5 text-meta text-muted-foreground">All optional. Each answer saves when you tap it.</p>
         </div>
         <Button
           type="button"
@@ -110,7 +122,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
         {questions.path && (
           <div className="space-y-1.5">
             <p id={`${headingId}-path`} className="text-meta font-medium text-foreground">What are you working toward?</p>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`${headingId}-path`}>
+            <div className="grid grid-cols-3 gap-1.5" role="group" aria-labelledby={`${headingId}-path`}>
               {PATH_CHOICES.map((c) => (
                 <Button
                   key={c.key}
@@ -118,10 +130,10 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
                   size="sm"
                   variant={path === c.key ? "default" : "outline"}
                   aria-pressed={path === c.key}
-                  className="h-9 px-3 text-ui"
+                  className="h-9 min-w-0 px-2 text-ui"
                   onClick={() => void pickPath(c.key)}
                 >
-                  {c.label}
+                  <span className="truncate">{c.label.replace(" student", "")}</span>
                 </Button>
               ))}
             </div>
@@ -167,12 +179,29 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
             </p>
           </div>
         )}
+        {questions.heard && (
+          <div className="space-y-1.5 sm:col-span-2">
+            <p id={`${headingId}-heard`} className="text-meta font-medium text-foreground">How did you find ClinicalHours?</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`${headingId}-heard`}>
+              {HEARD_CHIPS.map((c) => (
+                <Button
+                  key={c.label}
+                  type="button"
+                  size="sm"
+                  variant={heardPick === c.label ? "default" : "outline"}
+                  aria-pressed={heardPick === c.label}
+                  className="h-9 px-3 text-ui"
+                  onClick={() => void pickHeard(c.label, encodeHeard(c.value))}
+                >
+                  {c.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <Button type="button" variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => void finish("skipped")}>
-          Skip for now
-        </Button>
+      <div className="mt-3 flex items-center justify-end gap-2">
         <Button type="button" size="sm" onClick={() => void finish("done")}>
           Done
         </Button>

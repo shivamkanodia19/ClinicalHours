@@ -1,6 +1,7 @@
 import { Helmet } from "react-helmet-async";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 const Terms = () => {
   return (
@@ -10,14 +11,14 @@ const Terms = () => {
         <meta name="description" content="Terms and Conditions for using ClinicalHours - the platform connecting pre-med students with clinical experience opportunities." />
       </Helmet>
       <PageShell>
-        <PageHeader title="Terms and conditions" description="Last updated December 26, 2025" />
+        <PageHeader title="Terms and conditions" description="Last updated December 3, 2026" />
 
         <div className="prose-ledger text-body [&_h2]:mb-3 [&_h2]:mt-12 [&_h2]:font-display [&_h2]:text-h2 [&_h3]:mb-2 [&_h3]:mt-8 [&_h3]:text-h4 [&_h3]:font-semibold [&_li]:my-1 [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5 [&_section:first-child_h2]:mt-0">
             {/* Introduction */}
             <section>
               <h2>1. Introduction</h2>
               <p>
-                Welcome to <span>Clinical</span><span className="font-semibold">Hours</span> ("we," "our," or "us"). By accessing or using our website at clinicalhours.com and related services (the "Platform"), you agree to be bound by these Terms and Conditions. If you do not agree to these terms, please do not use our Platform.
+                Welcome to <span>Clinical</span><span className="font-semibold">Hours</span> ("we," "our," or "us"). By accessing or using our website at clinicalhours.org and related services (the "Platform"), you agree to be bound by these Terms and Conditions. If you do not agree to these terms, please do not use our Platform.
               </p>
               <p>
                 <span>Clinical</span><span className="font-semibold">Hours</span> is a free platform designed to help pre-medical students discover and track clinical experience opportunities across the United States.
@@ -200,7 +201,7 @@ const Terms = () => {
                 If you have any questions about these Terms and Conditions, please contact us at:
               </p>
               <p>
-                <strong>Email:</strong> support@clinicalhours.org
+                <strong>Email:</strong> <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
               </p>
             </section>
           </div>

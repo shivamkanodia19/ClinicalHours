@@ -1,115 +1,36 @@
 # ClinicalHours
 
-A clinical hours tracking and management application.
+Summary:
+1. ClinicalHours is a free directory of US hospitals, clinics and hospices for clinical volunteering and shadowing, plus an hours tracker and journal for pre-health students.
+2. Live site: https://www.clinicalhours.org. A read-only MCP connector is at `/mcp`.
+3. Stack: Vite, React, TypeScript, Supabase, Vercel, a GitHub Actions crawler.
+4. Agents and new developers: read `docs/HANDOFF.md` first, then `CLAUDE.md`.
+5. The doc index is `docs/README.md`.
 
----
-
-## Local Development
-
-### Prerequisites
-
-- Node.js 18+
-- [Supabase CLI](https://supabase.com/docs/guides/cli) (`npm install -g supabase`)
-
-### 1. Clone & install dependencies
+## Run it
 
 ```bash
 npm install
+npm run dev            # local app at http://localhost:5173
+npx vitest run         # unit tests
+npm run build          # production build plus SEO prerender
 ```
 
-### 2. Configure environment
+The app needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `.env.local` (see `.env.example`). Local sign-in does not work against production; verify signed-in flows on the live site with test accounts.
 
-```bash
-cp .env.local.example .env.local
-```
+## Layout
 
-Fill in the values printed by `supabase start` (see step 3).
+- `src/`: the app (pages, components, `lib/`)
+- `supabase/`: migrations (applied by hand, idempotent) and edge functions
+- `crawler/`: deterministic volunteer-page crawler, run daily by `.github/workflows/crawl.yml`
+- `mcp/directory-server/` and `api/mcp.ts`: the MCP connector
+- `scripts/`: prerender, IndexNow, imports, security guards
+- `docs/`: product decisions, research, briefs, security, crawler, MCP
 
-### 3. Start local Supabase
+## Checks
 
-```bash
-supabase start
-```
-
-Copy the **API URL** and **anon key** printed at the end into `.env.local`:
-
-```
-VITE_SUPABASE_URL=http://127.0.0.1:54321
-VITE_SUPABASE_PUBLISHABLE_KEY=<anon key>
-```
-
-### 4. Apply migrations
-
-```bash
-supabase db reset
-# or, to apply only new migrations without resetting data:
-supabase migration up
-```
-
-This applies all SQL files in `supabase/migrations/` in order, including the
-hospital ecosystem tables (`20260219000001_hospital_ecosystem.sql`).
-
-### 5. (Optional) Seed sample hospital data
-
-```bash
-psql $(supabase db url) -f supabase/seed_hospital.sql
-```
-
-This inserts three sample hospitals you can use during onboarding.
-
-### 6. Run the app
-
-```bash
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173).
-
----
-
-## Hospital Ecosystem
-
-### Flows
-
-| Role | Flow |
-|------|------|
-| Hospital rep | Sign up → `/hospital/onboarding` → select/create hospital → `/hospital/admin` |
-| Hospital admin | `/hospital/admin` → Application Questions tab → add/edit/delete/reorder questions |
-| Hospital admin | `/hospital/admin` → Applicants tab → view/update status + notes |
-| Student | `/hospital/apply/:accountId` → submit application + answers |
-
-### Routes
-
-| Path | Description |
-|------|-------------|
-| `/hospital/onboarding` | Hospital rep onboarding (search or create hospital) |
-| `/hospital/admin` | Hospital admin dashboard (questions + applicants) |
-| `/hospital/apply/:accountId` | Student application form for a specific hospital |
-
-### Navigation
-
-The **Hospital Admin** link appears in the top nav automatically for any
-authenticated user who is a member of a hospital account.
-
-### Database tables (new)
-
-| Table | Purpose |
-|-------|---------|
-| `hospitals` | Hospital entities (name, city, state, website) |
-| `hospital_accounts` | One account (tenant) per hospital |
-| `hospital_members` | Users linked to an account with roles: `owner`, `admin`, `viewer` |
-| `hospital_application_questions` | Custom questions per hospital account |
-| `hospital_applications` | Student applications (one per student per hospital) |
-| `hospital_application_answers` | Answers to each question |
-
-RLS policies ensure strict cross-tenant isolation.
-
----
+`npm run crawl:test`, `npm run mcp:test`, `npm run mcp:typecheck`, and `npx vitest run scripts/migrationPolicies.test.ts` run in CI.
 
 ## License
 
-This software is proprietary and confidential. All rights reserved.
-
-See the [LICENSE](LICENSE) file for full terms and conditions.
-
-**© 2026 ClinicalHours. Unauthorized copying, distribution, or modification is strictly prohibited.**
+Proprietary and confidential. All rights reserved. See [LICENSE](LICENSE). © 2026 ClinicalHours.

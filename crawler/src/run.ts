@@ -105,7 +105,11 @@ async function crawlPhases(
   });
 
   // ------------------------------------------------------------ B. due pages
-  const due = outOfTime() ? [] : await store.duePages(opts.limit, nowFn());
+  // Listings students asked about go first. A failed lookup (grant missing, database hiccup) must not stop the crawl.
+  let requested: string[] = [];
+  try { requested = (await store.requestedOpportunityIds?.()) ?? []; }
+  catch (e) { log(`warning: could not read the student request queue: ${(e as Error).message}`); }
+  const due = outOfTime() ? [] : await store.duePages(opts.limit, nowFn(), requested);
   stats.pages_due = due.length;
   const byHost = new Map<string, PageRow[]>();
   for (const p of due) byHost.set(p.host, [...(byHost.get(p.host) ?? []), p]);
@@ -219,7 +223,7 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
     return;
   }
 
-  const res = classify(ex.text, r.finalUrl, ex.mainLinks, isoDay(now), ex.title);
+  const res = classify(ex.text, r.finalUrl, ex.mainLinks, isoDay(now), ex.title, ex.mailtos);
   if (hashChanged) stats.changed++;
   const statusChanged = res.status !== page.raw_status;
   if (statusChanged && !page.manual_lock) stats.status_changes++;
@@ -235,6 +239,7 @@ async function processPage(store: Store, fetcher: Fetcher, page: PageRow, stats:
     classifier_version: CLASSIFIER_VERSION,
     // not a status column: written under manual_lock too, since it only describes the page
     requirements: res.requirements ? JSON.stringify(res.requirements) : null,
+    volunteer_email: res.volunteer_email, volunteer_email_source: res.volunteer_email_source,
   };
   if (!hashChanged) delete patch.last_changed_at;
   if (!page.manual_lock) {

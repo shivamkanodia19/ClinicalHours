@@ -49,7 +49,7 @@ export const fixturesPresent = (): boolean => {
 export function runOne(l: Label): ClassifyResult {
   const html = zlib.gunzipSync(fs.readFileSync(pagePath(l))).toString("utf8");
   const ex = extract(html, l.url);
-  return classify(ex.text, l.url, ex.mainLinks, l.fetched_at.slice(0, 10), ex.title);
+  return classify(ex.text, l.url, ex.mainLinks, l.fetched_at.slice(0, 10), ex.title, ex.mailtos);
 }
 
 const normUrl = (u: string | null): string | null => {

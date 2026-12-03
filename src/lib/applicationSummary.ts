@@ -214,8 +214,7 @@ export function buildApplicationSummary(
     const total = round2(list.reduce((s, e) => s + (Number(e.hours) || 0), 0));
     // A weekly rate needs a real period. One day, or only single-day totals, has none: never total / 1 week.
     const periodKnown = start !== end || spans.some((x) => x.ranged);
-    const weeks = Math.max(1, Math.ceil((dayDiff(start, end) + 1) / 7));
-    const avgPerWeek = periodKnown ? round1(total / weeks) : null;
+    const avgPerWeek = periodKnown ? round1(weeklyAverage(total, start, end)) : null;
     const contacts = [...new Set(list.map((e) => (e.supervisor_name ?? "").trim()).filter(Boolean))];
     const withoutContact = list.filter((e) => !(e.supervisor_name ?? "").trim()).map((e) => e.id);
     const clinical = list.some((e) => e.activity_type === "clinical_volunteering" || e.activity_type === "clinical_employment");
@@ -265,7 +264,17 @@ export function monthYear(iso: string): string {
 }
 
 export function hoursText(n: number): string {
-  return Number.isInteger(n) ? String(n) : String(round2(n));
+  // The one formatter for summary numbers: thousands separators, at most two decimals ("1,038", "78.98").
+  return round2(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+/**
+ * Average hours per week over a period: total hours / (inclusive days / 7). Aug 1 to Oct 31 is 92 days, so 1,038 hours is 78.98 a week
+ * (rounding the period up to whole weeks made it 74.1, which understates what the student actually did).
+ */
+export function weeklyAverage(total: number, startIso: string, endIso: string): number {
+  const days = dayDiff(startIso, endIso) + 1;
+  return round2(total / (days / 7));
 }
 
 export interface SummaryField {

@@ -1,6 +1,6 @@
 /**
- * States with the most listings (live DB, Nov 2026: TX 702, CA 490, FL 292, IL 239, PA 237,
- * WI 237, NY 220, MI 202, AZ 185, OH 184, IN 179, VA 177). Ordered by listing count.
+ * States with the most listings (live DB, 2026-12-03: CA 4,393, TX 2,549, FL 974, NY 942, PA 896, OH 841,
+ * IL 838, GA 818, IN 677, MI 652, NC 640, LA 613). Ordered by listing count.
  * Slugs match /clinical-volunteering/:state (lowercase, hyphenated full name).
  */
 export interface StateLink {
@@ -16,18 +16,18 @@ const make = (name: string, abbr: string): StateLink => ({
 });
 
 export const TOP_STATES: StateLink[] = [
-  make("Texas", "TX"),
   make("California", "CA"),
+  make("Texas", "TX"),
   make("Florida", "FL"),
-  make("Illinois", "IL"),
-  make("Pennsylvania", "PA"),
-  make("Wisconsin", "WI"),
   make("New York", "NY"),
-  make("Michigan", "MI"),
-  make("Arizona", "AZ"),
+  make("Pennsylvania", "PA"),
   make("Ohio", "OH"),
+  make("Illinois", "IL"),
+  make("Georgia", "GA"),
   make("Indiana", "IN"),
-  make("Virginia", "VA"),
+  make("Michigan", "MI"),
+  make("North Carolina", "NC"),
+  make("Louisiana", "LA"),
 ];
 
 export const stateHref = (s: StateLink) => `/clinical-volunteering/${s.slug}`;

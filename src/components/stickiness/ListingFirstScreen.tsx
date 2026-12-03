@@ -3,7 +3,7 @@ import { Bell, Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SavedAlertToggleStandalone } from "@/components/tracker/SavedAlertToggle";
-import { useListingStatus, useMyCheckState } from "@/lib/stickiness/data";
+import { STATUS_LOAD_ERROR, useListingStatus, useMyCheckState } from "@/lib/stickiness/data";
 import { checkPanel, needsCheck, primaryAction, statusLine, type ListingApp } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { CheckOutcome } from "./CheckOutcome";
@@ -22,6 +22,7 @@ export type FirstAction = "how_to_apply" | "tell_me" | "save" | "ask_check";
 export function ListingFirstScreen({
   opportunity,
   websiteUrl,
+  phone,
   isSaved,
   signedIn,
   hasTabBar,
@@ -30,9 +31,12 @@ export function ListingFirstScreen({
   onTellMe,
   onFirstAction,
   onRequireAuth,
+  onRequireApplyLink,
 }: {
   opportunity: { id: string; slug: string | null; name: string };
   websiteUrl: string | null;
+  /** Public phone, shown when we cannot check their site ourselves. */
+  phone?: string | null;
   isSaved: boolean;
   signedIn: boolean;
   hasTabBar: boolean;
@@ -45,11 +49,17 @@ export function ListingFirstScreen({
   onFirstAction: (which: FirstAction) => void;
   /** Signed out: "Ask us to check" files the request (when it can) and then calls this to open the sign-in prompt. */
   onRequireAuth?: (queued: boolean) => void;
+  /**
+   * Account gate: signed out, the direct application link is not put in the page. A tap on its stand-in calls this with the URL
+   * (the sheet opens, and the link opens after sign-up). Undefined = no gate: the link shows as usual.
+   */
+  onRequireApplyLink?: (url: string) => void;
 }) {
   const status = useListingStatus(opportunity.slug);
   const [fresh, setFresh] = useState<ListingApp | null>(null);
   const app: ListingApp | null | undefined = fresh ?? (status.isLoading ? undefined : (status.data ?? null));
   const loading = app === undefined;
+  const statusFailed = !fresh && status.isError;
   const known = app ?? null;
 
   const onResult = useCallback((a: ListingApp) => setFresh(a), []);
@@ -59,12 +69,14 @@ export function ListingFirstScreen({
   const serverPending = signedIn && server.isLoading;
   const panel = checkPanel(known, server.data, { checkedAt: stamp ? (stamp.at ?? "unknown_time") : null, requestedAt });
 
+  // No website on file and (signed in) no stored page either: nothing to read, so say so at once and queue nothing.
+  const noSite = !websiteUrl && server.data?.has_site !== true;
   const action = primaryAction(known);
   // The link stays until a read finished today or a request is open (then the explanation replaces it). Signed out it always stays:
   // the tap files the ask and opens the sign-in prompt. After a refusal or a failure it comes back so they can try again.
   const busy = check.phase === "running" || check.phase === "slow";
-  const askable = !loading && !serverPending && needsCheck(known) && panel.kind === "none" && !busy;
-  const showOutcome = !serverPending && (panel.kind !== "none" || check.phase !== "idle");
+  const askable = !loading && !serverPending && !noSite && needsCheck(known) && panel.kind === "none" && !busy;
+  const showOutcome = !serverPending && (panel.kind !== "none" || check.phase !== "idle" || (noSite && !loading && needsCheck(known)));
 
   // Sticky bar: only once the in-flow block has scrolled up past the top of the screen.
   const blockRef = useRef<HTMLDivElement>(null);
@@ -128,6 +140,12 @@ export function ListingFirstScreen({
   );
 
   const systemLink = known && known.scope === "system_wide" && (known.status === "accepting" || known.status === "rolling") ? (known.source_url ?? known.apply_url) : null;
+  // The direct application page, when the status carries one (and the system page link above is not already it).
+  const directLink =
+    !systemLink && known && (known.status === "accepting" || known.status === "rolling") && known.apply_url ? known.apply_url : null;
+  const gatedApply = !signedIn && !!onRequireApplyLink;
+  const linkText = systemLink ? "See the system page" : "Open the application page";
+  const shownLink = systemLink ?? directLink;
 
   return (
     <>
@@ -138,15 +156,32 @@ export function ListingFirstScreen({
             <Skeleton className="h-5 w-3/4 max-w-sm" />
           ) : (
             <p>
-              {statusLine(known)}
-              {systemLink && (
+              {statusFailed ? STATUS_LOAD_ERROR : statusLine(known)}
+              {statusFailed && (
                 <>
                   {" "}
-                  <a href={systemLink} target="_blank" rel="noopener noreferrer" className="link">
-                    See the system page<span className="sr-only"> (opens in a new tab)</span>
-                  </a>
+                  <button type="button" className="link" onClick={() => void status.refetch()}>
+                    Try again
+                  </button>
                 </>
               )}
+              {shownLink &&
+                (gatedApply ? (
+                  <>
+                    {" "}
+                    <button type="button" className="link" onClick={() => onRequireApplyLink?.(shownLink)}>
+                      Sign up free to see the application page
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {" "}
+                    <a href={shownLink} target="_blank" rel="noopener noreferrer" className="link">
+                      {linkText}
+                      <span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                  </>
+                ))}
             </p>
           )}
         </div>
@@ -166,6 +201,15 @@ export function ListingFirstScreen({
             saveAndTellButton(false)
           )}
         </div>
+
+        {!loading && status.data?.volunteer_email && (
+          <p className="text-meta text-muted-foreground" data-testid="volunteer-office-email">
+            Volunteer office:{" "}
+            <a href={`mailto:${status.data.volunteer_email}`} className="link">
+              {status.data.volunteer_email}
+            </a>
+          </p>
+        )}
 
         {/* A saved place that is not open gets the bell here (it also honors the "stop alerts" link from the email, so it stays mounted). */}
         {isSaved && (
@@ -188,7 +232,21 @@ export function ListingFirstScreen({
               Ask us to check their site
             </button>
           )}
-          {showOutcome && <CheckOutcome state={check} panel={panel} signedIn={signedIn} websiteUrl={websiteUrl} />}
+          {showOutcome && (
+            <CheckOutcome
+              state={check}
+              panel={panel}
+              signedIn={signedIn}
+              websiteUrl={websiteUrl}
+              noSite={noSite && needsCheck(known)}
+              phone={phone}
+              opportunity={opportunity}
+              onAskAgain={() => {
+                onFirstAction("ask_check");
+                void run("listing_ask_again");
+              }}
+            />
+          )}
         </div>
       </div>
 

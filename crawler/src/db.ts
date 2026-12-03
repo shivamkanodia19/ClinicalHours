@@ -37,6 +37,8 @@ export interface PagePatch {
   min_age?: number | null; evidence?: string | null; confidence?: Confidence | null; classifier_version?: string;
   /** JSON text of a Requirements object (text so both PgStore and CliStore pass it through unchanged). */
   requirements?: string | null;
+  /** Describes the page, so (like requirements) written even under manual_lock. */
+  volunteer_email?: string | null; volunteer_email_source?: "mailto" | "text" | null;
 }
 export interface CoverageRow { opportunity_id: string; coverage: Coverage }
 export interface RunStats {
@@ -53,7 +55,10 @@ export interface Store {
   prepare(): Promise<void>;                                   // sync systems + seed links
   systemsToDiscover(limit: number, offset: number, now: Date): Promise<SystemRow[]>;
   saveDiscovery(system: SystemRow, pages: NewPage[], state: "found" | "none" | "blocked", now: Date): Promise<number[]>;
-  duePages(limit: number, now: Date): Promise<PageRow[]>;
+  /** requestedOpportunityIds: listings students asked about (see requestedOpportunityIds); their pages are read first. */
+  duePages(limit: number, now: Date, requestedOpportunityIds?: string[]): Promise<PageRow[]>;
+  /** Listings students asked us to check, most asked first (public.crawl_priority_requests). Optional (dry runs have none). */
+  requestedOpportunityIds?(): Promise<string[]>;
   loadHost(host: string): Promise<HostSnapshot | null>;
   saveHost(h: HostSnapshot): Promise<void>;
   savePage(pageId: number, patch: PagePatch, check: PageCheck | null, review: string | null, coverage?: CoverageRow[]): Promise<void>;
@@ -101,6 +106,7 @@ const PATCH_COLS: (keyof PagePatch)[] = [
   "etag", "last_modified", "content_hash", "final_url", "http_status", "tier", "next_check_at", "last_fetched_at",
   "last_changed_at", "checked_at", "page_kind", "raw_status", "closed_reason", "opens_on", "closes_on", "apply_url",
   "platform", "min_age", "evidence", "confidence", "classifier_version", "requirements",
+  "volunteer_email", "volunteer_email_source",
 ];
 
 export class PgStore implements Store {
@@ -160,8 +166,14 @@ export class PgStore implements Store {
     });
   }
 
-  async duePages(limit: number, now: Date): Promise<PageRow[]> {
-    // Priority pages (saved by a student, or showing a positive status) go first and are re-fetched at least weekly even
+  async requestedOpportunityIds(): Promise<string[]> {
+    const rows = await this.db.query<{ opportunity_id: string }>(`SELECT opportunity_id::text FROM public.crawl_priority_requests(200, 60)`);
+    return rows.map((r) => r.opportunity_id);
+  }
+
+  async duePages(limit: number, now: Date, requestedOpportunityIds: string[] = []): Promise<PageRow[]> {
+    // Pages of listings a student asked us to check go first and are re-fetched after one day even when not due (the request
+    // clears via status_requests_mark_covered() once a covered page is read). Priority pages (saved by a student, or showing a positive status) go first and are re-fetched at least weekly even
     // when their own schedule says later (an unchanged page used to fall to the monthly tier). Blocked hosts are never forced.
     return this.db.query<PageRow>(
       `SELECT p.id, p.url, p.host, p.system_key, p.page_kind, p.etag, p.last_modified, p.content_hash, p.raw_status,
@@ -172,8 +184,12 @@ export class PgStore implements Store {
         WHERE p.tier IS NOT NULL
           AND (p.next_check_at <= $1
                OR (pp.page_id IS NOT NULL AND p.last_fetched_at <= $1::timestamptz - interval '7 days'
+                   AND NOT EXISTS (SELECT 1 FROM crawl.hosts h WHERE h.host = p.host AND h.blocked_until > $1))
+               OR (EXISTS (SELECT 1 FROM crawl.page_opportunities po WHERE po.page_id = p.id AND po.opportunity_id = ANY ($3::uuid[]))
+                   AND coalesce(p.last_fetched_at, '-infinity') <= $1::timestamptz - interval '1 day'
                    AND NOT EXISTS (SELECT 1 FROM crawl.hosts h WHERE h.host = p.host AND h.blocked_until > $1)))
-        ORDER BY (pp.page_id IS NOT NULL) DESC, p.tier, p.next_check_at, p.id LIMIT $2`, [now, limit]);
+        ORDER BY EXISTS (SELECT 1 FROM crawl.page_opportunities po WHERE po.page_id = p.id AND po.opportunity_id = ANY ($3::uuid[])) DESC,
+                 (pp.page_id IS NOT NULL) DESC, p.tier, p.next_check_at, p.id LIMIT $2`, [now, limit, requestedOpportunityIds]);
   }
 
   async membersOfPage(pageId: number): Promise<Member[]> {

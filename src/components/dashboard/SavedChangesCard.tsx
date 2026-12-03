@@ -26,11 +26,15 @@ export function SavedChangesCard({ className }: { className?: string }) {
   }, [shown, markSeen]);
 
   if (!shown || shown.length === 0) return null;
+  return <SavedChangesView events={shown} className={className} />;
+}
 
+/** The card itself, for events already in hand (the live card above and the dev preview page). */
+export function SavedChangesView({ events, className }: { events: SavedEvent[]; className?: string }) {
   return (
     <BentoCard title="Changes at your saved places" className={className}>
       <ul className="divide-y divide-border rounded-md border border-border bg-surface">
-        {shown.map((e) => (
+        {events.map((e) => (
           <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
             <p className="min-w-0 flex-1 basis-56 text-ui text-foreground">{eventMessage(e)}</p>
             {e.slug && (

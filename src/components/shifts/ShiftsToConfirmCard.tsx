@@ -5,7 +5,7 @@ import { toast as sonner } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
-import { formatHours } from "@/components/dashboard/goals";
+import { formatHours, hoursPhrase } from "@/components/dashboard/goals";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { localDate, shiftDateLabel, type PendingShift } from "@/lib/pendingShifts";
 import { confirmShifts, deleteEntries, recordSkip, removeSkip, saveShiftNote } from "@/lib/shiftSchedules";
@@ -44,7 +44,7 @@ interface JustConfirmed {
 export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  const { available, pending, refresh } = useShifts();
+  const { available, loadFailed, pending, refresh } = useShifts();
   const [params, setParams] = useSearchParams();
   const [dismissed, setDismissedState] = useState(dismissedToday);
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -84,7 +84,7 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
     }
   };
 
-  const label = (p: PendingShift, hours = p.hours) => `${formatHours(hours)} hrs at ${displayName(p.organization_name) || p.organization_name}`;
+  const label = (p: PendingShift, hours = p.hours) => `${hoursPhrase(hours)} at ${displayName(p.organization_name) || p.organization_name}`;
 
   const confirmOne = (p: PendingShift, hours?: number) =>
     withBusy([p.key], async () => {
@@ -209,6 +209,16 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
       onChanged?.();
     });
 
+  if (available && loadFailed && pending.length === 0 && justConfirmed.length === 0) {
+    return (
+      <p role="status" className="rounded-lg border border-border bg-surface px-4 py-2.5 text-ui text-muted-foreground">
+        Couldn't check your weekly shifts.{" "}
+        <button type="button" className="link font-medium" onClick={() => void refresh()}>
+          Retry
+        </button>
+      </p>
+    );
+  }
   if (!available || (pending.length === 0 && justConfirmed.length === 0)) return null;
 
   // Set aside for the day: one quiet line, still one tap away.

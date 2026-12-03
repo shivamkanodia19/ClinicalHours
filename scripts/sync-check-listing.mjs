@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const FILES = [
   "types.ts", "extract.ts", "coverage.ts", "fanout.ts", "robots.ts", "fetch.ts", "scheduler.ts",
-  "classify/age.ts", "classify/dates.ts", "classify/guards.ts", "classify/index.ts", "classify/platforms.ts",
+  "classify/age.ts", "classify/contact.ts", "classify/dates.ts", "classify/guards.ts", "classify/index.ts", "classify/platforms.ts",
   "classify/requirements.ts", "classify/rules.ts",
 ];
 const HEADER = (f) => `// GENERATED COPY of crawler/src/${f} by scripts/sync-check-listing.mjs. Do not edit; change the crawler file and re-run the script.\n`;

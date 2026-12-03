@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TrackerRow } from "@/lib/tracker/rows";
 import { untrackedTypedHours } from "@/lib/tracker/nextStep";
+import { formatHours } from "@/components/dashboard/goals";
 
 /**
  * Under the Hours cell of an own-clinic row. Names the two parts of the row's total (logged + typed "prior" hours)
@@ -16,12 +17,12 @@ export function TypedHoursNote({ row, onConvert }: { row: TrackerRow; onConvert?
     <span className="block px-2 text-meta text-muted-foreground">
       {logged > 0 && (
         <span className="block text-right tabular-nums">
-          + {logged} logged
+          + {formatHours(logged)} logged
         </span>
       )}
       {typed > 0 && onConvert && (
         <span className="block">
-          {typed} hours here aren't in your total yet.{" "}
+          {formatHours(typed)} hours here aren't in your total yet.{" "}
           <button
             type="button"
             className="link font-medium"

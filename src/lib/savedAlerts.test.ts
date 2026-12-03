@@ -61,7 +61,10 @@ describe("save toast", () => {
 
 describe("transitions (same rules as the SQL)", () => {
   it("matches the table", () => {
-    expect(savedTransition("unknown", "accepting")).toBe("opened");
+    expect(savedTransition("unknown", "accepting")).toBe("first_check");
+    expect(savedTransition(null, "rolling")).toBe("first_check");
+    expect(savedTransition("unknown", "opening_soon")).toBe("opened");
+    expect(savedTransition("closed", "accepting")).toBe("opened");
     expect(savedTransition("opening_soon", "rolling")).toBe("opened");
     expect(savedTransition("rolling", "accepting")).toBeNull();
     expect(savedTransition("accepting", "closed")).toBe("closed");

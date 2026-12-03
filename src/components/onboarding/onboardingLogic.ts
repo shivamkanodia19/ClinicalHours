@@ -40,15 +40,17 @@ export interface OnboardingProfile extends ProfileLike {
   heard_about?: string | null;
 }
 
-/** The two setup questions. Both optional; this says which ones the profile still has no answer for. */
+/** The setup questions. All optional; this says which ones the profile still has no answer for. */
 export interface SetupQuestions {
   path: boolean;
   city: boolean;
+  /** "How did you find ClinicalHours?" Asked only while heard_about is empty. Never decides whether the card shows. */
+  heard: boolean;
 }
 
 export function missingQuestions(p: OnboardingProfile): SetupQuestions {
   const loc = profileCityState(p);
-  return { path: !normalizePath(p.pre_med_track), city: !loc.city || !loc.state };
+  return { path: !normalizePath(p.pre_med_track), city: !loc.city || !loc.state, heard: !p.heard_about?.trim() };
 }
 
 /**
@@ -58,7 +60,7 @@ export function missingQuestions(p: OnboardingProfile): SetupQuestions {
 export type SetupSurface = "inline" | "sheet" | "strip";
 
 /** The one line every surface starts as, and the title of the expanded card. */
-export const SETUP_LINE = "Two quick questions so results fit you";
+export const SETUP_LINE = "A few quick questions so results fit you";
 
 /** The dashboard card starts open only on a student's very first visit; afterwards it is the one-liner like everywhere else. */
 export const setupSeenKey = (userId: string) => `ch_setup_seen:v1:${userId}`;

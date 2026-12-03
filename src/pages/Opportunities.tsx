@@ -11,6 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { HospitalCard, HospitalCardSkeleton } from "@/components/HospitalCard";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { INTENT_EVENTS } from "@/components/opportunities/PendingIntentRunner";
+import { gateOn, mapCardAllowed } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import { useOpportunitySearch, type OpportunityFilters } from "@/components/opportunities/useOpportunitySearch";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
@@ -25,7 +27,6 @@ import {
   STATE_NAME_BY_ABBR,
   STATE_OPTIONS,
   formatNear,
-  cleanHours,
   farNote,
   resultCountText,
   displayName,
@@ -88,6 +89,7 @@ const Opportunities = () => {
   const radius = (RADIUS_OPTIONS as readonly number[]).includes(radiusParam) ? radiusParam : DEFAULT_RADIUS;
   const q = (params.get("q") ?? "").slice(0, 100);
   const sortAz = params.get("sort") === "az";
+  const openOnly = params.get("open") === "1";
   // /explore?city=Atlanta&state=GA: the city becomes the search text (then ?q owns it, so clearing works).
   const cityParam = (params.get("city") ?? "").slice(0, 100);
   // Set when the map turns out to be unusable at runtime (rejected token), so its entry points disappear.
@@ -113,18 +115,18 @@ const Opportunities = () => {
   const wantsHome = canEdit && !near && !zip && !stateCode && !sortAz;
   const homeQuery = useQuery({
     queryKey: ["geocode-city", homeCity.toLowerCase(), homeCode],
-    enabled: wantsHome && !!homeCity && !!homeCode,
+    enabled: wantsHome && !!homeCity,
     staleTime: Infinity,
     retry: false,
-    queryFn: () => geocodeCity(homeCity, STATE_NAME_BY_ABBR[homeCode!]),
+    queryFn: () => geocodeCity(homeCity, homeCode ? STATE_NAME_BY_ABBR[homeCode] : undefined),
   });
   const homeLoc = wantsHome ? (homeQuery.data ?? null) : null;
   const { near: sortFrom, kind: nearKind } = resolveNear({ urlNear: near, zip, zipLoc, homeLoc, stateCode, sortAz });
-  const homeLabel = homeCity && homeCode ? `${homeCity}, ${homeCode}` : "";
+  const homeLabel = homeCity ? (homeCode ? `${homeCity}, ${homeCode}` : homeCity) : "";
   // Hold the first query until we know where to sort from, so the list doesn't reshuffle.
   const originPending =
     (!!zip && !near && zipQuery.isLoading) ||
-    (wantsHome && (profileLoading || (!!homeCity && !!homeCode && homeQuery.isLoading)));
+    (wantsHome && (profileLoading || (!!homeCity && homeQuery.isLoading)));
 
   const filters: OpportunityFilters = useMemo(
     () => ({
@@ -133,13 +135,14 @@ const Opportunities = () => {
       state: sortFrom ? "" : stateCode,
       near: sortFrom,
       radius: nearKind === "home" ? null : radius,
+      open: openOnly,
     }),
     // sortFrom is a fresh object per render; key on its coordinates
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [q, type, stateCode, sortFrom?.lat, sortFrom?.lng, nearKind, radius, zipLoc],
+    [q, type, stateCode, sortFrom?.lat, sortFrom?.lng, nearKind, radius, zipLoc, openOnly],
   );
   const filterKey = JSON.stringify(filters);
-  const hasFilters = Boolean(q || type || stateCode || near);
+  const hasFilters = Boolean(q || type || stateCode || near || openOnly);
 
   const updateParams = useCallback(
     (patch: Record<string, string | null>) => {
@@ -232,6 +235,11 @@ const Opportunities = () => {
 
   const handleMapSelect = useCallback(
     (id: string | null) => {
+      // Account gate: three place cards per session are free (shared with /map), the fourth asks for an account.
+      if (id && !user && gateOn() && !mapCardAllowed(id)) {
+        ensure("see more places on the map", { trigger: "map_card", pending: { action: "open_map", opportunityId: id } });
+        return;
+      }
       setSelectedId(id);
       if (!id) return;
       trackOpportunityViewed(id, { source: "map" });
@@ -239,7 +247,7 @@ const Opportunities = () => {
         document.getElementById(`opp-${id}`)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
       }
     },
-    [reduceMotion],
+    [reduceMotion, user, ensure],
   );
 
   // ── Filter handlers ────────────────────────────────────────────────
@@ -253,6 +261,10 @@ const Opportunities = () => {
     updateParams({ state: value || null, near: null, radius: null });
     trackFilterChanged("state", value || "any", { source: "list" });
   };
+  const toggleOpenOnly = () => {
+    updateParams({ open: openOnly ? null : "1" });
+    trackFilterChanged("taking_applications", openOnly ? "off" : "on", { source: "list" });
+  };
   const setRadius = (v: string) => {
     updateParams({ radius: v });
     trackFilterChanged("radius", Number(v), { source: "list" });
@@ -264,7 +276,7 @@ const Opportunities = () => {
   const clearAll = () => {
     setSearchInput("");
     lastPushedQ.current = "";
-    updateParams({ q: null, type: null, state: null, near: null, radius: null });
+    updateParams({ q: null, type: null, state: null, near: null, radius: null, open: null });
   };
 
   const [locating, setLocating] = useState(false);
@@ -295,6 +307,35 @@ const Opportunities = () => {
     );
   };
 
+  // Account gate: the first page is free; the next page needs an account (signed-in students are unaffected).
+  const askForMore = !user && gateOn();
+  const wantMore = useRef(false);
+  useEffect(() => {
+    // After sign-up the runner asks for the page they tapped (see PendingIntentRunner).
+    const onMore = () => {
+      wantMore.current = true;
+    };
+    window.addEventListener(INTENT_EVENTS.loadMore, onMore);
+    return () => window.removeEventListener(INTENT_EVENTS.loadMore, onMore);
+  }, []);
+  useEffect(() => {
+    if (wantMore.current && user && !loading && hasMore) {
+      wantMore.current = false;
+      void loadMore();
+    }
+  }, [user, loading, hasMore, loadMore]);
+  const handleLoadMore = () => {
+    if (askForMore) {
+      ensure("see all the places", {
+        trigger: "see_more",
+        heading: `Create a free account to see all ${total != null ? total.toLocaleString() : "the"} places${hasQuery ? ` for “${q}”` : ""}, and filter to the ones taking volunteers now`,
+        pending: { action: "see_more_results" },
+      });
+      return;
+    }
+    void loadMore();
+  };
+
   const handleToggleSave = useCallback(
     (id: string) => {
       if (!ensure(saved.savedIds.has(id) ? "manage saved opportunities" : "save opportunities", { saveOpportunityId: id })) return;
@@ -317,11 +358,11 @@ const Opportunities = () => {
     return resultCountText({ shown: results.length, total: total ?? results.length, hasMore: false });
   })();
   // The list is A to Z, except that a typed name pushes closer name matches to the top.
+  const orderNote = hasQuery ? "Best matches first, then A to Z." : openOnly ? "Sorted A to Z." : "Open and opening soon places first, then A to Z.";
   const listOrder = hasQuery ? "Best match first" : "A to Z";
   const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : listOrder;
   const farLabel = sortFrom && results.length > 0 ? farNote(results[0].distance) : null;
-  const hasVariesRow = results.some((r) => /^varies\b/i.test(cleanHours(r.hours_required) ?? ""));
-  const activeFilterCount = [q, type, near ? "near" : stateCode].filter(Boolean).length;
+  const activeFilterCount = [q, type, near ? "near" : stateCode, openOnly].filter(Boolean).length;
 
   const headline = stateCode
     ? `Clinical opportunities in ${STATE_NAME_BY_ABBR[stateCode]}`
@@ -498,6 +539,28 @@ const Opportunities = () => {
                 </>
               )}
             </div>
+
+            <div className="shrink-0 lg:shrink">
+              <span className="mb-1.5 hidden text-ui font-medium text-foreground lg:block">Status</span>
+              <button
+                type="button"
+                aria-pressed={openOnly}
+                onClick={toggleOpenOnly}
+                className={cn(
+                  "inline-flex h-10 items-center whitespace-nowrap rounded-md border px-3 text-ui font-medium transition-[background-color,color] duration-150 lg:w-full",
+                  openOnly ? "border-border-strong bg-primary-soft text-foreground" : "border-border-strong bg-surface text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                Open or opening soon
+              </button>
+              <details className="mt-1.5 hidden text-meta text-muted-foreground lg:block">
+                <summary className="cursor-pointer select-none hover:text-foreground">What the status words mean</summary>
+                <p className="mt-1">
+                  Accepting: taking applications now. Rolling: applications reviewed year-round. Opening soon: opens on a known date.
+                  Closed: not taking applications. "Checked" is the day we last read the program's own page.
+                </p>
+              </details>
+            </div>
           </div>
         </aside>
 
@@ -550,18 +613,13 @@ const Opportunities = () => {
               We couldn't find ZIP {zip}. Try a city name instead, or check the digits.
             </p>
           )}
-          {hasVariesRow && !loading && (
-            <p className="mb-3 text-meta text-muted-foreground">
-              “Varies” is the time commitment: it differs by role. It says nothing about openings.
-            </p>
-          )}
           {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (
             <div className="mb-3 space-y-2 text-meta text-muted-foreground">
               <p>
-                {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."} To sort by distance, use your location, enter a ZIP code
+                {orderNote} To sort by distance, use your location, enter a ZIP code
                 {!canEdit ? ", or sign in and add your city" : ", or add your city here"}.
               </p>
-              {canEdit && (!homeCity || !homeCode) && (
+              {canEdit && !homeCity && (
                 <div className="max-w-xs">
                   <CityPrompt
                     id="explore-city"
@@ -575,21 +633,9 @@ const Opportunities = () => {
               )}
             </div>
           )}
-          {nearKind === "home" && (
-            <p className="mb-3 text-meta text-muted-foreground">
-              Nearest to {homeLabel}, from your profile.{" "}
-              <button
-                type="button"
-                onClick={() => updateParams({ sort: "az" })}
-                className="text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]"
-              >
-                Sort A to Z
-              </button>
-            </p>
-          )}
           {sortAz && !sortFrom && (
             <p className="mb-3 text-meta text-muted-foreground">
-              {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."}{" "}
+              {orderNote}{" "}
               <button
                 type="button"
                 onClick={() => updateParams({ sort: null })}
@@ -600,12 +646,14 @@ const Opportunities = () => {
             </p>
           )}
 
-          {hasFilters && (
+          {(hasFilters || nearKind === "home") && (
             <div className="mb-4 flex flex-wrap items-center gap-2">
+              {nearKind === "home" && <FilterChip label={`Nearest to ${homeLabel}`} onRemove={() => updateParams({ sort: "az" })} />}
               {q && <FilterChip label={`Search: “${q}”`} onRemove={() => { setSearchInput(""); lastPushedQ.current = ""; updateParams({ q: null }); }} />}
               {type && <FilterChip label={`Type: ${typeLabel(type)}`} onRemove={() => setType(ANY)} />}
               {stateCode && !near && <FilterChip label={`State: ${stateCode}`} onRemove={() => setStateFilter(ANY)} />}
               {near && <FilterChip label={`Within ${radius} mi of you`} onRemove={clearNear} />}
+              {openOnly && <FilterChip label="Open or opening soon" onRemove={toggleOpenOnly} />}
               {activeFilterCount > 1 && (
                 <button type="button" onClick={clearAll} className="text-meta text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]">
                   Clear all
@@ -691,10 +739,18 @@ const Opportunities = () => {
               </RowList>
               {hasMore && (
                 <div className="flex justify-center pt-5">
-                  <Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore} className="min-w-[11rem]">
-                    {loadingMore ? <Loader2 className="animate-spin" /> : <ChevronDown strokeWidth={1.75} />}
-                    {loadingMore ? "Loading…" : "Show more places"}
-                  </Button>
+                  <div className="flex flex-col items-center gap-2 text-center">
+                    {askForMore && total != null && (
+                      <p className="max-w-md text-ui text-muted-foreground">
+                        See all <span className="tabular-nums">{total.toLocaleString()}</span> places
+                        {zip ? ` near ZIP ${zip}` : hasQuery ? ` for “${q}”` : ""}, and filter to the ones taking volunteers now.
+                      </p>
+                    )}
+                    <Button variant="outline" onClick={handleLoadMore} disabled={loadingMore} className="min-w-[11rem]">
+                      {loadingMore ? <Loader2 className="animate-spin" /> : <ChevronDown strokeWidth={1.75} />}
+                      {loadingMore ? "Loading…" : askForMore ? "Create a free account to see more" : "Show more places"}
+                    </Button>
+                  </div>
                 </div>
               )}
               {error && results.length > 0 && <p className="pt-3 text-center text-ui text-destructive">{error}</p>}
@@ -728,6 +784,7 @@ const Opportunities = () => {
                 hoveredId={hoveredId}
                 onSelect={handleMapSelect}
                 center={nearKind === "home" ? null : sortFrom}
+                homeCenter={homeLoc}
                 onUnavailable={() => {
                   setMapDown(true);
                   trackFeature("map", "unavailable_shown", { source: "list" });

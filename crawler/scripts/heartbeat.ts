@@ -1,13 +1,13 @@
 /**
  * Crawl heartbeat (read only):  npx tsx crawler/scripts/heartbeat.ts
- * Reads crawl.runs / crawl.pages / crawl.page_checks through CRAWLER_DATABASE_URL (the crawler_writer role, SELECT only here),
+ * Reads crawl.runs / crawl.pages / crawl.page_checks / directory.meta through CRAWLER_DATABASE_URL (the crawler_writer role, SELECT only here),
  * applies the limits in crawler/src/health.ts, prints a markdown report (also to $GITHUB_STEP_SUMMARY) and exits 1 on a problem.
  * No LLM, no web requests. Prints counters only, never the connection string.
  */
 import "../src/env.ts";
 import { appendFileSync } from "node:fs";
 import { pgDb } from "../src/db.ts";
-import { evaluateHeartbeat, POSITIVE_STATUSES, type RunRow } from "../src/health.ts";
+import { evaluateHeartbeat, POSITIVE_STATUSES, type CronJob, type RunRow } from "../src/health.ts";
 
 async function main(): Promise<void> {
   const url = process.env.CRAWLER_DATABASE_URL;
@@ -25,7 +25,16 @@ async function main(): Promise<void> {
       `SELECT count(*) FILTER (WHERE new_status = ANY ($2::public.application_status[]) AND NOT (prev_status = ANY ($2::public.application_status[])))::int AS gained,
               count(*) FILTER (WHERE prev_status = ANY ($2::public.application_status[]) AND NOT (new_status = ANY ($2::public.application_status[])))::int AS lost
          FROM crawl.page_checks WHERE error IS NULL AND new_status IS NOT NULL AND prev_status IS NOT NULL AND checked_at >= $1`, [since, POSITIVE_STATUSES]);
-    const v = evaluateHeartbeat({ now: new Date(), runs: runs.slice(0, 2), dueNow: due?.n ?? 0, positiveNow: pos?.n ?? 0, gained: mv?.gained ?? 0, lost: mv?.lost ?? 0 });
+    const [meta] = await db.query<{ refreshed_at: Date | null }>(`SELECT refreshed_at FROM directory.meta WHERE id = 1`);
+    // cron_health() needs migration 20261220000400; until it is applied, say so instead of failing the whole check.
+    let cronJobs: CronJob[] | undefined;
+    let cronNote: string | null = null;
+    try { cronJobs = await db.query<CronJob>(`SELECT jobname, active, last_status, failed_24h FROM public.cron_health()`); }
+    catch (e) { cronNote = `cron job check skipped: ${String((e as Error)?.message ?? e).slice(0, 120)}`; }
+    const v = evaluateHeartbeat({ now: new Date(), runs: runs.slice(0, 2), dueNow: due?.n ?? 0, positiveNow: pos?.n ?? 0, gained: mv?.gained ?? 0, lost: mv?.lost ?? 0,
+      directoryRefreshedAt: meta?.refreshed_at ?? null, cronJobs });
+    if (cronNote) v.notes.push(cronNote);
+    else if (cronJobs && !cronJobs.length) v.notes.push("cron_health() returned no jobs");
     const lines = [
       `## Crawl heartbeat: ${v.ok ? "healthy" : "PROBLEM"}`,
       ...v.problems.map((p) => `- PROBLEM: ${p}`),

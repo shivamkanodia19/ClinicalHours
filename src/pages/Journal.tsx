@@ -68,7 +68,7 @@ export default function Journal() {
           <JournalComposer userId={userId} sites={sites} meaningfulCount={meaningfulCount} startFrom={startFrom} />
           {entriesQuery.isLoading ? (
             <ListSkeleton />
-          ) : entriesQuery.isError ? (
+          ) : entriesQuery.isError && !entriesQuery.data ? (
             <p role="alert" className="rounded-lg border border-border bg-surface px-3 py-3 text-sm text-destructive">
               Couldn't load your entries.{" "}
               <button type="button" className="underline" onClick={() => void entriesQuery.refetch()}>
@@ -76,15 +76,25 @@ export default function Journal() {
               </button>
             </p>
           ) : (
-            <JournalList
-              entries={entries}
-              sites={sites}
-              onStartFromShift={
-                latestShift
-                  ? () => setStartFrom({ key: Date.now(), site: latestShift.site, date: latestShift.entry_date, hours: latestShift.hours })
-                  : undefined
-              }
-            />
+            <>
+              {entriesQuery.isError && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Couldn't refresh your entries.{" "}
+                  <button type="button" className="underline" onClick={() => void entriesQuery.refetch()}>
+                    Try again
+                  </button>
+                </p>
+              )}
+              <JournalList
+                entries={entries}
+                sites={sites}
+                onStartFromShift={
+                  latestShift
+                    ? () => setStartFrom({ key: Date.now(), site: latestShift.site, date: latestShift.entry_date, hours: latestShift.hours })
+                    : undefined
+                }
+              />
+            </>
           )}
           <HoursLogMoments moments={moments} defaultOpen={entries.length === 0} />
         </div>

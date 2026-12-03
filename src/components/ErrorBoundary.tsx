@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { AlertCircle, RefreshCw, Home } from "lucide-react";
 import { logger } from "@/lib/logger";
 import { trackClientError } from "@/lib/tracking";
+import { isChunkLoadError } from "@/lib/chunkError";
 
 interface Props {
   children: ReactNode;
@@ -14,6 +15,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
 }
+
 
 class ErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
@@ -33,6 +35,11 @@ class ErrorBoundary extends Component<Props, State> {
   }
 
   handleReset = () => {
+    // React.lazy keeps a failed import, so re-rendering would fail again: a missing chunk needs a real reload.
+    if (isChunkLoadError(this.state.error)) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null });
   };
 

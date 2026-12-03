@@ -88,7 +88,7 @@ export function useSetupCard(surface: SetupSurface) {
   const signal = useSheetSignal();
   const [open, setOpen] = useState(false);
   const [forced, setForced] = useState(false);
-  const [questions, setQuestions] = useState<SetupQuestions>({ path: true, city: true });
+  const [questions, setQuestions] = useState<SetupQuestions>({ path: true, city: true, heard: true });
   // Starts as the one-liner everywhere, except the very first dashboard visit (or ?setup=1), which starts open.
   const [startExpanded, setStartExpanded] = useState(false);
   const closed = useRef(false);
@@ -107,10 +107,10 @@ export function useSetupCard(surface: SetupSurface) {
     closed.current = false;
     setStartExpanded(true);
     setForced(true);
-    setQuestions({ path: true, city: true });
+    setQuestions({ path: true, city: true, heard: !profile?.heard_about?.trim() });
     setOpen(true);
     trackFeature("onboarding", "shown", { surface, forced: true });
-  }, [surface, isStudent, pathname, search, navigate]);
+  }, [surface, isStudent, pathname, search, navigate, profile]);
 
   const decision =
     isStudent && !isLoading && !isError && profile
@@ -134,7 +134,7 @@ export function useSetupCard(surface: SetupSurface) {
     }
     if (decision !== "show" || open || closed.current || !profile) return;
     const reveal = () => {
-      setQuestions(forced ? { path: true, city: true } : missingQuestions(profile));
+      setQuestions(forced ? { path: true, city: true, heard: !profile.heard_about?.trim() } : missingQuestions(profile));
       let first = false;
       if (surface === "inline" && userId) {
         first = !readSetupSeen(userId);

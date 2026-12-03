@@ -33,6 +33,18 @@ export const HEARD_OPTIONS: readonly HeardOption[] = [
   { key: "other", label: "Other", detail: { kind: "text", max: 120 } },
 ];
 
+/** One-tap choices for the dashboard setup card. Each stores a value the admin view already reads (key, optional detail). */
+export const HEARD_CHIPS: readonly { label: string; value: HeardValue }[] = [
+  { label: "ChatGPT", value: { key: "ai_assistant", detail: "ChatGPT" } },
+  { label: "Claude", value: { key: "ai_assistant", detail: "Claude" } },
+  { label: "Other AI assistant", value: { key: "ai_assistant", detail: "" } },
+  { label: "Google", value: { key: "google_search", detail: "" } },
+  { label: "Friend or club", value: { key: "friend_classmate", detail: "" } },
+  { label: "Advisor", value: { key: "advisor_professor", detail: "" } },
+  { label: "Social media", value: { key: "social_media", detail: "" } },
+  { label: "Other", value: { key: "other", detail: "" } },
+];
+
 export interface HeardValue {
   key: HeardKey | "";
   detail: string;

@@ -75,11 +75,23 @@ export function SavedNextStep({
     // Running, finished today ("Checked today at 10:42 AM. You can check again tomorrow." replaces the link), a request already open
     // ("We're looking for their volunteer page..."), or refused with a reason. The saved state comes from the server, so it survives a reload.
     const busy = check.phase === "running" || check.phase === "slow";
-    const showOutcome = panel.kind !== "none" || check.phase !== "idle";
-    const askable = panel.kind === "none" && !busy && !server.isLoading;
+    const noSite = !row.website && server.data?.has_site !== true;
+    const showOutcome = panel.kind !== "none" || check.phase !== "idle" || noSite;
+    const askable = panel.kind === "none" && !busy && !server.isLoading && !noSite;
     return (
       <span className="mt-1 flex flex-col text-meta">
-        {showOutcome && <CheckOutcome state={check} panel={panel} signedIn websiteUrl={row.website} className="text-muted-foreground" />}
+        {showOutcome && (
+          <CheckOutcome
+            state={check}
+            panel={panel}
+            signedIn
+            websiteUrl={row.website}
+            noSite={noSite}
+            opportunity={row.opportunityId ? { id: row.opportunityId, name: row.name } : undefined}
+            onAskAgain={() => void run("saved_row_again")}
+            className="text-muted-foreground"
+          />
+        )}
         {askable && (
           <button
             type="button"

@@ -19,6 +19,8 @@ import { isIndexableListing, loadConfirmedListings } from "@/lib/seo/indexable";
 import HospitalLogo from "@/components/HospitalLogo";
 import { FindApplicationButton } from "@/components/FindApplicationButton";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
+import { ListingNudges } from "@/components/wall/ListingNudges";
+import { gateOn } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import {
   STATE_NAME_BY_ABBR,
@@ -27,6 +29,7 @@ import {
   ensureHttps,
   formatLocation,
   humanizeDescription,
+  addressWithPlace,
   formatDistance,
   hostOf,
   opportunityPath,
@@ -47,6 +50,10 @@ import { announceFirstAction } from "@/components/onboarding/sheetSignal";
 import { trackListing, useQuestionCount } from "@/lib/stickiness/data";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
+import { loadOpenPlaces } from "@/lib/seo/openPlaces";
+import { listingAbout, openNearby, typeGuide, type OpenPlace } from "@/lib/seo/listingCopy";
+import { slugify } from "@/lib/seo/location";
+import { OpenNearbyBlock } from "@/components/seo/SeoParts";
 import { cn } from "@/lib/utils";
 
 const ReviewsList = lazy(() => import("@/components/ReviewsList"));
@@ -216,6 +223,15 @@ const OpportunityDetail = () => {
   const [loadError, setLoadError] = useState(false);
   const [nearby, setNearby] = useState<NearbyOpportunity[] | null>(null);
   const [reviewRefresh, setReviewRefresh] = useState(0);
+  // Confirmed-status places from the build (same file the prerender used). null until it loads or when it is missing.
+  const [openPlaces, setOpenPlaces] = useState<OpenPlace[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadOpenPlaces().then((v) => live && setOpenPlaces(v));
+    return () => {
+      live = false;
+    };
+  }, []);
   // undefined = still loading (keep the prerendered head), null = unknown (index), Set = apply the thin-listing rule.
   const [confirmed, setConfirmed] = useState<Set<string> | null | undefined>(undefined);
   useEffect(() => {
@@ -231,6 +247,9 @@ const OpportunityDetail = () => {
     let cancelled = false;
     setLoading(true);
     setLoadError(false);
+    // Opening another place from this page: drop the old one so it never sits under the new URL (and a failed load shows
+    // the error). Keep it when the slug only changed from the uuid to its canonical slug.
+    setOpportunity((prev) => (prev && (prev.slug === slug || prev.id === slug) ? prev : null));
     (async () => {
       try {
         let { data, error } = await supabase.from("opportunities_with_ratings").select("*").eq("slug", slug).maybeSingle();
@@ -375,7 +394,7 @@ const OpportunityDetail = () => {
   const handleSave = () => {
     if (!oppId) return;
     markFirstAction("save");
-    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId })) return;
+    if (!ensure(isSaved ? "manage saved opportunities" : "save this opportunity", { saveOpportunityId: oppId, trigger: "save" })) return;
     void saved.toggle(oppId);
   };
 
@@ -383,7 +402,7 @@ const OpportunityDetail = () => {
   // the place, which turns the opening alert on.
   const requireAccountToSave = () => {
     if (!oppId) return;
-    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured) })) return;
+    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured), trigger: "tell_me" })) return;
     if (!isSaved) void saved.toggle(oppId);
   };
   const handleTellMe = () => {
@@ -487,6 +506,20 @@ const OpportunityDetail = () => {
   }
 
   const stateName = place.state ? STATE_NAME_BY_ABBR[place.state] : null;
+  const selfStatus = openPlaces?.find((p) => p.slug === opportunity.slug)?.status ?? null;
+  const aboutParas = listingAbout({
+    name: opportunity.name,
+    type: opportunity.type,
+    placeLabel,
+    address: opportunity.address,
+    hasWebsite: Boolean(websiteUrl),
+    hasPhone: Boolean(opportunity.phone),
+    status: selfStatus,
+  });
+  const guide = typeGuide(opportunity.type);
+  const openHere = openPlaces
+    ? openNearby(openPlaces, { slug: opportunity.slug, citySlug: place.city ? slugify(place.city) : null, stateAbbr: place.state })
+    : null;
   const methodLabel = opportunity.application_method ? METHOD_LABEL[opportunity.application_method] : undefined;
   const acceptanceLabel = opportunity.acceptance_likelihood ? ACCEPTANCE_LABEL[opportunity.acceptance_likelihood] : undefined;
   const correctionLink = (
@@ -497,7 +530,7 @@ const OpportunityDetail = () => {
 
   const facts: SummaryItem[] = [
     { label: "Type", value: typeLabel(opportunity.type) },
-    { label: "Address", value: opportunity.address ? `${opportunity.address}, ${placeLabel}` : placeLabel },
+    { label: "Address", value: addressWithPlace(opportunity.address, placeLabel) },
     ...(opportunity.phone
       ? [
           {
@@ -538,19 +571,6 @@ const OpportunityDetail = () => {
     // Commitment, openings and how to apply are in the summary box above; not repeated here.
     ...(opportunity.seasonality
       ? [{ label: "Season", value: SEASON_LABEL[opportunity.seasonality] ?? opportunity.seasonality }]
-      : []),
-    ...(opportunity.last_verified_at
-      ? [
-          {
-            // The directory facts (address, phone, type). The volunteer status has its own "Checked <date>" on the first screen.
-            label: "Directory details verified",
-            value: (
-              <span className="tabular-nums">
-                {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
-              </span>
-            ),
-          },
-        ]
       : []),
   ];
 
@@ -661,6 +681,7 @@ const OpportunityDetail = () => {
           key={opportunity.id}
           opportunity={{ id: opportunity.id, slug: opportunity.slug, name: opportunity.name }}
           websiteUrl={websiteUrl}
+          phone={opportunity.phone}
           isSaved={isSaved}
           signedIn={!!user}
           hasTabBar={hasTabBar}
@@ -668,7 +689,16 @@ const OpportunityDetail = () => {
           savePending={saved.pendingIds.has(opportunity.id)}
           onTellMe={handleTellMe}
           onFirstAction={markFirstAction}
-          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued) })}
+          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued), trigger: "ask_check" })}
+          onRequireApplyLink={
+            gateOn()
+              ? (url) =>
+                  void ensure(`get the application link for ${opportunity.name}`, {
+                    trigger: "apply_link",
+                    pending: { action: "open_apply_link", opportunityId: opportunity.id, url },
+                  })
+              : undefined
+          }
         />
 
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
@@ -688,18 +718,37 @@ const OpportunityDetail = () => {
               {opportunity.description ? (
                 <p className="max-w-prose whitespace-pre-line text-body text-foreground">{opportunity.description}</p>
               ) : (
-                <p className="max-w-prose text-body text-foreground">
-                  {opportunity.name} is a {typeLabel(opportunity.type).toLowerCase()} in {placeLabel}. A lot of sites like
-                  this run volunteer, patient-support or shadowing programs for pre-health students. Check their website or
-                  call the volunteer office to see what's open right now.
-                </p>
+                <div className="max-w-prose space-y-3 text-body text-foreground">
+                  {aboutParas.slice(0, openPlaces ? 2 : 1).map((t) => (
+                    <p key={t}>{t}</p>
+                  ))}
+                </div>
               )}
             </DetailSection>
 
             <DetailSection id="details" title="Details">
               <SummaryList items={facts} />
               <p className="mt-3 text-meta text-muted-foreground">Something here out of date? {correctionLink}</p>
+              {opportunity.last_verified_at && (
+                <p className="mt-1 text-meta text-muted-foreground">
+                  Directory details verified{" "}
+                  <span className="tabular-nums">
+                    {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+                  </span>
+                  .
+                </p>
+              )}
             </DetailSection>
+
+            <DetailSection id="how-it-works" title={guide.heading}>
+              <div className="max-w-prose space-y-3 text-body text-foreground">
+                {guide.paragraphs.map((t) => (
+                  <p key={t}>{t}</p>
+                ))}
+              </div>
+            </DetailSection>
+
+            {openHere && <OpenNearbyBlock open={openHere} />}
 
             <DetailSection id="requirements" title="Requirements">
               {opportunity.requirements.length > 0 ? (
@@ -860,6 +909,10 @@ const OpportunityDetail = () => {
               <p className="mt-1 text-ui text-muted-foreground">
                 {websiteHost ? `Applications happen on ${websiteHost}, not here.` : "You apply by contacting them directly."}
               </p>
+              {/* Only "parked" (a for-sale or placeholder page) is reliable enough to warn about; broken and timeout are often false alarms. */}
+              {websiteHost && opportunity.link_status === "parked" && (
+                <p className="mt-1 text-ui text-muted-foreground">That site looks like a placeholder page. If it does not help, call the volunteer office.</p>
+              )}
               <div className="mt-4 flex flex-col gap-2">
                 {/* One apply action: "Visit website" when we have their site (phones only: wider screens have it in the header),
                     otherwise the lookup for a direct application link. One reminder control below it. */}
@@ -872,7 +925,7 @@ const OpportunityDetail = () => {
                     opportunityName={opportunity.name}
                     websiteHint={opportunity.website}
                     isPremium={isPremium}
-                    onRequireAuth={() => ensure("find the application link")}
+                    onRequireAuth={() => ensure("find the application link", { trigger: "find_link" })}
                     onOutboundClick={(url) => onOutbound(url, "found_link")}
                   />
                 )}
@@ -892,6 +945,7 @@ const OpportunityDetail = () => {
         </div>
       </div>
 
+      <ListingNudges slug={opportunity.slug ?? slug} />
       {gate}
     </PageShell>
   );

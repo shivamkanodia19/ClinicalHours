@@ -3,6 +3,7 @@
  * No React, no network: everything here is unit tested (logic.test.ts).
  */
 import { formatShortDate } from "@/lib/tracker/rows";
+import { checkedDay } from "@/lib/checkedDate";
 
 export type ListingStatus = "accepting" | "opening_soon" | "rolling" | "closed" | "unknown";
 
@@ -17,6 +18,8 @@ export interface ListingApp {
   scope?: string | null;
   /** The page the status was read from (the system page for a system-wide status). */
   source_url?: string | null;
+  /** The volunteer office's email from their page, when known. */
+  volunteer_email?: string | null;
 }
 
 /** The one phrase for "we have no answer", on cards, the listing, tracker chips, the dashboard and the list. "Varies" is only ever a time commitment. */
@@ -27,13 +30,13 @@ export const STALE_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
-/** Whole days between an ISO date (YYYY-MM-DD) and `now`, in UTC. Null for a missing or unreadable date. */
+/** Whole days between an ISO date (YYYY-MM-DD, already a local day: see checkedDay) and `now`'s local day. Null for a missing or unreadable date. */
 export function daysSince(iso: string | null | undefined, now: Date = new Date()): number | null {
   if (!iso) return null;
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return null;
   const then = Date.UTC(y, m - 1, d);
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.floor((today - then) / DAY_MS);
 }
 
@@ -90,6 +93,8 @@ export interface CheckResponse {
   result?: {
     status?: string;
     checked_on?: string | null;
+    /** The instant of the check; the date shown is its day in the viewer's time zone. */
+    checked_at?: string | null;
     scope?: string | null;
     evidence?: string | null;
     apply_url?: string | null;
@@ -112,7 +117,7 @@ export function appFromCheck(res: CheckResponse["result"]): ListingApp | null {
     apply_url: url && /^https?:\/\//i.test(url) ? url : null,
     opens_on: str(res.opens_on),
     closes_on: str(res.closes_on),
-    checked_on: str(res.checked_on),
+    checked_on: checkedDay(res.checked_at, res.checked_on),
     stale: res.stale === true,
   };
 }
@@ -149,10 +154,24 @@ export const READ_NO_ANSWER_LINE = "We read their page and still can't tell.";
 /** Requests are not repeated for this many days (mirrors request_status_check on the server). */
 export const REQUEST_HOLD_DAYS = 14;
 
-/** "We're looking for their volunteer page. Requested Dec 2. We'll show the result here and on your dashboard." */
+/** An open request older than this has run out of patience: the page says we couldn't find their volunteer page and offers "Ask again". */
+export const REQUEST_STALE_DAYS = 7;
+
+/** "Requested Dec 2. Usually 1–3 days." (in the student's own time zone) */
 export function requestedLine(on: Date): string {
   const date = on.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `We're looking for their volunteer page. Requested ${date}. We'll show the result here and on your dashboard.`;
+  return `Requested ${date}. Usually 1–3 days.`;
+}
+
+/** After REQUEST_STALE_DAYS without a result. The "Ask again" button follows it. */
+export const REQUEST_STALLED_LINE = "We couldn't find their volunteer page.";
+
+/** No website on file and no stored page: nothing to read, so nothing is queued and nothing is promised. */
+export const NO_SITE_LINE = "We don't have a website for this place, so we can't check it automatically.";
+
+/** True once an open request is old enough to be called stalled. */
+export function requestStalled(on: Date, now: Date = new Date()): boolean {
+  return now.getTime() - on.getTime() >= REQUEST_STALE_DAYS * DAY_MS;
 }
 
 /** What the server says about this place for this student (my_listing_check_state). Both null = nothing to show. */
@@ -161,12 +180,16 @@ export interface ServerCheckState {
   checked_at: string | null;
   /** This student's open request in the past 14 days, or null. */
   requested_at: string | null;
+  /** False = no website on file and no stored page (nothing could be read). Null/undefined = unknown (signed out, or not applied yet). */
+  has_site?: boolean | null;
 }
 
 export type CheckPanel =
   | { kind: "none" }
   | { kind: "checked"; at: Date | null; noAnswer: boolean }
-  | { kind: "requested"; on: Date };
+  | { kind: "requested"; on: Date }
+  /** An open request that is older than REQUEST_STALE_DAYS: "We couldn't find their volunteer page. Ask again". */
+  | { kind: "stalled"; on: Date };
 
 const asDate = (iso: string | null | undefined): Date | null => {
   if (!iso) return null;
@@ -191,7 +214,7 @@ export function checkPanel(
   if (local.checkedAt) return { kind: "checked", at: local.checkedAt === "unknown_time" ? null : local.checkedAt, noAnswer };
   const req = sReq ?? local.requestedAt;
   // A request only matters while we still have no answer.
-  if (req && needsCheck(app)) return { kind: "requested", on: req };
+  if (req && needsCheck(app)) return requestStalled(req) ? { kind: "stalled", on: req } : { kind: "requested", on: req };
   return { kind: "none" };
 }
 
@@ -229,7 +252,7 @@ export const SIGNED_OUT_CHECK_MESSAGE = "Create a free account to check this pla
 export const signedOutCheckHeading = (queued: boolean): string => (queued ? SIGNED_OUT_QUEUED_MESSAGE : SIGNED_OUT_CHECK_MESSAGE);
 
 /** Reasons where the answer is "not now, here is why and when": shown as the function worded them, with "we've queued this". */
-export const CAP_REASONS = new Set(["requester_hour", "requester_day", "global_hour", "global_day", "recent_attempt", "paused"]);
+export const CAP_REASONS = new Set(["requester_hour", "requester_day", "global_hour", "global_day", "recent_attempt", "paused", "no_site"]);
 
 export type CheckView =
   | { kind: "result"; app: ListingApp; changed: boolean }

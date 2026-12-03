@@ -77,6 +77,8 @@ const dynamicStorageAdapter = {
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
+const REQUEST_TIMEOUT_MS = 30_000;
+
 // Custom fetch wrapper that adds CSRF tokens and credentials
 const customFetch = async (url: RequestInfo | URL, options: RequestInit = {}): Promise<Response> => {
   const urlString = typeof url === 'string' ? url : url.toString();
@@ -119,6 +121,15 @@ const customFetch = async (url: RequestInfo | URL, options: RequestInit = {}): P
     }
   }
   
+  // M8: a hung request used to spin forever. Give every call except file transfers a 30 s limit, keeping any caller signal.
+  const isStorage = urlString.includes('/storage/v1/');
+  const anySignal = (AbortSignal as unknown as { any?: (s: AbortSignal[]) => AbortSignal }).any;
+  if (!isStorage && typeof AbortSignal.timeout === 'function') {
+    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    if (!options.signal) enhancedOptions.signal = timeout;
+    else if (anySignal) enhancedOptions.signal = anySignal([options.signal, timeout]);
+  }
+
   return fetch(url, enhancedOptions);
 };
 

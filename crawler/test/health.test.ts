@@ -18,6 +18,23 @@ describe("heartbeat", () => {
     expect(v.ok).toBe(false);
     expect(v.problems[0]).toMatch(/skipped or died/);
   });
+  it("checks the directory refresh age when given, even with no crawl run", () => {
+    expect(evaluateHeartbeat(input({ directoryRefreshedAt: "2026-12-03T06:10:00Z" })).ok).toBe(true);
+    expect(evaluateHeartbeat(input({ directoryRefreshedAt: "2026-12-02T18:10:00Z" })).problems.join()).toMatch(/directory refresh last succeeded 17 h ago/);
+    expect(evaluateHeartbeat(input({ directoryRefreshedAt: null })).problems.join()).toMatch(/never succeeded/);
+    expect(evaluateHeartbeat(input({ runs: [], directoryRefreshedAt: "2026-12-01T00:00:00Z" })).problems.join()).toMatch(/directory refresh/);
+    expect(evaluateHeartbeat(input()).notes.join()).not.toMatch(/directory refresh/);
+  });
+  it("checks pg_cron jobs when given: latest failed or switched off is a problem, an old failure is a note", () => {
+    const job = (o = {}) => ({ jobname: "directory_refresh_entries", active: true, last_status: "succeeded", failed_24h: 0, ...o });
+    expect(evaluateHeartbeat(input({ cronJobs: [job(), job({ jobname: "run_retention_weekly", last_status: null })] })).ok).toBe(true);
+    expect(evaluateHeartbeat(input({ cronJobs: [job({ last_status: "failed", failed_24h: 2 })] })).problems.join()).toMatch(/directory_refresh_entries: the latest run failed \(2 failed/);
+    expect(evaluateHeartbeat(input({ cronJobs: [job({ active: false })] })).problems.join()).toMatch(/switched off/);
+    const recovered = evaluateHeartbeat(input({ cronJobs: [job({ failed_24h: 1 })] }));
+    expect(recovered.ok).toBe(true);
+    expect(recovered.notes.join()).toMatch(/1 failed run/);
+    expect(evaluateHeartbeat(input()).problems).toEqual([]);   // not checked when absent
+  });
   it("fails when there is no run at all, or none crawled anything", () => {
     expect(evaluateHeartbeat(input({ runs: [] })).ok).toBe(false);
     expect(evaluateHeartbeat(input({ runs: [run({ fetched: 0, not_modified: 0, errors: 9 })] })).problems.join()).toMatch(/none of the recent runs crawled/);

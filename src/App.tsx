@@ -15,11 +15,22 @@ import { AdminOnlyRoute } from "./components/AdminOnlyRoute";
 import { useAppKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { AuthProvider } from "./hooks/useAuth";
 import { PendingSaveRunner } from "./components/opportunities/PendingSaveRunner";
+import { PendingIntentRunner } from "./components/opportunities/PendingIntentRunner";
 import { PageSkeleton } from "./components/layout/Skeletons";
 
 const CHUNK_RELOAD_KEY = "chunk_reload";
 
 const safeSession = {
+  /** False when the browser blocks sessionStorage: then the one-time reload guard cannot work, so we never auto-reload. */
+  available(): boolean {
+    try {
+      sessionStorage.setItem("__ch_probe", "1");
+      sessionStorage.removeItem("__ch_probe");
+      return true;
+    } catch {
+      return false;
+    }
+  },
   get(key: string): string | null {
     try {
       return sessionStorage.getItem(key);
@@ -57,7 +68,7 @@ function lazyRetry<T extends React.ComponentType<any>>(
         return mod;
       },
       (err) => {
-        if (!safeSession.get(CHUNK_RELOAD_KEY)) {
+        if (safeSession.available() && !safeSession.get(CHUNK_RELOAD_KEY)) {
           safeSession.set(CHUNK_RELOAD_KEY, "1");
           window.location.reload();
           return new Promise<{ default: T }>(() => {}); // never resolves — page is reloading
@@ -77,6 +88,8 @@ const Projects = lazyRetry(() => import("./pages/Projects"));
 const Contact = lazyRetry(() => import("./pages/Contact"));
 const Auth = lazyRetry(() => import("./pages/Auth"));
 const Settings = lazyRetry(() => import("./pages/Settings"));
+// Dev only: sample-data previews. The condition is replaced by `false` in a production build, so the chunk is not emitted.
+const SavedChangesPreview = import.meta.env.DEV ? lazyRetry(() => import("./pages/dev/SavedChangesPreview")) : null;
 const Dashboard = lazyRetry(() => import("./pages/Dashboard"));
 const MapView = lazyRetry(() => import("./pages/MapView"));
 const Terms = lazyRetry(() => import("./pages/Terms"));
@@ -90,7 +103,7 @@ const AdminDashboard = lazyRetry(() => import("./pages/AdminDashboard"));
 const StudentAnalyticsLayout = lazyRetry(() => import("./layouts/StudentAnalyticsLayout"));
 const AnalyticsOverviewPage = lazyRetry(() => import("./pages/analytics/OverviewPage"));
 const AnalyticsStudentsPage = lazyRetry(() => import("./pages/analytics/StudentsPage"));
-const AnalyticsStudentDetailPage = lazyRetry(() => import("./pages/analytics/StudentDetailPage"));
+const AnalyticsStudentDetailPage = lazyRetry(() => import("./pages/analytics/StudentProfilePage"));
 const AnalyticsAcquisitionPage = lazyRetry(() => import("./pages/analytics/AcquisitionPage"));
 const AnalyticsContentPage = lazyRetry(() => import("./pages/analytics/ContentPage"));
 const AnalyticsRetentionPage = lazyRetry(() => import("./pages/analytics/RetentionPage"));
@@ -102,7 +115,6 @@ const ApplicationKit = lazyRetry(() => import("./pages/ApplicationKit"));
 const Unsubscribe = lazyRetry(() => import("./pages/Unsubscribe"));
 const AnalyticsEmailPage = lazyRetry(() => import("./pages/analytics/EmailPage"));
 const AnalyticsFeedbackPage = lazyRetry(() => import("./pages/analytics/FeedbackPage"));
-const AnalyticsStudentWorkspacePage = lazyRetry(() => import("./pages/analytics/StudentWorkspacePage"));
 const PendingApproval = lazyRetry(() => import("./pages/PendingApproval"));
 const NotFound = lazyRetry(() => import("./pages/NotFound"));
 const GoogleAuthCallback = lazyRetry(() => import("./pages/GoogleAuthCallback"));
@@ -172,6 +184,12 @@ function ApplyRedirect() {
   return <Navigate to={slug ? `/opportunities/${slug}` : "/opportunities"} replace />;
 }
 
+/** The old read-only workspace page was merged into the student profile page. */
+function StudentViewRedirect() {
+  const { id } = useParams<{ id: string }>();
+  return <Navigate to={id ? `/analytics/students/${id}` : "/analytics/students"} replace />;
+}
+
 /** /explore is an alias for /opportunities; keep the query string (?q=Houston) and hash. */
 function ExploreRedirect() {
   const { search, hash } = useLocation();
@@ -186,6 +204,7 @@ function AppContent() {
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <KeyboardShortcuts />
         <PendingSaveRunner />
+        <PendingIntentRunner />
         <ScrollToTop />
         <PageViewTracker />
         <Suspense fallback={<PageLoader />}>
@@ -200,6 +219,7 @@ function AppContent() {
               <Route path="/contact" element={<Contact />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/auth/google/callback" element={<GoogleAuthCallback />} />
+              {SavedChangesPreview && <Route path="/dev/saved-changes-preview" element={<SavedChangesPreview />} />}
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Settings />} />
               <Route path="/dashboard" element={<StudentOnlyRoute><Dashboard /></StudentOnlyRoute>} />
@@ -207,6 +227,7 @@ function AppContent() {
               <Route path="/tracker" element={<StudentOnlyRoute skeleton="list"><Tracker /></StudentOnlyRoute>} />
               <Route path="/kit" element={<StudentOnlyRoute skeleton="detail"><ApplicationKit /></StudentOnlyRoute>} />
               <Route path="/my-applications" element={<Navigate to="/tracker" replace />} />
+              <Route path="/applications" element={<Navigate to="/tracker" replace />} />
               <Route path="/unsubscribe" element={<Unsubscribe />} />
               <Route path="/map" element={<MapView />} />
               <Route path="/explore" element={<ExploreRedirect />} />
@@ -239,7 +260,7 @@ function AppContent() {
                 <Route index element={<AnalyticsOverviewPage />} />
                 <Route path="students" element={<AnalyticsStudentsPage />} />
                 <Route path="students/:id" element={<AnalyticsStudentDetailPage />} />
-                <Route path="students/:id/view" element={<AnalyticsStudentWorkspacePage />} />
+                <Route path="students/:id/view" element={<StudentViewRedirect />} />
                 <Route path="email" element={<AnalyticsEmailPage />} />
                 <Route path="feedback" element={<AnalyticsFeedbackPage />} />
                 <Route path="acquisition" element={<AnalyticsAcquisitionPage />} />

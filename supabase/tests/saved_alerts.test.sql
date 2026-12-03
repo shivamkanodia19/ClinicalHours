@@ -11,7 +11,8 @@ SELECT * FROM no_plan();
 SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
 -- ===================================================================== transition table
-SELECT is(public.saved_status_transition('unknown', 'accepting'), 'opened', 'unknown -> accepting alerts');
+SELECT is(public.saved_status_transition('unknown', 'accepting'), 'first_check', 'unknown -> accepting is a first check, not an alert');
+SELECT is(public.saved_status_transition('unknown', 'rolling'), 'first_check', 'unknown -> rolling is a first check, not an alert');
 SELECT is(public.saved_status_transition('closed', 'rolling'), 'opened', 'closed -> rolling alerts');
 SELECT is(public.saved_status_transition('opening_soon', 'accepting'), 'opened', 'opening soon -> accepting alerts');
 SELECT is(public.saved_status_transition('unknown', 'opening_soon'), 'opened', 'unknown -> opening soon alerts');
@@ -21,7 +22,8 @@ SELECT is(public.saved_status_transition('accepting', 'closed'), 'closed', 'open
 SELECT is(public.saved_status_transition('opening_soon', 'closed'), 'closed', 'opening soon -> closed is a closed event');
 SELECT is(public.saved_status_transition('unknown', 'closed'), NULL, 'unknown -> closed is nothing');
 SELECT is(public.saved_status_transition('rolling', 'unknown'), NULL, 'open -> unknown is nothing');
-SELECT is(public.saved_status_transition(NULL, 'accepting'), 'opened', 'no previous status counts as not open');
+SELECT is(public.saved_status_transition(NULL, 'accepting'), 'first_check', 'no previous status is a first check');
+SELECT is(public.saved_status_transition('closed', 'accepting'), 'opened', 'closed -> accepting alerts');
 
 -- ===================================================================== privileges
 SELECT ok(NOT has_function_privilege('anon', 'public.detect_saved_status_changes()', 'EXECUTE'), 'anon cannot run detection');
@@ -114,6 +116,12 @@ SELECT ok((SELECT token IS NOT NULL FROM public.saved_alerts_pending(7, 1000) WH
 INSERT INTO public.saved_status_events (user_id, opportunity_id, from_status, to_status, checked_on)
 SELECT (SELECT id FROM owner), opportunity_id, 'accepting', 'closed', CURRENT_DATE FROM sv WHERE kind = 'unk';
 SELECT is((SELECT jsonb_array_length(events) FROM public.saved_alerts_pending(7, 1000) WHERE user_id = (SELECT id FROM owner)), 1, 'queue: closed events are left out');
+
+-- first-check events are listed in the app but never mailed
+INSERT INTO public.saved_status_events (user_id, opportunity_id, from_status, to_status, checked_on)
+SELECT (SELECT id FROM owner), opportunity_id, 'unknown', 'accepting', CURRENT_DATE FROM sv WHERE kind = 'unk';
+SELECT is((SELECT jsonb_array_length(events) FROM public.saved_alerts_pending(7, 1000) WHERE user_id = (SELECT id FROM owner)), 1, 'queue: first_check events are left out');
+DELETE FROM public.saved_status_events WHERE user_id = (SELECT id FROM owner) AND from_status = 'unknown';
 
 -- old events are not mailed
 UPDATE public.saved_status_events SET created_at = now() - interval '10 days' WHERE user_id = (SELECT id FROM owner) AND to_status <> 'closed';

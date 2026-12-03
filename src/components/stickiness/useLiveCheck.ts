@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { fetchListingStatus, myCheckStateKey, requestStatusCheck, runLiveCheck, trackListing } from "@/lib/stickiness/data";
+import { fetchListingStatus, myCheckStateKey, requestStatusCheckResult, runLiveCheck, trackListing } from "@/lib/stickiness/data";
 import { useAuth } from "@/hooks/useAuth";
 import {
   CHECK_LATE_LINE,
+  NO_SITE_LINE,
   POLL_AFTER_SLOW_MS,
   SIGNED_OUT_CHECK_MESSAGE,
   SIGNED_OUT_QUEUED_MESSAGE,
@@ -92,7 +93,7 @@ export function useLiveCheck(
       try {
         if (!signedIn) {
           // Live checks need an account: file the request, then ask them to sign in. The button stays so they can come back to it.
-          const queued = await requestStatusCheck(opportunityId);
+          const { queued } = await requestStatusCheckResult(opportunityId);
           trackListing("check_outcome", { where, outcome: "signed_out_queue", reason: null, queued, ms: Math.round(performance.now() - started) });
           // Say "queued" only when a request row really exists; otherwise just say a free account runs the check.
           set({ phase: "done", view: { kind: "denied", message: queued ? SIGNED_OUT_QUEUED_MESSAGE : SIGNED_OUT_CHECK_MESSAGE, queued: false }, queued });
@@ -131,8 +132,10 @@ export function useLiveCheck(
           queued = true; // the function already filed it
         } else if (res === null || shouldQueue(res)) {
           // No answer at all (function not reachable) counts as the "error" reason: queue it for a person.
-          queued = await requestStatusCheck(opportunityId);
-          if (!queued) view = { kind: "failed", message: "We couldn't run a check just now. Please try again later." };
+          const filed = await requestStatusCheckResult(opportunityId);
+          queued = filed.queued;
+          if (filed.noSite) view = { kind: "denied", message: NO_SITE_LINE, queued: false, reason: "no_site" };
+          else if (!queued) view = { kind: "failed", message: "We couldn't run a check just now. Please try again later." };
         }
         trackListing("check_outcome", {
           where,

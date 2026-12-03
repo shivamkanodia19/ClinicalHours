@@ -1,13 +1,35 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatShortDate, isOverdue, statusBreakdown, toISODate, upcomingDates } from "@/lib/tracker/rows";
 import { cn } from "@/lib/utils";
-import { useTrackerRows } from "./useTrackerData";
+import { loggedPlacesLine, untrackedHoursPlaces } from "@/lib/tracker/untracked";
+import { useTrackerActions, useTrackerRows } from "./useTrackerData";
 
 /** Compact dashboard widget: counts per lane, next 3 dates, link to /tracker. */
 export default function TrackerSummaryCard({ className }: { className?: string }) {
-  const { rows, signedIn, isLoading } = useTrackerRows();
+  const { rows, hourLogs, signedIn, isLoading, isError, refetch } = useTrackerRows();
+  const actions = useTrackerActions();
+  const [adding, setAdding] = useState(false);
+  // Places with hours that are not in the tracker (imported or typed): never say "Nothing tracked yet" next to a hours total.
+  const untracked = untrackedHoursPlaces(hourLogs, rows);
+  const addAll = async () => {
+    setAdding(true);
+    for (const p of untracked) await actions.addCustom(p.name);
+    setAdding(false);
+  };
+  const addAllPrompt = untracked.length > 0 && (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <p className="text-ui text-muted-foreground">
+        {loggedPlacesLine(untracked.length)} Add {untracked.length === 1 ? "it" : "them"} to your tracker to track applications.
+      </p>
+      <Button size="sm" variant="secondary" onClick={() => void addAll()} disabled={adding}>
+        {adding ? "Adding…" : "Add all"}
+      </Button>
+    </div>
+  );
   const box = cn("rounded-lg border border-border bg-surface px-4 py-3", className);
 
   if (!signedIn) {
@@ -26,6 +48,19 @@ export default function TrackerSummaryCard({ className }: { className?: string }
       </div>
     );
   }
+  if (isError) {
+    return (
+      <div className={box}>
+        <p className="text-ui text-muted-foreground">
+          Couldn't load your saved places.{" "}
+          <button type="button" className="link" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </p>
+      </div>
+    );
+  }
+  if (rows.length === 0 && untracked.length > 0) return <div className={box}>{addAllPrompt}</div>;
   if (rows.length === 0) {
     return (
       <div className={cn(box, "flex items-center justify-between gap-3")}>
@@ -56,6 +91,7 @@ export default function TrackerSummaryCard({ className }: { className?: string }
           </div>
         ))}
       </dl>
+      {untracked.length > 0 && <div className="mt-2 border-t border-border pt-2">{addAllPrompt}</div>}
       {upcoming.length > 0 && (
         <ul className="mt-2 space-y-0.5 border-t border-border pt-2">
           {upcoming.map((u) => {

@@ -5,10 +5,42 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { trackFeature } from "@/lib/tracking";
 import { normalizeDraft } from "@/lib/journal/parse";
+import { editOutcome } from "@/lib/hoursEditConflict";
 import { MAX_MEANINGFUL, type JournalDraft, type JournalEntry, type JournalSource } from "@/lib/journal/types";
 
 const ENTRY_COLUMNS =
-  "id, entry_date, title, body, experience_label, opportunity_id, tracker_item_id, hours, tags, is_most_meaningful, source, created_at";
+  "id, entry_date, title, body, experience_label, opportunity_id, tracker_item_id, hours, tags, is_most_meaningful, source, created_at, updated_at";
+
+/** A list row. updated_at is the guard stamp for two-tab edit safety. */
+export type JournalRow = JournalEntry & { updated_at?: string };
+
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 20;
+
+/** Reads pages until a short one. PostgREST caps a response at 1000 rows, so one big limit silently drops the rest. */
+export async function fetchAllPages<T>(
+  fetchPage: (from: number, to: number) => Promise<T[]>,
+  pageSize = PAGE_SIZE,
+  maxPages = MAX_PAGES,
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 0; page < maxPages; page++) {
+    const rows = await fetchPage(page * pageSize, page * pageSize + pageSize - 1);
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return all;
+}
+
+/** An update that matched no row. `latest` is the row as it is now (null when it was deleted). */
+export class JournalConflictError extends Error {
+  constructor(
+    public kind: "deleted" | "changed_elsewhere",
+    public latest: JournalRow | null,
+  ) {
+    super(kind === "deleted" ? "This entry was deleted in another tab or device." : "This entry was changed in another tab or device.");
+  }
+}
 
 /** Fields the UI can write for one entry. */
 export interface JournalInput {
@@ -93,17 +125,19 @@ export function useJournalEntries() {
   return useQuery({
     queryKey: journalKey(userId, "entries"),
     enabled: !!userId,
-    queryFn: async (): Promise<JournalEntry[]> => {
-      const { data, error } = await supabase
-        .from("journal_entries")
-        .select(ENTRY_COLUMNS)
-        .eq("user_id", userId!)
-        .order("entry_date", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(2000);
-      if (error) throw error;
-      return (data ?? []) as JournalEntry[];
-    },
+    queryFn: async (): Promise<JournalEntry[]> =>
+      fetchAllPages(async (from, to) => {
+        const { data, error } = await supabase
+          .from("journal_entries")
+          .select(ENTRY_COLUMNS)
+          .eq("user_id", userId!)
+          .order("entry_date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to);
+        if (error) throw error;
+        return (data ?? []) as JournalRow[];
+      }),
   });
 }
 
@@ -253,10 +287,23 @@ export function useJournalMutations() {
   });
 
   const update = useMutation({
-    mutationFn: async ({ id, input }: { id: string; input: JournalInput }) => {
-      const { error } = await supabase.from("journal_entries").update(clean(input)).eq("id", id).eq("user_id", userId!);
+    mutationFn: async ({ id, input, expectedUpdatedAt }: { id: string; input: JournalInput; expectedUpdatedAt?: string | null }) => {
+      // Guard on the updated_at the edit started from, so an older save cannot overwrite a newer one.
+      const stamp = expectedUpdatedAt ?? qc.getQueryData<JournalRow[]>(key)?.find((e) => e.id === id)?.updated_at ?? null;
+      let q = supabase.from("journal_entries").update(clean(input)).eq("id", id).eq("user_id", userId!);
+      if (stamp) q = q.eq("updated_at", stamp);
+      const { data, error } = await q.select("id, updated_at");
       if (error) throw error;
-      return id;
+      if (data && data.length > 0) return { id, updated_at: data[0].updated_at as string };
+      const { data: row, error: readErr } = await supabase
+        .from("journal_entries")
+        .select(ENTRY_COLUMNS)
+        .eq("id", id)
+        .eq("user_id", userId!)
+        .maybeSingle();
+      if (readErr) throw readErr;
+      const outcome = editOutcome(0, !!stamp, !!row);
+      throw new JournalConflictError(outcome === "deleted" ? "deleted" : "changed_elsewhere", (row as JournalRow | null) ?? null);
     },
     onMutate: async ({ id, input }) => {
       await qc.cancelQueries({ queryKey: key });
@@ -265,11 +312,20 @@ export function useJournalMutations() {
       qc.setQueryData<JournalEntry[]>(key, (cur) => (cur ?? []).map((e) => (e.id === id ? { ...e, ...c } : e)));
       return { prev };
     },
-    onError: (_e, _v, ctx) => {
+    onError: (e, { id }, ctx) => {
       if (ctx) qc.setQueryData(key, ctx.prev);
+      if (e instanceof JournalConflictError) {
+        // The editor keeps the typed text. A changed row is offered for reload by the entry row.
+        if (e.kind === "deleted") {
+          qc.setQueryData<JournalEntry[]>(key, (cur) => (cur ?? []).filter((x) => x.id !== id));
+          toast({ title: e.message, variant: "destructive" });
+        }
+        return;
+      }
       fail("Couldn't update the entry");
     },
-    onSuccess: (_id, { input }) => {
+    onSuccess: ({ id, updated_at }, { input }) => {
+      qc.setQueryData<JournalRow[]>(key, (cur) => (cur ?? []).map((e) => (e.id === id ? { ...e, updated_at } : e)));
       trackFeature("journal", "entry_updated", { chars: input.body.length, most_meaningful: input.is_most_meaningful });
       refreshSummary();
     },

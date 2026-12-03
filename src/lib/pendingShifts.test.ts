@@ -7,6 +7,7 @@ import {
   localMinutes,
   pendingShifts,
   shiftDateLabel,
+  startsOnAfterEdit,
   timeLabel,
   timeToMinutes,
   weekdayOf,
@@ -106,6 +107,37 @@ describe("pendingShifts", () => {
   it("an entry linked to a saved place still hides a free-text schedule of the same name", () => {
     const s = sched({ starts_on: "2026-12-01", opportunity_id: null });
     expect(pendingShifts([s], [entry("2026-12-01", "mercy hospital", "opp-1")], "2026-12-01")).toEqual([]);
+  });
+
+  it("two schedules at the same place on the same weekday are both pending", () => {
+    const r = pendingShifts([sched({ id: "a" }), sched({ id: "b" })], [], "2026-12-01");
+    expect(r.filter((p) => p.date === "2026-12-01").map((p) => p.scheduleId).sort()).toEqual(["a", "b"]);
+  });
+
+  it("an entry with source_schedule_id hides only its own schedule's shift", () => {
+    const e: ShiftEntryLike = { ...entry("2026-12-01"), source_schedule_id: "a", source_shift_date: "2026-12-01" };
+    const r = pendingShifts([sched({ id: "a" }), sched({ id: "b" })], [e], "2026-12-01");
+    const today = r.filter((p) => p.date === "2026-12-01").map((p) => p.scheduleId);
+    expect(today).toEqual(["b"]);
+  });
+
+  it("keys a sourced entry by its source shift date, not the (editable) entry date", () => {
+    const e: ShiftEntryLike = { ...entry("2026-12-02"), source_schedule_id: "a", source_shift_date: "2026-12-01" };
+    const r = pendingShifts([sched({ id: "a" })], [e], "2026-12-01");
+    expect(dates(r)).not.toContain("2026-12-01");
+  });
+
+  it("entries without source_schedule_id still match by place and date", () => {
+    const r = pendingShifts([sched({ id: "a" }), sched({ id: "b" })], [entry("2026-12-01")], "2026-12-01");
+    expect(r.filter((p) => p.date === "2026-12-01")).toEqual([]);
+  });
+
+  it("isShiftLogged follows the same rule", () => {
+    const shift = { opportunity_id: null, organization_name: "Mercy Hospital", date: "2026-12-01", scheduleId: "b" };
+    const e: ShiftEntryLike = { ...entry("2026-12-01"), source_schedule_id: "a", source_shift_date: "2026-12-01" };
+    expect(isShiftLogged(shift, [e])).toBe(false);
+    expect(isShiftLogged({ ...shift, scheduleId: "a" }, [e])).toBe(true);
+    expect(isShiftLogged(shift, [entry("2026-12-01")])).toBe(true);
   });
 
   it("drops skipped dates, only for that schedule", () => {
@@ -268,5 +300,24 @@ describe("isShiftLogged", () => {
   });
   it("is false for another date or another place", () => {
     expect(isShiftLogged(shift, [entry("2026-11-24"), entry("2026-12-01", "St Luke's")])).toBe(false);
+  });
+});
+
+describe("startsOnAfterEdit", () => {
+  const old = { weekday: 2, opportunity_id: "o1", organization_name: "Mercy Hospital", starts_on: "2026-09-01" };
+  it("moves the start to today when the weekday changes", () => {
+    expect(startsOnAfterEdit(old, { ...old, weekday: 3 }, "2026-12-03")).toBe("2026-12-03");
+  });
+  it("moves the start to today when the place changes", () => {
+    expect(startsOnAfterEdit(old, { ...old, opportunity_id: null, organization_name: "Other Clinic" }, "2026-12-03")).toBe("2026-12-03");
+  });
+  it("keeps a future start date", () => {
+    expect(startsOnAfterEdit({ ...old, starts_on: "2027-01-05" }, { ...old, starts_on: "2027-01-05", weekday: 4 }, "2026-12-03")).toBe("2027-01-05");
+  });
+  it("leaves hours-only edits alone", () => {
+    expect(startsOnAfterEdit(old, { ...old }, "2026-12-03")).toBe("2026-09-01");
+  });
+  it("respects a start date the student changed", () => {
+    expect(startsOnAfterEdit(old, { ...old, weekday: 3, starts_on: "2026-11-01" }, "2026-12-03")).toBe("2026-11-01");
   });
 });

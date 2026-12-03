@@ -47,7 +47,7 @@ The existing functions send from `support@clinicalhours.org` on the root domain.
      EMAIL_POSTAL_ADDRESS="<street, city, state zip>" \
      --project-ref txtzthvqbmcfciujrbpk
    ```
-   `CRON_SECRET` is already used by `send-reminders`; reuse it.
+   `CRON_SECRET` is **not set today** (`supabase secrets list` shows only `CRAWLER_CONTACT` and `SUPABASE_*`). `send-reminders` is retired, so nothing reuses it, and the scheduled functions reject every call without it (`requireCron` in `supabase/functions/_shared/email/server.ts`). Generate a new random value and set it with the others (`supabase secrets set CRON_SECRET=<new value>`, never in chat or git). Follow `docs/briefs/email-go-live.md` for the order, and keep the dry run first.
 7. Apply the migration `20261211000100_email_system.sql`, then deploy: `send-announcement`, `send-notifications`, `email-unsubscribe`, `email-status`, `send-verification-email` (restyled) and the five functions whose From line changed (`notify-application-status`, `send-contact-email`, `send-password-reset`, `send-reminders`, `submit-position-application`).
 8. Admin, Ops tools, Email tab: check the setup list is all green, preview each template, click "Send test to me", and check it in Gmail. Use "Show original" to confirm SPF, DKIM and DMARC all say PASS, and that Gmail shows an Unsubscribe link at the top.
 9. Run "Dry run", read the counts, then send the first 100 (see warm-up below).

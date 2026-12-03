@@ -77,6 +77,9 @@ export function EntryForm({
   }, [focusSignal]);
   const sys = applicationSystem(usePath());
   const mdPath = sys.name === "AMCAS";
+  // Most Meaningful is an AMCAS idea (3 entries, 1,325 characters). CASPA, NursingCAS and the rest have no such thing: hide it, except
+  // on an entry that is already marked, so the student can turn it off.
+  const showMeaningful = mdPath || value.is_most_meaningful;
   const [customTag, setCustomTag] = useState("");
   const chars = value.body.trim().length;
   const over = overLimitBy(value.body, value.is_most_meaningful);
@@ -164,7 +167,7 @@ export function EntryForm({
               const n = e.target.value === "" ? null : Number(e.target.value);
               onChange({ hours: n != null && Number.isFinite(n) && n >= 0 && n <= 24 ? n : null });
             }}
-            placeholder="0"
+            placeholder="e.g. 4"
             className="h-9"
           />
         </div>
@@ -197,7 +200,7 @@ export function EntryForm({
         {over > 0 && (
           <p role="alert" className="mt-1 text-meta font-medium text-destructive">
             {over.toLocaleString()} over the {bodyLimit(value.is_most_meaningful).toLocaleString()}-character limit. Trim it to save
-            {value.is_most_meaningful ? "." : `, or turn on Most Meaningful for ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()}.`}
+            {value.is_most_meaningful || !mdPath ? "." : `, or turn on Most Meaningful for ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()}.`}
           </p>
         )}
       </div>
@@ -209,7 +212,7 @@ export function EntryForm({
           onClick={() => setMore((m) => !m)}
           className="order-3 self-start text-meta font-medium text-primary hover:underline"
         >
-          {more ? "Fewer options" : "More: title, hours, tags, prompts, Most Meaningful"}
+          {more ? "Fewer options" : `More: title, hours, tags, prompts${mdPath ? ", Most Meaningful" : ""}`}
         </button>
       )}
 
@@ -253,7 +256,8 @@ export function EntryForm({
       <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", compact && "order-5", compact && !more && "justify-end", compact && !expanded && "hidden")}>
         <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1", hideUnlessMore)}>
           <Counter n={chars} limit={AMCAS_LIMIT} label="description" active={!value.is_most_meaningful} />
-          <Counter n={chars} limit={AMCAS_MEANINGFUL_LIMIT} label="Most Meaningful" active={value.is_most_meaningful} />
+          {showMeaningful && <Counter n={chars} limit={AMCAS_MEANINGFUL_LIMIT} label="Most Meaningful" active={value.is_most_meaningful} />}
+          {showMeaningful && (
           <div className="flex items-center gap-2">
             <Switch
               id={`${uid}-mm`}
@@ -268,13 +272,14 @@ export function EntryForm({
               </span>
             </Label>
           </div>
+          )}
         </div>
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
       <p className={cn("text-meta text-muted-foreground", compact && "order-6", hideUnlessMore)}>
         {mdPath
           ? `AMCAS lets you mark up to ${MAX_MEANINGFUL} entries as Most Meaningful. Those get ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters; other descriptions get ${AMCAS_LIMIT.toLocaleString()}.`
-          : `Entries are kept to ${AMCAS_LIMIT.toLocaleString()} characters so they paste into most application forms.${sys.named ? ` Check the current ${sys.name} instructions for its own limits.` : ""} Most Meaningful (up to ${MAX_MEANINGFUL}, ${AMCAS_MEANINGFUL_LIMIT.toLocaleString()} characters) is optional.`}
+          : `Entries are kept to ${AMCAS_LIMIT.toLocaleString()} characters so they paste into most application forms.${sys.named ? ` Check the current ${sys.name} instructions for its own limits.` : ""}`}
       </p>
     </div>
   );

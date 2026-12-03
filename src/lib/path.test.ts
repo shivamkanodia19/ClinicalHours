@@ -31,7 +31,7 @@ describe("path", () => {
     expect(applicationSystem("pre_dental").name).toBe("AADSAS");
     expect(applicationSystem("pre_nursing").name).toBe("NursingCAS");
     expect(applicationSystem("pre_med").name).toBe("AMCAS");
-    expect(applicationSystem(null).name).toBe("AMCAS");
+    expect(applicationSystem(null)).toEqual({ name: "your application", named: false });
     expect(applicationSystem("high_school")).toEqual({ name: "your application", named: false });
   });
   it("skips year and major for high school only", () => {
@@ -55,12 +55,14 @@ describe("path", () => {
   });
 });
 
-import { usesAmcas } from "./path";
+import { showsAmcasTools, usesAmcas } from "./path";
 
 describe("usesAmcas", () => {
   it("is true for pre-med and for no path yet, false for every other path", () => {
     expect(usesAmcas("pre_med")).toBe(true);
-    expect(usesAmcas(null)).toBe(true);
+    expect(usesAmcas(null)).toBe(false); // before a path is chosen the wording is neutral
+    expect(showsAmcasTools(null)).toBe(true); // marketing lists keep the AMCAS tools in view
+    expect(showsAmcasTools("pre_nursing")).toBe(false);
     for (const p of ["pre_pa", "pre_dental", "pre_nursing", "high_school", "other"] as const) expect(usesAmcas(p)).toBe(false);
   });
 });

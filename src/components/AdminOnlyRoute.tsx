@@ -1,7 +1,9 @@
 import { Navigate, useLocation } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdminCheck } from "@/hooks/useAdminCheck";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 
 /** Neutral app-frame skeleton while auth/admin status resolves (no spinner, no layout jump). */
 function AdminSkeleton() {
@@ -34,8 +36,9 @@ function AdminSkeleton() {
 
 export function AdminOnlyRoute({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
-  const { isAdmin, isLoading: adminLoading } = useAdminCheck();
+  const { isAdmin, isLoading: adminLoading, error: adminError } = useAdminCheck();
   const location = useLocation();
+  const queryClient = useQueryClient();
 
   if (authLoading || adminLoading) {
     return <AdminSkeleton />;
@@ -43,6 +46,16 @@ export function AdminOnlyRoute({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return <Navigate to="/auth" replace state={{ from: location }} />;
+  }
+
+  // A failed check is not "not an admin". Let them retry instead of sending them away.
+  if (adminError && !isAdmin) {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 px-4 text-center" role="alert">
+        <p className="text-body text-foreground">Couldn&apos;t check your access. Try again.</p>
+        <Button onClick={() => void queryClient.invalidateQueries({ queryKey: ["admin-check"] })}>Try again</Button>
+      </div>
+    );
   }
 
   if (!isAdmin) {

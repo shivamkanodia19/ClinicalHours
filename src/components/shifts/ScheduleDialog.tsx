@@ -9,8 +9,9 @@ import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { matchSavedPlace, placeSuggestions } from "@/lib/hoursMatching";
+import { PlaceInput } from "./PlaceInput";
 import { CARE_LEVELS, type CareLevel } from "@/lib/path";
-import { WEEKDAY_NAMES, WEEKDAY_SHORT, localDate } from "@/lib/pendingShifts";
+import { WEEKDAY_NAMES, WEEKDAY_SHORT, localDate, startsOnAfterEdit } from "@/lib/pendingShifts";
 import { createSchedule, updateSchedule, validateScheduleInput, type ShiftSchedule } from "@/lib/shiftSchedules";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
@@ -116,7 +117,7 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
     setSaving(true);
     try {
       if (schedule) {
-        const ok = await updateSchedule(user.id, schedule.id, input);
+        const ok = await updateSchedule(user.id, schedule.id, { ...input, starts_on: startsOnAfterEdit(schedule, input, localDate()) });
         if (!ok) {
           toast({ title: "Couldn't save changes", description: "Try again in a moment.", variant: "destructive" });
           return;
@@ -155,23 +156,14 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
         >
           <div>
             <Label htmlFor={`${uid}-place`}>Place</Label>
-            <Input
+            <PlaceInput
               id={`${uid}-place`}
-              className="mt-1.5"
-              list={suggestions.length > 0 ? `${uid}-places` : undefined}
               value={organization}
-              maxLength={200}
-              autoComplete="off"
+              onChange={onPlaceChange}
+              suggestions={suggestions}
+              label={suggestionLabel}
               placeholder={suggestions.length > 0 ? "Pick a place or type a name" : "Where you volunteer or work"}
-              onChange={(e) => onPlaceChange(e.target.value)}
             />
-            {suggestions.length > 0 && (
-              <datalist id={`${uid}-places`}>
-                {suggestions.map((n) => (
-                  <option key={n} value={n} />
-                ))}
-              </datalist>
-            )}
             {suggestions.length > 0 && !organization.trim() && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={suggestionLabel}>
                 <span className="text-meta text-muted-foreground">{suggestionLabel}:</span>

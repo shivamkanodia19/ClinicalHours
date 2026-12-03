@@ -72,20 +72,115 @@ export function takePendingSave(now = Date.now()): PendingSave | null {
   return parse(fromSession, now) ?? parse(fromLocal, now);
 }
 
-/** Where sign-in itself leaves a student when no redirect survived (a sign-in link ignores ?redirect). */
-const LANDING_PATHS = new Set(["/dashboard"]);
+/** Pages that are part of signing in itself: the return waits there, because Auth.tsx / the email-link page redirect on their own. */
+function isSignInPath(pathname: string): boolean {
+  return pathname.startsWith("/auth") || pathname.startsWith("/check-email");
+}
 
 /**
- * After the pending save ran: go back to the listing the student started from, but only when they are sitting on a post-sign-in
- * landing page (never yank someone who already moved on, and never from /auth: Auth.tsx's own redirect comes first).
+ * Once the student is signed in: go back to the listing they started from, wherever sign-in left them (/dashboard after Auth.tsx,
+ * but also "/" or an onboarding page after an emailed or admin-sent link, which ignores ?redirect). The only places it waits are
+ * the sign-in pages themselves. The saved action expires after 30 minutes, which is what keeps this from yanking anyone later.
  */
 export function shouldReturnToListing(pathname: string, returnTo: string | undefined): boolean {
   if (!returnTo) return false;
   const base = returnTo.split(/[?#]/)[0];
-  return LANDING_PATHS.has(pathname) && pathname !== base;
+  return pathname !== base && !isSignInPath(pathname);
 }
 
-/** Pages where an unfinished return should keep waiting (sign-in is still in progress); anywhere else it is dropped. */
+/** True while sign-in is still in progress, so an unfinished return should keep waiting; anywhere else it is done or moot. */
 export function returnStillPossible(pathname: string): boolean {
-  return pathname === "/dashboard" || pathname.startsWith("/auth") || pathname.startsWith("/check-email");
+  return isSignInPath(pathname);
+}
+
+// ── Other intents (the account gate): finish the tapped action once the student is signed in and back on the page ──────────────
+// Save has its own record above. These carry: open the application link, add a reminder, load more results, open a map card.
+export type PendingIntentAction = "open_apply_link" | "reminder" | "see_more_results" | "open_map";
+
+export interface PendingIntent {
+  action: PendingIntentAction;
+  at: number;
+  returnTo?: string;
+  opportunityId?: string;
+  /** open_apply_link only: an http(s) URL. Held in this browser's storage, never in the page. */
+  url?: string;
+}
+
+const INTENT_KEY = "clinicalhours:pending-intent";
+const INTENT_ACTIONS: readonly string[] = ["open_apply_link", "reminder", "see_more_results", "open_map"];
+
+export function rememberPendingIntent(
+  intent: Omit<PendingIntent, "at" | "returnTo">,
+  returnTo?: string | null,
+  now = Date.now(),
+): void {
+  const safe = safeInternalPath(returnTo ?? null);
+  const value: PendingIntent = { ...intent, at: now, ...(safe ? { returnTo: safe } : {}) };
+  const raw = JSON.stringify(value);
+  try {
+    sessionStorage.setItem(INTENT_KEY, raw);
+  } catch {
+    /* ignore */
+  }
+  try {
+    localStorage.setItem(INTENT_KEY, raw);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function parsePendingIntent(raw: string | null, now: number): PendingIntent | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<PendingIntent>;
+    if (typeof v.action !== "string" || !INTENT_ACTIONS.includes(v.action)) return null;
+    if (typeof v.at !== "number" || now - v.at > MAX_AGE_MS) return null;
+    const returnTo = safeInternalPath(typeof v.returnTo === "string" ? v.returnTo : null) ?? undefined;
+    const url = typeof v.url === "string" && /^https?:\/\//i.test(v.url) ? v.url : undefined;
+    return {
+      action: v.action as PendingIntentAction,
+      at: v.at,
+      ...(returnTo ? { returnTo } : {}),
+      ...(typeof v.opportunityId === "string" ? { opportunityId: v.opportunityId } : {}),
+      ...(url ? { url } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function peekPendingIntent(now = Date.now()): PendingIntent | null {
+  let s: string | null = null;
+  let l: string | null = null;
+  try {
+    s = sessionStorage.getItem(INTENT_KEY);
+  } catch {
+    /* ignore */
+  }
+  try {
+    l = localStorage.getItem(INTENT_KEY);
+  } catch {
+    /* ignore */
+  }
+  return parsePendingIntent(s, now) ?? parsePendingIntent(l, now);
+}
+
+export function clearPendingIntent(): void {
+  try {
+    sessionStorage.removeItem(INTENT_KEY);
+  } catch {
+    /* ignore */
+  }
+  try {
+    localStorage.removeItem(INTENT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Reads and clears. Taking it twice returns null the second time. */
+export function takePendingIntent(now = Date.now()): PendingIntent | null {
+  const v = peekPendingIntent(now);
+  clearPendingIntent();
+  return v;
 }

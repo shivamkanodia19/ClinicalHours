@@ -6,6 +6,9 @@ import type { Crumb, Faq } from "@/lib/seo/jsonld";
 import { OPPORTUNITY_TYPE_LABEL } from "@/lib/seo/jsonld";
 import type { HubItem, StateSummary } from "@/lib/seo/aggregate";
 import { stateHubPath } from "@/lib/seo/usStates";
+import { programLabel, type HubStatusSummary } from "@/lib/seo/hubStatus";
+import { openNearbyHeading, type OpenNearby } from "@/lib/seo/listingCopy";
+import { statusSentence } from "@/lib/seo/hubStatus";
 import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
 
 /** Visual breadcrumb trail (pair with breadcrumbJsonLd for the structured version). */
@@ -155,6 +158,75 @@ export function FindNearYou({ className }: { className?: string }) {
       <ActionLink to="/opportunities" className="mt-6">
         Search places near you
       </ActionLink>
+    </section>
+  );
+}
+
+/** Answer-first status block for a hub (same words as the prerender). Renders nothing when no listing is confirmed. */
+export function StatusAnswerBlock({ place, summary }: { place: string; summary: HubStatusSummary | null }) {
+  if (!summary) return null;
+  return (
+    <section aria-labelledby="hub-status" className="mb-10 max-w-3xl">
+      <h2 id="hub-status" className="mb-3 font-display text-[1.375rem] font-medium leading-tight tracking-[-0.02em] text-foreground sm:text-h3">
+        Volunteer application status in {place}
+      </h2>
+      <p className="mb-4 text-body text-foreground">{summary.answer}</p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[34rem] border-collapse text-ui">
+          <thead>
+            <tr className="border-b border-border text-left text-meta text-muted-foreground">
+              <th className="py-2 pr-3 font-medium">Listing</th>
+              <th className="py-2 pr-3 font-medium">Program</th>
+              <th className="py-2 pr-3 font-medium">Status</th>
+              <th className="py-2 pr-3 font-medium">Opens or deadline</th>
+              <th className="py-2 font-medium">Checked</th>
+            </tr>
+          </thead>
+          <tbody>
+            {summary.rows.map((r) => (
+              <tr key={r.slug} className="border-b border-border align-top">
+                <td className="py-2 pr-3">
+                  <Link to={`/opportunities/${r.slug}`} className="link">
+                    {r.name}
+                  </Link>
+                </td>
+                <td className="py-2 pr-3">{programLabel(r.program)}</td>
+                <td className="py-2 pr-3">{r.statusLabel}</td>
+                <td className="py-2 pr-3">{r.when}</td>
+                <td className="py-2 tabular-nums">{r.checked}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {summary.hiddenRows > 0 && (
+        <p className="mt-3 text-ui">
+          <Link to="/volunteer-openings" className="link">
+            See every program with a confirmed status
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** "Accepting volunteers in {city or state}" list on a listing page (same words as the prerender). */
+export function OpenNearbyBlock({ open }: { open: OpenNearby }) {
+  return (
+    <section aria-labelledby="open-nearby" id="open-nearby" className="scroll-mt-24">
+      <h2 id="open-nearby" className="font-display text-[1.375rem] font-medium leading-tight tracking-[-0.02em] text-foreground sm:text-h3">
+        {openNearbyHeading(open)}
+      </h2>
+      <ul className="mt-3 space-y-2 text-body">
+        {open.places.map((p) => (
+          <li key={p.slug}>
+            <Link to={`/opportunities/${p.slug}`} className="link">
+              {p.name}
+            </Link>
+            {p.city && open.scope === "state" ? `, ${p.city}` : ""}: {statusSentence(p.name, p.status)}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

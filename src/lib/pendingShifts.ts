@@ -31,6 +31,10 @@ export interface ShiftEntryLike {
   /** Free-text place, or the saved place's name for an entry linked to an opportunity. */
   organization: string | null;
   entry_date: string;
+  /** The schedule this entry was confirmed from. Null/absent for manual entries and rows from before the column existed. */
+  source_schedule_id?: string | null;
+  /** The shift date it was confirmed for (normally equals entry_date, but the student may edit entry_date later). */
+  source_shift_date?: string | null;
 }
 
 export interface PendingShift {
@@ -98,8 +102,12 @@ function sameDayPlace(s: Pick<ShiftScheduleLike, "opportunity_id" | "organizatio
 }
 
 /** True when an entry already exists for this shift's place on its date (so confirming it again would duplicate it). */
-export function isShiftLogged(shift: Pick<PendingShift, "opportunity_id" | "organization_name" | "date">, entries: ShiftEntryLike[]): boolean {
-  return entries.some((e) => e.entry_date.slice(0, 10) === shift.date && sameDayPlace(shift, e));
+export function isShiftLogged(shift: Pick<PendingShift, "opportunity_id" | "organization_name" | "date"> & { scheduleId?: string }, entries: ShiftEntryLike[]): boolean {
+  return entries.some((e) => {
+    // An entry confirmed from a schedule only counts for that schedule; older rows fall back to (place, date).
+    if (e.source_schedule_id) return e.source_schedule_id === shift.scheduleId && (e.source_shift_date ?? e.entry_date).slice(0, 10) === shift.date;
+    return e.entry_date.slice(0, 10) === shift.date && sameDayPlace(shift, e);
+  });
 }
 
 /**
@@ -112,6 +120,23 @@ export function isScheduleEnded(s: Pick<ShiftScheduleLike, "weekday" | "starts_o
   if (ends <= today) return true;
   const startsOn = s.starts_on.slice(0, 10);
   return firstOnOrAfter(startsOn > today ? startsOn : today, s.weekday) > ends;
+}
+
+/**
+ * The start date to save when a schedule is edited. Moving the day or changing the place would otherwise offer the
+ * new day or place for past weeks that were never worked there, so the start moves up to today. Hours-only edits,
+ * and edits where the student changed the Starts date themselves, keep the date they chose.
+ */
+export function startsOnAfterEdit(
+  old: Pick<ShiftScheduleLike, "weekday" | "opportunity_id" | "organization_name" | "starts_on">,
+  next: Pick<ShiftScheduleLike, "weekday" | "opportunity_id" | "organization_name" | "starts_on">,
+  today: string,
+): string {
+  const oldStart = old.starts_on.slice(0, 10);
+  if (next.starts_on.slice(0, 10) !== oldStart) return next.starts_on;
+  const movedPlace = next.opportunity_id !== old.opportunity_id || normalizeOrgName(next.organization_name) !== normalizeOrgName(old.organization_name);
+  if (next.weekday === old.weekday && !movedPlace) return next.starts_on;
+  return oldStart > today ? oldStart : today;
 }
 
 /**
@@ -142,8 +167,16 @@ export function pendingShifts(
     const from = firstOnOrAfter(startsOn > floor ? startsOn : floor, s.weekday);
     const last = s.ends_on && s.ends_on.slice(0, 10) < today ? s.ends_on.slice(0, 10) : today;
     const ended = isScheduleEnded(s, today);
-    const mine = entries.filter((e) => sameDayPlace(s, e));
-    const done = new Set(mine.map((e) => e.entry_date.slice(0, 10)));
+    // Entries tied to a schedule hide only that schedule's shift (so two schedules at one place on one weekday stay
+    // separate); entries without a source (manual, or from before source_schedule_id) match by place and date.
+    const done = new Set<string>();
+    for (const e of entries) {
+      if (e.source_schedule_id) {
+        if (e.source_schedule_id === s.id) done.add((e.source_shift_date ?? e.entry_date).slice(0, 10));
+      } else if (sameDayPlace(s, e)) {
+        done.add(e.entry_date.slice(0, 10));
+      }
+    }
 
     for (let d = from; d <= last; d = addDaysISO(d, 7)) {
       if (done.has(d) || skipped.has(`${s.id}|${d}`)) continue;

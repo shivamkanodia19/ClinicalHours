@@ -429,8 +429,12 @@ function useProvideAuth(): AuthContextValue {
     // Clear cookies first
     await logoutCookie();
     csrfToken = null;
-    // Then sign out from Supabase
-    await supabase.auth.signOut();
+    // Then sign out from Supabase. If that fails (for example offline), clear the local session anyway.
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error("Sign out failed, clearing the local session:", error);
+      await supabase.auth.signOut({ scope: "local" });
+    }
   };
 
   return { user, session, loading, isReady, signOut, isGuest, enterGuestMode, exitGuestMode };

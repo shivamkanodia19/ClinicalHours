@@ -23,10 +23,13 @@ export function validateSessionDate(value: string, today: string): string {
   return "";
 }
 
-/** Returns an error message, or "" when the hours are acceptable. */
-export function validateSessionHours(raw: string): string {
+/**
+ * Returns an error message, or "" when the hours are acceptable. An imported total (hours for a whole period) is
+ * exempt from the one-session cap, the same rule import applies.
+ */
+export function validateSessionHours(raw: string, opts: { isTotal?: boolean } = {}): string {
   const n = parseFloat(raw);
   if (!Number.isFinite(n) || n <= 0) return "Enter hours greater than 0.";
-  if (n > MAX_SESSION_HOURS) return `A single session can't be more than ${MAX_SESSION_HOURS} hours.`;
+  if (!opts.isTotal && n > MAX_SESSION_HOURS) return `A single session can't be more than ${MAX_SESSION_HOURS} hours.`;
   return "";
 }

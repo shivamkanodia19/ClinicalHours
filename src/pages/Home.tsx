@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePath } from "@/components/profile/usePath";
-import { usesAmcas } from "@/lib/path";
+import { showsAmcasTools } from "@/lib/path";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { Section, SectionHeading } from "@/components/layout/Section";
@@ -69,7 +69,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "How accurate are the listings?",
-    a: "Listings are built from public information about hospitals, clinics, hospices and EMT programs, and student reviews add first-hand detail. Volunteer programs change often, so confirm details with the site before applying. If something is out of date, tell us from any listing and we will fix it.",
+    a: "Listings are built from public information about hospitals, clinics, hospices and EMT programs, and students can add reviews with first-hand detail. Volunteer programs change often, so confirm details with the site before applying. If something is out of date, tell us from any listing and we will fix it.",
   },
 ];
 
@@ -80,7 +80,7 @@ const STEPS: {
 }[] = [
   {
     title: "Find it",
-    body: "Search your city. Each status is read from the program's own site.",
+    body: "Search your city. Where we've checked a program's own site, you'll see its status and the date.",
     link: { to: "/opportunities", label: "Search opportunities" },
   },
   {
@@ -286,7 +286,7 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
           </h1>
           <p className="mt-5 max-w-[34rem] text-body-lg text-muted-foreground md:mt-6">
             A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
-            hospitals, clinics and hospices, with application links and live volunteer status. For pre-med, pre-PA and
+            hospitals, clinics and hospices, with application links and, where we've checked, volunteer status. For pre-med, pre-PA and
             pre-nursing students.
           </p>
           <div className="mt-7 max-w-[34rem] md:mt-8">
@@ -349,7 +349,7 @@ function AnswerBlock({ count }: { count: number | null }) {
 /* ------------------------------------------------------------------------- */
 
 function HowItWorks() {
-  const mdPath = usesAmcas(usePath());
+  const mdPath = showsAmcasTools(usePath());
   const steps: JourneyStep[] = STEPS.map((step, i) => ({
     title: step.title,
     body: step.body,

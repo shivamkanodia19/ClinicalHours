@@ -202,7 +202,8 @@ function classifyChannel(refHost: string | null, utmSource: string | null, utmMe
   const h = refHost ?? "";
   const s = utmSource ?? "";
   const m = utmMedium ?? "";
-  if (aiAssistant(refHost, utmSource)) return "ai_assistant";
+  // utm_medium=mcp is on every clinicalhours.org link the ClinicalHours MCP connector returns (utm_source = the calling app).
+  if (aiAssistant(refHost, utmSource) || m === "mcp") return "ai_assistant";
   if (
     ["email", "e-mail", "newsletter"].includes(m) ||
     /(email|newsletter|mailchimp|sendgrid|resend|klaviyo)/.test(s) ||

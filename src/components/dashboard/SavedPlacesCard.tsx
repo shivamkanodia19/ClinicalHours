@@ -11,7 +11,7 @@ import { pickSavedPlaces } from "./dashboardValue";
 
 /** The student's saved places (max 3): whether each is taking volunteers, and a one-click way to log hours there. */
 export function SavedPlacesCard({ className }: { className?: string }) {
-  const { rows, signedIn, isLoading } = useTrackerRows();
+  const { rows, signedIn, isLoading, isError, refetch } = useTrackerRows();
   const { updateCell } = useTrackerActions();
   const places = useMemo(() => pickSavedPlaces(rows, 3), [rows]);
   const slugs = useMemo(() => places.map((p) => p.slug), [places]);
@@ -32,6 +32,19 @@ export function SavedPlacesCard({ className }: { className?: string }) {
             </div>
           ))}
         </div>
+      </BentoCard>
+    );
+  }
+
+  if (isError) {
+    return (
+      <BentoCard title="Your saved places" className={className}>
+        <p className="text-ui text-muted-foreground">
+          Couldn't load your saved places.{" "}
+          <button type="button" className="link" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </p>
       </BentoCard>
     );
   }

@@ -42,11 +42,18 @@ export function trackListing(action: string, props: Record<string, string | numb
 
 // ------------------------------------------------------------------ status for a listing (works signed out)
 
-/** The listing's directory status through the anon-callable mcp_get_opportunity (tracker_directory_status needs a session). */
+/** What the listing shows when the status request fails (never "Not confirmed yet": that would be a guess). */
+export const STATUS_LOAD_ERROR = "Couldn't load the status.";
+
+/**
+ * The listing's directory status through the anon-callable mcp_get_opportunity (tracker_directory_status needs a session).
+ * Null = no status on file. A failed request throws, so react-query retries it and does not cache the failure as "unknown".
+ */
 export async function fetchListingStatus(slug: string): Promise<ListingApp | null> {
   if (!/^[a-z0-9-]{3,120}$/.test(slug)) return null;
   const { data, error } = await db.rpc("mcp_get_opportunity", { p_slug: slug });
-  if (error || !data) return null;
+  if (error) throw new Error(error.message);
+  if (!data) return null;
   return parseDirApplication(data);
 }
 
@@ -54,7 +61,8 @@ export function useListingStatus(slug: string | null | undefined) {
   return useQuery({
     queryKey: ["listing-status", slug],
     enabled: !!slug,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 12 * 60 * 1000,
+    refetchOnWindowFocus: true,
     retry: 1,
     queryFn: () => fetchListingStatus(slug as string),
   });
@@ -98,9 +106,9 @@ export async function runLiveCheck(opportunityId: string): Promise<CheckResponse
 export async function fetchMyCheckState(opportunityId: string): Promise<ServerCheckState | null> {
   const { data, error } = await db.rpc("my_listing_check_state", { p_opportunity_id: opportunityId });
   if (error || !data || typeof data !== "object") return null;
-  const d = data as { checked_at?: unknown; requested_at?: unknown };
+  const d = data as { checked_at?: unknown; requested_at?: unknown; has_site?: unknown };
   const s = (v: unknown) => (typeof v === "string" && v ? v : null);
-  return { checked_at: s(d.checked_at), requested_at: s(d.requested_at) };
+  return { checked_at: s(d.checked_at), requested_at: s(d.requested_at), has_site: typeof d.has_site === "boolean" ? d.has_site : null };
 }
 
 export const myCheckStateKey = (opportunityId: string, userId: string | null) => ["my-check-state", opportunityId, userId] as const;
@@ -117,10 +125,16 @@ export function useMyCheckState(opportunityId: string | undefined, enabled: bool
   });
 }
 
-/** Files the "please check this one" request. Resolves true when filed (or already filed). */
-export async function requestStatusCheck(opportunityId: string): Promise<boolean> {
+/** Files the "please check this one" request. `noSite` = the place has no website and no stored page, so nothing was filed. */
+export async function requestStatusCheckResult(opportunityId: string): Promise<{ queued: boolean; noSite: boolean }> {
   const { data, error } = await db.rpc("request_status_check", { p_opportunity_id: opportunityId });
-  return !error && !!data && (data as { ok?: boolean }).ok === true;
+  const d = (!error && data ? data : {}) as { ok?: boolean; no_site?: boolean };
+  return { queued: d.ok === true, noSite: d.no_site === true };
+}
+
+/** Resolves true when filed (or already filed). */
+export async function requestStatusCheck(opportunityId: string): Promise<boolean> {
+  return (await requestStatusCheckResult(opportunityId)).queued;
 }
 
 // ------------------------------------------------------------------ survey (private to the student and the admin team)
@@ -153,6 +167,22 @@ export function useMyReports() {
     },
   });
   return { reports: q.data?.reports ?? {}, available: q.data?.available ?? false, isLoading: q.isLoading };
+}
+
+/**
+ * This student's answers for ONE place, read fresh from the server (never the cache), or null when they cannot be read
+ * (signed out, table not applied yet, network). Used to decide, at the moment a survey would appear, whether there is anything to ask.
+ */
+export async function fetchAnsweredFor(opportunityId: string): Promise<Partial<Record<SurveyQuestion, string>> | null> {
+  const { data: auth } = await supabase.auth.getSession();
+  if (!auth.session?.user) return null;
+  const { data, error } = await db.from("listing_reports").select("opportunity_id, question, answer");
+  if (error) return null;
+  const out: Partial<Record<SurveyQuestion, string>> = {};
+  for (const r of (data ?? []) as Array<{ opportunity_id: string; question: string; answer: string }>) {
+    if (r.opportunity_id === opportunityId && SURVEY_QUESTIONS.includes(r.question as SurveyQuestion)) out[r.question as SurveyQuestion] = r.answer;
+  }
+  return out;
 }
 
 /** Saves (or changes) one answer. Insert, then update on a conflict: the table lets a student change only `answer` and `note`. */

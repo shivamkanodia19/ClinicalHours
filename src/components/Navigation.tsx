@@ -71,7 +71,7 @@ const BOTTOM_TABS: NavItem[] = [
 
 // Product tour anchors (see components/tour/tourSteps.ts).
 const DESKTOP_TOUR_ATTR: Record<string, string> = { "/opportunities": "nav-explore", "/hours": "nav-hours" };
-const TAB_TOUR_ATTR: Record<string, string> = { "/opportunities": "tab-explore", "/tracker": "tab-tracker" };
+const TAB_TOUR_ATTR: Record<string, string> = { "/opportunities": "tab-explore", "/hours": "tab-hours", "/tracker": "tab-tracker" };
 
 function isActivePath(pathname: string, path: string) {
   if (path === "/") return pathname === "/";

@@ -1,16 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { DateInput } from "@/components/ui/date-input";
 import { Label } from "@/components/ui/label";
@@ -23,6 +13,7 @@ import { trackFeature } from "@/lib/tracking";
 import { CARE_LEVELS, normalizeCareLevel, type CareLevel } from "@/lib/path";
 import { matchSavedPlace, normalizeOrgName } from "@/lib/hoursMatching";
 import { MAX_SESSION_HOURS, validateSessionDate, validateSessionHours } from "@/lib/hourLogValidation";
+import { parseImportedTotal } from "@/lib/import/hoursImport";
 
 export interface HourLogValues {
   activity_type: string;
@@ -62,6 +53,8 @@ interface LogHoursDialogProps {
   /** Pre-PA students tag each session PCE or HCE. */
   showCareLevel?: boolean;
   onSubmit: (values: HourLogValues, addReflection: boolean) => Promise<boolean> | boolean;
+  /** Another tab saved this session first: shown as an alert INSIDE the dialog (a toast sits under the modal scrim and cannot be clicked). */
+  conflict?: { onReload: () => void; onSaveAnyway: () => void } | null;
   /** When set, a small "Have many to add? Import instead" link shows under the form for a new session. */
   onImportInstead?: () => void;
 }
@@ -84,6 +77,7 @@ export function LogHoursDialog({
   showCareLevel,
   onSubmit,
   onImportInstead,
+  conflict = null,
 }: LogHoursDialogProps) {
   const uid = useId();
   const editing = !!initial;
@@ -156,9 +150,11 @@ export function LogHoursDialog({
     ...extraPlaceNames.filter((n) => !trackedOpportunities.some((t) => normalizeOrgName(t.name) === normalizeOrgName(n))),
   ];
   const hoursNum = parseFloat(hours);
+  // An imported total covers a whole period, so the one-session cap does not apply (same rule as import).
+  const isTotal = editing && !!parseImportedTotal(notes);
   const errors = {
     org: !org.trim() ? "Add the organization name." : "",
-    hours: validateSessionHours(hours),
+    hours: validateSessionHours(hours, { isTotal }),
     date: validateSessionDate(date, today()),
   };
   const valid = !errors.org && !errors.hours && !errors.date;
@@ -209,6 +205,42 @@ export function LogHoursDialog({
             {editing ? "Update this session's details." : "Record a shift, shadowing day or volunteer session."}
           </DialogDescription>
         </DialogHeader>
+
+        {conflict && (
+          <div role="alert" className="rounded-md border border-warning/40 bg-warning-soft p-3 text-ui text-foreground" data-testid="edit-conflict">
+            <p className="font-medium">This session changed in another tab.</p>
+            <p className="mt-0.5 text-muted-foreground">Reload to see the newer version, or save yours over it.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="secondary" onClick={conflict.onReload}>
+                Reload
+              </Button>
+              <Button type="button" size="sm" onClick={conflict.onSaveAnyway}>
+                Save anyway
+              </Button>
+            </div>
+          </div>
+        )}
+        {confirmDiscard && (
+          <div role="alert" className="rounded-md border border-border bg-surface-sunken p-3 text-ui text-foreground" data-testid="discard-confirm">
+            <p className="font-medium">Discard this session?</p>
+            <p className="mt-0.5 text-muted-foreground">What you typed here won't be saved.</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="secondary" onClick={() => setConfirmDiscard(false)}>
+                Keep editing
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setConfirmDiscard(false);
+                  onOpenChange(false);
+                }}
+              >
+                Discard
+              </Button>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={submit} noValidate className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -317,7 +349,7 @@ export function LogHoursDialog({
                 inputMode="decimal"
                 step="0.25"
                 min="0"
-                max={MAX_SESSION_HOURS}
+                max={isTotal ? undefined : MAX_SESSION_HOURS}
                 className="mt-1.5 tabular-nums"
                 value={hours}
                 placeholder="e.g. 4"
@@ -330,7 +362,7 @@ export function LogHoursDialog({
                 fieldError("hours", `${uid}-hours-err`)
               ) : (
                 <p id={`${uid}-hours-hint`} className="mt-1.5 text-xs text-muted-foreground">
-                  Max {MAX_SESSION_HOURS} hours per session
+                  {isTotal ? "Total for the whole period" : `Max ${MAX_SESSION_HOURS} hours per session`}
                 </p>
               )}
             </div>
@@ -426,25 +458,6 @@ export function LogHoursDialog({
         )}
       </DialogContent>
     </Dialog>
-    <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Discard this session?</AlertDialogTitle>
-          <AlertDialogDescription>What you typed here won't be saved.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Keep editing</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              setConfirmDiscard(false);
-              onOpenChange(false);
-            }}
-          >
-            Discard
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
     </>
   );
 }

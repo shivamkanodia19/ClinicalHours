@@ -5,7 +5,7 @@ slug: hospital-volunteering-for-high-school-students
 updated: 2026-11-29
 category: "Places to volunteer"
 summary: "Most hospital teen volunteer programs accept students who are 16 by a late-spring cutoff date, run during the summer, and open applications in winter or early spring, often with limited spots or a lottery. Expect an application, interview or orientation, immunization records, a TB test and a commitment of several hours a week. Apply to more than one hospital."
-related: [how-to-get-clinical-hours, what-counts-as-clinical-experience, free-clinic-volunteering]
+related: [how-to-get-clinical-hours, what-counts-as-clinical-experience, free-clinic-volunteering, summer-hospital-volunteer-programs, hospital-volunteer-requirements]
 faqs:
   - q: "How old do you have to be to volunteer at a hospital?"
     a: "Many hospital teen programs require students to be at least 16 by a set date, such as June 1. Adult volunteer programs usually start at 18. A few hospitals accept younger teens for limited roles, so check each hospital's volunteer page."
