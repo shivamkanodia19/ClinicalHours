@@ -76,7 +76,7 @@ export function BenchmarkCard({ className, totalHours }: { className?: string; /
       ) : view.kind === "cohort" ? (
         <p className="text-ui text-foreground">
           You're ahead of <span className="font-semibold tabular-nums">{view.percentile}%</span> of Class of {view.classYear} on ClinicalHours
-          {view.median != null ? ` (median ${Math.round(view.median)} hrs)` : ""}.
+          {view.median != null ? ` (median ${formatHours(view.median)} hrs)` : ""}.
         </p>
       ) : (
         <div className="space-y-1">
@@ -100,7 +100,7 @@ export function BenchmarkCard({ className, totalHours }: { className?: string; /
                       view.hours >= b ? "bg-success-soft text-success" : "bg-muted text-muted-foreground",
                     )}
                   >
-                    {b} hrs
+                    {formatHours(b)} hrs
                   </li>
                 ))}
               </ul>

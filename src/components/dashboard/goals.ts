@@ -245,9 +245,13 @@ export function weeksUntilCycle(applyYear: number): number {
   return Math.max(0, Math.ceil((target - Date.now()) / (7 * DAY_MS)));
 }
 
+/**
+ * The one formatter for an amount of hours (totals, goals, defaults): one decimal at most, thousands separators
+ * ("2,000", "1,234.5"). Use it for every hours number a student reads, so "2000" never sits beside "2,000".
+ */
 export function formatHours(n: number): string {
   const r = Math.round(n * 10) / 10;
-  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+  return r.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(r) ? 0 : 1, maximumFractionDigits: 1 });
 }
 
 export const MAX_HOURS_GOAL = 9999;
@@ -263,7 +267,7 @@ export function parseGoalInput(raw: string, totalHours: number): GoalParse {
   const n = text === "" ? NaN : Number(text);
   if (!Number.isFinite(n)) return { ok: false, error: "Enter a number of hours" };
   if (n < 1) return { ok: false, error: "Goal must be at least 1 hour." };
-  if (n > MAX_HOURS_GOAL) return { ok: false, error: `Goal can be at most ${MAX_HOURS_GOAL} hours.` };
+  if (n > MAX_HOURS_GOAL) return { ok: false, error: `Goal can be at most ${MAX_HOURS_GOAL.toLocaleString("en-US")} hours.` };
   const value = Math.round(n);
   return { ok: true, value, alreadyPassed: totalHours > value };
 }

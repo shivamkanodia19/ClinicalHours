@@ -22,10 +22,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
-import { isGenericPlace, shouldOfferTrackerAdd } from "@/lib/hoursMatching";
-import { editOutcome } from "@/lib/hoursEditConflict";
-import { offerSurveyAfterHours } from "@/components/stickiness/hoursFollowUp";
-import { safeCell } from "@/lib/tracker/csv";
+import { isGenericPlace, placeSuggestions, shouldOfferTrackerAdd } from "@/lib/hoursMatching";
+import { beginEdit, conflictFound, editOutcome, reloadFromLatest, saveAnyway, type EditGuard } from "@/lib/hoursEditConflict";
+import { cancelHoursSurvey, offerSurveyAfterHours } from "@/components/stickiness/hoursFollowUp";
+import { hoursToCsv } from "@/lib/hoursCsv";
+import { invalidateHoursQueries } from "@/lib/hoursQueries";
 import { offerUndo } from "@/lib/undoRemove";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -50,7 +51,7 @@ import { usePath } from "@/components/profile/usePath";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { UnderEighteenTip } from "@/components/path/UnderEighteenTip";
 import { fetchCareLevels, saveCareLevel } from "@/lib/careLevelData";
-import { CARE_LEVELS, applicationSystem, careLevelTotals, tracksCareLevel, type CareLevel } from "@/lib/path";
+import { CARE_LEVELS, activitiesFileName, applicationSystem, careLevelTotals, tracksCareLevel, type CareLevel } from "@/lib/path";
 import { ScheduleDialog, type SchedulePrefill } from "@/components/shifts/ScheduleDialog";
 import { RecurringShiftsSection } from "@/components/shifts/RecurringShiftsSection";
 import { ShiftsToConfirmCard } from "@/components/shifts/ShiftsToConfirmCard";
@@ -106,7 +107,42 @@ interface EnrichedLog {
   reflection: Reflection | null;
 }
 
-const dateLabel = (d: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) =>
+const EXPERIENCE_COLUMNS =
+  "id, opportunity_id, entry_date, hours, moment, custom_organization_name, activity_type, supervisor_name, updated_at, opportunities:opportunity_id (name)";
+
+interface ExperienceRow {
+  id: string;
+  opportunity_id: string | null;
+  entry_date: string;
+  hours: number | string | null;
+  moment: string | null;
+  custom_organization_name: string | null;
+  activity_type: string | null;
+  supervisor_name: string | null;
+  updated_at?: string | null;
+  opportunities: { name?: string } | null;
+}
+
+/** One signed-in experience_entries row as the page shows it. */
+function rowToLog(row: ExperienceRow): EnrichedLog {
+  const oppName = row.opportunities?.name;
+  return {
+    id: `supabase-${row.id}`,
+    rawId: row.id,
+    source: "supabase",
+    organization_id: row.opportunity_id,
+    organization: (oppName ? displayName(oppName) : "") || row.custom_organization_name || "Unnamed organization",
+    activity_type: row.activity_type || "clinical_volunteering",
+    session_date: row.entry_date,
+    hours: Number(row.hours) || 0,
+    supervisor_name: row.supervisor_name || null,
+    department: null,
+    notes: row.moment || null,
+    reflection: null,
+  };
+}
+
+const dateLabel = (d: string,opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }) =>
   new Date(`${d}T00:00:00`).toLocaleDateString("en-US", opts);
 
 function download(filename: string, content: string, type: string) {
@@ -120,11 +156,6 @@ function download(filename: string, content: string, type: string) {
   a.remove();
   URL.revokeObjectURL(url);
 }
-
-const csvCell = (v: unknown) => {
-  const s = v == null ? "" : String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 // ─── Reflection form (premium) ───────────────────────────────────────────────
 
@@ -197,16 +228,14 @@ const HourTracker = () => {
   const { toast } = useToast();
   const qc = useQueryClient();
   // Tracker rows (hours per place), dashboard cards and the setup checklist read from these caches.
-  const refreshDerived = () => {
-    void qc.invalidateQueries({ queryKey: ["tracker"] });
-    void qc.invalidateQueries({ queryKey: ["journal"] });
-  };
+  const refreshDerived = () => void invalidateHoursQueries(qc);
   const [searchParams, setSearchParams] = useSearchParams();
   const signedIn = !!user && !isGuest;
   const path = usePath();
   const { isLoading: profileLoading } = useStudentProfile();
   // While the profile loads the path is unknown, and "no path" reads as AMCAS: say "your application" until it is known.
-  const sys = profileLoading ? { name: "your application", named: false } : applicationSystem(path);
+  // A signed-out visitor has no path either: neutral wording, never AMCAS (they may be pre-PA or pre-nursing).
+  const sys = profileLoading || !signedIn ? { name: "your application", named: false } : applicationSystem(path);
   const isAmcas = sys.name === "AMCAS";
   const careTracking = signedIn && tracksCareLevel(path);
   const [careLevels, setCareLevels] = useState<Map<string, CareLevel>>(new Map());
@@ -237,7 +266,9 @@ const HourTracker = () => {
   const [editing, setEditing] = useState<EnrichedLog | null>(null);
   const [reflectFor, setReflectFor] = useState<string | null>(null);
   /** updated_at of the entry being edited, as read when the edit began (see lib/hoursEditConflict). */
-  const editStamp = useRef<string | null>(null);
+  const editGuard = useRef<EditGuard>(beginEdit(null));
+  /** Bumped when Reload refills the open edit form, so the dialog re-seeds from the newest row. */
+  const [reseedKey, setReseedKey] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState("all");
@@ -258,26 +289,7 @@ const HourTracker = () => {
       }
       setLoadError(false);
 
-      setLogs(
-        (data ?? []).map((row) => {
-          const oppName = (row.opportunities as { name?: string } | null)?.name;
-          const text = row.moment || "";
-          return {
-            id: `supabase-${row.id}`,
-            rawId: row.id,
-            source: "supabase" as const,
-            organization_id: row.opportunity_id,
-            organization: (oppName ? displayName(oppName) : "") || row.custom_organization_name || "Unnamed organization",
-            activity_type: row.activity_type || "clinical_volunteering",
-            session_date: row.entry_date,
-            hours: Number(row.hours) || 0,
-            supervisor_name: row.supervisor_name || null,
-            department: null,
-            notes: text || null,
-            reflection: null,
-          };
-        }),
-      );
+      setLogs(((data ?? []) as unknown as ExperienceRow[]).map(rowToLog));
       return;
     }
 
@@ -307,6 +319,9 @@ const HourTracker = () => {
   useEffect(() => {
     void loadLogs();
   }, [loadLogs]);
+
+  // A survey still waiting for the success toast to go is dropped when the student leaves this page.
+  useEffect(() => cancelHoursSurvey, []);
 
   // Another tab or device may have changed the log: refresh when this tab is focused again.
   useEffect(() => {
@@ -416,7 +431,7 @@ const HourTracker = () => {
     }
   };
 
-  const handleSubmit = async (v: HourLogValues, addReflection: boolean, overwrite = false): Promise<boolean> => {
+  const handleSubmit = async (v: HourLogValues, addReflection: boolean): Promise<boolean> => {
     const isEdit = !!editing;
     if (!signedIn && wasSignedIn.current) {
       // The session ended while this form was open. Keep the dialog and its values; saving to this browser would
@@ -439,7 +454,7 @@ const HourTracker = () => {
       };
       if (isEdit && editing) {
         // Guard on the row's updated_at from when the edit began: another tab saving meanwhile must not be overwritten silently.
-        const stamp = overwrite ? null : editStamp.current;
+        const stamp = editGuard.current.stamp;
         let query = supabase.from("experience_entries").update(payload).eq("id", editing.rawId).eq("user_id", user.id);
         if (stamp) query = query.eq("updated_at", stamp);
         const { data: updated, error } = await query.select("id");
@@ -448,27 +463,46 @@ const HourTracker = () => {
           return false;
         }
         let stillExists: boolean | null = null;
+        let latest: ExperienceRow | null = null;
         if (!updated || updated.length === 0) {
-          const { data: row } = await supabase.from("experience_entries").select("id").eq("id", editing.rawId).eq("user_id", user.id).maybeSingle();
+          // The newest version of the row: its updated_at is what Reload and Save anyway are guarded on.
+          const { data: row } = await supabase.from("experience_entries").select(EXPERIENCE_COLUMNS).eq("id", editing.rawId).eq("user_id", user.id).maybeSingle();
+          latest = (row as ExperienceRow | null) ?? null;
           stillExists = !!row;
         }
         const outcome = editOutcome(updated?.length ?? 0, !!stamp, stillExists);
-        if (outcome === "changed_elsewhere") {
+        if (outcome === "changed_elsewhere" && latest?.updated_at) {
+          const newest = latest;
+          editGuard.current = conflictFound(editGuard.current, newest.updated_at!);
+          let used = false;
           sonnerToast.warning("This session changed in another tab.", {
+            id: "hours-edit-conflict",
             duration: 30000,
             description: "Reload to see the newer version, or save yours over it.",
             action: {
               label: "Reload",
               onClick: () => {
-                setLogDialogOpen(false);
-                setEditing(null);
-                void loadLogs();
+                if (used) return;
+                used = true;
+                // Refill the open form from the newest row and guard the next save on its updated_at. Nothing stale stays.
+                void (async () => {
+                  const levels = careTracking ? await fetchCareLevels(user.id) : null;
+                  editGuard.current = reloadFromLatest(editGuard.current);
+                  if (levels) setCareLevels(levels);
+                  setEditing(rowToLog(newest));
+                  setReseedKey((k) => k + 1);
+                  void loadLogs();
+                })();
               },
             },
             cancel: {
               label: "Save anyway",
               onClick: () => {
-                void handleSubmit(v, addReflection, true).then((ok) => ok && setLogDialogOpen(false));
+                if (used) return;
+                used = true;
+                // One save, guarded on the fresh updated_at: it cannot raise this same warning again.
+                editGuard.current = saveAnyway(editGuard.current);
+                void handleSubmit(v, addReflection).then((ok) => ok && setLogDialogOpen(false));
               },
             },
           });
@@ -734,6 +768,16 @@ const HourTracker = () => {
   const placeTotals = useMemo(() => allPlaceTotals.filter((p) => !isGenericPlace(p.name)), [allPlaceTotals]);
   const unplacedHours = useMemo(() => Math.round(allPlaceTotals.filter((p) => isGenericPlace(p.name)).reduce((s, p) => s + p.hours, 0) * 100) / 100, [allPlaceTotals]);
   const ownClinicNames = useMemo(() => trackerRows.filter((r) => r.kind === "custom").map((r) => r.name), [trackerRows]);
+  // Places for the Place fields: saved, then own clinics, then where hours were already logged (so a student with nothing saved still gets suggestions).
+  const recentPlaces = useMemo(() => all.map((l) => ({ organization: l.organization, date: l.session_date })), [all]);
+  const placeHints = useMemo(
+    () => placeSuggestions(trackedOpportunities.map((t) => t.name), ownClinicNames, recentPlaces),
+    [trackedOpportunities, ownClinicNames, recentPlaces],
+  );
+  const logDialogExtraNames = useMemo(() => {
+    const saved = new Set(trackedOpportunities.map((t) => normalizeOrgName(t.name)));
+    return placeHints.names.filter((n) => !saved.has(normalizeOrgName(n)));
+  }, [placeHints, trackedOpportunities]);
 
   const usedTypes = useMemo(() => new Set(all.map((l) => l.activity_type)), [all]);
 
@@ -794,24 +838,19 @@ const HourTracker = () => {
   // ── Exports ────────────────────────────────────────────────────────────────
 
   const exportCsv = () => {
-    const header = ["Date", "Organization", "Activity", isAmcas ? "AMCAS experience type" : "Experience category", ...(careTracking ? ["Care level"] : []), "Hours", "Supervisor", "Notes"];
-    const levelLabel = (l: EnrichedLog) => {
-      const lv = l.source === "supabase" ? careLevels.get(l.rawId) : undefined;
-      return lv ? CARE_LEVELS.find((c) => c.key === lv)?.label ?? lv : "";
-    };
-    const rows = [...all]
-      .sort((a, b) => a.session_date.localeCompare(b.session_date))
-      .map((l) => [
-        l.session_date,
-        safeCell(l.organization),
-        hourTypeLabel(l.activity_type),
-        amcasCategory(l.activity_type),
-        ...(careTracking ? [levelLabel(l)] : []),
-        l.hours,
-        safeCell(l.supervisor_name ?? ""),
-        safeCell(l.notes ?? ""),
-      ]);
-    const csv = [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+    // Same columns the Import dialog reads back (period for totals, care level, place as stored), so the file is a real backup.
+    const csv = hoursToCsv(
+      all.map((l) => ({
+        entry_date: l.session_date,
+        organization: l.organization,
+        activity_type: l.activity_type,
+        hours: l.hours,
+        supervisor_name: l.supervisor_name,
+        care_level: l.source === "supabase" ? careLevels.get(l.rawId) ?? null : null,
+        notes: l.notes,
+      })),
+      { categoryHeader: isAmcas ? "AMCAS experience type" : "Experience category", category: (r) => amcasCategory(r.activity_type), careColumn: careTracking },
+    );
     download(`clinical-hours-${new Date().toLocaleDateString("en-CA")}.csv`, csv, "text/csv;charset=utf-8");
   };
 
@@ -855,7 +894,7 @@ const HourTracker = () => {
     });
     lines.push(`Check the current ${sys.name} instructions for exact format and character limits.`);
     lines.push(`Exported from ClinicalHours — ${SITE_URL}/hours`);
-    download(`amcas-activities-${new Date().toLocaleDateString("en-CA")}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
+    download(`${activitiesFileName(sys)}-${new Date().toLocaleDateString("en-CA")}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
   };
 
   const openNew = () => {
@@ -884,7 +923,7 @@ const HourTracker = () => {
 
   const openEdit = (log: EnrichedLog) => {
     setEditing(log);
-    editStamp.current = null;
+    editGuard.current = beginEdit(null);
     setLogDialogOpen(true);
     // The row's version when the edit begins, read now (not from the list, which may be a little stale).
     if (log.source === "supabase" && user) {
@@ -895,7 +934,7 @@ const HourTracker = () => {
         .eq("user_id", user.id)
         .maybeSingle()
         .then(({ data }) => {
-          if (data?.updated_at) editStamp.current = data.updated_at;
+          if (data?.updated_at) editGuard.current = beginEdit(data.updated_at);
         });
     }
   };
@@ -1396,8 +1435,10 @@ const HourTracker = () => {
         prefill={prefill}
         prefillNote={prefillNote}
         trackedOpportunities={trackedOpportunities}
-        extraPlaceNames={ownClinicNames}
+        extraPlaceNames={logDialogExtraNames}
+        suggestionLabel={placeHints.label}
         editingId={editing?.id ?? null}
+        reseedKey={reseedKey}
         canReflect={isPremium}
         showDepartment={!signedIn}
         showCareLevel={careTracking}
@@ -1408,7 +1449,10 @@ const HourTracker = () => {
         }}
       />
 
-      <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source="hours_page" onImported={() => void loadLogs()} />
+      <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source="hours_page" onImported={() => {
+          void loadLogs();
+          void loadCareLevels();
+        }} />
 
       <ScheduleDialog
         open={scheduleOpen}
@@ -1423,6 +1467,7 @@ const HourTracker = () => {
         prefill={schedulePrefill}
         places={trackedOpportunities}
         ownPlaceNames={ownClinicNames}
+        recentPlaces={recentPlaces}
         showCareLevel={careTracking}
         source={scheduleSource}
         onSaved={(s, created) => {

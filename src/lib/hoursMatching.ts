@@ -85,3 +85,37 @@ export function shouldOfferTrackerAdd(orgName: string, linkedToSavedPlace: boole
   if (!key || linkedToSavedPlace) return false;
   return !trackerNames.some((n) => normalizeOrgName(n) === key);
 }
+
+export interface PlaceSuggestions {
+  /** Saved places first, then the student's own clinics, then places from past hours (most recent first). Deduped by name. */
+  names: string[];
+  /** "Saved places" when any saved place or own clinic is on the list, else "Recent places" (all from the hours log). */
+  label: "Saved places" | "Recent places";
+}
+
+/**
+ * The place names to suggest in the weekly-shift and log forms. A student with nothing saved still gets the places they
+ * already logged hours at, so the Place field has suggestions after the first entry.
+ * `recent` is the hours log as (place, date); generic places ("All places", "Unspecified place") are never suggested.
+ */
+export function placeSuggestions(
+  saved: string[],
+  own: string[],
+  recent: Array<{ organization: string | null | undefined; date: string }>,
+  limit = 30,
+): PlaceSuggestions {
+  const seen = new Set<string>();
+  const take = (n: string | null | undefined, out: string[]) => {
+    const name = (n ?? "").trim();
+    const key = normalizeOrgName(name);
+    if (!key || seen.has(key) || isGenericPlace(name)) return;
+    seen.add(key);
+    out.push(name);
+  };
+  const first: string[] = [];
+  saved.forEach((n) => take(n, first));
+  own.forEach((n) => take(n, first));
+  const fromHours: string[] = [];
+  [...recent].sort((a, b) => b.date.localeCompare(a.date)).forEach((r) => take(r.organization, fromHours));
+  return { names: [...first, ...fromHours].slice(0, limit), label: first.length > 0 ? "Saved places" : "Recent places" };
+}

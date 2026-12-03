@@ -202,7 +202,9 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged, pe
               <ul className="divide-y divide-border border-t border-border">{past.map((s) => row(s, true))}</ul>
             </details>
           )}
-          <p className="mt-2 text-meta text-muted-foreground">The calendar link adds a weekly event that reminds you to log the shift when it ends.</p>
+          {live.some((s) => !s.paused) && (
+            <p className="mt-2 text-meta text-muted-foreground">The calendar link adds a weekly event that reminds you to log the shift when it ends.</p>
+          )}
         </>
       )}
       <AlertDialog open={!!confirmEnd} onOpenChange={(o) => !o && setConfirmEnd(null)}>
@@ -210,7 +212,7 @@ export function RecurringShiftsSection({ schedules, onAdd, onEdit, onChanged, pe
           <AlertDialogHeader>
             <AlertDialogTitle>End this weekly shift?</AlertDialogTitle>
             <AlertDialogDescription>
-              {confirmEnd ? `${weekdayPlural(confirmEnd.weekday)} at ${displayName(confirmEnd.organization_name) || confirmEnd.organization_name} stops showing up to confirm. Hours you already logged stay, and you can undo this right after.` : ""}
+              {confirmEnd ? `${weekdayPlural(confirmEnd.weekday)} at ${displayName(confirmEnd.organization_name) || confirmEnd.organization_name} stops showing up to confirm. Hours you already logged stay, and you can undo this right after. Past shifts you haven't confirmed yet stay on your list, marked as from an ended schedule, until you confirm or dismiss them.` : ""}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

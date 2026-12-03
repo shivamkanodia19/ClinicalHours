@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { matchSavedPlace } from "@/lib/hoursMatching";
+import { matchSavedPlace, placeSuggestions } from "@/lib/hoursMatching";
 import { CARE_LEVELS, type CareLevel } from "@/lib/path";
 import { WEEKDAY_NAMES, WEEKDAY_SHORT, localDate } from "@/lib/pendingShifts";
 import { createSchedule, updateSchedule, validateScheduleInput, type ShiftSchedule } from "@/lib/shiftSchedules";
@@ -35,6 +35,8 @@ interface Props {
   /** Saved places (matched by id) and the student's own clinics (matched by name). */
   places: Array<{ id: string; name: string }>;
   ownPlaceNames: string[];
+  /** Places from the hours log, offered when little or nothing is saved (most recent first). */
+  recentPlaces?: Array<{ organization: string; date: string }>;
   /** Pre-PA: tag the shift PCE or HCE. */
   showCareLevel: boolean;
   /** Where the student started from, for usage tracking: "logged_shift" | "hours_page" | "tracker_accepted" | "dashboard". */
@@ -45,7 +47,7 @@ interface Props {
 const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : "");
 
 /** The recurring-shift form: place, weekday chips, hours, optional start time. One short block, nothing else required. */
-export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, ownPlaceNames, showCareLevel, source, onSaved }: Props) {
+export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, ownPlaceNames, recentPlaces = [], showCareLevel, source, onSaved }: Props) {
   const { user } = useAuth();
   const { toast } = useToast();
   const uid = useId();
@@ -81,15 +83,10 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, schedule?.id]);
 
-  const suggestions = useMemo(() => {
-    const seen = new Set<string>();
-    return [...places.map((p) => p.name), ...ownPlaceNames].filter((n) => {
-      const k = n.trim().toLowerCase();
-      if (!k || seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-  }, [places, ownPlaceNames]);
+  const { names: suggestions, label: suggestionLabel } = useMemo(
+    () => placeSuggestions(places.map((p) => p.name), ownPlaceNames, recentPlaces),
+    [places, ownPlaceNames, recentPlaces],
+  );
 
   const onPlaceChange = (v: string) => {
     setOrganization(v);
@@ -165,7 +162,7 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
               value={organization}
               maxLength={200}
               autoComplete="off"
-              placeholder={suggestions.length > 0 ? "Pick a saved place or type a name" : "Where you volunteer or work"}
+              placeholder={suggestions.length > 0 ? "Pick a place or type a name" : "Where you volunteer or work"}
               onChange={(e) => onPlaceChange(e.target.value)}
             />
             {suggestions.length > 0 && (
@@ -176,8 +173,8 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
               </datalist>
             )}
             {suggestions.length > 0 && !organization.trim() && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Your saved places">
-                <span className="text-meta text-muted-foreground">Saved places:</span>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={suggestionLabel}>
+                <span className="text-meta text-muted-foreground">{suggestionLabel}:</span>
                 {suggestions.slice(0, 4).map((n) => (
                   <Button key={n} type="button" variant="outline" size="sm" className="h-7 max-w-full truncate px-2.5 text-meta" onClick={() => onPlaceChange(n)}>
                     {n}

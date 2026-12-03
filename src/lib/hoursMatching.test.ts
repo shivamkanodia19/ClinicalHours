@@ -78,3 +78,33 @@ describe("shouldOfferTrackerAdd", () => {
     expect(shouldOfferTrackerAdd("the denver free clinic", false, ["Denver Free Clinic"])).toBe(false);
   });
 });
+
+import { placeSuggestions } from "./hoursMatching";
+
+describe("placeSuggestions (weekly shift Place field, round 6 Zoe)", () => {
+  it("lists saved places, then own clinics, then places from past hours, once each", () => {
+    const s = placeSuggestions(
+      ["Mercy General"],
+      ["Hope Clinic"],
+      [
+        { organization: "mercy general", date: "2026-11-01" },
+        { organization: "Riverside Hospice", date: "2026-11-10" },
+        { organization: "Unspecified place", date: "2026-11-11" },
+        { organization: "All places", date: "2026-11-12" },
+      ],
+    );
+    expect(s.names).toEqual(["Mercy General", "Hope Clinic", "Riverside Hospice"]);
+    expect(s.label).toBe("Saved places");
+  });
+  it("with nothing saved, offers recent places from hours, newest first", () => {
+    const s = placeSuggestions([], [], [
+      { organization: "Old Clinic", date: "2026-01-05" },
+      { organization: "New Clinic", date: "2026-11-20" },
+      { organization: "Old Clinic", date: "2026-02-05" },
+    ]);
+    expect(s).toEqual({ names: ["New Clinic", "Old Clinic"], label: "Recent places" });
+  });
+  it("is empty for a student with no hours and no places", () => {
+    expect(placeSuggestions([], [], []).names).toEqual([]);
+  });
+});

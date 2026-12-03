@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { formatHours } from "@/components/dashboard/goals";
 import { getHumanClip } from "@/components/media/humanClips";
 
 interface HeroBannerProps {
@@ -36,7 +37,7 @@ const HeroBanner = ({ firstName, isGuest, totalHours = 0, savedCount = 0, loadin
           </h1>
           <p className="mt-3 max-w-[52ch] text-body-lg text-muted-foreground">
             Save the hospitals and clinics you want to call, then log each shift the day you do it. When it's
-            time to fill in AMCAS, the dates and hours are already here.
+            time to fill in your application, the dates and hours are already here.
           </p>
           <div className="mt-6 flex flex-wrap gap-2">
             <Button asChild>
@@ -66,7 +67,7 @@ const HeroBanner = ({ firstName, isGuest, totalHours = 0, savedCount = 0, loadin
   const subtitle = loading
     ? "Loading your hours…"
     : totalHours > 0
-      ? `You've logged ${totalHours} ${totalHours === 1 ? "hour" : "hours"} so far.`
+      ? `You've logged ${formatHours(totalHours)} ${totalHours === 1 ? "hour" : "hours"} so far.`
       : savedCount > 0
         ? `You've saved ${savedCount} ${savedCount === 1 ? "place" : "places"}. Log your first shift once you start.`
         : "Save a few places near you, then log each shift here.";
