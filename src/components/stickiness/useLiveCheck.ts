@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { fetchListingStatus, requestStatusCheck, runLiveCheck, trackListing } from "@/lib/stickiness/data";
+import { fetchListingStatus, myCheckStateKey, requestStatusCheck, runLiveCheck, trackListing } from "@/lib/stickiness/data";
+import { useAuth } from "@/hooks/useAuth";
 import {
   CHECK_LATE_LINE,
   POLL_AFTER_SLOW_MS,
   SIGNED_OUT_CHECK_MESSAGE,
+  SIGNED_OUT_QUEUED_MESSAGE,
   SLOW_CHECK_MS,
   daysSince,
   shouldQueue,
@@ -13,7 +15,7 @@ import {
   type CheckView,
   type ListingApp,
 } from "@/lib/stickiness/logic";
-import { readCheckStamp, writeCheckStamp, type CheckStamp } from "@/lib/stickiness/storage";
+import { readCheckStamp, readRequestStamp, writeCheckStamp, writeRequestStamp, type CheckStamp } from "@/lib/stickiness/storage";
 
 export type LiveCheckState =
   | { phase: "idle" }
@@ -30,17 +32,22 @@ const wait = (ms: number) => new Promise<"timer">((resolve) => setTimeout(() => 
  * Signed out, files the request directly and calls `onRequireAuth` so the page can open its sign-in prompt (live checks need an account).
  * If the function has not answered after SLOW_CHECK_MS the state becomes "slow"; POLL_AFTER_SLOW_MS later the stored result is read once
  * instead of hanging, and a late answer from the function is still shown if the page is still open.
- * `stamp` is set once a check finished today (here or earlier on this device): the button is replaced by "Checked today at {time}".
+ * `stamp` / `requestedAt` are what THIS DEVICE remembers (a finished read today, a request in the last 14 days). They are only a fallback:
+ * the page reads the server's own record (my_listing_check_state) so the state survives a reload and shows on other devices.
+ * After every outcome the server record is refetched.
  * `onResult` gets the fresh status so the page can show it right away.
  */
 export function useLiveCheck(
   opportunityId: string,
   slug: string | null,
-  opts: { signedIn: boolean; onResult?: (app: ListingApp) => void; onRequireAuth?: () => void },
+  opts: { signedIn: boolean; onResult?: (app: ListingApp) => void; onRequireAuth?: (queued: boolean) => void },
 ) {
   const qc = useQueryClient();
   const [state, setState] = useState<LiveCheckState>({ phase: "idle" });
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [stamp, setStamp] = useState<CheckStamp | null>(() => (opportunityId ? readCheckStamp(opportunityId) : null));
+  const [requestedAt, setRequestedAt] = useState<Date | null>(() => (opportunityId ? readRequestStamp(opportunityId) : null));
   const busy = useRef(false);
   const mounted = useRef(true);
   const { signedIn, onResult, onRequireAuth } = opts;
@@ -62,10 +69,21 @@ export function useLiveCheck(
       const set = (s: LiveCheckState) => {
         if (mounted.current) setState(s);
       };
-      const showResult = (app: ListingApp, view: CheckView, at: Date | null) => {
-        onResult?.(app);
+      const refreshServer = () => void qc.invalidateQueries({ queryKey: myCheckStateKey(opportunityId, userId) });
+      const noteRequested = () => {
+        const now = new Date();
+        writeRequestStamp(opportunityId, now);
+        if (mounted.current) setRequestedAt(now);
+        refreshServer();
+      };
+      const noteRead = (at: Date | null) => {
         writeCheckStamp(opportunityId, at);
         if (mounted.current) setStamp({ at });
+        refreshServer();
+      };
+      const showResult = (app: ListingApp, view: CheckView, at: Date | null) => {
+        onResult?.(app);
+        noteRead(at);
         void qc.invalidateQueries({ queryKey: ["listing-status", slug] });
         void qc.invalidateQueries({ queryKey: ["directory-status-batch"] });
         set({ phase: "done", view, queued: false });
@@ -76,12 +94,9 @@ export function useLiveCheck(
           // Live checks need an account: file the request, then ask them to sign in. The button stays so they can come back to it.
           const queued = await requestStatusCheck(opportunityId);
           trackListing("check_outcome", { where, outcome: "signed_out_queue", reason: null, queued, ms: Math.round(performance.now() - started) });
-          set({
-            phase: "done",
-            view: queued ? { kind: "denied", message: SIGNED_OUT_CHECK_MESSAGE, queued: false } : { kind: "failed", message: "We couldn't queue that just now. Please try again later." },
-            queued,
-          });
-          onRequireAuth?.();
+          // Say "queued" only when a request row really exists; otherwise just say a free account runs the check.
+          set({ phase: "done", view: { kind: "denied", message: queued ? SIGNED_OUT_QUEUED_MESSAGE : SIGNED_OUT_CHECK_MESSAGE, queued: false }, queued });
+          onRequireAuth?.(queued);
           return;
         }
 
@@ -101,6 +116,7 @@ export function useLiveCheck(
             return;
           }
           set({ phase: "done", view: { kind: "still_unknown", message: CHECK_LATE_LINE }, queued: false });
+          refreshServer();
           // Late answer from the function itself.
           void call.then((late) => {
             const v = viewForCheck(late);
@@ -125,12 +141,17 @@ export function useLiveCheck(
           queued,
           ms: Math.round(performance.now() - started),
         });
+        if (queued) noteRequested();
         if (view.kind === "result") {
           // "Checked today" from the function means someone (maybe this student, in another tab) already checked: the time is unknown then.
           const cached = res?.outcome === "denied";
           showResult(view.app, view, cached ? (readCheckStamp(opportunityId)?.at ?? null) : new Date());
           return;
         }
+        // A page that was read and still gave no answer also counts as today's check (the server limits it the same way): no second tap.
+        if (view.kind === "still_unknown" && (res?.outcome === "ok" || res?.outcome === "unchanged")) noteRead(new Date());
+        else if (res?.outcome === "denied" && res.checked_today) noteRead(readCheckStamp(opportunityId)?.at ?? null);
+        else refreshServer();
         set({ phase: "done", view, queued });
       } finally {
         busy.current = false;
@@ -139,5 +160,5 @@ export function useLiveCheck(
     [opportunityId, slug, signedIn, onResult, onRequireAuth, qc],
   );
 
-  return { state, stamp, run };
+  return { state, stamp, requestedAt, run };
 }

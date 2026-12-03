@@ -6,31 +6,29 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CityPrompt } from "@/components/profile/NearbyOpenings";
 import { normalizePath, PATH_CHOICES, type Path } from "@/lib/path";
-import { HeardAboutField } from "@/components/feedback/HeardAboutField";
-import { EMPTY_HEARD, encodeHeard, type HeardValue } from "@/lib/heardAbout";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
+import { SETUP_LINE } from "./onboardingLogic";
 import { useSetupCard, type SetupAnswers, type SetupCardState } from "./useSetupCard";
 
 /**
- * One short screen, everything optional: tap a path, pick a city. Answers save as they are given. "Skip for now",
- * the X and Escape all close it and keep what was picked. Inline on the dashboard; compact on listing pages.
+ * The ONE setup prompt, on every page. It starts as a one-line "Two quick questions so results fit you · Answer" and opens in place
+ * when tapped (the dashboard's very first visit starts open). Everything is optional and answers save as they are given.
+ * Answering either question, "Skip for now", the X and Escape all end it for good; Settings has the same fields.
  */
 export function SetupCardView({ state }: { state: SetupCardState }) {
-  const { open, surface, profile, questions, close, update } = state;
+  const { open, surface, profile, questions, close, answered, update, startExpanded } = state;
   const compact = surface === "sheet";
   const headingId = useId();
-  const heardId = useId();
   const [chosen, setPath] = useState<Path | null>(null);
   const path = chosen ?? normalizePath(profile?.pre_med_track);
   const [picked, setPicked] = useState<SetupAnswers>({ path: false, city: false });
   const [savedCity, setSavedCity] = useState<string | null>(null);
-  const [heard, setHeard] = useState<HeardValue>(EMPTY_HEARD);
-  const askHeard = !compact && !!profile && !profile.heard_about;
   const closing = useRef(false);
   const navigate = useNavigate();
-  // The compact card on listing pages starts as one line and opens when tapped.
-  const [expanded, setExpanded] = useState(!compact);
+  // Every surface starts as one line and opens when tapped, except the dashboard's first visit.
+  const [tapped, setTapped] = useState(false);
+  const expanded = tapped || startExpanded;
   // "Goal set to 2,000 hours for Pre-PA. Change": shown right where picking a path changed the goal.
   const [goalNote, setGoalNote] = useState<string | null>(null);
 
@@ -39,8 +37,6 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
   const finish = async (status: "done" | "skipped") => {
     if (closing.current) return;
     closing.current = true;
-    const h = askHeard ? encodeHeard(heard) : null;
-    if (h) await update({ heard_about: h, heard_about_at: new Date().toISOString() });
     close(status, picked);
   };
 
@@ -49,24 +45,28 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
     const ok = await update({ pre_med_track: key });
     if (!ok) return;
     setPicked((p) => ({ ...p, path: true }));
+    answered({ path: true, city: false });
     setGoalNote(goalNoteForPath(key, profile.hours_goal ?? readStoredGoal(state.userId)));
     trackFeature("onboarding", "path_selected", { path: key, surface });
   };
 
-  if (compact && !expanded) {
+  if (!expanded) {
     return (
-      <section aria-labelledby={headingId} className="flex items-center gap-1 rounded-lg border border-border bg-surface pl-3.5 pr-1 shadow-lg">
+      <section
+        aria-labelledby={headingId}
+        className={cn("flex items-center gap-1 rounded-lg border border-border bg-surface pl-3.5 pr-1", compact ? "shadow-lg" : "mb-4")}
+      >
         <button
           type="button"
           id={headingId}
           className="min-w-0 flex-1 truncate py-2.5 text-left text-ui text-foreground"
           aria-expanded={false}
           onClick={() => {
-            setExpanded(true);
+            setTapped(true);
             trackFeature("onboarding", "sheet_expanded", { surface });
           }}
         >
-          Two quick questions so results fit you · <span className="font-medium text-primary">Answer</span>
+          {SETUP_LINE} · <span className="font-medium text-primary">Answer</span>
         </button>
         <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" aria-label="Close and skip setup" onClick={() => void finish("skipped")}>
           <X className="h-4 w-4" aria-hidden />
@@ -90,7 +90,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 id={headingId} className={cn("font-semibold text-foreground", compact ? "text-ui" : "text-body")}>
-            Two quick questions so results fit you
+            {SETUP_LINE}
           </h2>
           <p className="mt-0.5 text-meta text-muted-foreground">Both optional. Each answer saves when you tap it.</p>
         </div>
@@ -156,6 +156,7 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
                 if (ok) {
                   setSavedCity(`${c}, ${st}`);
                   setPicked((p) => ({ ...p, city: true }));
+                  answered({ path: false, city: true });
                   trackFeature("onboarding", "city_set", { surface });
                 }
                 return ok;
@@ -167,15 +168,6 @@ export function SetupCardView({ state }: { state: SetupCardState }) {
           </div>
         )}
       </div>
-
-      {askHeard && (
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <Label htmlFor={heardId} className="text-meta font-normal text-muted-foreground">
-            How did you hear about us? (optional)
-          </Label>
-          <HeardAboutField id={heardId} value={heard} onChange={setHeard} />
-        </div>
-      )}
 
       <div className="mt-3 flex items-center justify-between gap-2">
         <Button type="button" variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => void finish("skipped")}>

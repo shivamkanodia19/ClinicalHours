@@ -21,7 +21,7 @@ import { ImportPrompt } from "@/components/hours/ImportPrompt";
 import { ShiftsToConfirmCard } from "@/components/shifts/ShiftsToConfirmCard";
 import { useShifts } from "@/components/shifts/useShifts";
 import { HoursStartCard } from "@/components/dashboard/HoursStartCard";
-import { topPrompt } from "@/components/dashboard/promptOrder";
+import { isFirstDay, topPrompt } from "@/components/dashboard/promptOrder";
 import { NearbyOpenings } from "@/components/profile/NearbyOpenings";
 import { BenchmarkCard } from "@/components/profile/BenchmarkCard";
 import { JournalQuickCard } from "@/components/journal/JournalQuickCard";
@@ -64,6 +64,9 @@ const Dashboard = () => {
   // One prompt at a time, at the top, in this order: setup card -> add your hours -> shifts to confirm -> nothing.
   const prompt = topPrompt({ setupVisible: setup.visible, noHours, pendingShifts: signedIn ? pendingShifts.length : 0 });
   const loaded = !data.loading && !data.loadError && signedIn;
+  // Day one with no hours: only the setup line and the start card ask for anything. The tour, benchmark, application year, journal box,
+  // empty tracker link, feedback and Premium line wait until the student has logged hours or comes back on a later day.
+  const settled = data.totalHours > 0 || !isFirstDay(user?.created_at);
 
   return (
     <PageShell>
@@ -79,7 +82,7 @@ const Dashboard = () => {
         savedCount={data.opportunities.length}
       />
 
-      {!setup.visible && <TourPrompt />}
+      {!setup.visible && settled && <TourPrompt />}
 
       {prompt === "start" && (
         <div className="mb-6">
@@ -119,21 +122,23 @@ const Dashboard = () => {
         <>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-12">
             <div className="min-w-0 space-y-6 lg:col-span-8">
-              <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} onImport={() => openImport("dashboard_progress")} />
+              <HoursProgressCard totalHours={data.totalHours} entries={data.hourEntries} onImport={() => openImport("dashboard_progress")} quiet={!settled} />
               <SavedChangesCard />
               <SavedPlacesCard />
-              <TrackerSummaryCard />
+              {(settled || trackerRows.length > 0) && <TrackerSummaryCard />}
             </div>
             <aside className="min-w-0 space-y-6 lg:col-span-4" aria-label="Nearby openings and this week">
-              <NearbyOpenings setupCardVisible={setup.visible} />
+              <NearbyOpenings />
               <ThisWeekCard entries={data.hourEntries} trackerRows={trackerRows} trackerLoading={trackerLoading} />
             </aside>
           </div>
           {/* Secondary cards sit below the fold, quieter. */}
-          <section aria-label="More" className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-6 border-t border-border pt-6 md:grid-cols-2">
-            <BenchmarkCard totalHours={data.totalHours} />
-            <JournalQuickCard />
-          </section>
+          {settled && (
+            <section aria-label="More" className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-6 border-t border-border pt-6 md:grid-cols-2">
+              <BenchmarkCard totalHours={data.totalHours} />
+              <JournalQuickCard />
+            </section>
+          )}
         </>
       )}
 
@@ -144,10 +149,10 @@ const Dashboard = () => {
       />
       <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source={importSource} onImported={data.refresh} />
 
-      {loaded && !setup.visible && <FeedbackCard />}
+      {loaded && !setup.visible && settled && <FeedbackCard />}
 
       {/* Upsell stays below everything, as one quiet line. */}
-      {!data.loading && signedIn && !isPremium && (
+      {!data.loading && signedIn && !isPremium && settled && (
         <p className="mt-10 text-meta text-muted-foreground">
           {usesAmcas(path) ? "Premium adds an AMCAS experience writer and school list tools." : "Premium adds an experience writer and school list tools."} Searching and logging hours stay free.{" "}
           <Link to="/premium" className="link">

@@ -50,6 +50,8 @@ describe("check copy", () => {
     const line = checkedStampLine(new Date(2026, 11, 2, 15, 5));
     expect(line).toMatch(/^Checked today at .*3:05.*\. You can check again tomorrow\.$/);
     expect(checkedStampLine(null)).toBe("Checked today. You can check again tomorrow.");
+    // a check from yesterday evening: the 24 h limit ends this evening
+    expect(checkedStampLine(new Date(2026, 11, 1, 18, 30), new Date(2026, 11, 2, 9, 0))).toMatch(/^Checked yesterday at .*6:30.*\. You can check again after .*6:30.* today\.$/);
   });
   it("caps say exactly why and when", () => {
     expect(denialLine("requester_hour", undefined)).toMatch(/this hour.*about an hour/);

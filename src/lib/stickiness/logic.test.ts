@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  SIGNED_OUT_CHECK_MESSAGE, appFromCheck, daysSince, isValidAnswer, needsCheck, nextSurveyQuestion, primaryAction, shouldQueue, statusLine, viewForCheck,
+  SIGNED_OUT_CHECK_MESSAGE, signedOutCheckHeading, checkPanel, requestedLine, appFromCheck, daysSince, isValidAnswer, needsCheck, nextSurveyQuestion, primaryAction, shouldQueue, statusLine, viewForCheck,
   SURVEY, SURVEY_QUESTIONS, csvCell, disagreesWithCrawler, type ListingApp,
 } from "./logic";
 
@@ -20,8 +20,10 @@ describe("statusLine", () => {
     expect(statusLine(app({ status: "closed" }))).toBe("Not taking applications right now. Checked Dec 2.");
   });
   it("is honest when unknown or missing", () => {
-    expect(statusLine(app({ status: "unknown" }))).toBe("We couldn't confirm this yet.");
-    expect(statusLine(null)).toBe("We couldn't confirm this yet.");
+    expect(statusLine(app({ status: "unknown" }))).toBe("Not confirmed yet.");
+    expect(statusLine(null)).toBe("Not confirmed yet.");
+    // no date next to an unknown status: the directory "verified" month is about the address, not openings
+    expect(statusLine(app({ status: "unknown", checked_on: "2026-12-02" }))).not.toMatch(/Dec|Checked/);
   });
   it("flags stale answers", () => {
     expect(statusLine(app({ stale: true }))).toContain("may be out of date");
@@ -81,7 +83,9 @@ describe("check response handling", () => {
     expect(viewForCheck({ ok: false }).kind).toBe("failed");
   });
   it("uses the exact signed-out copy (live checks need an account)", () => {
-    expect(SIGNED_OUT_CHECK_MESSAGE).toBe("We'll check this in the next day or so. Create a free account to check instantly and get told when it changes.");
+    expect(SIGNED_OUT_CHECK_MESSAGE).toBe("Create a free account to check this place's site now.");
+    expect(signedOutCheckHeading(true)).toBe("We've queued this check. Create a free account to check this place's site now.");
+    expect(signedOutCheckHeading(false)).not.toMatch(/queued|next day/i);
     // the function's own signin_required answer asks the page to queue, and the page treats it like any other queued denial
     expect(shouldQueue({ ok: true, outcome: "denied", reason: "signin_required", queue: true })).toBe(true);
   });
@@ -138,5 +142,41 @@ describe("survey", () => {
     expect(nextSurveyQuestion({ how_applied: "phone", taking_volunteers: "no" }, "saved_row", "Rejected")).toBeNull();
     expect(nextSurveyQuestion({}, "saved_row", "Saved")).toBeNull();
     expect(nextSurveyQuestion({}, "saved_row", undefined)).toBeNull();
+  });
+});
+
+describe("system-wide status wording", () => {
+  it("says the health system, not the place, when the page covers every location", () => {
+    expect(statusLine(app({ scope: "system_wide" }))).toBe("Their health system is taking applications. Checked Dec 2.");
+    expect(statusLine(app({ scope: "facility" }))).toBe("Taking applications. Checked Dec 2.");
+  });
+});
+
+describe("checkPanel: state that survives a reload", () => {
+  const none = { checkedAt: null, requestedAt: null } as const;
+  const unknown = app({ status: "unknown", checked_on: null });
+  it("a read in the last day replaces the link (server record)", () => {
+    const p = checkPanel(unknown, { checked_at: "2026-12-02T20:42:00Z", requested_at: null }, none);
+    expect(p).toMatchObject({ kind: "checked", noAnswer: true });
+  });
+  it("a known status gets the stamp without the no-answer line", () => {
+    expect(checkPanel(app(), { checked_at: "2026-12-02T20:42:00Z", requested_at: null }, none)).toMatchObject({ kind: "checked", noAnswer: false });
+  });
+  it("an open request shows its date while there is still no answer", () => {
+    const p = checkPanel(unknown, { checked_at: null, requested_at: "2026-12-02T10:00:00Z" }, none);
+    expect(p.kind).toBe("requested");
+    expect(requestedLine(new Date(2026, 11, 2))).toBe("We're looking for their volunteer page. Requested Dec 2. We'll show the result here and on your dashboard.");
+  });
+  it("a request no longer matters once the status is known and fresh", () => {
+    expect(checkPanel(app(), { checked_at: null, requested_at: "2026-12-02T10:00:00Z" }, none).kind).toBe("none");
+  });
+  it("falls back to this device when the server has nothing", () => {
+    expect(checkPanel(unknown, null, { checkedAt: "unknown_time", requestedAt: null })).toMatchObject({ kind: "checked", at: null });
+    expect(checkPanel(unknown, null, { checkedAt: null, requestedAt: new Date() }).kind).toBe("requested");
+    expect(checkPanel(unknown, null, none).kind).toBe("none");
+  });
+  it("a cached refusal with no answer reads as 'read, still can't tell', not an apology", () => {
+    const v = viewForCheck({ ok: true, outcome: "denied", reason: "cached", checked_today: true, result: { status: "unknown" } });
+    expect(v).toEqual({ kind: "still_unknown", message: "We read their page and still can't tell." });
   });
 });

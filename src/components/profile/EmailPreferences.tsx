@@ -126,7 +126,7 @@ export function EmailPreferences({ email, userId, fullName }: { email: string; u
               {usesCity && picker?.key === row.key && (
                 <div className="mt-3 max-w-sm space-y-1.5">
                   <p className="text-meta text-muted-foreground">Which city? We need it to find places near you.</p>
-                  <CityPrompt onSave={saveCity} />
+                  <CityPrompt onSave={saveCity} defaultValue={picker?.thenTurnOn ? "" : [city, (profile?.state ?? "").trim()].filter(Boolean).join(", ")} />
                   <button type="button" className="link text-meta" onClick={() => setPicker(null)}>
                     Cancel
                   </button>

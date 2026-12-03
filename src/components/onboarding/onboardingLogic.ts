@@ -51,8 +51,38 @@ export function missingQuestions(p: OnboardingProfile): SetupQuestions {
   return { path: !normalizePath(p.pre_med_track), city: !loc.city || !loc.state };
 }
 
-/** Where the setup card is drawn: inline at the top of the dashboard, or as a small bottom card on other pages. */
-export type SetupSurface = "inline" | "sheet";
+/**
+ * Where the one setup prompt is drawn: inline at the top of the dashboard, in flow on the pages that used to get the banner
+ * ("strip": Hours, Applications, the list), or as a small bottom card on listing pages ("sheet"). Same component, same words.
+ */
+export type SetupSurface = "inline" | "sheet" | "strip";
+
+/** The one line every surface starts as, and the title of the expanded card. */
+export const SETUP_LINE = "Two quick questions so results fit you";
+
+/** The dashboard card starts open only on a student's very first visit; afterwards it is the one-liner like everywhere else. */
+export const setupSeenKey = (userId: string) => `ch_setup_seen:v1:${userId}`;
+
+export function readSetupSeen(userId: string): boolean {
+  try {
+    return localStorage.getItem(setupSeenKey(userId)) === "1";
+  } catch {
+    return true; // storage blocked: never force it open
+  }
+}
+
+export function writeSetupSeen(userId: string): void {
+  try {
+    localStorage.setItem(setupSeenKey(userId), "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Expanded on the dashboard's first visit (or when asked for with ?setup=1); every other surface and visit starts collapsed. */
+export function setupStartsExpanded(surface: SetupSurface, firstVisit: boolean, forced: boolean): boolean {
+  return forced || (surface === "inline" && firstVisit);
+}
 
 /** Pages where a new account may land after sign-up and see the compact card (listing pages, never marketing). */
 const SHEET_PREFIXES = ["/opportunities/", "/clinical-volunteering"];
@@ -80,6 +110,12 @@ export interface SetupCardInput {
 export function setupCardDecision(i: SetupCardInput): "show" | "mark_complete" | "hide" {
   if (!i.isStudent || !i.profile) return "hide";
   if (i.forced) return i.surface === "inline" && i.pathname === "/dashboard" ? "show" : "hide";
+  if (i.surface === "strip") {
+    // The in-flow one-liner on Hours, Applications and the list: any account that has not answered or skipped yet.
+    if (!STRIP_PATHS.includes(i.pathname) || i.profile.onboarding_complete === true || i.storageFlag) return "hide";
+    const q = missingQuestions(i.profile);
+    return q.path || q.city ? "show" : "hide";
+  }
   if (i.surface === "inline" ? i.pathname !== "/dashboard" : i.pathname === "/dashboard" || !sheetPathEligible(i.pathname)) return "hide";
   if (i.profile.onboarding_complete === true || i.storageFlag) return "hide";
   const q = missingQuestions(i.profile);
@@ -119,7 +155,7 @@ export function parseSetupParam(search: string): { setup: boolean; rest: string 
 }
 
 /** Signed-in student pages where the slim "set up your path and city" strip may appear. Never marketing or SEO pages. */
-const STRIP_PATHS = ["/opportunities", "/map", "/journal", "/tracker", "/hours", "/kit"];
+export const STRIP_PATHS = ["/opportunities", "/map", "/journal", "/tracker", "/hours", "/kit"];
 
 export const SETUP_STRIP_ID = "setup-strip";
 

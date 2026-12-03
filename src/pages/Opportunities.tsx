@@ -552,7 +552,7 @@ const Opportunities = () => {
           )}
           {hasVariesRow && !loading && (
             <p className="mb-3 text-meta text-muted-foreground">
-              “Varies” means we couldn't confirm openings. Check the site's page.
+              “Varies” is the time commitment: it differs by role. It says nothing about openings.
             </p>
           )}
           {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (

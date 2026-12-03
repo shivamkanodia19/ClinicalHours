@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { Bookmark, BookmarkCheck, ChevronRight, ExternalLink, Loader2, Mail, Phone } from "lucide-react";
+import { ChevronRight, ExternalLink, Mail, Phone } from "lucide-react";
 import {
   Callout,
   DataLabel,
@@ -30,7 +30,6 @@ import {
   formatDistance,
   hostOf,
   opportunityPath,
-  formatChecked,
   parseLocation,
   typeLabel,
   requirementsBoilerplate,
@@ -38,6 +37,9 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
+import { useEmailConfigured } from "@/hooks/useEmailConfigured";
+import { signUpAlertHeading } from "@/lib/savedAlerts";
+import { signedOutCheckHeading } from "@/lib/stickiness/logic";
 import { logger } from "@/lib/logger";
 import { ListingFirstScreen, type FirstAction } from "@/components/stickiness/ListingFirstScreen";
 import { ListingSurvey } from "@/components/stickiness/ListingSurvey";
@@ -205,6 +207,7 @@ const OpportunityDetail = () => {
   const location = useLocation();
   const { user, isGuest } = useAuth();
   const { isPremium } = usePremiumStatus();
+  const { configured: emailConfigured } = useEmailConfigured();
   const { ensure, gate } = useAccountGate();
   const saved = useSavedOpportunities("detail", { alwaysUndo: true });
 
@@ -380,7 +383,7 @@ const OpportunityDetail = () => {
   // the place, which turns the opening alert on.
   const requireAccountToSave = () => {
     if (!oppId) return;
-    if (!ensure("save this place", { saveOpportunityId: oppId, heading: "Create a free account to save this place and we'll tell you when it opens" })) return;
+    if (!ensure("save this place", { saveOpportunityId: oppId, heading: signUpAlertHeading(emailConfigured) })) return;
     if (!isSaved) void saved.toggle(oppId);
   };
   const handleTellMe = () => {
@@ -484,7 +487,6 @@ const OpportunityDetail = () => {
   }
 
   const stateName = place.state ? STATE_NAME_BY_ABBR[place.state] : null;
-  const checked = formatChecked(opportunity.last_verified_at);
   const methodLabel = opportunity.application_method ? METHOD_LABEL[opportunity.application_method] : undefined;
   const acceptanceLabel = opportunity.acceptance_likelihood ? ACCEPTANCE_LABEL[opportunity.acceptance_likelihood] : undefined;
   const correctionLink = (
@@ -540,7 +542,8 @@ const OpportunityDetail = () => {
     ...(opportunity.last_verified_at
       ? [
           {
-            label: "Details last verified",
+            // The directory facts (address, phone, type). The volunteer status has its own "Checked <date>" on the first screen.
+            label: "Directory details verified",
             value: (
               <span className="tabular-nums">
                 {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
@@ -558,26 +561,6 @@ const OpportunityDetail = () => {
     { label: "Typical commitment", value: hoursKnown ?? "Not listed. Ask the volunteer office." },
     { label: "How to apply", value: methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office") },
   ];
-
-  const saveButton = (full = false) => (
-    <Button
-      variant={isSaved ? "outline" : "default"}
-      onClick={handleSave}
-      disabled={saved.loading || saved.pendingIds.has(opportunity.id)}
-      aria-pressed={isSaved}
-      title={isSaved ? "Saved. Click to remove from your tracker." : undefined}
-      className={cn(full && "w-full", isSaved && "bg-primary-soft hover:bg-primary-soft")}
-    >
-      {saved.pendingIds.has(opportunity.id) ? (
-        <Loader2 className="animate-spin" />
-      ) : isSaved ? (
-        <BookmarkCheck className="text-primary" strokeWidth={1.75} />
-      ) : (
-        <Bookmark strokeWidth={1.75} />
-      )}
-      {saved.pendingIds.has(opportunity.id) ? (isSaved ? "Saving…" : "Removing…") : isSaved ? "Saved" : "Save place"}
-    </Button>
-  );
 
   const websiteButton = (full = false) =>
     websiteUrl ? (
@@ -668,14 +651,10 @@ const OpportunityDetail = () => {
                     </a>
                   </>
                 )}
-                {checked && <> · <span className="tabular-nums">{checked}</span></>}
               </p>
             </div>
           </div>
-          <div className="hidden shrink-0 gap-2 sm:flex">
-            {saveButton()}
-            {websiteButton()}
-          </div>
+          <div className="hidden shrink-0 gap-2 sm:flex">{websiteButton()}</div>
         </header>
 
         <ListingFirstScreen
@@ -685,12 +664,11 @@ const OpportunityDetail = () => {
           isSaved={isSaved}
           signedIn={!!user}
           hasTabBar={hasTabBar}
-          saveButton={saveButton}
+          onToggleSave={handleSave}
+          savePending={saved.pendingIds.has(opportunity.id)}
           onTellMe={handleTellMe}
-          tellMePending={saved.pendingIds.has(opportunity.id)}
-          onSaveWithAlert={requireAccountToSave}
           onFirstAction={markFirstAction}
-          onRequireAuth={() => void ensure("check this place", { heading: "We've queued this check. Create a free account to check instantly and get told when it changes." })}
+          onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued) })}
         />
 
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">

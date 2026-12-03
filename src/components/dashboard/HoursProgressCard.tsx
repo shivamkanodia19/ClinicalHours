@@ -17,13 +17,15 @@ interface HoursProgressCardProps {
   className?: string;
   /** Opens the hours import dialog. Shown as a normal-size button next to "Log hours". */
   onImport?: () => void;
+  /** First day with no hours: no application-year question and no second Import / Log buttons (the start card above has them). */
+  quiet?: boolean;
 }
 
 const R = 52;
 const C = 2 * Math.PI * R;
 
 /** The one real card on the Dashboard: total, ring, plain stat lines and the "Log hours" action. */
-export function HoursProgressCard({ totalHours, entries, className, onImport }: HoursProgressCardProps) {
+export function HoursProgressCard({ totalHours, entries, className, onImport, quiet = false }: HoursProgressCardProps) {
   const { goal, setGoal, source: goalSource } = useHoursGoal();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(String(goal));
@@ -251,7 +253,7 @@ export function HoursProgressCard({ totalHours, entries, className, onImport }: 
             <dt className="text-muted-foreground">Your pace, last 4 weeks</dt>
             <dd className="font-semibold tabular-nums text-foreground">{perWeekLabel(pace)}</dd>
           </div>
-          {showYear && (
+          {showYear && !(quiet && !yearAnswered) && (
           <div className="flex items-baseline justify-between gap-4 py-2">
             <dt className="text-muted-foreground">{applyYear ? `Needed by ${formatDeadline(applyYear)}` : "Application year"}</dt>
             <dd>
@@ -334,6 +336,7 @@ export function HoursProgressCard({ totalHours, entries, className, onImport }: 
                 ? "No hours in the last 4 weeks, so there is no pace to compare yet. Log a shift to see where you stand."
                 : `Each entry keeps the date, place and what you did, which is what ${sys.name} asks for later.`}
         </p>
+        {!(quiet && totalHours === 0) && (
         <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto">
           {onImport && (
             <Button type="button" variant="outline" onClick={onImport}>
@@ -344,6 +347,7 @@ export function HoursProgressCard({ totalHours, entries, className, onImport }: 
             <Link to="/hours?log=1">Log hours</Link>
           </Button>
         </div>
+        )}
       </div>
     </BentoCard>
   );

@@ -5,7 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useAdminCheck } from "@/hooks/useAdminCheck";
 import { useHospitalMember } from "@/hooks/useHospitalMember";
 import { profileQueryKey, useStudentProfile } from "@/components/profile/useStudentProfile";
-import { dismissTip } from "@/lib/deviceKeys";
+import { dismissTip, isDismissed } from "@/lib/deviceKeys";
 import { trackFeature } from "@/lib/tracking";
 import {
   SETUP_STRIP_ID,
@@ -13,7 +13,10 @@ import {
   missingQuestions,
   parseSetupParam,
   readOnboardingFlag,
+  readSetupSeen,
   setupCardDecision,
+  setupStartsExpanded,
+  writeSetupSeen,
   sheetRevealDelay,
   writeOnboardingFlag,
   type OnboardingFlag,
@@ -25,6 +28,12 @@ import { resetFirstAction, setSheetOpen, useSheetSignal } from "./sheetSignal";
 export interface SetupAnswers {
   path: boolean;
   city: boolean;
+}
+
+/** The stored "answered or skipped" flag. A dismissed old strip counts as skipped, so nobody who closed it is asked again. */
+function storedFlag(userId: string | null | undefined): OnboardingFlag | null {
+  if (!userId) return null;
+  return readOnboardingFlag(userId) ?? (isDismissed(userId, SETUP_STRIP_ID) ? "skipped" : null);
 }
 
 const SHEET_SEEN_KEY = "ch_setup_sheet_seen";
@@ -58,7 +67,7 @@ export function useSetupSheetBlocking(): boolean {
       isStudent,
       profile,
       userCreatedAt: user?.created_at,
-      storageFlag: userId ? readOnboardingFlag(userId) : null,
+      storageFlag: storedFlag(userId),
     }) === "show"
   );
 }
@@ -80,7 +89,10 @@ export function useSetupCard(surface: SetupSurface) {
   const [open, setOpen] = useState(false);
   const [forced, setForced] = useState(false);
   const [questions, setQuestions] = useState<SetupQuestions>({ path: true, city: true });
+  // Starts as the one-liner everywhere, except the very first dashboard visit (or ?setup=1), which starts open.
+  const [startExpanded, setStartExpanded] = useState(false);
   const closed = useRef(false);
+  const answeredRef = useRef(false);
   const marked = useRef(false);
 
   const settled = authSettled({ isReady, loading: authLoading });
@@ -93,6 +105,7 @@ export function useSetupCard(surface: SetupSurface) {
     if (!setup) return;
     navigate({ pathname, search: rest }, { replace: true });
     closed.current = false;
+    setStartExpanded(true);
     setForced(true);
     setQuestions({ path: true, city: true });
     setOpen(true);
@@ -107,7 +120,7 @@ export function useSetupCard(surface: SetupSurface) {
           isStudent,
           profile,
           userCreatedAt: user?.created_at,
-          storageFlag: userId ? readOnboardingFlag(userId) : null,
+          storageFlag: storedFlag(userId),
           forced,
         })
       : "hide";
@@ -122,10 +135,16 @@ export function useSetupCard(surface: SetupSurface) {
     if (decision !== "show" || open || closed.current || !profile) return;
     const reveal = () => {
       setQuestions(forced ? { path: true, city: true } : missingQuestions(profile));
+      let first = false;
+      if (surface === "inline" && userId) {
+        first = !readSetupSeen(userId);
+        writeSetupSeen(userId);
+      }
+      setStartExpanded(setupStartsExpanded(surface, first, forced));
       setOpen(true);
       trackFeature("onboarding", "shown", { surface, forced });
     };
-    if (surface === "inline") {
+    if (surface === "inline" || surface === "strip") {
       reveal();
       return;
     }
@@ -185,9 +204,23 @@ export function useSetupCard(surface: SetupSurface) {
     [userId, update, qc, surface],
   );
 
+  // Answering either question counts as done right away: it never comes back, even if the student navigates away before tapping Done.
+  const answered = useCallback(
+    (answers: SetupAnswers) => {
+      if ((!answers.path && !answers.city) || answeredRef.current) return;
+      answeredRef.current = true;
+      if (userId) {
+        writeOnboardingFlag(userId, "done");
+        dismissTip(userId, SETUP_STRIP_ID);
+      }
+      void update({ onboarding_complete: true });
+    },
+    [userId, update],
+  );
+
   // True while the card is up or about to be, so other prompts on the page wait their turn (setup comes first).
   const visible = open || (decision === "show" && !closed.current);
-  return { open, visible, surface, profile, questions, forced, close, update, canEdit, userId };
+  return { open, visible, surface, profile, questions, forced, close, answered, startExpanded, update, canEdit, userId };
 }
 
 export type SetupCardState = ReturnType<typeof useSetupCard>;

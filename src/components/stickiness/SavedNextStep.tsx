@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { useDirectoryStatus } from "@/components/tracker/DirectoryStatus";
 import { savedNextStep } from "@/lib/tracker/nextStep";
 import type { TrackerRow } from "@/lib/tracker/rows";
-import { trackListing } from "@/lib/stickiness/data";
+import { trackListing, useMyCheckState } from "@/lib/stickiness/data";
+import { checkPanel } from "@/lib/stickiness/logic";
 import { CheckOutcome } from "./CheckOutcome";
 import { useLiveCheck } from "./useLiveCheck";
 
@@ -21,7 +22,9 @@ export function SavedNextStep({
 }) {
   const { data, isLoading, isError } = useDirectoryStatus(row.kind === "clinicalhours" ? row.slug : null);
   const step = savedNextStep(row, isLoading || isError ? undefined : data);
-  const { state: check, stamp, run } = useLiveCheck(row.opportunityId ?? "", row.slug, { signedIn: true });
+  const { state: check, stamp, requestedAt, run } = useLiveCheck(row.opportunityId ?? "", row.slug, { signedIn: true });
+  const server = useMyCheckState(row.opportunityId ?? undefined, step?.kind === "ask_check");
+  const panel = checkPanel(data ?? null, server.data, { checkedAt: stamp ? (stamp.at ?? "unknown_time") : null, requestedAt });
   const [phase, setPhase] = useState<"idle" | "away" | "asking" | "dismissed">("idle");
   const left = useRef(false);
 
@@ -69,25 +72,27 @@ export function SavedNextStep({
   if (!step || phase === "dismissed") return null;
 
   if (step.kind === "ask_check") {
-    // Running, finished today ("Checked today at 10:42 AM. You can check again tomorrow." replaces the button), or refused with a reason.
-    const canRetry = check.phase === "done" && !check.queued && check.view.kind !== "result";
-    if ((check.phase !== "idle" && !canRetry) || stamp) {
-      return <CheckOutcome state={check} stamp={stamp} signedIn isSaved websiteUrl={row.website} className="mt-1 text-meta text-muted-foreground" />;
-    }
+    // Running, finished today ("Checked today at 10:42 AM. You can check again tomorrow." replaces the link), a request already open
+    // ("We're looking for their volunteer page..."), or refused with a reason. The saved state comes from the server, so it survives a reload.
+    const busy = check.phase === "running" || check.phase === "slow";
+    const showOutcome = panel.kind !== "none" || check.phase !== "idle";
+    const askable = panel.kind === "none" && !busy && !server.isLoading;
     return (
       <span className="mt-1 flex flex-col text-meta">
-        {canRetry && <CheckOutcome state={check} stamp={stamp} signedIn isSaved websiteUrl={row.website} className="text-muted-foreground" />}
-        <button
-          type="button"
-          className="link self-start"
-          disabled={!row.opportunityId}
-          onClick={() => {
-            trackListing("next_step_clicked", { step: "ask_check" });
-            void run("saved_row");
-          }}
-        >
-          {step.label}
-        </button>
+        {showOutcome && <CheckOutcome state={check} panel={panel} signedIn websiteUrl={row.website} className="text-muted-foreground" />}
+        {askable && (
+          <button
+            type="button"
+            className="link self-start"
+            disabled={!row.opportunityId}
+            onClick={() => {
+              trackListing("next_step_clicked", { step: "ask_check" });
+              void run("saved_row");
+            }}
+          >
+            {step.label}
+          </button>
+        )}
       </span>
     );
   }

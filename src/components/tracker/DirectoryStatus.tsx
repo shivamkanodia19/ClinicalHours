@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { trackFeature } from "@/lib/tracking";
 import { formatShortDate } from "@/lib/tracker/rows";
+import { NOT_CONFIRMED } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { tagBase } from "@/components/dashboard/types";
 
@@ -17,6 +18,10 @@ interface DirApplication {
   closes_on: string | null;
   checked_on: string | null;
   stale: boolean;
+  /** facility | system_wide | unverified (see the directory read API). */
+  scope: string | null;
+  /** The page the status came from. */
+  source_url: string | null;
 }
 
 const STATUS_STYLE: Record<DirStatus, { label: string; cls: string }> = {
@@ -24,17 +29,21 @@ const STATUS_STYLE: Record<DirStatus, { label: string; cls: string }> = {
   opening_soon: { label: "Opening soon", cls: "bg-info-soft text-info" },
   rolling: { label: "Rolling", cls: "bg-indigo-soft text-indigo" },
   closed: { label: "Closed", cls: "bg-muted text-muted-foreground" },
-  unknown: { label: "Not confirmed", cls: "bg-muted text-muted-foreground" },
+  unknown: { label: NOT_CONFIRMED, cls: "bg-muted text-muted-foreground" },
 };
 
 /** Directory data is treated as data: only whitelisted fields are read, URLs must be http(s). */
 function parse(res: unknown): DirApplication | null {
-  const root = res as { opportunity?: { application?: Record<string, unknown> }; application?: Record<string, unknown> } | null;
+  const root = res as {
+    opportunity?: { application?: Record<string, unknown>; programs?: Array<Record<string, unknown>> };
+    application?: Record<string, unknown>;
+  } | null;
   const a = root?.opportunity?.application ?? root?.application;
   if (!a || typeof a !== "object") return null;
   const status = (typeof a.status === "string" && a.status in STATUS_STYLE ? a.status : "unknown") as DirStatus;
   const str = (v: unknown) => (typeof v === "string" && v ? v : null);
   const url = str(a.apply_url);
+  const src = str(root?.opportunity?.programs?.[0]?.source_url);
   return {
     status,
     apply_url: url && /^https?:\/\//i.test(url) ? url : null,
@@ -42,6 +51,8 @@ function parse(res: unknown): DirApplication | null {
     closes_on: str(a.closes_on),
     checked_on: str(a.checked_on),
     stale: a.stale === true,
+    scope: str(a.scope),
+    source_url: src && /^https?:\/\//i.test(src) ? src : null,
   };
 }
 
@@ -126,7 +137,7 @@ export function DirectoryStatusChip({ slug }: { slug: string | null }) {
   const { data, isLoading, isError } = useDirectoryStatus(slug);
   if (!slug) return <span className="text-muted-foreground" aria-label="No directory status">-</span>;
   if (isLoading) return <span className="inline-block h-5 w-16 animate-pulse rounded-sm bg-muted" aria-label="Loading status" />;
-  if (isError || !data) return <span className="text-meta text-muted-foreground">Unavailable</span>;
+  if (isError || !data) return <span className="text-meta text-muted-foreground">{NOT_CONFIRMED}</span>;
 
   const s = STATUS_STYLE[data.status];
   const detail =
@@ -148,7 +159,7 @@ export function DirectoryStatusChip({ slug }: { slug: string | null }) {
               {detail}
             </span>
           </TooltipTrigger>
-          <TooltipContent>{checked}</TooltipContent>
+          <TooltipContent>{open && data.scope === "system_wide" ? `Their health system is taking applications. ${checked}` : checked}</TooltipContent>
         </Tooltip>
         {open && data.apply_url && (
           <a

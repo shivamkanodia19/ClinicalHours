@@ -13,7 +13,14 @@ export interface ListingApp {
   closes_on: string | null;
   checked_on: string | null;
   stale: boolean;
+  /** facility = the page is about this place; system_wide = a health-system page that covers every location; unverified = no status shown. */
+  scope?: string | null;
+  /** The page the status was read from (the system page for a system-wide status). */
+  source_url?: string | null;
 }
+
+/** The one phrase for "we have no answer", on cards, the listing, tracker chips, the dashboard and the list. "Varies" is only ever a time commitment. */
+export const NOT_CONFIRMED = "Not confirmed yet";
 
 /** A check older than this is offered again. */
 export const STALE_DAYS = 30;
@@ -46,14 +53,17 @@ export function primaryAction(app: ListingApp | null): PrimaryAction {
 
 /** One plain sentence, with the checked date when we have one. */
 export function statusLine(app: ListingApp | null): string {
-  if (!app || app.status === "unknown") return "We couldn't confirm this yet.";
+  // Unknown carries no date: the directory's "verified" month is about the address and phone, not about openings.
+  if (!app || app.status === "unknown") return `${NOT_CONFIRMED}.`;
   const checked = app.checked_on ? ` Checked ${formatShortDate(app.checked_on)}.` : "";
   const old = app.stale ? " This may be out of date." : "";
+  // A status read from a health-system page is about the system, not necessarily this site.
+  const system = app.scope === "system_wide";
   switch (app.status) {
     case "accepting":
-      return `Taking applications.${checked}${old}`;
+      return `${system ? "Their health system is taking applications." : "Taking applications."}${checked}${old}`;
     case "rolling":
-      return `Taking applications on a rolling basis.${checked}${old}`;
+      return `${system ? "Their health system is taking applications on a rolling basis." : "Taking applications on a rolling basis."}${checked}${old}`;
     case "opening_soon":
       return `${app.opens_on ? `Opens ${formatShortDate(app.opens_on)}.` : "Opening soon."}${checked}${old}`;
     case "closed":
@@ -125,8 +135,64 @@ export function formatClock(d: Date): string {
  * The line that replaces the "Ask us to check" button for the rest of the day.
  * `at` is when this device saw the check finish; null when the check was done earlier today (by us or another tab) and the time is unknown.
  */
-export function checkedStampLine(at: Date | null): string {
+export function checkedStampLine(at: Date | null, now: Date = new Date()): string {
+  if (at && !sameLocalDay(at, now)) {
+    // The server's limit is one check per place per 24 hours, so a check from yesterday evening can be repeated this evening.
+    return `Checked yesterday at ${formatClock(at)}. You can check again after ${formatClock(at)} today.`;
+  }
   return `${at ? `Checked today at ${formatClock(at)}.` : "Checked today."} You can check again tomorrow.`;
+}
+
+/** What a finished read says when it found no answer (live check or the crawler's own read). */
+export const READ_NO_ANSWER_LINE = "We read their page and still can't tell.";
+
+/** Requests are not repeated for this many days (mirrors request_status_check on the server). */
+export const REQUEST_HOLD_DAYS = 14;
+
+/** "We're looking for their volunteer page. Requested Dec 2. We'll show the result here and on your dashboard." */
+export function requestedLine(on: Date): string {
+  const date = on.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `We're looking for their volunteer page. Requested ${date}. We'll show the result here and on your dashboard.`;
+}
+
+/** What the server says about this place for this student (my_listing_check_state). Both null = nothing to show. */
+export interface ServerCheckState {
+  /** Last finished read of the page in the past 24 h (a live check or the crawler's), or null. */
+  checked_at: string | null;
+  /** This student's open request in the past 14 days, or null. */
+  requested_at: string | null;
+}
+
+export type CheckPanel =
+  | { kind: "none" }
+  | { kind: "checked"; at: Date | null; noAnswer: boolean }
+  | { kind: "requested"; on: Date };
+
+const asDate = (iso: string | null | undefined): Date | null => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/**
+ * What replaces the "Ask us to check" link. A read in the last day wins (the link stays away, because the server would refuse
+ * another one), then an open request. `local` is what this device remembers; it is used only when the server has nothing
+ * (signed out, or the migration is not applied yet).
+ */
+export function checkPanel(
+  app: ListingApp | null,
+  server: ServerCheckState | null | undefined,
+  local: { checkedAt: Date | null | "unknown_time"; requestedAt: Date | null },
+): CheckPanel {
+  const sChecked = asDate(server?.checked_at);
+  const sReq = asDate(server?.requested_at);
+  const noAnswer = !app || app.status === "unknown";
+  if (sChecked) return { kind: "checked", at: sChecked, noAnswer };
+  if (local.checkedAt) return { kind: "checked", at: local.checkedAt === "unknown_time" ? null : local.checkedAt, noAnswer };
+  const req = sReq ?? local.requestedAt;
+  // A request only matters while we still have no answer.
+  if (req && needsCheck(app)) return { kind: "requested", on: req };
+  return { kind: "none" };
 }
 
 /** True when two instants fall on the same calendar day in the local time zone. */
@@ -155,14 +221,20 @@ export function denialLine(reason: string | undefined, message: string | undefin
   }
 }
 
-/** What a signed-out visitor sees: live checks need an account, so the ask goes to the queue instead. */
-export const SIGNED_OUT_CHECK_MESSAGE =
-  "We'll check this in the next day or so. Create a free account to check instantly and get told when it changes.";
+/** What a signed-out visitor sees when a request row really was filed. Never promises a time. */
+export const SIGNED_OUT_QUEUED_MESSAGE = "We've queued this check. Create a free account to check this place's site now.";
+/** ... and when nothing was filed (the queue refused or could not be reached). */
+export const SIGNED_OUT_CHECK_MESSAGE = "Create a free account to check this place's site now.";
+/** The sign-in dialog title for "Ask us to check". */
+export const signedOutCheckHeading = (queued: boolean): string => (queued ? SIGNED_OUT_QUEUED_MESSAGE : SIGNED_OUT_CHECK_MESSAGE);
+
+/** Reasons where the answer is "not now, here is why and when": shown as the function worded them, with "we've queued this". */
+export const CAP_REASONS = new Set(["requester_hour", "requester_day", "global_hour", "global_day", "recent_attempt", "paused"]);
 
 export type CheckView =
   | { kind: "result"; app: ListingApp; changed: boolean }
   | { kind: "still_unknown"; message: string }
-  | { kind: "denied"; message: string; queued: boolean }
+  | { kind: "denied"; message: string; queued: boolean; reason?: string }
   | { kind: "failed"; message: string };
 
 /** What the page shows for a function response. `queued` is filled in by the caller once the request is filed. */
@@ -172,12 +244,13 @@ export function viewForCheck(res: CheckResponse | null): CheckView {
     const app = appFromCheck(res.result);
     // "Checked today" comes with the stored answer: show it instead of an apology.
     if (res.checked_today && app && app.status !== "unknown") return { kind: "result", app, changed: false };
-    return { kind: "denied", message: denialLine(res.reason, res.message), queued: false };
+    if (res.checked_today) return { kind: "still_unknown", message: READ_NO_ANSWER_LINE };
+    return { kind: "denied", message: denialLine(res.reason, res.message), queued: false, reason: res.reason };
   }
   if (res.outcome === "ok" || res.outcome === "unchanged") {
     const app = appFromCheck(res.result);
     if (app && app.status !== "unknown") return { kind: "result", app, changed: res.changed === true };
-    return { kind: "still_unknown", message: "We read their page and still can't tell." };
+    return { kind: "still_unknown", message: READ_NO_ANSWER_LINE };
   }
   // The function left this one to the scheduled crawl (its rules are newer than the function's) and filed the request itself.
   if (res.outcome === "queued") return { kind: "denied", message: "We'll check this one with our next scheduled read.", queued: true };

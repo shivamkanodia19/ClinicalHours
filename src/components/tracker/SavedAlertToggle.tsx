@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { EmailReachHint } from "@/components/profile/EmailReachHint";
 import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import { trackFeature } from "@/lib/tracking";
-import { alertLabel, useAlertFlags } from "@/lib/savedAlerts";
+import { alertLabel, alertPromise, useAlertFlags } from "@/lib/savedAlerts";
 import { cn } from "@/lib/utils";
 import { DirectoryStatusProvider, useDirectoryStatus } from "./DirectoryStatus";
 
@@ -48,7 +48,7 @@ export function SavedAlertToggle({
   if (trackerStatus && DONE.has(trackerStatus)) return null;
 
   const on = isOn(opportunityId);
-  const label = alertLabel(data?.status, on, configured);
+  const label = alertLabel(data?.status, on, configured, data?.scope);
 
   if (!label.bell) return <p className={cn("mt-1 text-meta text-muted-foreground", className)}>{label.text}</p>;
 
@@ -58,6 +58,8 @@ export function SavedAlertToggle({
         type="button"
         className="inline-flex items-center gap-1 text-meta text-muted-foreground transition-colors duration-150 hover:text-foreground"
         disabled={isLoading}
+        aria-pressed={on}
+        title={on ? `${alertPromise(configured)} Tap to turn off.` : undefined}
         onClick={() => {
           trackFeature("tracker", on ? "open_alert_off" : "open_alert_on");
           void setOn(opportunityId, !on);
@@ -65,7 +67,6 @@ export function SavedAlertToggle({
       >
         {on ? <Bell className="h-3.5 w-3.5 text-primary" aria-hidden /> : <BellOff className="h-3.5 w-3.5" aria-hidden />}
         <span>{label.text}</span>
-        {on && <span className="sr-only">. Press to turn off.</span>}
       </button>
       {on && label.detail && <p className="text-meta text-muted-foreground">{label.detail}</p>}
       {on && <EmailReachHint kind="saved_alerts" className="mt-0.5" />}
