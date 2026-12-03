@@ -18,6 +18,8 @@ export interface ListingApp {
   scope?: string | null;
   /** The page the status was read from (the system page for a system-wide status). */
   source_url?: string | null;
+  /** The volunteer office's email from their page, when known. */
+  volunteer_email?: string | null;
 }
 
 /** The one phrase for "we have no answer", on cards, the listing, tracker chips, the dashboard and the list. "Varies" is only ever a time commitment. */

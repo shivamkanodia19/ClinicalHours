@@ -2,6 +2,7 @@
 // Main-content extraction and the normalized-text hash used for change detection.
 import { createHash } from "node:crypto";
 import * as cheerio from "cheerio";
+import type { MailtoLink } from "./classify/contact.ts";
 import type { Link } from "./types.ts";
 
 export interface Extracted {
@@ -10,6 +11,7 @@ export interface Extracted {
   hash: string;          // sha256 of `text`
   mainLinks: Link[];     // anchors inside the main content + embed src (iframe/script) from the whole page
   allLinks: Link[];      // every anchor on the page (used by discovery)
+  mailtos: MailtoLink[]; // mailto: anchors in the main content, with the text of the block they sit in
 }
 
 const DROP = "nav, header, footer, aside, script, style, noscript, form, template, [role=navigation], [aria-hidden=true]";
@@ -48,6 +50,25 @@ function collectLinks($: cheerio.CheerioAPI, scope: ReturnType<cheerio.CheerioAP
   return out;
 }
 
+function collectMailtos($: cheerio.CheerioAPI, scope: ReturnType<cheerio.CheerioAPI>): MailtoLink[] {
+  const out: MailtoLink[] = [];
+  scope.find("a[href]").each((_, el) => {
+    const href = ($(el).attr("href") ?? "").trim();
+    if (!/^mailto:/i.test(href)) return;
+    let addr = href.slice(7).split("?")[0];
+    try { addr = decodeURIComponent(addr); } catch { /* keep the raw text */ }
+    addr = addr.split(/[,;]/)[0].trim();
+    if (!addr) return;
+    const block = $(el).closest("p, li, td, dd, section, article, div");
+    out.push({
+      email: addr,
+      text: $(el).text().replace(/\s+/g, " ").trim().slice(0, 160),
+      context: (block.length ? block.first().text() : "").replace(/\s+/g, " ").trim().slice(0, 400),
+    });
+  });
+  return out;
+}
+
 export function extract(html: string, baseUrl: string): Extracted {
   const $ = cheerio.load(html);
   // ASP.NET WebForms (and some CMSs) wrap the whole page in one <form>. Dropping it would drop all content
@@ -78,7 +99,8 @@ export function extract(html: string, baseUrl: string): Extracted {
 
   const body = $("body").first();
   const mainLinks = [...collectLinks($, body, baseUrl), ...embeds];
+  const mailtos = collectMailtos($, body);
   body.find(BLOCKS).each((_, el) => { $(el).after("\n"); });
   const text = normalizeText(body.text());
-  return { title, text, hash: sha256(text), mainLinks, allLinks };
+  return { title, text, hash: sha256(text), mainLinks, allLinks, mailtos };
 }

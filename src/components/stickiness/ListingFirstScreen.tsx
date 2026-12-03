@@ -202,6 +202,15 @@ export function ListingFirstScreen({
           )}
         </div>
 
+        {!loading && status.data?.volunteer_email && (
+          <p className="text-meta text-muted-foreground" data-testid="volunteer-office-email">
+            Volunteer office:{" "}
+            <a href={`mailto:${status.data.volunteer_email}`} className="link">
+              {status.data.volunteer_email}
+            </a>
+          </p>
+        )}
+
         {/* A saved place that is not open gets the bell here (it also honors the "stop alerts" link from the email, so it stays mounted). */}
         {isSaved && (
           <div className={cn(action === "apply" && "hidden")}>

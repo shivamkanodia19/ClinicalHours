@@ -1,5 +1,6 @@
 // GENERATED COPY of crawler/src/classify/index.ts by scripts/sync-check-listing.mjs. Do not edit; change the crawler file and re-run the script.
 // classify(text, url, links, fetchedOn) -> ClassifyResult. Pure and deterministic. Prefers 'unknown' over guessing.
+import { extractVolunteerEmail, type MailtoLink } from "./contact.ts";
 import { extractRequirements } from "./requirements.ts";
 import type { ClassifyResult, ClosedReason, Confidence, Link, ProgramKind } from "../types.ts";
 import { extractAge } from "./age.ts";
@@ -34,7 +35,7 @@ function decodeURIComponentSafe(s: string): string {
 }
 
 // ---------------------------------------------------------------- helpers
-const APPLY_ANCHOR = /^(?:apply(?: now| online| today| here)?|start (?:your |an? )?application|(?:online |volunteer |student )?application(?: form)?|register(?: now| here)?|sign[ -]?up)\b/i;
+const APPLY_ANCHOR = /^(?:apply(?: now| online| today| here)?|click here to apply|start (?:your |an? )?application|submit (?:your |an? )?(?:volunteer )?application|(?:online |volunteer |student |teen )?application(?: form)?|become a volunteer|volunteer (?:sign[ -]?up|registration|now)|register(?: now| here)?|sign[ -]?up)\b/i;
 
 function absoluteHttp(href: string): string | null {
   try {
@@ -74,11 +75,15 @@ function platformTextSignals(url: string, text: string): Signal[] {
 }
 
 // ---------------------------------------------------------------- classify
-export function classify(text: string, url: string, links: Link[], fetchedOn: string, title = ""): ClassifyResult {
-  return applyGuards(classifyCore(text, url, links, fetchedOn, title), url, fetchedOn);
+export function classify(text: string, url: string, links: Link[], fetchedOn: string, title = "", mailtos: MailtoLink[] = []): ClassifyResult {
+  return applyGuards(classifyCore(text, url, links, fetchedOn, title, mailtos), url, fetchedOn);
 }
 
-function classifyCore(text: string, url: string, links: Link[], fetchedOn: string, title: string): ClassifyResult {
+function hostOf(url: string): string {
+  try { return new URL(url).hostname; } catch { return ""; }
+}
+
+function classifyCore(text: string, url: string, links: Link[], fetchedOn: string, title: string, mailtos: MailtoLink[]): ClassifyResult {
   const spans = sentenceSpans(text);
   const signals = [...findSignals(text, fetchedOn), ...platformTextSignals(url, text)];
   const of = (k: Signal["kind"]) => signals.filter((s) => s.kind === k);
@@ -90,9 +95,11 @@ function classifyCore(text: string, url: string, links: Link[], fetchedOn: strin
   const age = extractAge(text);
   const reasons: string[] = [];
 
+  const contact = extractVolunteerEmail(text, mailtos, hostOf(url));
   const res: ClassifyResult = {
     status: "unknown", program: inferProgram(url, title, text), opens_on: null, closes_on: null,
     min_age: age.min_age, requirements: extractRequirements(text), apply_url: pickApplyUrl(url, links, bestApplyLink(hits)), platform,
+    volunteer_email: contact?.email ?? null, volunteer_email_source: contact?.source ?? null,
     evidence: null, confidence: "low", closed_reason: null, conflict: false, reasons,
   };
   const set = (status: ClassifyResult["status"], confidence: Confidence, ev: Signal | null, why: string): ClassifyResult => {
