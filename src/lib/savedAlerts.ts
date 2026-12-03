@@ -83,6 +83,9 @@ export function alertLabel(status: string | null | undefined, notifyOn: boolean,
     : { text: ALERT_WHERE_PAUSED.replace(/\.$/, ""), detail: ALERT_EMAIL_SOON, bell: true };
 }
 
+/** A saved place with no crawled page: no alert can ever fire for it, so say so instead of showing a bell. */
+export const CANNOT_CHECK = "We can't check this place automatically yet.";
+
 /** Kept for callers that show only the second line. */
 export const DASHBOARD_ONLY_LINE = ALERT_EMAIL_SOON;
 export const SAVE_TOAST_OPEN = { title: "Saved to your tracker", description: "Find it on your dashboard." };
@@ -206,6 +209,30 @@ export function useAlertFlags() {
 
   // loadError: the flags could not be read and none are cached, so the bell state is unknown (show no bell).
   return { isOn, setOn, enabled, isLoading: enabled && q.isLoading, loadError: enabled && q.isError && !flags };
+}
+
+/**
+ * Ids of the student's saved places that were never crawled (no page to read), from public.my_uncheckable_saved_ids().
+ * A failed or missing read gives an empty set, so the line only ever shows when we know it is true.
+ */
+export function useUncheckableSaved(): Set<string> {
+  const { user, isGuest } = useAuth();
+  const userId = user?.id;
+  const q = useQuery({
+    queryKey: ["saved-alerts", "uncheckable", userId],
+    enabled: !!userId && !isGuest,
+    staleTime: 5 * 60_000,
+    retry: 0,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await supabase.rpc("my_uncheckable_saved_ids" as never);
+      if (error) {
+        logger.warn("uncheckable saved places unavailable", error);
+        return [];
+      }
+      return (data ?? []) as unknown as string[];
+    },
+  });
+  return useMemo(() => new Set(q.data ?? []), [q.data]);
 }
 
 /** The student's saved-place events (newest first). Empty when signed out or the table is not there yet. */

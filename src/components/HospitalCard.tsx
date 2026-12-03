@@ -12,6 +12,8 @@ import {
   opportunityPath,
   typeLabel,
 } from "@/components/opportunities/opportunityUtils";
+import { statusChip } from "@/components/opportunities/listingStatus";
+import { tagBase } from "@/components/dashboard/types";
 
 interface HospitalCardProps {
   opportunity: Opportunity;
@@ -44,6 +46,7 @@ export const HospitalCard = memo(function HospitalCard({
   const distance = formatDistance(opp.distance);
   const checked = formatChecked(opp.last_verified_at);
   const rated = (opp.review_count ?? 0) > 0 && opp.avg_rating != null;
+  const chip = statusChip(opp.app_status);
   const reqs = (opp.requirements ?? []).filter(Boolean).slice(0, 2);
 
   return (
@@ -78,8 +81,9 @@ export const HospitalCard = memo(function HospitalCard({
           {distance && <> · <span className="tabular-nums">{distance}</span></>}
         </p>
 
-        {(hours || reqs.length > 0 || rated || checked) && (
+        {(chip || hours || reqs.length > 0 || rated || checked) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
+            {chip && <span className={cn(tagBase, chip.cls)}>{chip.label}</span>}
             {hours && (
               <span className="tabular-nums">{hours}</span>
             )}

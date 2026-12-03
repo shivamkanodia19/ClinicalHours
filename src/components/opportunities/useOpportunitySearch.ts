@@ -4,6 +4,7 @@ import { logger } from "@/lib/logger";
 import type { Opportunity } from "@/types";
 import { abbreviateTrailingState, cleanSearchQuery, matchesQuery, queryTokens, rankByMatch, tokenFilter } from "@/lib/searchMatch";
 import { parseLocation, sortByDisplayName } from "@/components/opportunities/opportunityUtils";
+import { OPEN_STATUSES, nearestOpen, openFirst } from "@/components/opportunities/listingStatus";
 
 export interface OpportunityFilters {
   q: string;
@@ -12,6 +13,8 @@ export interface OpportunityFilters {
   near: { lat: number; lng: number } | null;
   /** Miles, only used with `near`. null = no cap: sort the whole directory by distance. */
   radius: number | null;
+  /** "Taking applications": accepting, rolling or opening soon only. */
+  open: boolean;
 }
 
 interface SearchState {
@@ -66,9 +69,37 @@ interface DistanceRow {
   logo_url: string | null;
 }
 
+/**
+ * "Taking applications" near a point. The distance RPC has no status filter and only a few hundred places have one, so read
+ * those from the view and sort them by distance here. Needs the status column (migration 20261220000500).
+ */
+async function fetchNearestOpen(filters: OpportunityFilters, q: string, offset: number) {
+  let query = supabase
+    .from("opportunities_with_ratings")
+    .select(`${LIST_COLUMNS}, state_code, app_status`)
+    .in("app_status", OPEN_STATUSES)
+    .eq("suppressed", false);
+  if (filters.type) query = query.eq("type", filters.type);
+  query = applyQuery(query, q);
+  const { data, error } = await query.limit(1000);
+  if (error) throw error;
+  const rows = ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
+    ...(r as unknown as Opportunity),
+    latitude: r.latitude != null ? Number(r.latitude) : null,
+    longitude: r.longitude != null ? Number(r.longitude) : null,
+    requirements: (r.requirements as string[] | null) ?? [],
+    avg_rating: r.avg_rating != null ? Number(r.avg_rating) : undefined,
+    review_count: r.review_count != null ? Number(r.review_count) : undefined,
+  }));
+  const { page, total } = nearestOpen(rows, filters.near!, filters.radius, offset, PAGE_SIZE);
+  return { results: page as Opportunity[], total, next: offset + page.length, hasMore: offset + page.length < total };
+}
+
 async function fetchPage(filters: OpportunityFilters, offset: number) {
   // "Houston, Texas" is searched as "Houston, tx": locations read "City, ST".
   const q = abbreviateTrailingState(cleanSearchQuery(filters.q.trim().slice(0, 100)));
+
+  if (filters.near && filters.open) return fetchNearestOpen(filters, q, offset);
 
   if (filters.near) {
     // The distance RPC only does substring matching, so "osu" also returns "Urosurgical". Ask it for the longest word
@@ -124,7 +155,17 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
         .in("id", rows.map((r) => r.id));
       (extra ?? []).forEach((r) => slugs.set(r.id, { slug: r.slug, hospital_id: r.hospital_id, state_code: r.state_code }));
     }
+    // Status chips: the RPC has no status, so read it for this page from the view (ignored if the column is not there yet).
+    const statuses = new Map<string, string | null>();
+    if (rows.length) {
+      const { data: st } = await supabase
+        .from("opportunities_with_ratings")
+        .select("id, app_status")
+        .in("id", rows.map((r) => r.id));
+      ((st ?? []) as unknown as Array<{ id: string; app_status: string | null }>).forEach((r) => statuses.set(r.id, r.app_status));
+    }
     const results: Opportunity[] = rows.map((r) => ({
+      app_status: statuses.get(r.id) ?? null,
       id: r.id,
       name: r.name,
       type: r.type,
@@ -157,18 +198,24 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     return { results, total, next: raw, hasMore: hasMoreRows && results.length > 0 };
   }
 
-  const runList = (modern: boolean) => {
-    // `modern` uses the view's state_code and suppressed columns (migration 20261220000300). Without them (migration not
-    // applied yet) fall back to the old location-text state filter and no suppression filter, so Explore never breaks.
-    let query = supabase.from("opportunities_with_ratings").select(modern ? `${LIST_COLUMNS}, state_code` : LIST_COLUMNS, { count: "exact" });
+  const runList = (level: 0 | 1 | 2) => {
+    // level 2 also uses the view's app_status / status_rank (migration 20261220000500); level 1 uses state_code and
+    // suppressed (20261220000300); level 0 is the original view. Each fallback keeps Explore working before a migration is applied.
+    const cols = level === 2 ? `${LIST_COLUMNS}, state_code, app_status` : level === 1 ? `${LIST_COLUMNS}, state_code` : LIST_COLUMNS;
+    let query = supabase.from("opportunities_with_ratings").select(cols, { count: "exact" });
     if (filters.type) query = query.eq("type", filters.type);
-    if (filters.state) query = modern ? query.eq("state_code", filters.state) : query.ilike("location", `%, ${filters.state}`);
-    if (modern) query = query.eq("suppressed", false);
+    if (filters.state) query = level >= 1 ? query.eq("state_code", filters.state) : query.ilike("location", `%, ${filters.state}`);
+    if (level >= 1) query = query.eq("suppressed", false);
+    if (filters.open) query = query.in("app_status", OPEN_STATUSES);
     query = applyQuery(query, q);
+    if (level === 2) query = query.order("status_rank", { ascending: true });
     return query.order("name", { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
   };
-  let res = await runList(true);
-  if (res.error?.code === "42703" || res.error?.code === "PGRST204") res = await runList(false); // column does not exist yet
+  let res = await runList(2);
+  const missingColumn = (e: { code?: string } | null) => e?.code === "42703" || e?.code === "PGRST204";
+  if (missingColumn(res.error) && filters.open) throw res.error; // the filter cannot be honoured without the column
+  if (missingColumn(res.error)) res = await runList(1);
+  if (missingColumn(res.error)) res = await runList(0);
   const { data, error, count } = res;
   if (error) throw error;
   const mapped: Opportunity[] = ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
@@ -182,7 +229,7 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
   // The query orders by the raw directory name; people read the cleaned name ("_Foo", "Valle del Sol_502"), so order the
   // page by that, then put name matches first when searching (the page label says "Best match first" in that case).
   const byName = sortByDisplayName(mapped);
-  const results = offset === 0 ? rankByMatch(byName, q) : byName;
+  const results = openFirst(offset === 0 ? rankByMatch(byName, q) : byName);
   // Rows that came back without a state_code (the migration is not applied yet) and whose location text has no state:
   // look the code up.
   const missing = results.filter((r) => !r.state_code && !parseLocation(r.location).state).map((r) => r.id);

@@ -23,6 +23,8 @@ export interface Opportunity {
   avg_rating?: number;
   review_count?: number;
   distance?: number;
+  /** Effective application status (accepting, rolling, opening_soon, closed); missing when not known. */
+  app_status?: string | null;
   last_verified_at?: string | null;
   verification_source?: string | null;
   application_method?: 'internal' | 'external' | 'email' | 'phone' | 'in_person' | 'unknown' | null;

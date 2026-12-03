@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { EmailReachHint } from "@/components/profile/EmailReachHint";
 import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import { trackFeature } from "@/lib/tracking";
-import { alertLabel, alertPromise, useAlertFlags } from "@/lib/savedAlerts";
+import { alertLabel, alertPromise, CANNOT_CHECK, useAlertFlags, useUncheckableSaved } from "@/lib/savedAlerts";
 import { cn } from "@/lib/utils";
 import { DirectoryStatusProvider, useDirectoryStatus } from "./DirectoryStatus";
 
@@ -37,6 +37,7 @@ export function SavedAlertToggle({
   const { data } = useDirectoryStatus(slug);
   const { isOn, setOn, enabled, isLoading, loadError } = useAlertFlags();
   const { configured } = useEmailConfigured();
+  const uncheckable = useUncheckableSaved();
   const [params] = useSearchParams();
   const handledStop = useRef(false);
   const stop = honorStopLink && params.get("alerts") === "off";
@@ -53,6 +54,23 @@ export function SavedAlertToggle({
 
   const on = isOn(opportunityId);
   const label = alertLabel(data?.status, on, configured, data?.scope);
+
+  // Never crawled and not known to be open: no alert can fire, so no bell, just the plain line.
+  if (uncheckable.has(opportunityId) && label.bell) {
+    if (compact) {
+      return (
+        <span
+          className={cn("inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground", className)}
+          role="img"
+          aria-label={CANNOT_CHECK}
+          title={CANNOT_CHECK}
+        >
+          <BellOff className="h-3.5 w-3.5" aria-hidden />
+        </span>
+      );
+    }
+    return <p className={cn("mt-1 text-meta text-muted-foreground", className)}>{CANNOT_CHECK}</p>;
+  }
 
   if (compact) {
     // The status chip already says "taking applications"; only a place that is not open needs the bell.
