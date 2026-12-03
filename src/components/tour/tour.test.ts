@@ -25,8 +25,6 @@ function mount(html: string) {
 }
 const ALL_DESKTOP = `
   <a data-tour="nav-explore">Explore</a>
-  <button data-tour="nav-search" id="hidden-search">Search</button>
-  <button data-tour="nav-search" id="shown-search">Search</button>
   <a data-tour="nav-hours">Hours</a>
   <button data-tour="nav-help">Help</button>`;
 
@@ -35,42 +33,45 @@ describe("buildTourSteps", () => {
     document.body.innerHTML = "";
   });
 
-  it("keeps five steps on desktop and targets the first visible match", () => {
+  it("walks through finding a place first: six steps, hours is brief, replay is last", () => {
     mount(ALL_DESKTOP);
-    const visible = (el: Element) => el.id !== "hidden-search";
-    const steps = buildTourSteps({ isMobile: false }, visible);
-    expect(steps).toHaveLength(5);
-    expect(steps[0].element).toBeUndefined();
-    expect((steps[2].element as HTMLElement).id).toBe("shown-search");
-    expect(steps[4].popover?.title).toBe("Replay this tour any time");
+    const steps = buildTourSteps({ isMobile: false }, () => true);
+    expect(steps.map((s) => s.popover?.title)).toEqual([
+      "Find places to volunteer",
+      "Show who is taking applications",
+      "Check a listing, then apply",
+      "Save places you like",
+      "Track your hours",
+      "Replay this tour any time",
+    ]);
+    expect((steps[0].element as HTMLElement).dataset.tour).toBe("nav-explore");
+    expect((steps[4].element as HTMLElement).dataset.tour).toBe("nav-hours");
+    expect((steps[5].element as HTMLElement).dataset.tour).toBe("nav-help");
+    expect(steps[4].popover?.description).toBe("Log shifts and import past hours in Hours. Add reflections when you are ready.");
+  });
+
+  it("steps for pages the dashboard does not show are centered with their copy", () => {
+    mount(ALL_DESKTOP);
+    const steps = buildTourSteps({ isMobile: false }, () => true);
+    for (const i of [1, 2, 3]) expect(steps[i].element).toBeUndefined();
+    expect(steps[1].popover?.description).toMatch(/Taking applications/);
+    expect(steps[2].popover?.description).toMatch(/Apply link/);
   });
 
   it("never targets an invisible element: the step becomes centered with the same copy", () => {
     mount(ALL_DESKTOP);
     const steps = buildTourSteps({ isMobile: false }, () => false);
-    expect(steps).toHaveLength(5);
+    expect(steps).toHaveLength(6);
     expect(steps.every((s) => s.element === undefined)).toBe(true);
-    expect(steps[1].popover?.title).toBe("Find places to volunteer");
+    expect(steps[0].popover?.title).toBe("Find places to volunteer");
   });
 
-  it("uses bottom tabs on mobile and falls back to the menu button", () => {
-    mount(`<a data-tour="tab-tracker">Tracker</a><button aria-label="Open menu"></button><button data-tour="nav-search"></button><button data-tour="nav-help"></button>`);
+  it("uses bottom tabs on mobile: Explore tab, the Hours tab (not Applications), menu fallback", () => {
+    mount(`<a data-tour="tab-hours">Hours</a><a data-tour="tab-tracker">Applications</a><button aria-label="Open menu"></button><button data-tour="nav-help"></button>`);
     const steps = buildTourSteps({ isMobile: true }, () => true);
-    expect(steps.length).toBeGreaterThanOrEqual(3);
-    expect(steps.length).toBeLessThanOrEqual(5);
-    expect((steps[1].element as HTMLElement).getAttribute("aria-label")).toBe("Open menu");
-    expect((steps[3].element as HTMLElement).dataset.tour).toBe("tab-tracker");
-    expect(steps[2].popover?.description).toBe("Tap here to jump to any hospital, city or page.");
-  });
-});
-
-describe("tour shortcut hint", () => {
-  it("drops the Ctrl K hint on touch devices even on a wide screen", () => {
-    document.body.innerHTML = `<button data-tour="nav-search"></button>`;
-    const touch = buildTourSteps({ isMobile: false, isTouch: true }, () => true);
-    expect(touch[2].popover?.description).not.toMatch(/Ctrl|Cmd/);
-    const desktop = buildTourSteps({ isMobile: false }, () => true);
-    expect(desktop[2].popover?.description).toMatch(/Ctrl K/);
+    expect(steps).toHaveLength(6);
+    expect((steps[0].element as HTMLElement).getAttribute("aria-label")).toBe("Open menu");
+    expect((steps[4].element as HTMLElement).dataset.tour).toBe("tab-hours");
   });
 });
 

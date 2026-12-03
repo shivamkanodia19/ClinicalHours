@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeHeard, encodeHeard, groupHeard } from "./heardAbout";
+import { decodeHeard, encodeHeard, groupHeard, HEARD_CHIPS } from "./heardAbout";
 
 describe("encodeHeard", () => {
   it("stores a bare key when the option has no detail", () => {
@@ -57,5 +57,18 @@ describe("groupHeard", () => {
       { text: "Claude", count: 1 },
     ]);
     expect(g[1].details.map((d) => d.text).sort()).toEqual(["a group chat", "my advisor told me"]);
+  });
+});
+
+describe("HEARD_CHIPS", () => {
+  it("store values the admin view reads: a known key, with the AI name as detail", () => {
+    const stored = HEARD_CHIPS.map((c) => encodeHeard(c.value));
+    expect(stored).toEqual([
+      "ai_assistant: ChatGPT", "ai_assistant: Claude", "ai_assistant", "google_search",
+      "friend_classmate", "advisor_professor", "social_media", "other",
+    ]);
+    const groups = groupHeard(stored.map((heard_about) => ({ heard_about: heard_about as string })));
+    expect(groups.find((g) => g.key === "ai_assistant")?.count).toBe(3);
+    expect(groups.find((g) => g.key === "ai_assistant")?.label).toBe("AI assistant");
   });
 });
