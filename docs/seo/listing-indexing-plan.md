@@ -1,6 +1,6 @@
 # Plan: let search engines and AI tools index more listing pages
 
-Status: plan, approved by the owner on 2026-12-03 ("yes, plan it"). Not started. `scripts/prerender-seo.ts`, sitemaps and noindex rules are SEO-owned: each phase below needs the owner (and the SEO person, if still involved) to say go before it ships.
+Status: owner approved 2026-12-03. **Phase 1 shipped 2026-12-03** (migration `20261223000100` applied: 992 indexable listings, up from 522, on the next production build; every build now sends listing URLs to IndexNow). Phases 2 and 3 not started. `scripts/prerender-seo.ts`, sitemaps and noindex rules are SEO-owned: each phase below needs the owner (and the SEO person, if still involved) to say go before it ships.
 
 ## Where we are (measured 2026-12-03)
 
@@ -10,10 +10,10 @@ Status: plan, approved by the owner on 2026-12-03 ("yes, plan it"). Not started.
 - Why the rule exists: most listing text comes from federal datasets and defaults, so 26k near-identical pages risk Google treating the site as thin or duplicate, which can pull down the good pages (city pages, the 522) too. That risk is real; the plan opens pages in stages, each gated on the page having something of its own.
 - For AI assistants specifically: the connector (`/mcp`) already gives assistants all 26k listings with status, application link and citation, whether or not a page is indexed. Indexing matters for assistants that answer from web search (ChatGPT search uses Bing; Perplexity, Claude and others use their own or partner indexes).
 
-## Phase 1: turn on what was already decided (about 300 more pages, low risk)
+## Phase 1: turn on what was already decided (done: 522 to 992)
 
 1. Apply `20261207000100_seo_requirement_slugs.sql` (rolled-back test as anon first). Indexable goes from 522 to about 805 on the next build.
-2. Count a crawled volunteer email or a direct application link as "has its own data" in `isIndexableListing` (both are facts we read from the facility's own page). About 881.
+2. (Done in the same RPC, migration `20261223000100`, replacing the never-applied `20261207000100`.) Count a crawled volunteer email or a direct application link as "has its own data" in `isIndexableListing` (both are facts we read from the facility's own page). About 881.
 3. Ship, then confirm in the build log (`opportunity pages: N written (M noindex)`), the sitemap count, and an IndexNow submission of the new URLs (`npx tsx scripts/indexnow.ts --all --force`).
 
 ## Phase 2: give the website-backed listings something of their own (up to about 13,900)
@@ -37,4 +37,4 @@ Only 5,436 listings are linked to a crawled page, so most can never get a status
 
 ## Owner to-do that unlocks measurement
 
-Sign in to Bing Webmaster Tools and import the sitemap; make sure Google Search Console is set up for www.clinicalhours.org. Without those two, phases 2 and 3 run blind.
+A friend of the owner is setting up Google Search Console for www.clinicalhours.org. Then Bing Webmaster Tools can import it in one click ("Import from Google Search Console"), with no separate verification. Without those two, phases 2 and 3 run blind.

@@ -5,8 +5,9 @@
  * Runs at the end of `npm run build`, but only submits on Vercel production builds
  * (VERCEL_ENV=production) so preview deploys never announce URLs. Never fails the build.
  *
- * Default: URLs from dist/sitemap-pages.xml + sitemap-locations.xml (~1.2k, changes every build).
- * --all also submits every sitemap-opportunities-N.xml (~19k) — run once by hand after big imports.
+ * Submits every URL in the built sitemaps: pages, locations and the indexable listings (sitemap-opportunities-N.xml,
+ * about 1k since only listings with their own data are indexable; see docs/seo/listing-indexing-plan.md). --all is kept
+ * as a no-op alias for old instructions.
  * --dry prints the count without submitting.
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -27,7 +28,6 @@ export function locsFromSitemap(xml: string): string[] {
 async function main() {
   const argv = process.argv.slice(2);
   const dry = argv.includes("--dry");
-  const all = argv.includes("--all");
   if (!dry && process.env.VERCEL_ENV !== "production" && !argv.includes("--force")) {
     console.log("[indexnow] skipped (not a Vercel production build)");
     return;
@@ -35,7 +35,7 @@ async function main() {
 
   const dist = resolve(dirname(fileURLToPath(import.meta.url)), "..", "dist");
   const files = ["sitemap-pages.xml", "sitemap-locations.xml"];
-  if (all && existsSync(dist)) files.push(...readdirSync(dist).filter((f) => /^sitemap-opportunities-\d+\.xml$/.test(f)));
+  if (existsSync(dist)) files.push(...readdirSync(dist).filter((f) => /^sitemap-opportunities-\d+\.xml$/.test(f)));
 
   const host = new URL(SITE_URL).host;
   const urls = [
