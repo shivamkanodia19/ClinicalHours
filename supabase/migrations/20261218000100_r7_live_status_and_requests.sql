@@ -1,5 +1,5 @@
 -- Round 7 (docs/research/2026-12-persona-usability-round7.md, top fixes 1 and 2).
--- NOT APPLIED. Idempotent, no destructive change, one transaction-safe file (no BEGIN/COMMIT: run it inside your own).
+-- APPLIED 2026-12-02 (tested as authenticated in a rolled-back transaction first). Idempotent, no destructive change, one transaction-safe file (no BEGIN/COMMIT: run it inside your own).
 --
 -- A. A live "Ask us to check" result is now what EVERY reader returns, immediately and durably.
 --    Root cause of "result, then 'Not confirmed yet' after reload": check_listing_save() writes the page (crawl.pages and

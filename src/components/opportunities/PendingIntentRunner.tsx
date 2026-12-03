@@ -60,6 +60,7 @@ export function PendingIntentRunner() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const running = useRef(false);
+  const returnAttempts = useRef(0);
 
   useEffect(() => {
     if (!isReady || !user || isGuest || running.current) return;
@@ -67,8 +68,14 @@ export function PendingIntentRunner() {
     if (!pending) return;
     const base = pending.returnTo?.split(/[?#]/)[0];
     if (base && pathname !== base) {
-      if (shouldReturnToListing(pathname, pending.returnTo)) navigate(pending.returnTo!, { replace: true });
-      else if (!returnStillPossible(pathname)) clearPendingIntent();
+      // Wherever sign-in left them (not only /dashboard), go back to the listing first; finish once the page is there.
+      if (shouldReturnToListing(pathname, pending.returnTo)) {
+        if (returnAttempts.current >= 3) clearPendingIntent();
+        else {
+          returnAttempts.current += 1;
+          navigate(pending.returnTo!, { replace: true });
+        }
+      } else if (!returnStillPossible(pathname)) clearPendingIntent();
       return;
     }
     running.current = true;
