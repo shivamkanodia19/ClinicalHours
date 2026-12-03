@@ -765,6 +765,7 @@ const Opportunities = () => {
                 hoveredId={hoveredId}
                 onSelect={handleMapSelect}
                 center={nearKind === "home" ? null : sortFrom}
+                homeCenter={homeLoc}
                 onUnavailable={() => {
                   setMapDown(true);
                   trackFeature("map", "unavailable_shown", { source: "list" });
