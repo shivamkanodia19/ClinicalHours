@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
 const Privacy = () => {
   return (
@@ -16,13 +17,13 @@ const Privacy = () => {
         <meta property="og:type" content="website" />
       </Helmet>
       <PageShell>
-        <PageHeader title="Privacy policy" description="Last updated December 26, 2025" />
+        <PageHeader title="Privacy policy" description="Last updated December 3, 2026" />
 
         <div className="prose-ledger text-body [&_h2]:mb-3 [&_h2]:mt-12 [&_h2]:font-display [&_h2]:text-h2 [&_h3]:mb-2 [&_h3]:mt-8 [&_h3]:text-h4 [&_h3]:font-semibold [&_li]:my-1 [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5 [&_section:first-child_h2]:mt-0">
             <section>
               <h2>1. Introduction</h2>
               <p>
-                <span>Clinical</span><span className="font-semibold">Hours</span> ("<span>Clinical</span><span className="font-semibold">Hours</span>," "we," "our," or "us") values your privacy and is committed to protecting your personal data. This Privacy Policy explains how we collect, use, store, and safeguard your information when you access our website at clinicalhours.com, use our mobile or web applications, or otherwise interact with our services (collectively, the "Platform").
+                <span>Clinical</span><span className="font-semibold">Hours</span> ("<span>Clinical</span><span className="font-semibold">Hours</span>," "we," "our," or "us") values your privacy and is committed to protecting your personal data. This Privacy Policy explains how we collect, use, store, and safeguard your information when you access our website at clinicalhours.org, use our mobile or web applications, or otherwise interact with our services (collectively, the "Platform").
               </p>
               <p>
                 By accessing or using the Platform, you agree to this Privacy Policy. If you do not agree, please discontinue use of the Platform.
@@ -50,7 +51,13 @@ const Privacy = () => {
                 <li>Saved and viewed opportunities</li>
                 <li>Submitted reviews, ratings, questions, and answers</li>
                 <li>Votes and other in-app actions</li>
+                <li>Hours you log, shifts you schedule, journal entries, and applications you track</li>
+                <li>Requests to re-check a listing's volunteer status, and the places you ask us to alert you about</li>
+                <li>Your answer if you tell us how you heard about ClinicalHours</li>
               </ul>
+              <p>
+                If you use the hours tracker without an account, your entries stay in your browser on that device until you sign up, when they are copied to your account.
+              </p>
 
               <h3>2.3 Location Data</h3>
               <p>
@@ -155,7 +162,7 @@ const Privacy = () => {
                 <li>Opt out of promotional communications</li>
               </ul>
               <p>
-                You can manage most preferences directly through your account settings or by contacting us at support@clinicalhours.org.
+                You can manage most preferences directly through your account settings or by contacting us at {SUPPORT_EMAIL}.
               </p>
             </section>
 
@@ -187,8 +194,8 @@ const Privacy = () => {
               </p>
               <p>
                 <strong>Email:</strong>{" "}
-                <a href="mailto:support@clinicalhours.org">
-                  support@clinicalhours.org
+                <a href={`mailto:${SUPPORT_EMAIL}`}>
+                  {SUPPORT_EMAIL}
                 </a>
               </p>
             </section>

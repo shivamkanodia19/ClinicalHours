@@ -201,7 +201,7 @@ export function SearchDemo({ className }: { className?: string }) {
       </div>
       <figcaption className="flex flex-wrap items-center border-t border-border px-4 py-2.5 md:px-5 justify-between gap-x-4 gap-y-1 text-meta text-muted-foreground">
         <span>
-          Example results. Each status is read from the program's own site
+          Example results. A status is shown only where we've read the program's own site
           <span className="max-sm:hidden">, with the date we checked</span>.
         </span>
         {!reduce && (

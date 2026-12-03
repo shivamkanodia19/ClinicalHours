@@ -154,7 +154,7 @@ const Dashboard = () => {
       {/* Upsell stays below everything, as one quiet line. */}
       {!data.loading && signedIn && !isPremium && settled && (
         <p className="mt-10 text-meta text-muted-foreground">
-          {usesAmcas(path) ? "Premium adds an AMCAS experience writer and school list tools." : "Premium adds an experience writer and school list tools."} Searching and logging hours stay free.{" "}
+          {usesAmcas(path) ? "Premium adds three writing tools, including an AMCAS experience writer." : "Premium adds three writing tools, including an experience writer."} Searching and logging hours stay free.{" "}
           <Link to="/premium" className="link">
             See what's included
           </Link>
