@@ -78,6 +78,8 @@ const Projects = lazyRetry(() => import("./pages/Projects"));
 const Contact = lazyRetry(() => import("./pages/Contact"));
 const Auth = lazyRetry(() => import("./pages/Auth"));
 const Settings = lazyRetry(() => import("./pages/Settings"));
+// Dev only: sample-data previews. The condition is replaced by `false` in a production build, so the chunk is not emitted.
+const SavedChangesPreview = import.meta.env.DEV ? lazyRetry(() => import("./pages/dev/SavedChangesPreview")) : null;
 const Dashboard = lazyRetry(() => import("./pages/Dashboard"));
 const MapView = lazyRetry(() => import("./pages/MapView"));
 const Terms = lazyRetry(() => import("./pages/Terms"));
@@ -207,6 +209,7 @@ function AppContent() {
               <Route path="/contact" element={<Contact />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/auth/google/callback" element={<GoogleAuthCallback />} />
+              {SavedChangesPreview && <Route path="/dev/saved-changes-preview" element={<SavedChangesPreview />} />}
               <Route path="/settings" element={<Settings />} />
               <Route path="/profile" element={<Settings />} />
               <Route path="/dashboard" element={<StudentOnlyRoute><Dashboard /></StudentOnlyRoute>} />
