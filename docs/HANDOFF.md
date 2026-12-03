@@ -109,11 +109,12 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 
 ## 8. In flight
 
-Checked 2026-12-03 (evening, US Central). Nothing from the December session is in flight.
+Checked 2026-12-03 (late, US Central). Nothing is in flight.
 
 - **Production is current.** Everything through #111 is deployed. Second audit built and merged: A #105, E #106, B #107, D #108, C #109, M20/M23 UI #110, L5 #111. Migrations `20261220000100` to `20261220000600` (except `0200`) applied.
 - **Live check done 2026-12-03** with `ch-persona-36`: day-one dashboard, Settings password form, Houston, Texas search, Texas filter, no gates when signed in, map, weekly-shift suggestions, two-tab conflict dialog. #110 checked live (Taking applications filter, chips, open first). Not done: return to the listing after sign-up (needs a password on production).
 - **Crawler schedule** fired on its own on 2026-12-03 and succeeded. `cron_health()` feeds the daily heartbeat.
+- **Analytics, onboarding and data pass** merged: connector citations, tracked links and usage log #114; crawler volunteer email and apply platforms #115; 6-step tour and "how did you find us" #116; Explore persona fixes #117; tour copy #118; usage log client #119. Checked live. Migrations `20261221000100` and `0200` applied; `track` and `check-listing` redeployed. Details in `docs/NEXT-AGENT.md`.
 - **#44** (draft, HOLD): owner decides.
 - **AEO**: first pass in `docs/seo/aeo-diagnosis-2026-12-02.md`; the first weekly prompt run has not been done.
 - Deferred audit items and owner decisions are listed in `docs/NEXT-AGENT.md`.
@@ -169,6 +170,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-03 (late): analytics, onboarding and data pass merged (#114 to #119) and checked live; connector usage log and volunteer email migrations applied.
 - Updated 2026-12-03: second audit batches A to E, M20/M23 UI and L5 merged (#105 to #111); five migrations applied; production redeployed; signed-in checks done live; crawl schedule confirmed.
 - Updated 2026-12-02: round 7 (#90) and reliability audit (#92) plus eight fix batches (#93 to #100) merged; three migrations applied; signed-out gates verified live; AEO first pass and prompt set added; production waits on the Vercel daily limit.
 - Updated 2026-12-02: rebased on #88; recorded the round 7 overlay view, the unapplied `seo_requirement_slugs` migration and the in-flight list.
