@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { hoursRowsToCsv } from "@/lib/hoursCsv";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 
@@ -15,10 +16,14 @@ export function HoursCsvDownload() {
   const download = async () => {
     if (!user || busy) return;
     setBusy(true);
-    const { data, error } = await supabase
-      .from("experience_entries")
-      .select("entry_date, hours, activity_type, supervisor_name, moment, custom_organization_name, care_level, opportunities:opportunity_id (name)")
-      .eq("user_id", user.id);
+    const { data, error } = await fetchAllRows(() =>
+      supabase
+        .from("experience_entries")
+        .select("entry_date, hours, activity_type, supervisor_name, moment, custom_organization_name, care_level, opportunities:opportunity_id (name)")
+        .eq("user_id", user.id)
+        .order("entry_date", { ascending: false })
+        .order("id"),
+    );
     setBusy(false);
     if (error) {
       toast.error("Couldn't prepare your hours. Try again.");

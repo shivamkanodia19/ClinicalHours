@@ -19,6 +19,7 @@ import { groupHoursByPlace, lastShift, planPlaceMerge, type PlaceTotal } from "@
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useToast } from "@/hooks/use-toast";
 import { toast as sonnerToast } from "sonner";
 import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
@@ -277,11 +278,14 @@ const HourTracker = () => {
 
   const loadLogs = useCallback(async () => {
     if (signedIn && user) {
-      const { data, error } = await supabase
-        .from("experience_entries")
-        .select("id, opportunity_id, entry_date, hours, moment, custom_organization_name, activity_type, supervisor_name, opportunities:opportunity_id (name)")
-        .eq("user_id", user.id)
-        .order("entry_date", { ascending: false });
+      const { data, error } = await fetchAllRows(() =>
+        supabase
+          .from("experience_entries")
+          .select("id, opportunity_id, entry_date, hours, moment, custom_organization_name, activity_type, supervisor_name, opportunities:opportunity_id (name)")
+          .eq("user_id", user.id)
+          .order("entry_date", { ascending: false })
+          .order("id"),
+      );
 
       if (error) {
         // Keep whatever was already on screen; with nothing loaded yet, show the error state (never the empty state).
@@ -456,7 +460,17 @@ const HourTracker = () => {
       };
       if (isEdit && editing) {
         // Guard on the row's updated_at from when the edit began: another tab saving meanwhile must not be overwritten silently.
-        const stamp = editGuard.current.stamp;
+        let stamp = editGuard.current.stamp;
+        if (!stamp) {
+          // The read when the edit began failed (or has not finished). Read again now rather than save with no guard.
+          const { data: current, error: stampError } = await supabase.from("experience_entries").select("updated_at").eq("id", editing.rawId).eq("user_id", user.id).maybeSingle();
+          if (stampError) {
+            toast({ title: "Couldn't save changes", description: "Try again in a moment.", variant: "destructive" });
+            return false;
+          }
+          stamp = current?.updated_at ?? null;
+          if (stamp) editGuard.current = beginEdit(stamp);
+        }
         let query = supabase.from("experience_entries").update(payload).eq("id", editing.rawId).eq("user_id", user.id);
         if (stamp) query = query.eq("updated_at", stamp);
         const { data: updated, error } = await query.select("id");

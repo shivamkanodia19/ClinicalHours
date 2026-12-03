@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast as sonnerToast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { trackFeature } from "@/lib/tracking";
@@ -41,10 +42,13 @@ export function useTrackerRows() {
       const [savedRes, customRes, hoursRes] = await Promise.all([
         supabase.from("saved_opportunities").select(SAVED_SELECT).eq("user_id", uid).order("created_at", { ascending: false }),
         supabase.from("tracker_items").select("*").eq("user_id", uid).order("created_at", { ascending: false }),
-        supabase.from("experience_entries").select("opportunity_id, hours, custom_organization_name, opportunities:opportunity_id (name)").eq("user_id", uid),
+        fetchAllRows(() =>
+          supabase.from("experience_entries").select("opportunity_id, hours, custom_organization_name, opportunities:opportunity_id (name)").eq("user_id", uid).order("id"),
+        ),
       ]);
       if (savedRes.error) throw savedRes.error;
       if (customRes.error) throw customRes.error;
+      if (hoursRes.error) throw hoursRes.error;
       return { saved: (savedRes.data ?? []) as unknown as SavedInput[], custom: (customRes.data ?? []) as CustomInput[], entries: (hoursRes.data ?? []) as HoursEntryLike[] };
     },
   });
