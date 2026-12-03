@@ -10,6 +10,7 @@ Summary:
 ## Entry points (current)
 
 - `HANDOFF.md` (2026-12-02): state, architecture, owner to-do, how to start an agent session.
+- `NEXT-AGENT.md` (2026-12-03): close-out steps for the December 2026 build session; historical once those steps are done.
 - `../CLAUDE.md`: standing rules for agents in this repo.
 
 ## briefs/ (current, 2026-12-02)
@@ -41,6 +42,10 @@ Summary:
 - `security/2026-12-security-review.md` (2026-12-02, current): findings and remediation table.
 - `audit-auth-2026-03-06.md` (historical): older auth audit.
 
+## seo/
+
+- `seo/2026-12-seo-strategy.md` (2026-12-02, current): Google SEO strategy and on-page changes (#87). Owned with the outside SEO person.
+
 ## mcp/ and aeo
 
 - `mcp/spec-2026-07-28-review.md` (2026-12-02, current): MCP spec review.
@@ -48,7 +53,7 @@ Summary:
 
 ## research/ (all historical: usability tests with AI personas)
 
-- `research/2026-12-persona-usability.md` (round 1) and `...-round2.md` to `...-round6.md` (2026-12-01 to 12-02). Round 7 arrives with the `fix/r7` PR. It recommends stopping open-ended persona rounds.
+- `research/2026-12-persona-usability.md` (round 1) and `...-round2.md` to `...-round6.md` (2026-12-01 to 12-02). Round 7 (`...-round7.md`) arrives with PR #90. It recommends stopping open-ended persona rounds.
 
 ## Older and background (historical)
 
