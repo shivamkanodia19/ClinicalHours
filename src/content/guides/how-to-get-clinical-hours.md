@@ -5,7 +5,7 @@ slug: how-to-get-clinical-hours
 updated: 2026-11-29
 category: "Getting started"
 summary: "Start with a role that puts you near patients within a few weeks: hospital or free-clinic volunteering, hospice volunteering, or a no-certification job like medical scribe. If you have a semester to train, EMT, CNA and medical assistant roles give the most hands-on patient care. Pick one you can keep doing every week for months, and log your hours from day one."
-related: [how-many-clinical-hours-for-medical-school, what-counts-as-clinical-experience, scribe-vs-emt-vs-cna-vs-medical-assistant]
+related: [how-many-clinical-hours-for-medical-school, what-counts-as-clinical-experience, scribe-vs-emt-vs-cna-vs-medical-assistant, hospital-volunteer-requirements]
 faqs:
   - q: "What is the fastest way to get clinical hours?"
     a: "Hospital volunteering, free-clinic volunteering and medical scribe jobs are usually the fastest. Most need only an application, an orientation, a background check and health screening, so you can often start within 4 to 12 weeks. Certification roles like EMT and CNA take a course first."

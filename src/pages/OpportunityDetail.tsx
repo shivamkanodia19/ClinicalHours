@@ -47,6 +47,10 @@ import { announceFirstAction } from "@/components/onboarding/sheetSignal";
 import { trackListing, useQuestionCount } from "@/lib/stickiness/data";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
+import { loadOpenPlaces } from "@/lib/seo/openPlaces";
+import { listingAbout, openNearby, typeGuide, type OpenPlace } from "@/lib/seo/listingCopy";
+import { slugify } from "@/lib/seo/location";
+import { OpenNearbyBlock } from "@/components/seo/SeoParts";
 import { cn } from "@/lib/utils";
 
 const ReviewsList = lazy(() => import("@/components/ReviewsList"));
@@ -216,6 +220,15 @@ const OpportunityDetail = () => {
   const [loadError, setLoadError] = useState(false);
   const [nearby, setNearby] = useState<NearbyOpportunity[] | null>(null);
   const [reviewRefresh, setReviewRefresh] = useState(0);
+  // Confirmed-status places from the build (same file the prerender used). null until it loads or when it is missing.
+  const [openPlaces, setOpenPlaces] = useState<OpenPlace[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadOpenPlaces().then((v) => live && setOpenPlaces(v));
+    return () => {
+      live = false;
+    };
+  }, []);
   // undefined = still loading (keep the prerendered head), null = unknown (index), Set = apply the thin-listing rule.
   const [confirmed, setConfirmed] = useState<Set<string> | null | undefined>(undefined);
   useEffect(() => {
@@ -487,6 +500,20 @@ const OpportunityDetail = () => {
   }
 
   const stateName = place.state ? STATE_NAME_BY_ABBR[place.state] : null;
+  const selfStatus = openPlaces?.find((p) => p.slug === opportunity.slug)?.status ?? null;
+  const aboutParas = listingAbout({
+    name: opportunity.name,
+    type: opportunity.type,
+    placeLabel,
+    address: opportunity.address,
+    hasWebsite: Boolean(websiteUrl),
+    hasPhone: Boolean(opportunity.phone),
+    status: selfStatus,
+  });
+  const guide = typeGuide(opportunity.type);
+  const openHere = openPlaces
+    ? openNearby(openPlaces, { slug: opportunity.slug, citySlug: place.city ? slugify(place.city) : null, stateAbbr: place.state })
+    : null;
   const methodLabel = opportunity.application_method ? METHOD_LABEL[opportunity.application_method] : undefined;
   const acceptanceLabel = opportunity.acceptance_likelihood ? ACCEPTANCE_LABEL[opportunity.acceptance_likelihood] : undefined;
   const correctionLink = (
@@ -688,11 +715,11 @@ const OpportunityDetail = () => {
               {opportunity.description ? (
                 <p className="max-w-prose whitespace-pre-line text-body text-foreground">{opportunity.description}</p>
               ) : (
-                <p className="max-w-prose text-body text-foreground">
-                  {opportunity.name} is a {typeLabel(opportunity.type).toLowerCase()} in {placeLabel}. A lot of sites like
-                  this run volunteer, patient-support or shadowing programs for pre-health students. Check their website or
-                  call the volunteer office to see what's open right now.
-                </p>
+                <div className="max-w-prose space-y-3 text-body text-foreground">
+                  {aboutParas.slice(0, openPlaces ? 2 : 1).map((t) => (
+                    <p key={t}>{t}</p>
+                  ))}
+                </div>
               )}
             </DetailSection>
 
@@ -700,6 +727,16 @@ const OpportunityDetail = () => {
               <SummaryList items={facts} />
               <p className="mt-3 text-meta text-muted-foreground">Something here out of date? {correctionLink}</p>
             </DetailSection>
+
+            <DetailSection id="how-it-works" title={guide.heading}>
+              <div className="max-w-prose space-y-3 text-body text-foreground">
+                {guide.paragraphs.map((t) => (
+                  <p key={t}>{t}</p>
+                ))}
+              </div>
+            </DetailSection>
+
+            {openHere && <OpenNearbyBlock open={openHere} />}
 
             <DetailSection id="requirements" title="Requirements">
               {opportunity.requirements.length > 0 ? (
