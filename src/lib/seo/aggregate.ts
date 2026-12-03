@@ -5,6 +5,7 @@
  */
 import { resolvePlaces, type LocatableRow } from "./location";
 import { US_STATES, type UsState } from "./usStates";
+import type { ItemStatus } from "./hubStatus";
 
 export interface LiteOpportunity extends LocatableRow {
   id: string;
@@ -22,6 +23,8 @@ export interface HubItem {
   city: string | null;
   citySlug: string | null;
   hasWebsite: boolean;
+  /** Confirmed application status, attached at build time. Absent = not confirmed yet. */
+  status?: ItemStatus;
 }
 
 export interface CityCount {

@@ -15,7 +15,8 @@ import {
   SummaryList,
 } from "@/components/layout";
 import { Button } from "@/components/ui/button";
-import { Crumbs, FaqList, ListingRow, Stat, StateLinkGrid } from "@/components/seo/SeoParts";
+import { Crumbs, FaqList, ListingRow, Stat, StateLinkGrid, StatusAnswerBlock } from "@/components/seo/SeoParts";
+import { hubStatusSummary } from "@/lib/seo/hubStatus";
 import { loadDatasetSummary, loadStateDetail } from "@/lib/seo/hubData";
 import { trackFilterChanged } from "@/lib/tracking";
 import { STATE_BY_SLUG, cityHubPath } from "@/lib/seo/usStates";
@@ -170,7 +171,8 @@ function StatePage({ slug }: { slug: string }) {
     () => (data ? data.items.filter((i) => !typeFilter || i.type === typeFilter) : []),
     [data, typeFilter],
   );
-  const faqs = useMemo(() => (data ? stateFaqs(data) : []), [data]);
+  const statusSummary = useMemo(() => (data ? hubStatusSummary(data.name, data.items, data.generatedAt) : null), [data]);
+  const faqs = useMemo(() => (data ? [...(statusSummary?.faqs ?? []), ...stateFaqs(data)] : []), [data, statusSummary]);
   const bigCities = useMemo(() => (data ? data.cities.filter((c) => c.count >= CITY_MIN_LISTINGS) : []), [data]);
 
   if (!st) {
@@ -190,9 +192,9 @@ function StatePage({ slug }: { slug: string }) {
     );
   }
 
-  const title = stateTitle(st.name);
+  const title = stateTitle(st.name, data?.count);
   const description = data
-    ? stateDescription(data)
+    ? stateDescription(data, data.items)
     : `Hospitals, clinics, hospices and EMT programs in ${st.name} where pre-med, pre-PA and pre-nursing students can find clinical volunteering, shadowing and clinical hours.`;
   const searchHref = `/opportunities?state=${st.abbr}`;
   const jsonLd = data
@@ -213,7 +215,7 @@ function StatePage({ slug }: { slug: string }) {
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
         title={`Clinical opportunities in ${st.name}`}
-        description={data ? stateIntro(data) : undefined}
+        description={data ? stateIntro(data, data.items) : undefined}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild>
@@ -261,6 +263,12 @@ function StatePage({ slug }: { slug: string }) {
             <Stat label="Clinics" value={fmt(data.byType.clinic ?? 0)} />
             <Stat label="Cities" value={fmt(data.cities.length)} />
           </StatRow>
+
+          {statusSummary && (
+            <div className="mt-12">
+              <StatusAnswerBlock place={st.name} summary={statusSummary} />
+            </div>
+          )}
 
           <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <section aria-labelledby="sites" className="min-w-0">
