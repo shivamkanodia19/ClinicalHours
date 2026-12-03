@@ -32,3 +32,10 @@ They ran as background agents in local worktrees under `/Users/shivam/ClinicalHo
 ## Owner to-do (nothing here blocks an agent)
 
 Resend API key and DNS for `updates.clinicalhours.org`, a postal address for email footers, `CRON_SECRET`; a Vercel firewall rate limit on `/mcp`; restrict the Mapbox token to the site's URLs; confirm the super-admin list; tell the SEO person about the sign-up gate and the SEO changes; decide on PR 44, the test accounts, and whether admins may read journal text.
+
+## Update 2026-12-03 (later)
+
+- Round 7 merged as #90, with a follow-up in #101. A second session is fixing the first reliability audit in #93 to #100.
+- A second audit pass is in `docs/research/2026-12-reliability-audit-second-pass.md`. Its Batch A (accounts, including account deletion that cannot succeed today) and Batch E (public copy, llms.txt counts, Privacy and Terms) are being built on `fix/rel-a-accounts` and `fix/rel-e-public-copy`. Its Batches B, C and D are not started: see the status note at the top of that file.
+- Vercel's free plan allows 100 deployments a day and two projects build every push. When the limit is hit, merges do not deploy until it resets. Redeploy main after the reset and then redeploy the `check-listing` edge function.
+- Two sessions edited the same worktree by accident on 2026-12-03. Use one branch and one worktree per agent, and never run git in `/Users/shivam/ClinicalHours` itself.
