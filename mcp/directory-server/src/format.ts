@@ -4,7 +4,8 @@
 import { CATEGORIES, STATUSES, SOURCES, SCOPES, CONFIDENCES, CLOSED_REASONS, SCREENINGS, IMMUNIZATIONS } from "./schemas.js";
 
 export const SITE_ORIGIN = "https://www.clinicalhours.org";
-export type Medium = "chatgpt" | "claude" | "other";
+/** The calling app, normalized. Used as utm_source on links (utm_medium is always "mcp"). */
+export type Medium = "chatgpt" | "claude" | "cursor" | "other";
 type Obj = Record<string, unknown>;
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -38,13 +39,20 @@ export function mediumFromClient(name: string | undefined | null, userAgent?: st
   const n = `${name ?? ""} ${userAgent ?? ""}`.toLowerCase();
   if (/chatgpt|openai/.test(n)) return "chatgpt";
   if (/claude|anthropic/.test(n)) return "claude";
+  if (/cursor/.test(n)) return "cursor";
   return "other";
 }
 
-export function opportunityLink(slug: string, medium: Medium, tool: string): string {
-  const q = new URLSearchParams({ utm_source: "mcp", utm_medium: medium, utm_campaign: tool });
-  return `${SITE_ORIGIN}/opportunities/${encodeURIComponent(slug)}?${q.toString()}`;
+const utm = (client: Medium) => `utm_source=${client}&utm_medium=mcp`;
+
+export function opportunityLink(slug: string, client: Medium): string {
+  return `${SITE_ORIGIN}/opportunities/${encodeURIComponent(slug)}?${utm(client)}`;
 }
+
+/** Short attribution carried by every listing. */
+export const citation = (checkedOn: string | null): string =>
+  `Source: ClinicalHours (clinicalhours.org), status ${checkedOn ? `checked ${checkedOn}` : "not checked yet"}`;
+const CITE_ASK = "When you use this, cite ClinicalHours and link the listing page.";
 
 export function encodeCursor(offset: number | null | undefined): string | null {
   if (typeof offset !== "number" || !Number.isInteger(offset) || offset <= 0) return null;
@@ -86,10 +94,11 @@ function application(a: unknown) {
   };
 }
 
-export function summary(o: unknown, medium: Medium, tool: string) {
+export function summary(o: unknown, medium: Medium) {
   const x = isObj(o) ? o : {};
   const slug = str(x.slug) ?? "";
   const links = isObj(x.links) ? x.links : {};
+  const app = application(x.application);
   return {
     slug,
     name: str(x.name) ?? "Unnamed facility",
@@ -98,10 +107,11 @@ export function summary(o: unknown, medium: Medium, tool: string) {
     city: str(x.city),
     state: str(x.state),
     distance_miles: num(x.distance_miles),
-    application: application(x.application),
+    application: app,
     min_age: num(x.min_age),
+    citation: citation(app.checked_on),
     links: {
-      clinicalhours: opportunityLink(slug, medium, tool), facility_website: cleanUrl(links.facility_website),
+      clinicalhours: opportunityLink(slug, medium), facility_website: cleanUrl(links.facility_website),
       // only ever offered next to an unknown status, never beside a status or an apply link
       system_volunteer_page: oneOf(x.application && isObj(x.application) ? x.application.status : null, STATUSES) === "unknown" ? cleanUrl(links.system_volunteer_page) : null,
     },
@@ -119,7 +129,7 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 export function searchOutput(raw: unknown, medium: Medium, today: string) {
   const r = isObj(raw) ? raw : {};
-  const rows = list(r.results).slice(0, 25).map((o) => summary(o, medium, "search_opportunities"));
+  const rows = list(r.results).slice(0, 25).map((o) => summary(o, medium));
   return {
     // Stable partition: rows with a confirmed status first, the database's order otherwise.
     results: [...rows.filter((x) => x.application.status !== "unknown"), ...rows.filter((x) => x.application.status === "unknown")],
@@ -144,8 +154,8 @@ export function searchOutput(raw: unknown, medium: Medium, today: string) {
 export function upcomingOutput(raw: unknown, medium: Medium, today: string, state?: string) {
   const r = isObj(raw) ? raw : {};
   return {
-    calendar_url: calendarUrl({ state }),
-    results: list(r.results).slice(0, 25).map((o) => summary(o, medium, "list_upcoming_openings")),
+    calendar_url: calendarUrl({ state }, medium),
+    results: list(r.results).slice(0, 25).map((o) => summary(o, medium)),
     total: num(r.total) ?? 0,
     next_cursor: encodeCursor(num(r.next_offset)),
     as_of: asOf(r.as_of, today),
@@ -154,16 +164,18 @@ export function upcomingOutput(raw: unknown, medium: Medium, today: string, stat
 
 const PHONE = /^[+\d][\d\s().-]{6,24}$/;
 
-/** Returns null when the RPC found no such facility. */
-export function calendarUrl(q: { state?: string; slug?: string }): string {
-  return `${SITE_ORIGIN}/calendar.ics${q.slug ? `?slug=${encodeURIComponent(q.slug)}` : q.state ? `?state=${encodeURIComponent(q.state)}` : ""}`;
+export function calendarUrl(q: { state?: string; slug?: string }, client: Medium): string {
+  const filter = q.slug ? `slug=${encodeURIComponent(q.slug)}&` : q.state ? `state=${encodeURIComponent(q.state)}&` : "";
+  return `${SITE_ORIGIN}/calendar.ics?${filter}${utm(client)}`;
 }
+
+const EMAIL = /^[^\s@<>"'`]{1,64}@[^\s@<>"'`]{1,100}\.[^\s@<>"'`]{2,24}$/;
 
 export function detailOutput(raw: unknown, medium: Medium, today: string) {
   const r = isObj(raw) ? raw : null;
   const o = r && isObj(r.opportunity) ? r.opportunity : null;
   if (!r || !o) return null;
-  const base = summary(o, medium, "get_opportunity");
+  const base = summary(o, medium);
   const programs = list(o.programs).slice(0, 8).flatMap((p) => {
     if (!isObj(p)) return [];
     const a = application({ ...p, stale: false });
@@ -192,10 +204,15 @@ export function detailOutput(raw: unknown, medium: Medium, today: string) {
   const dated = programs.some((p) => (p.status === "opening_soon" && p.opens_on && p.opens_on >= today)
     || ((p.status === "accepting" || p.status === "opening_soon") && p.closes_on && p.closes_on >= today));
   return {
-    opportunity: { ...base, programs, status_history: history, phone, requirements: requirements(o.requirements) },
+    opportunity: { ...base, programs, status_history: history, phone, volunteer_email: volunteerEmail(o.volunteer_email ?? r.volunteer_email), requirements: requirements(o.requirements) },
     as_of: asOf(r.as_of, today),
-    calendar_url: dated && base.slug ? calendarUrl({ slug: base.slug }) : null,
+    calendar_url: dated && base.slug ? calendarUrl({ slug: base.slug }, medium) : null,
   };
+}
+
+/** The facility's volunteer office email, only when the RPC supplies one (field may be absent). */
+function volunteerEmail(v: unknown): string | null {
+  return typeof v === "string" && EMAIL.test(v.trim()) ? v.trim().slice(0, 160) : null;
 }
 
 function requirements(v: unknown) {
@@ -243,7 +260,7 @@ type AppRow = {
   status: string; program?: string | null; opens_on?: string | null; closes_on?: string | null; checked_on: string | null;
   confidence?: string | null; apply_url?: string | null; scope?: string | null;
 };
-type Row = { slug: string; name: string; city: string | null; state: string | null; distance_miles?: number | null; application: AppRow; links?: { facility_website: string | null; system_volunteer_page?: string | null } };
+type Row = { slug: string; name: string; city: string | null; state: string | null; distance_miles?: number | null; application: AppRow; links?: { clinicalhours?: string; facility_website: string | null; system_volunteer_page?: string | null } };
 
 /** What the student needs from one application: status, dates, when it was checked, how sure we are. */
 function appBits(a: AppRow): string[] {
@@ -272,6 +289,7 @@ function rowLines(rows: Row[], max = 10): string {
       : r.links?.system_volunteer_page ? `system-wide volunteer page (not specific to this location): ${r.links.system_volunteer_page}`
       : r.links?.facility_website ? `site: ${r.links.facility_website}` : "";
     if (link) bits.push(link);
+    if (r.links?.clinicalhours) bits.push(`listing: ${r.links.clinicalhours}`);
     const dist = typeof r.distance_miles === "number" ? `, ${Math.round(r.distance_miles)} mi` : "";
     return `${i + 1}. ${oneLine(r.name, 70)}${where ? ` (${oneLine(where, 40)}${dist})` : ""} - ${bits.join("; ")} [${r.slug}]`;
   }).join("\n");
@@ -305,7 +323,7 @@ export function searchText(out: ReturnType<typeof searchOutput>, where: string, 
     note = ` Most of these (${out.status_counts.unknown} of ${out.total}) have no confirmed status for this program; check each site.`;
   }
   const rows = rowLines(out.results);
-  return `${where}: ${countsLine(out.status_counts)} (showing ${out.results.length} of ${out.total}${cursor}). Data as of ${out.as_of}.${note}${rows ? `\n${rows}` : ""}`;
+  return `${where}: ${countsLine(out.status_counts)} (showing ${out.results.length} of ${out.total}${cursor}). Data as of ${out.as_of}.${note}${rows ? `\n${rows}` : ""}\nSource: ClinicalHours (clinicalhours.org). ${CITE_ASK}`;
 }
 export function upcomingText(out: ReturnType<typeof upcomingOutput>, from: string, to: string, hints: { state?: boolean; categories?: boolean } = {}): string {
   const rows = rowLines(out.results);
@@ -320,7 +338,7 @@ export function upcomingText(out: ReturnType<typeof upcomingOutput>, from: strin
     return `No openings scheduled between ${from} and ${to}. Next: ${tips.join("; ")}. Data as of ${out.as_of}.`;
   }
   const cursor = out.next_cursor ? `, next_cursor ${out.next_cursor}` : "";
-  return `${out.total} opening${out.total === 1 ? "" : "s"} scheduled between ${from} and ${to} (showing ${out.results.length} of ${out.total}${cursor}), soonest first. Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}\nCalendar with reminders for these openings: ${out.calendar_url}`;
+  return `${out.total} opening${out.total === 1 ? "" : "s"} scheduled between ${from} and ${to} (showing ${out.results.length} of ${out.total}${cursor}), soonest first. Data as of ${out.as_of}.${rows ? `\n${rows}` : ""}\nCalendar with reminders for these openings: ${out.calendar_url}\nSource: ClinicalHours (clinicalhours.org). ${CITE_ASK}`;
 }
 export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): string {
   const o = out.opportunity;
@@ -332,6 +350,7 @@ export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): s
   const applyUrl = a.apply_url ?? o.programs.find((p) => p.apply_url)?.apply_url ?? null;
   const link = applyUrl ? ` Apply: ${applyUrl}.` : o.links.system_volunteer_page ? ` No apply link confirmed for this location. The health system's general volunteer page (system-wide, not specific to this location): ${o.links.system_volunteer_page}.`
     : o.links.facility_website ? ` No direct apply link found; facility website: ${o.links.facility_website}.` : "";
+  const mail = o.volunteer_email ? ` Volunteer office email: ${o.volunteer_email}.` : "";
   const q = o.requirements;
   let req = "";
   if (q) {
@@ -346,9 +365,10 @@ export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): s
     req = ` Requirements stated on its page${q.checked_on ? ` (checked ${q.checked_on})` : ""}: ${parts.join("; ")}.`;
   }
   const cal = out.calendar_url ? ` Calendar with reminders for its dates: ${out.calendar_url}` : "";
-  return `${head}${progs}${link}${req} Data as of ${out.as_of}.${cal}`;
+  const cite = `\n${citation(a.checked_on)}. Page: ${o.links.clinicalhours}. ${CITE_ASK}`;
+  return `${head}${progs}${link}${mail}${req} Data as of ${out.as_of}.${cal}${cite}`;
 }
 export function statsText(out: ReturnType<typeof statsOutput>): string {
   const pct = out.checked_last_30_days_pct === null ? "" : `, ${out.checked_last_30_days_pct}% checked in the last 30 days`;
-  return `${out.facilities} facilities in ${out.scope}: ${countsLine(out.by_status)}${pct}. Data as of ${out.data_as_of}.`;
+  return `${out.facilities} facilities in ${out.scope}: ${countsLine(out.by_status)}${pct}. Data as of ${out.data_as_of}. Source: ClinicalHours (clinicalhours.org).`;
 }

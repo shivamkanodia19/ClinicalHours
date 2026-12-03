@@ -46,7 +46,8 @@ describe("directory MCP server", () => {
     expect(o.application.evidence).toBeNull();
     expect(o.application.opens_on).toBeNull();
     expect(o.links.facility_website).toBeNull();
-    expect(o.links.clinicalhours).toContain("utm_source=mcp");
+    expect(o.links.clinicalhours).toBe("https://www.clinicalhours.org/opportunities/demo-hospital?utm_source=other&utm_medium=mcp");
+    expect(o.citation).toBe("Source: ClinicalHours (clinicalhours.org), status not checked yet");
     expect(r.body.result.structuredContent.next_cursor).toBe(encodeCursor(1));
   });
 

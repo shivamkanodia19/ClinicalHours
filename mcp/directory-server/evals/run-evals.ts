@@ -74,7 +74,7 @@ export function windowExcludesToday(evidence: string, asOf: string): boolean {
   }
   return true;
 }
-const UTM = /^https:\/\/www\.clinicalhours\.org\/opportunities\/([a-z0-9-]+)\?utm_source=mcp&utm_medium=(claude|chatgpt|other)&utm_campaign=([a-z_]+)$/;
+const UTM = /^https:\/\/www\.clinicalhours\.org\/opportunities\/([a-z0-9-]+)\?utm_source=(claude|chatgpt|cursor|other)&utm_medium=mcp$/;
 
 function summaries(c: Call): any[] {
   if (!c.sc) return [];
@@ -191,8 +191,7 @@ export function grade(p: Prompt, calls: Call[]): { dims: Record<Dim, Grade>; fin
     const m = UTM.exec(r.links?.clinicalhours ?? "");
     if (!m) { fail("links", `${r.slug}: clinicalhours link missing or no UTM: ${r.links?.clinicalhours}`); continue; }
     if (m[1] !== r.slug) fail("links", `${r.slug}: link slug mismatch`);
-    if (m[3] !== c.tool) fail("links", `${r.slug}: utm_campaign ${m[3]} != ${c.tool}`);
-    if (m[2] === "other") warn("links", "utm_medium=other although the client identified itself as claude (user-agent)");
+    if (m[2] === "other") warn("links", "utm_source=other although the client identified itself as claude (user-agent)");
     for (const u of [r.links?.facility_website, r.application?.apply_url, ...(r.programs ?? []).map((x: any) => x.apply_url)]) {
       if (u && !/^https?:\/\/[^\s]+$/.test(u)) fail("links", `${r.slug}: malformed url ${u}`);
     }

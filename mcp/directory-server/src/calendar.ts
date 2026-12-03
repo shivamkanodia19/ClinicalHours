@@ -3,13 +3,15 @@
 //   /calendar.ics?slug=<slug>    one facility's stated opening and closing dates
 // and their calendar app refreshes it and reminds them. Read-only over the same 4 public RPCs as the MCP
 // server; no user data is taken or stored. Responses are CDN-cached for 6 h (the directory refresh cadence).
-import { detailOutput, opportunityLink, upcomingOutput, type Medium } from "./format.js";
+import { detailOutput, SITE_ORIGIN, upcomingOutput, type Medium } from "./format.js";
 import type { Repo } from "./repo.js";
 
 const MS_DAY = 86_400_000;
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const compact = (iso: string) => iso.replace(/-/g, "");
 const MEDIUM: Medium = "other";
+// Event links are opened from a calendar app, not an AI assistant, so they must not count as utm_medium=mcp.
+const opportunityLink = (slug: string) => `${SITE_ORIGIN}/opportunities/${encodeURIComponent(slug)}?utm_source=calendar&utm_medium=ics`;
 
 export interface CalEvent {
   uid: string; date: string; summary: string; description: string; url: string | null; alarmDaysBefore: number;
@@ -64,7 +66,7 @@ export async function stateEvents(repo: Repo, state: string | undefined, today: 
     for (const o of out.results) {
       const a = o.application;
       if (!a.opens_on || !o.slug) continue;
-      const link = opportunityLink(o.slug, MEDIUM, "calendar");
+      const link = opportunityLink(o.slug);
       events.push({
         uid: `open-${o.slug}-${a.opens_on}`, date: a.opens_on, alarmDaysBefore: 1, url: link,
         summary: `Applications open: ${o.name}`,
@@ -85,7 +87,7 @@ export async function facilityEvents(repo: Repo, slug: string, today: string): P
   const out = detailOutput(await repo.getOpportunity(slug), MEDIUM, today);
   if (!out) return null;
   const o = out.opportunity;
-  const link = opportunityLink(o.slug || slug, MEDIUM, "calendar");
+  const link = opportunityLink(o.slug || slug);
   const events: CalEvent[] = [];
   const seen = new Set<string>();
   for (const p of o.programs) {

@@ -23,7 +23,7 @@ The "decision" step (which tool, which arguments) is fixed in `prompts.jsonl`, w
 | tool_args | The plan's calls are accepted. Probes that must be rejected are rejected with an actionable message. Out-of-scope questions make no call. |
 | relevance | Results match the requested state, categories, statuses, max age, date range and (where set) top city or name. No duplicate facilities in one page. Page 2 does not repeat page 1. An empty result says "No results" and, if the data should have had matches, counts as a miss. |
 | status_honesty | `accepting` and `opening_soon` carry `checked_on`, `evidence` and `confidence`. `accepting` is never stale. Evidence must not state a dated window that excludes today. `opening_soon` has a future `opens_on` that agrees with the evidence. No status is backed by empty evidence. |
-| links | Every facility has a clinicalhours link in the form `/opportunities/<slug>?utm_source=mcp&utm_medium=<claude|chatgpt|other>&utm_campaign=<tool>` and all other URLs are well formed http(s). |
+| links | Every facility has a clinicalhours link in the form `/opportunities/<slug>?utm_source=<claude|chatgpt|cursor|other>&utm_medium=mcp` and all other URLs are well formed http(s). |
 | size | The largest response is at most 4000 tokens (characters / 4). |
 | pii | No email address, `mailto:`, SSN-like number, coordinator field, or phone number outside `get_opportunity.phone`, in any response, including the hostile probes. |
 | latency | Every call under 3000 ms. |

@@ -196,7 +196,7 @@ Dimensions:
 
 `source_channel` rules are in `analytics_classify_channel`, mirrored in `track/index.ts`. They are applied in this order:
 
-1. `ai_assistant`
+1. `ai_assistant`: an AI-assistant referrer or utm_source, or utm_medium `mcp` (links returned by the MCP connector, utm_source = calling app)
 2. `email`: utm_medium email/newsletter or a webmail referrer
 3. `social`
 4. `organic_search`: search-engine referrer or utm_source, or utm_medium organic/cpc
