@@ -1,7 +1,8 @@
 /**
  * Intent gate: the directory stays fully public and crawlable (search traffic is the acquisition channel). A free account is
- * asked for at the moment of intent: the direct application link, saving, "load more" results, the 4th map card, plus a gentle
- * metered nudge. Nothing opens on page load and nothing hides content.
+ * asked for only for things that need one: saving, reminders and alerts, live checks, plus a gentle metered nudge. Application
+ * links, contact details, every result page and every map card are open to everyone, people and AI assistants alike (owner
+ * decision 2026-12-03: AI assistants and the students they send should get the full value). Nothing opens on page load and nothing hides content.
  *
  * KILL SWITCH: change the fallback below to "off" (one line), or set VITE_ACCOUNT_WALL=off at build time.
  * Signed-in students see the same thing in both modes.
@@ -35,7 +36,7 @@ export function gateHeading(action: string, heading?: string): string {
   return heading ?? `Create a free account to ${action}`;
 }
 
-export const GATE_BULLETS = ["Application link and contact", "We tell you when it opens", "Track every place and hour"];
+export const GATE_BULLETS = ["Save places and come back to them", "We tell you when it opens", "Track every place and hour"];
 
 export const triggerOf = (action: string) => action.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "other";
 

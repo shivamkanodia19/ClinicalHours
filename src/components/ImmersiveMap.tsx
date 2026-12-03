@@ -33,7 +33,6 @@ import {
 } from "@/lib/tracking";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
 import { INTENT_EVENTS } from "@/components/opportunities/PendingIntentRunner";
-import { gateOn, mapCardAllowed } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import {
   DEFAULT_RADIUS,
@@ -265,17 +264,13 @@ const ImmersiveMap = () => {
   }, [filtered, selectedId, loading]);
   const selectedDistance = selected && near ? haversineMiles(near.lat, near.lng, selected.latitude, selected.longitude) : null;
 
-  // Account gate: three place cards per session are free; the fourth asks for an account (then opens by itself after sign-up).
+  // Every place card opens for everyone (application links and results are public; see accountWall.ts).
   const handleSelect = useCallback(
     (id: string | null, force = false) => {
-      if (id && !force && !user && gateOn() && !mapCardAllowed(id)) {
-        ensure("see more places on the map", { trigger: "map_card", pending: { action: "open_map", opportunityId: id } });
-        return;
-      }
       setSelectedId(id);
       if (id) trackOpportunityViewed(id, { source: "map" });
     },
-    [user, ensure],
+    [],
   );
   useEffect(() => {
     const onOpen = (e: Event) => {
