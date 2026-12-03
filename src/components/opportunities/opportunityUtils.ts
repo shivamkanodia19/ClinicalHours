@@ -1,5 +1,6 @@
 import { US_STATE_ABBREVIATIONS } from "@/lib/data/usStates";
 import { isImportLocation, isImportType } from "@/lib/seo/location";
+import { NOT_CONFIRMED } from "@/lib/stickiness/logic";
 
 /** Opportunity types present in the DB, with display labels. */
 export const OPPORTUNITY_TYPES = [
@@ -184,6 +185,13 @@ export function cleanHours(hours: string | null | undefined): string | null {
   const h = (hours ?? "").trim();
   if (!h || /^-?\d+\.\d{4,}$/.test(h)) return null;
   return h;
+}
+
+/** What a card or map popup shows for the hours field: a bare "Varies" reads as a status, so it becomes the one "no answer" phrase. */
+export function hoursChip(hours: string | null | undefined): string | null {
+  const h = cleanHours(hours);
+  if (!h) return null;
+  return /^varies\.?$/i.test(h) ? NOT_CONFIRMED : h;
 }
 
 export function formatDistance(miles: number | null | undefined): string | null {
