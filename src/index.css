@@ -730,8 +730,8 @@ body.driver-active { --driver-animation-duration: 180ms; }
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .ch-tour-popover .driver-popover-footer button:hover { background: hsl(var(--muted)); }
-.ch-tour-popover .driver-popover-next-btn,
-.ch-tour-popover .driver-popover-done-btn {
+.ch-tour-popover .driver-popover-footer .driver-popover-next-btn,
+.ch-tour-popover .driver-popover-footer .driver-popover-done-btn {
   border-color: hsl(var(--primary));
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
@@ -741,7 +741,7 @@ body.driver-active { --driver-animation-duration: 180ms; }
   border-color: hsl(var(--primary-hover));
   background: hsl(var(--primary-hover));
 }
-.ch-tour-popover .driver-popover-prev-btn { border-color: transparent; color: hsl(var(--muted-foreground)); }
+.ch-tour-popover .driver-popover-footer .driver-popover-prev-btn { border-color: transparent; color: hsl(var(--muted-foreground)); }
 .ch-tour-popover .driver-popover-footer button:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
