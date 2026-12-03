@@ -22,6 +22,7 @@ export function SavedAlertToggle({
   slug,
   trackerStatus,
   honorStopLink = false,
+  compact = false,
   className,
 }: {
   opportunityId: string | null;
@@ -29,6 +30,8 @@ export function SavedAlertToggle({
   trackerStatus?: string;
   /** Listing page: `?alerts=off` (the "Stop alerts for this place" link in the email) turns the bell off. */
   honorStopLink?: boolean;
+  /** Tracker rows: just the bell, next to the status chip (the text is its label and tooltip), so a row has one status line, not three. */
+  compact?: boolean;
   className?: string;
 }) {
   const { data } = useDirectoryStatus(slug);
@@ -49,6 +52,28 @@ export function SavedAlertToggle({
 
   const on = isOn(opportunityId);
   const label = alertLabel(data?.status, on, configured, data?.scope);
+
+  if (compact) {
+    // The status chip already says "taking applications"; only a place that is not open needs the bell.
+    if (!label.bell) return null;
+    const tip = `${label.text}${label.detail ? `. ${label.detail}` : ""}`;
+    return (
+      <button
+        type="button"
+        className={cn("inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground", className)}
+        disabled={isLoading}
+        aria-pressed={on}
+        aria-label={on ? `Alerts on for this place: ${tip}. Tap to turn off.` : "Alerts off for this place. Tap to turn on."}
+        title={on ? `${tip}. Tap to turn off.` : "Tell me when it opens"}
+        onClick={() => {
+          trackFeature("tracker", on ? "open_alert_off" : "open_alert_on");
+          void setOn(opportunityId, !on);
+        }}
+      >
+        {on ? <Bell className="h-3.5 w-3.5 text-primary" aria-hidden /> : <BellOff className="h-3.5 w-3.5" aria-hidden />}
+      </button>
+    );
+  }
 
   if (!label.bell) return <p className={cn("mt-1 text-meta text-muted-foreground", className)}>{label.text}</p>;
 

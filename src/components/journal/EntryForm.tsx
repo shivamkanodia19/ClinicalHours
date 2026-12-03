@@ -167,7 +167,7 @@ export function EntryForm({
               const n = e.target.value === "" ? null : Number(e.target.value);
               onChange({ hours: n != null && Number.isFinite(n) && n >= 0 && n <= 24 ? n : null });
             }}
-            placeholder="0"
+            placeholder="e.g. 4"
             className="h-9"
           />
         </div>
