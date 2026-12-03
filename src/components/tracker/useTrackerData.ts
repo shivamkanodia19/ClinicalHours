@@ -12,6 +12,7 @@ import { insertableRow, isBareCustomRow, isBareSavedRow, offerUndo } from "@/lib
 import { toDbPatch, type EditableField } from "@/lib/tracker/patch";
 import type { ImportRow } from "@/lib/tracker/csv";
 import { hoursBySite, type HoursEntryLike } from "@/lib/hoursMatching";
+import type { HourLogLike } from "@/components/dashboard/dashboardValue";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { scheduleHref, shiftFeatureAvailable } from "@/lib/shiftSchedules";
 
@@ -40,7 +41,7 @@ export function useTrackerRows() {
       const [savedRes, customRes, hoursRes] = await Promise.all([
         supabase.from("saved_opportunities").select(SAVED_SELECT).eq("user_id", uid).order("created_at", { ascending: false }),
         supabase.from("tracker_items").select("*").eq("user_id", uid).order("created_at", { ascending: false }),
-        supabase.from("experience_entries").select("opportunity_id, hours, custom_organization_name").eq("user_id", uid),
+        supabase.from("experience_entries").select("opportunity_id, hours, custom_organization_name, opportunities:opportunity_id (name)").eq("user_id", uid),
       ]);
       if (savedRes.error) throw savedRes.error;
       if (customRes.error) throw customRes.error;
@@ -57,7 +58,23 @@ export function useTrackerRows() {
     const customSites = query.data.custom.map((c) => ({ opportunityId: c.id, names: [c.organization_name] }));
     return mergeRows(query.data.saved, query.data.custom, hoursBySite(query.data.entries, [...sites, ...customSites]));
   }, [query.data]);
-  return { rows, signedIn, isLoading: signedIn && query.isLoading, isError: query.isError, refetch: query.refetch };
+  // Every logged place as the hours code sees it (name from the directory row or the typed name), for "hours but no tracker row".
+  const hourLogs = useMemo<HourLogLike[]>(
+    () =>
+      (query.data?.entries ?? []).map((e) => {
+        const opp = (e as { opportunities?: { name?: string } | Array<{ name?: string }> | null }).opportunities;
+        const oppName = Array.isArray(opp) ? opp[0]?.name : opp?.name;
+        return {
+          organization_id: e.opportunity_id,
+          organization: oppName ? displayName(oppName) : (e.custom_organization_name ?? ""),
+          activity_type: "",
+          session_date: "",
+          hours: Number(e.hours) || 0,
+        };
+      }),
+    [query.data],
+  );
+  return { rows, hourLogs, signedIn, isLoading: signedIn && query.isLoading, isError: query.isError, refetch: query.refetch };
 }
 
 /** Optimistic mutations. Each one updates the cache first and rolls back with a toast on error. */

@@ -27,7 +27,6 @@ import {
   STATE_NAME_BY_ABBR,
   STATE_OPTIONS,
   formatNear,
-  cleanHours,
   farNote,
   resultCountText,
   displayName,
@@ -356,7 +355,6 @@ const Opportunities = () => {
   const listOrder = hasQuery ? "Best match first" : "A to Z";
   const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : listOrder;
   const farLabel = sortFrom && results.length > 0 ? farNote(results[0].distance) : null;
-  const hasVariesRow = results.some((r) => /^varies\b/i.test(cleanHours(r.hours_required) ?? ""));
   const activeFilterCount = [q, type, near ? "near" : stateCode].filter(Boolean).length;
 
   const headline = stateCode
@@ -584,11 +582,6 @@ const Opportunities = () => {
           {zipFailed && (
             <p className="mb-3 text-ui text-muted-foreground">
               We couldn't find ZIP {zip}. Try a city name instead, or check the digits.
-            </p>
-          )}
-          {hasVariesRow && !loading && (
-            <p className="mb-3 text-meta text-muted-foreground">
-              “Varies” is the time commitment: it differs by role. It says nothing about openings.
             </p>
           )}
           {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (

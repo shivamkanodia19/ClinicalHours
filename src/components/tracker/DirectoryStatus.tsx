@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { trackFeature } from "@/lib/tracking";
 import { formatShortDate } from "@/lib/tracker/rows";
+import { checkedDay } from "@/lib/checkedDate";
 import { NOT_CONFIRMED } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { tagBase } from "@/components/dashboard/types";
@@ -49,7 +50,7 @@ function parse(res: unknown): DirApplication | null {
     apply_url: url && /^https?:\/\//i.test(url) ? url : null,
     opens_on: str(a.opens_on),
     closes_on: str(a.closes_on),
-    checked_on: str(a.checked_on),
+    checked_on: checkedDay(a.checked_at, a.checked_on),
     stale: a.stale === true,
     scope: str(a.scope),
     source_url: src && /^https?:\/\//i.test(src) ? src : null,

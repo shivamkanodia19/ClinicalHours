@@ -59,7 +59,7 @@ export interface ApplicationSystem {
   named: boolean;
 }
 
-/** The application service to name in UI copy. No path yet keeps the long-standing AMCAS wording. */
+/** The application service to name in UI copy. Before a path is chosen the wording is neutral ("your application"), never AMCAS. */
 export function applicationSystem(path: Path | null | undefined): ApplicationSystem {
   switch (path) {
     case "pre_pa":
@@ -68,11 +68,11 @@ export function applicationSystem(path: Path | null | undefined): ApplicationSys
       return { name: "AADSAS", named: true };
     case "pre_nursing":
       return { name: "NursingCAS", named: true };
-    case "high_school":
-    case "other":
-      return { name: "your application", named: false };
-    default:
+    case "pre_med":
       return { name: "AMCAS", named: true };
+    default:
+      // high school, other, or no path chosen yet
+      return { name: "your application", named: false };
   }
 }
 
@@ -100,9 +100,14 @@ export function careerGoalPhrase(path: Path | null | undefined): string {
   }
 }
 
-/** True when AMCAS and AAMC wording applies: pre-med, or no path chosen yet (the long-standing default). */
+/** True when AMCAS and AAMC wording applies: pre-med only. AMCAS limits (Most Meaningful, 1,325 characters) are not CASPA or NursingCAS concepts. */
 export function usesAmcas(path: Path | null | undefined): boolean {
   return applicationSystem(path).name === "AMCAS";
+}
+
+/** Marketing and tool lists keep the AMCAS tools in view for visitors who have not chosen a path yet. */
+export function showsAmcasTools(path: Path | null | undefined): boolean {
+  return !path || path === "pre_med";
 }
 
 /** High schoolers have no application year or major to give yet. */

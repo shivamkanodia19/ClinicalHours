@@ -29,6 +29,7 @@ import {
   ensureHttps,
   formatLocation,
   humanizeDescription,
+  displayAddress,
   formatDistance,
   hostOf,
   opportunityPath,
@@ -526,7 +527,7 @@ const OpportunityDetail = () => {
 
   const facts: SummaryItem[] = [
     { label: "Type", value: typeLabel(opportunity.type) },
-    { label: "Address", value: opportunity.address ? `${opportunity.address}, ${placeLabel}` : placeLabel },
+    { label: "Address", value: displayAddress(opportunity.address) ? `${displayAddress(opportunity.address)}, ${placeLabel}` : placeLabel },
     ...(opportunity.phone
       ? [
           {
@@ -567,19 +568,6 @@ const OpportunityDetail = () => {
     // Commitment, openings and how to apply are in the summary box above; not repeated here.
     ...(opportunity.seasonality
       ? [{ label: "Season", value: SEASON_LABEL[opportunity.seasonality] ?? opportunity.seasonality }]
-      : []),
-    ...(opportunity.last_verified_at
-      ? [
-          {
-            // The directory facts (address, phone, type). The volunteer status has its own "Checked <date>" on the first screen.
-            label: "Directory details verified",
-            value: (
-              <span className="tabular-nums">
-                {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
-              </span>
-            ),
-          },
-        ]
       : []),
   ];
 
@@ -690,6 +678,7 @@ const OpportunityDetail = () => {
           key={opportunity.id}
           opportunity={{ id: opportunity.id, slug: opportunity.slug, name: opportunity.name }}
           websiteUrl={websiteUrl}
+          phone={opportunity.phone}
           isSaved={isSaved}
           signedIn={!!user}
           hasTabBar={hasTabBar}
@@ -737,6 +726,15 @@ const OpportunityDetail = () => {
             <DetailSection id="details" title="Details">
               <SummaryList items={facts} />
               <p className="mt-3 text-meta text-muted-foreground">Something here out of date? {correctionLink}</p>
+              {opportunity.last_verified_at && (
+                <p className="mt-1 text-meta text-muted-foreground">
+                  Directory details verified{" "}
+                  <span className="tabular-nums">
+                    {new Date(opportunity.last_verified_at).toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+                  </span>
+                  .
+                </p>
+              )}
             </DetailSection>
 
             <DetailSection id="how-it-works" title={guide.heading}>

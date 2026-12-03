@@ -1,5 +1,6 @@
 import { US_STATE_ABBREVIATIONS } from "@/lib/data/usStates";
 import { isImportLocation, isImportType } from "@/lib/seo/location";
+import { NOT_CONFIRMED } from "@/lib/stickiness/logic";
 
 /** Opportunity types present in the DB, with display labels. */
 export const OPPORTUNITY_TYPES = [
@@ -150,11 +151,24 @@ const OWNERSHIP_LABEL: Record<string, string> = {
 };
 
 /**
+ * The HRSA import wrote "Federally designated community health center look-alike site operated by X in City, ST." on
+ * hundreds of rows. "Look-alike site" is program jargon a student reads as "fake", so say it as "Community health center".
+ */
+function lookAlikeToPlain(text: string): string {
+  return text.replace(/^Federally designated community health center look-alike site\b/i, "Community health center");
+}
+
+/** Street address as shown: the import appends "Apartment 103" / "Apt 4B" to some clinic addresses, which is noise on a listing. */
+export function displayAddress(address: string | null | undefined): string {
+  return (address ?? "").replace(/,?\s+(?:apartment|apt\.?)\s+#?[\w-]+\s*$/i, "").trim();
+}
+
+/**
  * Imported hospital descriptions look like "General Acute Care Hospital. Ownership: Proprietary. Beds: 22.
  * Helipad: Y. Trauma: III". Rewrite those raw fields as plain words; other text passes through unchanged.
  */
 export function humanizeDescription(text: string | null | undefined): string {
-  const raw = (text ?? "").trim();
+  const raw = lookAlikeToPlain((text ?? "").trim());
   if (!/(?:^|\. )(?:Ownership|Beds|Helipad|Trauma): /.test(raw)) return raw;
   const out: string[] = [];
   for (const part of raw.split(/\.\s+/)) {
@@ -184,6 +198,13 @@ export function cleanHours(hours: string | null | undefined): string | null {
   const h = (hours ?? "").trim();
   if (!h || /^-?\d+\.\d{4,}$/.test(h)) return null;
   return h;
+}
+
+/** What a card or map popup shows for the hours field: a bare "Varies" reads as a status, so it becomes the one "no answer" phrase. */
+export function hoursChip(hours: string | null | undefined): string | null {
+  const h = cleanHours(hours);
+  if (!h) return null;
+  return /^varies\.?$/i.test(h) ? NOT_CONFIRMED : h;
 }
 
 export function formatDistance(miles: number | null | undefined): string | null {

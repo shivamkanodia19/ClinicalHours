@@ -22,6 +22,7 @@ export type FirstAction = "how_to_apply" | "tell_me" | "save" | "ask_check";
 export function ListingFirstScreen({
   opportunity,
   websiteUrl,
+  phone,
   isSaved,
   signedIn,
   hasTabBar,
@@ -34,6 +35,8 @@ export function ListingFirstScreen({
 }: {
   opportunity: { id: string; slug: string | null; name: string };
   websiteUrl: string | null;
+  /** Public phone, shown when we cannot check their site ourselves. */
+  phone?: string | null;
   isSaved: boolean;
   signedIn: boolean;
   hasTabBar: boolean;
@@ -65,12 +68,14 @@ export function ListingFirstScreen({
   const serverPending = signedIn && server.isLoading;
   const panel = checkPanel(known, server.data, { checkedAt: stamp ? (stamp.at ?? "unknown_time") : null, requestedAt });
 
+  // No website on file and (signed in) no stored page either: nothing to read, so say so at once and queue nothing.
+  const noSite = !websiteUrl && server.data?.has_site !== true;
   const action = primaryAction(known);
   // The link stays until a read finished today or a request is open (then the explanation replaces it). Signed out it always stays:
   // the tap files the ask and opens the sign-in prompt. After a refusal or a failure it comes back so they can try again.
   const busy = check.phase === "running" || check.phase === "slow";
-  const askable = !loading && !serverPending && needsCheck(known) && panel.kind === "none" && !busy;
-  const showOutcome = !serverPending && (panel.kind !== "none" || check.phase !== "idle");
+  const askable = !loading && !serverPending && !noSite && needsCheck(known) && panel.kind === "none" && !busy;
+  const showOutcome = !serverPending && (panel.kind !== "none" || check.phase !== "idle" || (noSite && !loading && needsCheck(known)));
 
   // Sticky bar: only once the in-flow block has scrolled up past the top of the screen.
   const blockRef = useRef<HTMLDivElement>(null);
@@ -209,7 +214,21 @@ export function ListingFirstScreen({
               Ask us to check their site
             </button>
           )}
-          {showOutcome && <CheckOutcome state={check} panel={panel} signedIn={signedIn} websiteUrl={websiteUrl} />}
+          {showOutcome && (
+            <CheckOutcome
+              state={check}
+              panel={panel}
+              signedIn={signedIn}
+              websiteUrl={websiteUrl}
+              noSite={noSite && needsCheck(known)}
+              phone={phone}
+              opportunity={opportunity}
+              onAskAgain={() => {
+                onFirstAction("ask_check");
+                void run("listing_ask_again");
+              }}
+            />
+          )}
         </div>
       </div>
 

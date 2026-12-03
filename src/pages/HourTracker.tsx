@@ -14,7 +14,7 @@ import { LogHoursDialog, type HourLogValues } from "@/components/LogHoursDialog"
 import { HoursHeatmap } from "@/components/dashboard/HoursHeatmap";
 import { HoursRing } from "@/components/dashboard/HoursRing";
 import { HOUR_TYPES, HOUR_TYPE_COLOR, amcasCategory, hourTypeLabel } from "@/components/dashboard/hourTypes";
-import { formatHours } from "@/components/dashboard/goals";
+import { formatHours, hoursPhrase } from "@/components/dashboard/goals";
 import { groupHoursByPlace, lastShift, planPlaceMerge, type PlaceTotal } from "@/components/dashboard/dashboardValue";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
@@ -269,6 +269,8 @@ const HourTracker = () => {
   const editGuard = useRef<EditGuard>(beginEdit(null));
   /** Bumped when Reload refills the open edit form, so the dialog re-seeds from the newest row. */
   const [reseedKey, setReseedKey] = useState(0);
+  /** Set when another tab saved the open session first: rendered inside the dialog (see LogHoursDialog `conflict`). */
+  const [editConflict, setEditConflict] = useState<{ onReload: () => void; onSaveAnyway: () => void } | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState("all");
@@ -475,35 +477,29 @@ const HourTracker = () => {
           const newest = latest;
           editGuard.current = conflictFound(editGuard.current, newest.updated_at!);
           let used = false;
-          sonnerToast.warning("This session changed in another tab.", {
-            id: "hours-edit-conflict",
-            duration: 30000,
-            description: "Reload to see the newer version, or save yours over it.",
-            action: {
-              label: "Reload",
-              onClick: () => {
-                if (used) return;
-                used = true;
-                // Refill the open form from the newest row and guard the next save on its updated_at. Nothing stale stays.
-                void (async () => {
-                  const levels = careTracking ? await fetchCareLevels(user.id) : null;
-                  editGuard.current = reloadFromLatest(editGuard.current);
-                  if (levels) setCareLevels(levels);
-                  setEditing(rowToLog(newest));
-                  setReseedKey((k) => k + 1);
-                  void loadLogs();
-                })();
-              },
+          sonnerToast.dismiss("hours-edit-conflict");
+          setEditConflict({
+            onReload: () => {
+              if (used) return;
+              used = true;
+              setEditConflict(null);
+              // Refill the open form from the newest row and guard the next save on its updated_at. Nothing stale stays.
+              void (async () => {
+                const levels = careTracking ? await fetchCareLevels(user.id) : null;
+                editGuard.current = reloadFromLatest(editGuard.current);
+                if (levels) setCareLevels(levels);
+                setEditing(rowToLog(newest));
+                setReseedKey((k) => k + 1);
+                void loadLogs();
+              })();
             },
-            cancel: {
-              label: "Save anyway",
-              onClick: () => {
-                if (used) return;
-                used = true;
-                // One save, guarded on the fresh updated_at: it cannot raise this same warning again.
-                editGuard.current = saveAnyway(editGuard.current);
-                void handleSubmit(v, addReflection).then((ok) => ok && setLogDialogOpen(false));
-              },
+            onSaveAnyway: () => {
+              if (used) return;
+              used = true;
+              setEditConflict(null);
+              // One save, guarded on the fresh updated_at: it cannot raise this same warning again.
+              editGuard.current = saveAnyway(editGuard.current);
+              void handleSubmit(v, addReflection).then((ok) => ok && setLogDialogOpen(false));
             },
           });
           return false;
@@ -664,7 +660,7 @@ const HourTracker = () => {
       opportunity_id: target.organization_id,
       action: "deleted",
     });
-    offerUndo(`Deleted ${formatHours(target.hours)} hrs at ${target.organization} on ${dateLabel(target.session_date)}.`, restore);
+    offerUndo(`Deleted ${hoursPhrase(target.hours)} at ${target.organization} on ${dateLabel(target.session_date)}.`, restore);
     refreshDerived();
     await loadLogs();
   };
@@ -1426,6 +1422,7 @@ const HourTracker = () => {
         onOpenChange={(o) => {
           setLogDialogOpen(o);
           if (!o) {
+            setEditConflict(null);
             setEditing(null);
             setPrefill(null);
             setPrefillNote(null);
@@ -1439,6 +1436,7 @@ const HourTracker = () => {
         suggestionLabel={placeHints.label}
         editingId={editing?.id ?? null}
         reseedKey={reseedKey}
+        conflict={editConflict}
         canReflect={isPremium}
         showDepartment={!signedIn}
         showCareLevel={careTracking}

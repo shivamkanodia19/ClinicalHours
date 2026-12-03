@@ -4,7 +4,7 @@ import { Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Opportunity } from "@/types";
 import {
-  cleanHours,
+  hoursChip,
   displayName,
   formatLocation,
   formatChecked,
@@ -40,7 +40,7 @@ export const HospitalCard = memo(function HospitalCard({
   onToggleSave,
   onHover,
 }: HospitalCardProps) {
-  const hours = cleanHours(opp.hours_required);
+  const hours = hoursChip(opp.hours_required);
   const distance = formatDistance(opp.distance);
   const checked = formatChecked(opp.last_verified_at);
   const rated = (opp.review_count ?? 0) > 0 && opp.avg_rating != null;
@@ -81,9 +81,7 @@ export const HospitalCard = memo(function HospitalCard({
         {(hours || reqs.length > 0 || rated || checked) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
             {hours && (
-              <span className="tabular-nums" title={/^varies\b/i.test(hours) ? "Time commitment varies by role." : undefined}>
-                {hours}
-              </span>
+              <span className="tabular-nums">{hours}</span>
             )}
             {reqs.map((r) => (
               <span key={r} className="max-w-[14rem] truncate">

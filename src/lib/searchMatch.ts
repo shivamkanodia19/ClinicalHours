@@ -68,3 +68,19 @@ export function rankByMatch<T extends { name: string }>(rows: T[], query: string
     .sort((a, b) => a.k - b.k || a.i - b.i)
     .map((x) => x.r);
 }
+
+const GENERIC_WORDS = new Set(["volunteer", "volunteers", "volunteering", "shadowing", "clinical", "opportunities", "opportunity", "in", "near", "me"]);
+const HOSPITAL_WORDS = new Set(["hospital", "hospitals"]);
+
+/**
+ * Words that describe what every listing is ("volunteer Los Angeles", "clinical opportunities near me") never appear in a
+ * name or location, so searching for them returns nothing. Drop them and search for what is left (a place or a name; the
+ * list search already matches a city through the location column). "hospital(s)" is dropped only when another generic word
+ * came with it ("volunteer hospitals in Boston"); on its own, or inside a name like "Mercy Hospital", it stays.
+ */
+export function cleanSearchQuery(query: string): string {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  const key = (w: string) => w.toLowerCase().replace(/[.,]+$/, "");
+  const hadGeneric = words.some((w) => GENERIC_WORDS.has(key(w)));
+  return words.filter((w) => !GENERIC_WORDS.has(key(w)) && !(hadGeneric && HOSPITAL_WORDS.has(key(w)))).join(" ");
+}

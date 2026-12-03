@@ -3,12 +3,14 @@ import {
   buildApplicationSummary,
   experienceCategory,
   groupFields,
+  hoursText,
   monthYear,
   summaryToCsv,
   summaryToHtml,
   summaryTotals,
   type SummaryEntry,
   type SummarySchedule,
+  weeklyAverage,
 } from "./applicationSummary";
 
 const e = (over: Partial<SummaryEntry> = {}): SummaryEntry => ({
@@ -76,8 +78,8 @@ describe("buildApplicationSummary", () => {
     expect(g).toHaveLength(2);
     const m = g.find((x) => x.name === "Mercy Hospital")!;
     expect(m).toMatchObject({ start: "2026-09-01", end: "2026-09-15", totalHours: 10, sessions: 3, ongoing: false });
-    // Sep 1 to Sep 15 = 15 days = 3 weeks: 10 / 3
-    expect(m.avgPerWeek).toBe(3.3);
+    // Sep 1 to Sep 15 = 15 days: 10 / (15 / 7)
+    expect(m.avgPerWeek).toBe(4.7);
     expect(g[0].name).toBe("Mercy Hospital"); // oldest first
   });
 
@@ -97,8 +99,8 @@ describe("buildApplicationSummary", () => {
       today,
     );
     expect(g).toMatchObject({ start: "2026-01-01", end: "2026-02-28", totalHours: 120, hasImportedTotal: true });
-    // Jan 1 to Feb 28 = 59 days = 9 weeks: 120 / 9
-    expect(g.avgPerWeek).toBe(13.3);
+    // Jan 1 to Feb 28 = 59 days: 120 / (59 / 7)
+    expect(g.avgPerWeek).toBe(14.2);
   });
 
   it("a total with only one known day has no weekly average", () => {
@@ -118,8 +120,8 @@ describe("buildApplicationSummary", () => {
       today,
     );
     expect(g).toMatchObject({ start: "2026-01-01", end: "2026-03-10", totalHours: 100 });
-    // Jan 1 to Mar 10 = 69 days = 10 weeks
-    expect(g.avgPerWeek).toBe(10);
+    // Jan 1 to Mar 10 = 69 days: 100 / (69 / 7)
+    expect(g.avgPerWeek).toBe(10.1);
   });
 
   it("'All places' is not a place in the place count", () => {
@@ -274,5 +276,18 @@ describe("fields, totals and exports", () => {
   it("HTML marks missing values instead of leaving blanks", () => {
     const [bare] = buildApplicationSummary([e()], [], "AMCAS", "2026-12-01");
     expect(summaryToHtml([bare], "AMCAS", "x")).toContain("Not recorded");
+  });
+});
+
+describe("one number formatter and the weekly average (round 7, Owen)", () => {
+  it("1038 hours reads 1,038, never 1038", () => {
+    expect(hoursText(1038)).toBe("1,038");
+    expect(hoursText(1048.5)).toBe("1,048.5");
+    expect(hoursText(78.984)).toBe("78.98");
+    expect(hoursText(0)).toBe("0");
+  });
+  it("average = total / (inclusive days / 7): Aug 1 to Oct 31 with 1,038 hours is about 79 a week, not 74.1", () => {
+    expect(weeklyAverage(1038, "2026-08-01", "2026-10-31")).toBeCloseTo(78.98, 2);
+    expect(weeklyAverage(14, "2026-10-01", "2026-10-07")).toBe(14); // exactly one week
   });
 });
