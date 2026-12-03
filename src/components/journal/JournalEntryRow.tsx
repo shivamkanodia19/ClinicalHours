@@ -14,7 +14,7 @@ import {
 import { formatDisplayDate } from "@/lib/journal/dates";
 import { overLimitBy, type JournalEntry } from "@/lib/journal/types";
 import { EntryForm } from "./EntryForm";
-import { useJournalMutations, type JournalInput, type SiteOption } from "./useJournal";
+import { JournalConflictError, useJournalMutations, type JournalInput, type JournalRow, type SiteOption } from "./useJournal";
 
 function toInput(e: JournalEntry): JournalInput {
   return {
@@ -43,12 +43,31 @@ function JournalEntryRowImpl({ entry, sites, meaningfulOthers }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<JournalInput>(() => toInput(entry));
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // The updated_at this edit started from, and the newer row if the entry changed elsewhere.
+  const [editStamp, setEditStamp] = useState<string | null>(null);
+  const [changed, setChanged] = useState<JournalRow | null>(null);
   const pending = entry.id.startsWith("tmp-");
   const long = entry.body.length > 280 || entry.body.split("\n").length > 3;
 
   if (editing) {
     return (
       <li className="bg-surface-sunken p-3">
+        {changed && (
+          <p role="alert" className="mb-2 text-sm">
+            This entry was changed in another tab or device. Your text is still here.{" "}
+            <button
+              type="button"
+              className="text-primary hover:underline"
+              onClick={() => {
+                setDraft(toInput(changed));
+                setEditStamp(changed.updated_at ?? null);
+                setChanged(null);
+              }}
+            >
+              Load the newer version
+            </button>
+          </p>
+        )}
         <EntryForm
           value={draft}
           onChange={(p) => setDraft((d) => ({ ...d, ...p }))}
@@ -66,7 +85,15 @@ function JournalEntryRowImpl({ entry, sites, meaningfulOthers }: Props) {
                 disabled={!draft.body.trim() || overLimitBy(draft.body, draft.is_most_meaningful) > 0}
                 onClick={() => {
                   // Close the editor only after a successful save; on failure the edits stay in place.
-                  update.mutate({ id: entry.id, input: draft }, { onSuccess: () => setEditing(false) });
+                  update.mutate(
+                    { id: entry.id, input: draft, expectedUpdatedAt: editStamp },
+                    {
+                      onSuccess: () => setEditing(false),
+                      onError: (e) => {
+                        if (e instanceof JournalConflictError && e.kind === "changed_elsewhere") setChanged(e.latest);
+                      },
+                    },
+                  );
                 }}
               >
                 Save changes
@@ -125,6 +152,8 @@ function JournalEntryRowImpl({ entry, sites, meaningfulOthers }: Props) {
             disabled={pending}
             onClick={() => {
               setDraft(toInput(entry));
+              setEditStamp((entry as JournalRow).updated_at ?? null);
+              setChanged(null);
               setEditing(true);
             }}
           >
