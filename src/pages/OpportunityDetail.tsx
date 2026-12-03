@@ -247,6 +247,9 @@ const OpportunityDetail = () => {
     let cancelled = false;
     setLoading(true);
     setLoadError(false);
+    // Opening another place from this page: drop the old one so it never sits under the new URL (and a failed load shows
+    // the error). Keep it when the slug only changed from the uuid to its canonical slug.
+    setOpportunity((prev) => (prev && (prev.slug === slug || prev.id === slug) ? prev : null));
     (async () => {
       try {
         let { data, error } = await supabase.from("opportunities_with_ratings").select("*").eq("slug", slug).maybeSingle();
@@ -906,6 +909,10 @@ const OpportunityDetail = () => {
               <p className="mt-1 text-ui text-muted-foreground">
                 {websiteHost ? `Applications happen on ${websiteHost}, not here.` : "You apply by contacting them directly."}
               </p>
+              {/* Only "parked" (a for-sale or placeholder page) is reliable enough to warn about; broken and timeout are often false alarms. */}
+              {websiteHost && opportunity.link_status === "parked" && (
+                <p className="mt-1 text-ui text-muted-foreground">That site looks like a placeholder page. If it does not help, call the volunteer office.</p>
+              )}
               <div className="mt-4 flex flex-col gap-2">
                 {/* One apply action: "Visit website" when we have their site (phones only: wider screens have it in the header),
                     otherwise the lookup for a direct application link. One reminder control below it. */}

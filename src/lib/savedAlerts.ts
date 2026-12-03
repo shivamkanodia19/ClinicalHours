@@ -157,7 +157,7 @@ export function parseEvent(r: EventRowRaw): SavedEvent {
 export const alertFlagsKey = (userId: string | undefined) => ["saved-alerts", "flags", userId] as const;
 export const savedEventsKey = (userId: string | undefined) => ["saved-alerts", "events", userId] as const;
 
-/** Per-place bell: opportunity_id -> notify_on_open. A missing id (or a failed read) means on, the default. */
+/** Per-place bell: opportunity_id -> notify_on_open. A missing id means on, the default; a failed read is `loadError`, not "on". */
 export function useAlertFlags() {
   const { user, isGuest } = useAuth();
   const qc = useQueryClient();
@@ -167,12 +167,13 @@ export function useAlertFlags() {
     queryKey: alertFlagsKey(userId),
     enabled,
     staleTime: 60_000,
-    retry: false,
+    retry: 1,
     queryFn: async (): Promise<Record<string, boolean>> => {
       const { data, error } = await supabase.from("saved_opportunities").select("opportunity_id, notify_on_open").eq("user_id", userId!);
       if (error) {
+        // Throw, so a failed read is not cached as "every bell is on".
         logger.warn("saved alert flags unavailable", error);
-        return {};
+        throw new Error(error.message);
       }
       return Object.fromEntries((data ?? []).map((r) => [r.opportunity_id, r.notify_on_open !== false]));
     },
@@ -202,7 +203,8 @@ export function useAlertFlags() {
     [qc, userId],
   );
 
-  return { isOn, setOn, enabled, isLoading: enabled && q.isLoading };
+  // loadError: the flags could not be read and none are cached, so the bell state is unknown (show no bell).
+  return { isOn, setOn, enabled, isLoading: enabled && q.isLoading, loadError: enabled && q.isError && !flags };
 }
 
 /** The student's saved-place events (newest first). Empty when signed out or the table is not there yet. */

@@ -1,16 +1,59 @@
 /** Search matching for the opportunity list: short words match the start of a word, not the middle of one. */
+import { US_STATE_ABBREVIATIONS } from "@/lib/data/usStates";
 
 /** Words this short ("osu", "uw", "va") must start a word; longer words may match inside one ("ospital"). */
 export const WORD_START_MAX = 4;
 
+/**
+ * Abbreviations people write both ways in a name ("St. Jude", "Saint Jude", "Mt. Sinai", "Mount Sinai"). Each key lists the
+ * other spellings to accept, as whole words only (so "saint" finds "St. Jude" but not "Stanford").
+ */
+const WORD_SYNONYMS: Record<string, string[]> = { saint: ["st"], st: ["saint"], mount: ["mt"], mt: ["mount"] };
+
+/** Extra name patterns for a token's other spellings (whole words, with or without the trailing dot). */
+function synonymNamePatterns(token: string): string[] {
+  const out: string[] = [];
+  for (const alt of WORD_SYNONYMS[token] ?? []) {
+    out.push(`name.ilike.${alt}.%`, `name.ilike.${alt} %`, `name.ilike.% ${alt}.%`, `name.ilike.% ${alt} %`);
+  }
+  return out;
+}
+
 /** PostgREST or() filter for one already-escaped token against name and location (or name only). */
 export function tokenFilter(token: string, opts: { nameOnly?: boolean } = {}): string {
+  const extra = synonymNamePatterns(token);
   if (token.length > WORD_START_MAX) {
-    return opts.nameOnly ? `name.ilike.%${token}%` : `name.ilike.%${token}%,location.ilike.%${token}%`;
+    const base = opts.nameOnly ? [`name.ilike.%${token}%`] : [`name.ilike.%${token}%`, `location.ilike.%${token}%`];
+    return [...base, ...extra].join(",");
   }
   const name = [`name.ilike.${token}%`, `name.ilike.% ${token}%`, `name.ilike.%-${token}%`, `name.ilike.%(${token}%`];
   const loc = [`location.ilike.${token}%`, `location.ilike.% ${token}%`];
-  return (opts.nameOnly ? name : [...name, ...loc]).join(",");
+  return [...(opts.nameOnly ? name : [...name, ...loc]), ...extra].join(",");
+}
+
+// Longest names first, so "west virginia" is read before "virginia" and "new york" before "york".
+const STATE_NAME_CODES: [string, string][] = [
+  ...Object.entries(US_STATE_ABBREVIATIONS).map(([n, c]) => [n.toLowerCase(), c.toLowerCase()] as [string, string]),
+  ["district of columbia", "dc"],
+].sort((a, b) => b[0].length - a[0].length) as [string, string][];
+
+/**
+ * "Houston, Texas" -> "Houston, tx": locations read "City, ST", so a state written out in full at the END of the query
+ * (after at least one other word) becomes its code. A state name that starts the query ("Texas Children's",
+ * "Washington Hospital") or sits inside it is left alone, because it is probably part of a name.
+ */
+export function abbreviateTrailingState(query: string): string {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  const key = (w: string) => w.toLowerCase().replace(/[.,]+$/, "");
+  for (const [name, code] of STATE_NAME_CODES) {
+    const n = name.split(" ").length;
+    if (words.length < n) continue;
+    const tail = words.slice(-n).map(key).join(" ");
+    if (tail !== name) continue;
+    // The whole query is just the state ("West Virginia"): leave it, and do not read its last word as another state.
+    return words.length === n ? query : [...words.slice(0, -n), code].join(" ");
+  }
+  return query;
 }
 
 /** Split a typed query into tokens the way the list search does (commas and spaces, trailing dots dropped). */
@@ -41,10 +84,13 @@ const startsAWord = (text: string, token: string) => ` ${text.toLowerCase().repl
  */
 export function matchesQuery(name: string, location: string | null | undefined, query: string): boolean {
   const tokens = queryTokens(query);
-  return tokens.every((t) =>
-    t.length > WORD_START_MAX
-      ? `${name} ${location ?? ""}`.toLowerCase().includes(t)
-      : startsAWord(name, t) || startsAWord(location ?? "", t),
+  const nameWords = ` ${name.toLowerCase().replace(/[.,\-()]/g, " ")} `;
+  return tokens.every(
+    (t) =>
+      (t.length > WORD_START_MAX
+        ? `${name} ${location ?? ""}`.toLowerCase().includes(t)
+        : startsAWord(name, t) || startsAWord(location ?? "", t)) ||
+      (WORD_SYNONYMS[t] ?? []).some((alt) => nameWords.includes(` ${alt} `)),
   );
 }
 

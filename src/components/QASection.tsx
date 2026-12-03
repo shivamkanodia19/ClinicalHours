@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -75,6 +75,8 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
   const { needsVerification } = useEmailVerified();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
+  const [questionsFailed, setQuestionsFailed] = useState(false);
+  const latestQuestionsRequest = useRef(0);
   const [showAskForm, setShowAskForm] = useState(false);
   const [newQuestion, setNewQuestion] = useState({ title: "", body: "" });
   const [expandedQuestion, setExpandedQuestion] = useState<string | null>(null);
@@ -146,27 +148,34 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
   };
 
   const fetchQuestions = async () => {
+    // Only the newest request may write state: a slow answer for the previous place must not show on this one.
+    const requestId = ++latestQuestionsRequest.current;
+    const isCurrent = () => requestId === latestQuestionsRequest.current;
     setLoading(true);
-    
+
     // Get total count
-    const { count } = await supabase
+    const { count, error: countError } = await supabase
       .from("questions_with_votes")
       .select("*", { count: "exact", head: true })
       .eq("opportunity_id", opportunityId);
 
-    setTotalQuestionCount(count || 0);
+    const { data, error } = countError
+      ? { data: null, error: countError }
+      : await supabase
+          .from("questions_with_votes")
+          .select("*")
+          .eq("opportunity_id", opportunityId)
+          .order("vote_count", { ascending: false })
+          .limit(displayCount);
 
-    const { data, error } = await supabase
-      .from("questions_with_votes")
-      .select("*")
-      .eq("opportunity_id", opportunityId)
-      .order("vote_count", { ascending: false })
-      .limit(displayCount);
-
+    if (!isCurrent()) return;
     if (error) {
       logger.error("Error fetching questions", error);
+      setQuestionsFailed(true);
     } else {
+      setTotalQuestionCount(count || 0);
       setQuestions(data || []);
+      setQuestionsFailed(false);
     }
     setLoading(false);
   };
@@ -732,6 +741,13 @@ export function QASection({ opportunityId, opportunityName }: QASectionProps) {
 
       {loading ? (
         <p className="text-ui text-muted-foreground" role="status">Loading questions…</p>
+      ) : questionsFailed && questions.length === 0 ? (
+        <p className="py-4 text-ui text-muted-foreground" role="alert">
+          Couldn't load questions.{" "}
+          <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => void fetchQuestions()}>
+            Try again
+          </button>
+        </p>
       ) : questions.length === 0 ? (
         <p className="py-4 text-ui text-muted-foreground">
           No questions yet. Ask about hours, minimum age or orientation, and students who've been here can answer.

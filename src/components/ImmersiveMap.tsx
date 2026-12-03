@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { logger } from "@/lib/logger";
+import { fetchSuppressedIds, withoutSuppressed } from "@/lib/suppressedListings";
 import { MAP_AVAILABLE } from "@/lib/mapbox";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -117,10 +118,13 @@ const toPoint = (r: PointRow): MapOpportunity => ({
  * and "Loading sites…" is gone after the first page instead of after the last of ~27.
  */
 async function fetchAllPoints(onBatch: (points: MapOpportunity[]) => void): Promise<{ partial: boolean }> {
+  const suppressedRequest = fetchSuppressedIds(); // hidden listings stay off the map, as on the list and the SEO pages
   const first = await fetchPage(0, true);
   if (first.error) throw first.error;
+  const suppressed = await suppressedRequest;
   const rows: PointRow[] = [...((first.data as PointRow[] | null) ?? [])];
-  onBatch(rows.map(toPoint));
+  const emit = () => onBatch(withoutSuppressed(rows, suppressed).map(toPoint));
+  emit();
   const pages = Math.max(1, Math.ceil((first.count ?? rows.length) / BATCH));
   let partial = false;
   for (let start = 1; start < pages; start += WAVE) {
@@ -134,10 +138,14 @@ async function fetchAllPoints(onBatch: (points: MapOpportunity[]) => void): Prom
       }
       rows.push(...((b.data as PointRow[] | null) ?? []));
     }
-    onBatch(rows.map(toPoint));
+    emit();
   }
   return { partial };
 }
+
+/** A complete load is kept for the session, so reopening /map does not repeat ~27 requests. "Try again" bypasses it. */
+const POINTS_TTL_MS = 15 * 60 * 1000;
+let pointsCache: { points: MapOpportunity[]; at: number } | null = null;
 
 const DETAIL_UNAVAILABLE: SelectedDetail = { website: null, hours_required: null, avg_rating: null, review_count: 0, description: null };
 
@@ -186,18 +194,27 @@ const ImmersiveMap = () => {
       return;
     }
     let cancelled = false;
-    setLoading(true);
     setError(null);
-    let gotAny = false;
     setPartial(false);
+    if (attempt === 0 && pointsCache && Date.now() - pointsCache.at < POINTS_TTL_MS) {
+      setPoints(pointsCache.points);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    let gotAny = false;
+    let latest: MapOpportunity[] = [];
     fetchAllPoints((p) => {
       if (cancelled) return;
       gotAny = true;
+      latest = p;
       setPoints(p);
       setLoading(false);
     })
       .then((r) => {
-        if (!cancelled) setPartial(r.partial);
+        if (cancelled) return;
+        setPartial(r.partial);
+        if (!r.partial && latest.length) pointsCache = { points: latest, at: Date.now() };
       })
       .catch((err) => {
         logger.error("Map data failed", err);

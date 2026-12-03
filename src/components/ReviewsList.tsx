@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Star, ChevronDown, Trash2 } from "lucide-react";
@@ -55,16 +55,21 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
   const { toast } = useToast();
   const { user } = useAuth();
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const latestRequest = useRef(0);
+
   const fetchReviews = useCallback(async () => {
+    // Only the newest request may write state: a slow answer for the previous place must not show on this one.
+    const requestId = ++latestRequest.current;
+    const isCurrent = () => requestId === latestRequest.current;
     setLoading(true);
     try {
       // First get total count
-      const { count } = await supabase
+      const { count, error: countError } = await supabase
         .from("reviews")
         .select("*", { count: "exact", head: true })
         .eq("opportunity_id", opportunityId);
-
-      setTotalCount(count || 0);
+      if (countError) throw countError;
 
       // Then fetch the actual reviews with extended profile data
       const { data, error } = await supabase
@@ -75,17 +80,16 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
         .limit(displayCount);
 
       if (error) throw error;
+      if (!isCurrent()) return;
+      setTotalCount(count || 0);
       setReviews((data as Review[]) || []);
+      setLoadFailed(false);
     } catch (error) {
+      if (!isCurrent()) return;
       logger.error("Error fetching reviews", error);
-      // Show user-friendly error message
-      toast({
-        title: "Error loading reviews",
-        description: "Unable to load reviews. Please try refreshing the page.",
-        variant: "destructive",
-      });
+      setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [opportunityId, displayCount]);
 
@@ -175,6 +179,17 @@ const ReviewsList = ({ opportunityId, refreshTrigger }: ReviewsListProps) => {
     return (
       <div className="py-4 text-ui text-muted-foreground" role="status">
         Loading reviews…
+      </div>
+    );
+  }
+
+  if (loadFailed && reviews.length === 0) {
+    return (
+      <div className="py-4 text-ui text-muted-foreground" role="alert">
+        Couldn't load reviews.{" "}
+        <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => void fetchReviews()}>
+          Try again
+        </button>
       </div>
     );
   }

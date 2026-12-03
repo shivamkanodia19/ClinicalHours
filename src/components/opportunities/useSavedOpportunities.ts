@@ -48,6 +48,7 @@ export function useSavedOpportunities(source: OpportunityViewSource, opts: { alw
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const pendingRef = useRef(new Set<string>());
   const savedRef = useRef(savedIds);
@@ -80,7 +81,21 @@ export function useSavedOpportunities(source: OpportunityViewSource, opts: { alw
     return () => {
       cancelled = true;
     };
-  }, [userId, isReady]);
+  }, [userId, isReady, reloadTick]);
+
+  // A failed read leaves every heart on "Save"; try again when the student comes back to the tab.
+  useEffect(() => {
+    if (!loadError) return;
+    const retry = () => {
+      if (document.visibilityState === "visible") setReloadTick((n) => n + 1);
+    };
+    window.addEventListener("focus", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      window.removeEventListener("focus", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [loadError]);
 
   const setPending = (id: string, on: boolean) => {
     if (on) pendingRef.current.add(id);
