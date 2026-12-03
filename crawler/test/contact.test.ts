@@ -13,10 +13,19 @@ describe("extractVolunteerEmail: accepts", () => {
       .toEqual({ email: "volunteer@stlukeshospital.org", source: "text" });
   });
 
-  it("never keeps a person's own address, even when the block names the volunteer office", () => {
+  it("keeps the coordinator's own work address when the page names it as the volunteer contact", () => {
     const r = pick("", [mt("jane.doe@stlukeshospital.org", "Jane Doe", "Volunteer Coordinator: Jane Doe, contact her to start the process")]);
-    expect(r).toBeNull();
-    expect(pick("Volunteer questions? Email jsmith@stlukeshospital.org")).toBeNull();
+    expect(r).toEqual({ email: "jane.doe@stlukeshospital.org", source: "mailto" });
+    expect(pick("Volunteer questions? Email jsmith@stlukeshospital.org")?.email).toBe("jsmith@stlukeshospital.org");
+  });
+
+  it("does not keep a person's address with no volunteer words around it, or on a free mail domain", () => {
+    expect(pick("Media inquiries: jane.doe@stlukeshospital.org")).toBeNull();
+    expect(pick("Volunteer coordinator: janedoe1987@gmail.com")).toBeNull();
+  });
+
+  it("prefers the volunteer mailbox over a coordinator's own address", () => {
+    expect(pick("Volunteer Coordinator Jane Doe, jane.doe@stlukeshospital.org. Or write to volunteers@stlukeshospital.org.")?.email).toBe("volunteers@stlukeshospital.org");
   });
 
   it("prefers the volunteer mailbox over a generic one on the same page", () => {

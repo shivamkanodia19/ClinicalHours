@@ -72,8 +72,8 @@ export function ListingNudges({ slug }: { slug: string | undefined }) {
           data-testid="signup-bar"
         >
           <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 text-ui text-foreground">Free account: get the application link and openings alerts.</p>
-            <Button size="sm" className="shrink-0" onClick={() => ensure("save places and get the application link", { trigger: "sticky_bar" })}>
+            <p className="min-w-0 flex-1 text-ui text-foreground">Free account: save places and get openings alerts.</p>
+            <Button size="sm" className="shrink-0" onClick={() => ensure("save places and get openings alerts", { trigger: "sticky_bar" })}>
               Sign up free
             </Button>
             <button

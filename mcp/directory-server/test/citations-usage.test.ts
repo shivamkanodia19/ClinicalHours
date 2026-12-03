@@ -70,11 +70,11 @@ describe("citations and attributable links", () => {
 describe("volunteer office email", () => {
   it("prints a line when the RPC supplies one, and tolerates its absence", async () => {
     const withMail = await call("get_opportunity", { slug: "demo-hospital" }, { repo: repo({ volunteer_email: "volunteers@hospital.example" }) });
-    expect(withMail.content[0].text).toContain("Volunteer office email: volunteers@hospital.example.");
+    expect(withMail.content[0].text).toContain("Volunteer contact email: volunteers@hospital.example.");
     expect(withMail.structuredContent.opportunity.volunteer_email).toBe("volunteers@hospital.example");
-    for (const v of [undefined, "", "not an email", "a@b.c d", "jane.doe@hospital.example"]) {
+    for (const v of [undefined, "", "not an email", "a@b.c d"]) {
       const r = await call("get_opportunity", { slug: "demo-hospital" }, { repo: repo(v === undefined ? {} : { volunteer_email: v }) });
-      expect(r.content[0].text).not.toContain("Volunteer office email");
+      expect(r.content[0].text).not.toContain("Volunteer contact email");
       expect(r.structuredContent.opportunity.volunteer_email).toBeNull();
     }
   });

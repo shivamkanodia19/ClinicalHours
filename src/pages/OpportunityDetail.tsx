@@ -20,7 +20,6 @@ import HospitalLogo from "@/components/HospitalLogo";
 import { FindApplicationButton } from "@/components/FindApplicationButton";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
 import { ListingNudges } from "@/components/wall/ListingNudges";
-import { gateOn } from "@/lib/accountWall";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
 import {
   STATE_NAME_BY_ABBR,
@@ -690,15 +689,6 @@ const OpportunityDetail = () => {
           onTellMe={handleTellMe}
           onFirstAction={markFirstAction}
           onRequireAuth={(queued) => void ensure("check this place", { heading: signedOutCheckHeading(queued), trigger: "ask_check" })}
-          onRequireApplyLink={
-            gateOn()
-              ? (url) =>
-                  void ensure(`get the application link for ${opportunity.name}`, {
-                    trigger: "apply_link",
-                    pending: { action: "open_apply_link", opportunityId: opportunity.id, url },
-                  })
-              : undefined
-          }
         />
 
         <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-10 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-12">
