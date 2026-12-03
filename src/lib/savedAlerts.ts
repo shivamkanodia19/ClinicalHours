@@ -18,10 +18,11 @@ export type DirStatusName = "accepting" | "opening_soon" | "rolling" | "closed" 
 
 const RANK: Record<string, number> = { accepting: 2, rolling: 2, opening_soon: 1 };
 
-/** Mirrors public.saved_status_transition(): "opened" = moved up the ladder, "closed" = an open place closed. */
-export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | null {
+/** Mirrors public.saved_status_transition(): "opened" = moved up the ladder, "closed" = an open place closed, "first_check" = first read of an unknown place (not mailed). */
+export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | "first_check" | null {
   const f = RANK[from ?? ""] ?? 0;
   const t = RANK[to] ?? 0;
+  if (t === 2 && f === 0 && (from ?? "unknown") === "unknown") return "first_check";   // first read of a place we had no status for: nothing changed
   if (t > 0 && t > f) return "opened";
   if (to === "closed" && f > 0) return "closed";
   return null;

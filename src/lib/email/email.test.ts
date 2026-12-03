@@ -257,16 +257,16 @@ describe("sending", () => {
 
 describe("saved-place alerts", () => {
   const ev = (o: Partial<SavedEvent> = {}): SavedEvent => ({
-    id: "e1", to_status: "accepting", from_status: "unknown", opens_on: null, checked_on: "2026-12-02",
+    id: "e1", to_status: "accepting", from_status: "closed", opens_on: null, checked_on: "2026-12-02",
     name: "Mercy Hospital", location: "Austin, TX", slug: "mercy-hospital-austin", ...o,
   });
 
   it("alerts for moves up the ladder and for open -> closed, nothing else", () => {
-    expect(savedTransition("unknown", "accepting")).toBe("opened");
+    expect(savedTransition("unknown", "accepting")).toBe("first_check");
     expect(savedTransition("closed", "rolling")).toBe("opened");
     expect(savedTransition("unknown", "opening_soon")).toBe("opened");
     expect(savedTransition("opening_soon", "accepting")).toBe("opened");
-    expect(savedTransition(null, "accepting")).toBe("opened");
+    expect(savedTransition(null, "accepting")).toBe("first_check");
     expect(savedTransition("rolling", "accepting")).toBeNull();
     expect(savedTransition("accepting", "opening_soon")).toBeNull();
     expect(savedTransition("accepting", "closed")).toBe("closed");
@@ -292,6 +292,11 @@ describe("saved-place alerts", () => {
     expect(b.shown[0].to_status).toBe("accepting");
     expect(b.ids).toEqual(["a", "b", "c"]);
     expect(b.more).toBe(0);
+  });
+
+  it("never mails a first check (unknown -> open)", () => {
+    expect(batchForEmail([ev({ id: "f", from_status: "unknown" }), ev({ id: "g", slug: "two", from_status: null })]).shown).toEqual([]);
+    expect(batchForEmail([ev({ id: "h", from_status: "unknown", to_status: "opening_soon" })]).shown).toHaveLength(1);
   });
 
   it("caps the list and counts the rest", () => {

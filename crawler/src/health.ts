@@ -23,7 +23,10 @@ export interface HeartbeatInput {
   lost: number;
   /** directory.meta.refreshed_at: when the 6-hourly directory refresh last succeeded. Undefined = not checked. */
   directoryRefreshedAt?: Date | string | null;
+  /** public.cron_health(): latest result of every pg_cron job. Undefined = not checked. */
+  cronJobs?: CronJob[];
 }
+export interface CronJob { jobname: string; active: boolean; last_status: string | null; failed_24h: number }
 export interface HeartbeatLimits {
   /** The directory refresh runs every 6 h: older than this means two runs in a row failed, so statuses stop decaying. */
   maxRefreshAgeHours: number;
@@ -56,6 +59,12 @@ export function evaluateHeartbeat(i: HeartbeatInput, lim: HeartbeatLimits = HEAR
       if (refreshH > lim.maxRefreshAgeHours) problems.push(`the directory refresh last succeeded ${refreshH.toFixed(0)} h ago, over the ${lim.maxRefreshAgeHours} h limit: listings show stale statuses (see cron.job_run_details for directory_refresh_entries)`);
       else notes.push(`directory refresh: ${refreshH.toFixed(1)} h ago`);
     }
+  }
+  // 0b. pg_cron jobs (directory refresh, weekly retention, saved-place alert detection): a job whose latest run failed, or that is switched off
+  for (const j of i.cronJobs ?? []) {
+    if (!j.active) problems.push(`cron job ${j.jobname} is switched off`);
+    else if (j.last_status === "failed") problems.push(`cron job ${j.jobname}: the latest run failed (${j.failed_24h} failed in 24 h; see cron.job_run_details)`);
+    else if (j.failed_24h > 0) notes.push(`cron job ${j.jobname}: ${j.failed_24h} failed run(s) in 24 h, the latest succeeded`);
   }
   if (!last) {
     problems.push("no finished crawl run is recorded in crawl.runs");
