@@ -33,6 +33,11 @@ describe("validateSessionHours", () => {
   it("rejects zero, negative, blank and over 24", () => {
     expect(validateSessionHours("0")).not.toBe("");
     expect(validateSessionHours("-1")).not.toBe("");
+  });
+  it("lets an imported total go past 24 hours but never to 0", () => {
+    expect(validateSessionHours("120", { isTotal: true })).toBe("");
+    expect(validateSessionHours("120")).not.toBe("");
+    expect(validateSessionHours("0", { isTotal: true })).not.toBe("");
     expect(validateSessionHours("")).not.toBe("");
     expect(validateSessionHours("41124")).toMatch(/24 hours/);
   });
