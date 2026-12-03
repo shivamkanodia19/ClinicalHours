@@ -214,17 +214,19 @@ const OPENNESS: Record<string, number> = { accepting: 2, rolling: 2, opening_soo
 /**
  * Which status change is worth telling a student about. Mirrors public.saved_status_transition() in the migration.
  * "opened": moved up (not open / opening soon -> opening soon / accepting / rolling). "closed": an open place closed.
+ * "first_check": no status before (unknown) and the first read is accepting or rolling. Shown in the app, never mailed.
  */
-export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | null {
+export function savedTransition(from: string | null | undefined, to: string): "opened" | "closed" | "first_check" | null {
   const f = OPENNESS[from ?? ""] ?? 0;
   const t = OPENNESS[to] ?? 0;
+  if (t === 2 && f === 0 && (from ?? "unknown") === "unknown") return "first_check";   // first read of a place we had no status for: nothing changed
   if (t > 0 && t > f) return "opened";
   if (to === "closed" && f > 0) return "closed";
   return null;
 }
 
 /** Closed events are shown in the app but never mailed. */
-export const isMailableEvent = (e: Pick<SavedEvent, "to_status">) => e.to_status !== "closed" && savedTransition(null, e.to_status) === "opened";
+export const isMailableEvent = (e: Pick<SavedEvent, "to_status" | "from_status">) => e.to_status !== "closed" && savedTransition(e.from_status, e.to_status) === "opened";
 
 /** At most this many places are listed in one email; the rest are summarized as "and N more". */
 export const MAX_PLACES_PER_EMAIL = 8;

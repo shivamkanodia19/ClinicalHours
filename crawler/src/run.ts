@@ -105,7 +105,11 @@ async function crawlPhases(
   });
 
   // ------------------------------------------------------------ B. due pages
-  const due = outOfTime() ? [] : await store.duePages(opts.limit, nowFn());
+  // Listings students asked about go first. A failed lookup (grant missing, database hiccup) must not stop the crawl.
+  let requested: string[] = [];
+  try { requested = (await store.requestedOpportunityIds?.()) ?? []; }
+  catch (e) { log(`warning: could not read the student request queue: ${(e as Error).message}`); }
+  const due = outOfTime() ? [] : await store.duePages(opts.limit, nowFn(), requested);
   stats.pages_due = due.length;
   const byHost = new Map<string, PageRow[]>();
   for (const p of due) byHost.set(p.host, [...(byHost.get(p.host) ?? []), p]);

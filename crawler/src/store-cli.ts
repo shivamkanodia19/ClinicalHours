@@ -127,8 +127,8 @@ const toDate = (v: unknown): Date | null => (v ? new Date(v as string) : null);
 export class CliStore extends PgStore {
   constructor(readonly cli: CliDb) { super(cli); }
 
-  async duePages(limit: number, now: Date): Promise<PageRow[]> {
-    return (await super.duePages(limit, now)).map((r) => ({
+  async duePages(limit: number, now: Date, requestedOpportunityIds?: string[]): Promise<PageRow[]> {
+    return (await super.duePages(limit, now, requestedOpportunityIds)).map((r) => ({
       ...r, last_changed_at: toDate(r.last_changed_at), created_at: toDate(r.created_at)!,
     }));
   }

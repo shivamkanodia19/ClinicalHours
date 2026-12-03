@@ -20,11 +20,13 @@ class FakeStore implements Store {
   saved: { id: number; patch: PagePatch; check: PageCheck | null }[] = [];
   finished: { id: number | null; s: RunStats }[] = [];
   rediscovered: string[] = [];
-  constructor(private due: PageRow[] = [], private failDue = false) {}
+  requestedSeen: string[][] = [];
+  constructor(private due: PageRow[] = [], private failDue = false, private requested: string[] | Error = []) {}
+  async requestedOpportunityIds() { if (this.requested instanceof Error) throw this.requested; return this.requested; }
   async prepare() {}
   async systemsToDiscover() { return []; }
   async saveDiscovery() { return []; }
-  async duePages() { if (this.failDue) throw new Error("db went away"); return this.due; }
+  async duePages(_l?: number, _n?: Date, requested: string[] = []) { this.requestedSeen.push(requested); if (this.failDue) throw new Error("db went away"); return this.due; }
   async loadHost() { return null; }
   async saveHost() {}
   async savePage(id: number, patch: PagePatch, check: PageCheck | null) { this.saved.push({ id, patch, check }); }
@@ -38,6 +40,22 @@ const fetcherFor = (status: number) => new Fetcher({
   fetchImpl: (async (url: string) => (String(url).endsWith("/robots.txt")
     ? new Response("", { status: 404 })
     : new Response("gone", { status, headers: { "content-type": "text/html" } }))) as typeof fetch,
+});
+
+describe("student request queue", () => {
+  it("passes the requested listing ids to the due-page selection", async () => {
+    const store = new FakeStore([page()], false, ["opp-1", "opp-2"]);
+    await runCrawl(store, fetcherFor(200), { limit: 10, now: () => NOW });
+    expect(store.requestedSeen).toEqual([["opp-1", "opp-2"]]);
+  });
+  it("a failed queue read does not stop the crawl", async () => {
+    const logs: string[] = [];
+    const store = new FakeStore([page()], false, new Error("permission denied for function crawl_priority_requests"));
+    const stats = await runCrawl(store, fetcherFor(200), { limit: 10, now: () => NOW, log: (s) => logs.push(s) });
+    expect(store.requestedSeen).toEqual([[]]);
+    expect(stats.pages_due).toBe(1);
+    expect(logs.join("\n")).toMatch(/could not read the student request queue/);
+  });
 });
 
 describe("404 handling", () => {
