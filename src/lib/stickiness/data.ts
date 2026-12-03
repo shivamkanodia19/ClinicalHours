@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { trackFeature, type FeatureName } from "@/lib/tracking";
 import { parseDirApplication } from "@/components/tracker/DirectoryStatus";
-import { isValidAnswer, reportInsertRow, type CheckResponse, type ListingApp, type SurveyQuestion, SURVEY_QUESTIONS } from "./logic";
+import { isValidAnswer, reportInsertRow, type CheckResponse, type ListingApp, type ServerCheckState, type SurveyQuestion, SURVEY_QUESTIONS } from "./logic";
 
 // ------------------------------------------------------------------ plumbing
 
@@ -89,6 +89,32 @@ export async function runLiveCheck(opportunityId: string): Promise<CheckResponse
   } catch {
     return null;
   }
+}
+
+/**
+ * What the server remembers for this student and place: the last read in the past 24 h and this student's open request.
+ * Null when signed out, or when public.my_listing_check_state is not applied yet (the page then uses what this device remembers).
+ */
+export async function fetchMyCheckState(opportunityId: string): Promise<ServerCheckState | null> {
+  const { data, error } = await db.rpc("my_listing_check_state", { p_opportunity_id: opportunityId });
+  if (error || !data || typeof data !== "object") return null;
+  const d = data as { checked_at?: unknown; requested_at?: unknown };
+  const s = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return { checked_at: s(d.checked_at), requested_at: s(d.requested_at) };
+}
+
+export const myCheckStateKey = (opportunityId: string, userId: string | null) => ["my-check-state", opportunityId, userId] as const;
+
+export function useMyCheckState(opportunityId: string | undefined, enabled: boolean) {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  return useQuery({
+    queryKey: myCheckStateKey(opportunityId ?? "", userId),
+    enabled: enabled && !!opportunityId && !!userId,
+    staleTime: 60 * 1000,
+    retry: false,
+    queryFn: () => fetchMyCheckState(opportunityId as string),
+  });
 }
 
 /** Files the "please check this one" request. Resolves true when filed (or already filed). */

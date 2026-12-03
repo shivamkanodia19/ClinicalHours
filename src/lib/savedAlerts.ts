@@ -39,27 +39,54 @@ export interface AlertLabel {
   bell: boolean;
 }
 
-/**
- * The status-aware label for one saved place.
- *  - already accepting: no bell, "Accepting now"
- *  - closed, unknown, opening soon: bell; on = "We'll tell you when this opens", off = "Tell me when it opens"
- * `emailConfigured` decides the second line, so we never promise email while sending is off.
- */
-export function alertLabel(status: string | null | undefined, notifyOn: boolean, emailConfigured: boolean): AlertLabel {
-  if (isOpenNow(status)) return { text: "Accepting now", detail: null, bell: false };
-  if (!notifyOn) return { text: "Tell me when it opens", detail: null, bell: true };
-  return {
-    text: "We'll tell you when this opens",
-    detail: emailConfigured ? "By email and on your dashboard." : DASHBOARD_ONLY_LINE,
-    bell: true,
-  };
+// ---- One wording source for every bell / alert promise (toast, sign-up dialog, bell, tooltip, tracker). ----
+/** Where the alert shows up while email sending is paused. */
+export const ALERT_WHERE_PAUSED = "We'll show on your dashboard when this place opens.";
+/** The honest second half while email is paused. */
+export const ALERT_EMAIL_SOON = "Email alerts are coming soon.";
+/** The same words once email is live. */
+export const ALERT_WHERE_EMAIL = "We'll tell you by email and on your dashboard when this place opens.";
+
+/** The whole promise: one sentence about where it shows up, plus the email note while sending is paused. */
+export function alertPromise(emailConfigured: boolean): string {
+  return emailConfigured ? ALERT_WHERE_EMAIL : `${ALERT_WHERE_PAUSED} ${ALERT_EMAIL_SOON}`;
 }
 
-/** The one sentence about where a saved-place alert shows up while email sending is paused. Same words in Settings. */
-export const DASHBOARD_ONLY_LINE = "Shows on your dashboard. Email alerts are coming soon.";
+/** Sign-up dialog title for "Tell me when this opens" (the visitor has no account yet). */
+export function signUpAlertHeading(emailConfigured: boolean): string {
+  return emailConfigured
+    ? "Create a free account and we'll tell you by email and on your dashboard when this place opens."
+    : `Create a free account and we'll show on your dashboard when this place opens. ${ALERT_EMAIL_SOON}`;
+}
+
+/** Open now: only a place whose own page says so is "Accepting now"; a health-system page says it about the system. */
+export const ACCEPTING_NOW = "Accepting now";
+export const SYSTEM_ACCEPTING = "Their health system is taking applications";
+export const TAKING_APPLICATIONS = "Taking applications";
+
+/**
+ * The status-aware label for one saved place.
+ *  - already open: no bell. "Accepting now" only when the status is facility-specific; "Their health system is taking applications"
+ *    for a system-wide status; plain "Taking applications" when the scope is not known.
+ *  - closed, unknown, opening soon: bell; on = the alert promise, off = "Tell me when it opens"
+ * `emailConfigured` decides the second line, so we never promise email while sending is off.
+ */
+export function alertLabel(status: string | null | undefined, notifyOn: boolean, emailConfigured: boolean, scope?: string | null): AlertLabel {
+  if (isOpenNow(status)) {
+    const text = scope === "facility" ? ACCEPTING_NOW : scope === "system_wide" ? SYSTEM_ACCEPTING : TAKING_APPLICATIONS;
+    return { text, detail: null, bell: false };
+  }
+  if (!notifyOn) return { text: "Tell me when it opens", detail: null, bell: true };
+  return emailConfigured
+    ? { text: "We'll tell you when this place opens", detail: "By email and on your dashboard.", bell: true }
+    : { text: ALERT_WHERE_PAUSED.replace(/\.$/, ""), detail: ALERT_EMAIL_SOON, bell: true };
+}
+
+/** Kept for callers that show only the second line. */
+export const DASHBOARD_ONLY_LINE = ALERT_EMAIL_SOON;
 export const SAVE_TOAST_OPEN = { title: "Saved to your tracker", description: "Find it on your dashboard." };
-export const SAVE_TOAST_NOT_OPEN = { title: "Saved. We'll tell you when it opens.", description: DASHBOARD_ONLY_LINE };
-const SAVE_TOAST_NOT_OPEN_EMAIL = { title: "Saved. We'll tell you when it opens.", description: "By email and on your dashboard." };
+export const SAVE_TOAST_NOT_OPEN = { title: "Saved", description: alertPromise(false) };
+const SAVE_TOAST_NOT_OPEN_EMAIL = { title: "Saved", description: alertPromise(true) };
 
 /** Save toast: promise an alert only for a place that is not open right now, and email only when sending is on. */
 export function saveToastFor(status: string | null | undefined, emailConfigured = false): { title: string; description: string } {

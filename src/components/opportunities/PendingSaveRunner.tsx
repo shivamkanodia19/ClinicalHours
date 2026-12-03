@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { pendingSaveMessage, takePendingSave } from "@/lib/pendingSave";
+import { pendingSaveMessage, returnStillPossible, shouldReturnToListing, takePendingSave } from "@/lib/pendingSave";
 import { trackOpportunitySaved } from "@/lib/tracking";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 
@@ -13,12 +14,27 @@ export function PendingSaveRunner() {
   const qc = useQueryClient();
   const running = useRef(false);
   const userId = user && !isGuest ? user.id : null;
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // The listing the student tapped Save on. Sign-in sends them to /dashboard (a sign-in link ignores ?redirect), so go back there.
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!returnTo) return;
+    if (shouldReturnToListing(pathname, returnTo)) {
+      setReturnTo(null);
+      navigate(returnTo, { replace: true });
+    } else if (!returnStillPossible(pathname)) {
+      setReturnTo(null);
+    }
+  }, [returnTo, pathname, navigate]);
 
   useEffect(() => {
     if (!isReady || !userId || running.current) return;
     const pending = takePendingSave();
     if (!pending) return;
     running.current = true;
+    if (pending.returnTo) setReturnTo(pending.returnTo);
     void (async () => {
       try {
         const { error } = await supabase.from("saved_opportunities").insert({ user_id: userId, opportunity_id: pending.opportunityId });
@@ -28,7 +44,16 @@ export function PendingSaveRunner() {
           return;
         }
         if (!error) trackOpportunitySaved(pending.opportunityId, { source: "detail" });
-        const { data } = await supabase.from("opportunities").select("name").eq("id", pending.opportunityId).maybeSingle();
+        // The toast always shows, even when the name lookup fails.
+        const { data } = await supabase
+          .from("opportunities")
+          .select("name")
+          .eq("id", pending.opportunityId)
+          .maybeSingle()
+          .then(
+            (r) => r,
+            () => ({ data: null }),
+          );
         toast.success(pendingSaveMessage(data?.name ? displayName(data.name) : null), { duration: 8000 });
         void qc.invalidateQueries({ queryKey: ["tracker"] });
       } finally {

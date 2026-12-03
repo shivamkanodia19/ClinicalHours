@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  TRACK_CHOICES, authSettled, missingQuestions, parseSetupParam, onboardingStorageKey, readOnboardingFlag, setupCardDecision,
+  SETUP_LINE, setupStartsExpanded, TRACK_CHOICES, authSettled, missingQuestions, parseSetupParam, onboardingStorageKey, readOnboardingFlag, setupCardDecision,
   sheetPathEligible, trackToColumn, writeOnboardingFlag, type OnboardingProfile, type SetupCardInput,
 } from "./onboardingLogic";
 
@@ -91,6 +91,34 @@ describe("setupCardDecision: listing pages (sheet)", () => {
   it("lists the listing-page prefixes", () => {
     expect(sheetPathEligible("/opportunities/abc")).toBe(true);
     expect(sheetPathEligible("/journal")).toBe(false);
+  });
+});
+
+describe("setupCardDecision: Hours, Applications, list (strip) uses the same prompt", () => {
+  const strip = (over: Partial<SetupCardInput> = {}) => inline({ surface: "strip", pathname: "/hours", ...over });
+  it("shows to any account with a question unanswered, on the pages that had the banner", () => {
+    const old = new Date(NOW.getTime() - 90 * 86_400_000).toISOString();
+    for (const pathname of ["/hours", "/tracker", "/opportunities", "/journal"]) expect(setupCardDecision(strip({ pathname, userCreatedAt: old }))).toBe("show");
+  });
+  it("never shows once answered or skipped, or on other pages", () => {
+    expect(setupCardDecision(strip({ profile: { ...empty, onboarding_complete: true } }))).toBe("hide");
+    expect(setupCardDecision(strip({ storageFlag: "skipped" }))).toBe("hide");
+    expect(setupCardDecision(strip({ profile: answered }))).toBe("hide");
+    expect(setupCardDecision(strip({ pathname: "/dashboard" }))).toBe("hide");
+    expect(setupCardDecision(strip({ pathname: "/premium" }))).toBe("hide");
+  });
+});
+
+describe("one-liner everywhere, open only on the dashboard's first visit", () => {
+  it("starts expanded only for inline on the first visit, or when asked for", () => {
+    expect(setupStartsExpanded("inline", true, false)).toBe(true);
+    expect(setupStartsExpanded("inline", false, false)).toBe(false);
+    expect(setupStartsExpanded("strip", true, false)).toBe(false);
+    expect(setupStartsExpanded("sheet", true, false)).toBe(false);
+    expect(setupStartsExpanded("inline", false, true)).toBe(true);
+  });
+  it("one wording", () => {
+    expect(SETUP_LINE).toBe("Two quick questions so results fit you");
   });
 });
 

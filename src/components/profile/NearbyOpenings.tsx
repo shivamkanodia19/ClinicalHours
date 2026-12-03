@@ -69,8 +69,8 @@ function safeHref(u: string | null | undefined): string | null {
 }
 
 /** Inline "where are you?" prompt. Saves as soon as a city with its state is picked, or a typed town plus a state. */
-export function CityPrompt({ onSave, id = "nearby-city" }: { onSave: (city: string, state: string) => Promise<boolean>; id?: string }) {
-  const [value, setValue] = useState("");
+export function CityPrompt({ onSave, id = "nearby-city", defaultValue = "" }: { onSave: (city: string, state: string) => Promise<boolean>; id?: string; /** Shown in the box to begin with (the saved city, when changing it). */ defaultValue?: string }) {
+  const [value, setValue] = useState(defaultValue);
   const [custom, setCustom] = useState<string | null>(null);
   const [stateText, setStateText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -241,24 +241,12 @@ export function NearbyOpenings({ className, setupCardVisible = false }: { classN
         )}
       </div>
 
-      {!enabled && setupCardVisible ? (
-        // The setup card above asks for the city. One place to ask: this just points at it.
-        <p className="text-ui text-muted-foreground">Add your city above to see places accepting volunteers near you.</p>
-      ) : !enabled ? (
-        <div className="space-y-1.5">
-          <p className="text-ui text-muted-foreground">
-            {wantsOpeningsEmail && emailConfigured
-              ? "You asked for emails about new places. Add your city so we know where."
-              : "Add your city to see places accepting volunteers near you."}
-          </p>
-          <CityPrompt
-            onSave={async (c, s) => {
-              const ok = await update({ city: c, state: s });
-              if (ok) trackFeature("profile", "field_saved", { field: "location" });
-              return ok;
-            }}
-          />
-        </div>
+      {!enabled ? (
+        // One quiet line. The city is asked once, in the setup line, and lives in Settings; this never asks a second time.
+        <p className="text-ui text-muted-foreground">
+          {wantsOpeningsEmail && emailConfigured ? "You asked for emails about new places. " : ""}
+          <Link to="/settings?tab=profile" className="link">Add your city in Settings</Link> to see places accepting volunteers near you.
+        </p>
       ) : loadingRows || originPending ? (
         <NearbySkeleton />
       ) : isError ? (

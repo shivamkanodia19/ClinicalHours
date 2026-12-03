@@ -127,7 +127,7 @@ export function useAccountGate() {
       if (!isReady) return false;
       if (!user) {
         // The save is done for them right after sign-in (see PendingSaveRunner), on both the Google and email paths.
-        if (intent?.saveOpportunityId) rememberPendingSave(intent.saveOpportunityId);
+        if (intent?.saveOpportunityId) rememberPendingSave(intent.saveOpportunityId, Date.now(), `${window.location.pathname}${window.location.search}`);
         setPrompt({ action, heading: intent?.heading });
         return false;
       }
