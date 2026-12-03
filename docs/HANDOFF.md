@@ -115,7 +115,7 @@ Checked 2026-12-03 (late, US Central). Nothing is in flight.
 - **Live check done 2026-12-03** with `ch-persona-36`: day-one dashboard, Settings password form, Houston, Texas search, Texas filter, no gates when signed in, map, weekly-shift suggestions, two-tab conflict dialog. #110 checked live (Taking applications filter, chips, open first). Not done: return to the listing after sign-up (needs a password on production).
 - **Crawler schedule** fired on its own on 2026-12-03 and succeeded. `cron_health()` feeds the daily heartbeat.
 - **Analytics, onboarding and data pass** merged: connector citations, tracked links and usage log #114; crawler volunteer email and apply platforms #115; 6-step tour and "how did you find us" #116; Explore persona fixes #117; tour copy #118; usage log client #119. Checked live. Migrations `20261221000100` and `0200` applied; `track` and `check-listing` redeployed. Details in `docs/NEXT-AGENT.md`.
-- **#44** (draft, HOLD): owner decides.
+- **#44** (approved by owner, ready to merge): one-time "How did you find ClinicalHours?" popup for existing students, same chips as the setup card, never on a visit where the setup card asks it. Merge turns it on.
 - **AEO**: first pass in `docs/seo/aeo-diagnosis-2026-12-02.md`; the first weekly prompt run has not been done.
 - Deferred audit items and owner decisions are listed in `docs/NEXT-AGENT.md`.
 
@@ -130,7 +130,7 @@ All from session notes unless marked.
 5. Confirm the super-admin list (`platform_super_admins`).
 6. Tell the outside SEO person about the sign-up gate and the SEO PR.
 7. Set a role address for `CRAWLER_CONTACT` (the GitHub Actions secret may still be a personal email).
-8. Decide PR #44. Decide whether to delete the `ch-persona-*` test accounts. Decide about two junk user-created listings.
+8. Merge PR #44 when ready (owner approved). Decide whether to delete the `ch-persona-*` test accounts. Decide about two junk user-created listings.
 9. MCP registry publish (DNS TXT for `org.clinicalhours`), set `OPENAI_APPS_CHALLENGE_TOKEN`. Add the site to Bing Webmaster Tools and submit it to Brave. Brave holds only the old apex home page and `/auth` (see `docs/seo/aeo-diagnosis-2026-12-02.md`).
 10. Decide `tracking_events` retention. Decide whether admins may see journal text (today: no).
 11. Redeploy production once the Vercel daily limit resets. Consider disconnecting the second Vercel project (`clinicalhours`) from GitHub, so pushes stop costing two deployments.
@@ -170,6 +170,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-03: PR #44 updated after owner approval: the existing-student popup now uses the setup card chips (`HEARD_CHIPS`) and skips any visit where the setup card asks the same question.
 - Updated 2026-12-03 (late): analytics, onboarding and data pass merged (#114 to #119) and checked live; connector usage log and volunteer email migrations applied.
 - Updated 2026-12-03: second audit batches A to E, M20/M23 UI and L5 merged (#105 to #111); five migrations applied; production redeployed; signed-in checks done live; crawl schedule confirmed.
 - Updated 2026-12-02: round 7 (#90) and reliability audit (#92) plus eight fix batches (#93 to #100) merged; three migrations applied; signed-out gates verified live; AEO first pass and prompt set added; production waits on the Vercel daily limit.

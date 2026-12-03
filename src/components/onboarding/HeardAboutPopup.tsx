@@ -3,8 +3,6 @@ import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { HeardAboutField } from "@/components/feedback/HeardAboutField";
 import { useAuth } from "@/hooks/useAuth";
 import { useAdminCheck } from "@/hooks/useAdminCheck";
 import { useHospitalMember } from "@/hooks/useHospitalMember";
@@ -12,7 +10,7 @@ import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { isTourRunning } from "@/components/tour/useProductTour";
 import { readTourFlag, tourPromptEligible, tourStorageKey } from "@/components/tour/tourLogic";
 import { dismissTip, isDismissed } from "@/lib/deviceKeys";
-import { EMPTY_HEARD, decodeHeard, encodeHeard, type HeardValue } from "@/lib/heardAbout";
+import { HEARD_CHIPS, decodeHeard, encodeHeard } from "@/lib/heardAbout";
 import { trackFeature } from "@/lib/tracking";
 import { ASK_VISIBLE_DELAY_MS, HEARD_POPUP_ID, shouldAskExisting } from "./heardAboutLogic";
 
@@ -23,6 +21,8 @@ interface Props {
   quiet: boolean;
   /** The setup prompt is up. */
   setupVisible: boolean;
+  /** The setup card is showing "How did you find ClinicalHours?" itself, so this popup must not ask it again. */
+  setupAsksHeard: boolean;
 }
 
 /**
@@ -31,14 +31,14 @@ interface Props {
  * tips again" resets it. It is the lowest-priority prompt on the dashboard: it waits for a visit where nothing else is showing,
  * and for the page to be visible for about two seconds.
  */
-export function HeardAboutPopup({ quiet, setupVisible }: Props) {
+export function HeardAboutPopup({ quiet, setupVisible, setupAsksHeard }: Props) {
   const { user, isGuest } = useAuth();
   const { profile, canEdit, userId, update } = useStudentProfile();
   const { pathname } = useLocation();
   const { member, loading: memberLoading } = useHospitalMember();
   const { isAdmin, isLoading: adminLoading } = useAdminCheck();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState<HeardValue>(EMPTY_HEARD);
+  const [pick, setPick] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const closed = useRef(false);
 
@@ -64,6 +64,7 @@ export function HeardAboutPopup({ quiet, setupVisible }: Props) {
       accountCreatedAt: user?.created_at,
       shown: !!userId && isDismissed(userId, HEARD_POPUP_ID),
       otherPromptActive: !quiet || setupVisible || tourPromptUp,
+      setupAsksHeard,
       dialogOpen: false,
     });
 
@@ -80,7 +81,7 @@ export function HeardAboutPopup({ quiet, setupVisible }: Props) {
         }
         dismissTip(userId, HEARD_POPUP_ID);
         closed.current = false;
-        setValue(EMPTY_HEARD);
+        setPick(null);
         setOpen(true);
         trackFeature("profile", "heard_popup_shown");
       }, ASK_VISIBLE_DELAY_MS);
@@ -100,13 +101,17 @@ export function HeardAboutPopup({ quiet, setupVisible }: Props) {
     trackFeature("profile", "heard_popup_dismissed");
   };
 
-  const send = async () => {
-    const encoded = encodeHeard(value);
+  // Same one-tap chips and stored values as the setup card, so answers read the same in the admin view.
+  const choose = async (label: string, encoded: string | null) => {
     if (!encoded || saving || closed.current) return;
+    setPick(label);
     setSaving(true);
     const ok = await update({ heard_about: encoded, heard_about_at: new Date().toISOString() });
     setSaving(false);
-    if (!ok) return; // update() already toasted; keep the dialog so they can retry or choose Not now
+    if (!ok) {
+      setPick(null); // update() already toasted; keep the dialog so they can retry or choose Not now
+      return;
+    }
     closed.current = true;
     setOpen(false);
     trackFeature("profile", "heard_popup_answered", { category: decodeHeard(encoded).key });
@@ -120,19 +125,26 @@ export function HeardAboutPopup({ quiet, setupVisible }: Props) {
           <DialogTitle>Quick question</DialogTitle>
           <DialogDescription>How did you hear about ClinicalHours?</DialogDescription>
         </DialogHeader>
-        <div className="space-y-2">
-          <Label htmlFor="heard-popup-select" className="sr-only">
-            How did you hear about ClinicalHours?
-          </Label>
-          <HeardAboutField id="heard-popup-select" value={value} onChange={setValue} />
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="How did you hear about ClinicalHours?">
+          {HEARD_CHIPS.map((c) => (
+            <Button
+              key={c.label}
+              type="button"
+              size="sm"
+              variant={pick === c.label ? "default" : "outline"}
+              aria-pressed={pick === c.label}
+              disabled={saving}
+              className="h-9 px-3 text-ui"
+              onClick={() => void choose(c.label, encodeHeard(c.value))}
+            >
+              {c.label}
+            </Button>
+          ))}
         </div>
-        <p className="text-meta text-muted-foreground">It helps us reach more students. One question, that's it.</p>
+        <p className="text-meta text-muted-foreground">Tap one. It helps us reach more students.</p>
         <DialogFooter className="gap-2 sm:gap-2">
           <Button type="button" variant="ghost" onClick={dismiss}>
             Not now
-          </Button>
-          <Button type="button" onClick={() => void send()} disabled={!value.key || saving}>
-            Send
           </Button>
         </DialogFooter>
       </DialogContent>

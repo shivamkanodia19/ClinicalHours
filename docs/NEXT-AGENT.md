@@ -39,7 +39,7 @@ Day-one dashboard; Password section in Settings; "Houston, Texas" search (288, w
 4. Watch Explore query time on the free tier after #110 (warm 45 to 97 ms, cold up to about 900 ms).
 5. Weekly AEO prompt run (`docs/seo/aeo-prompts.md`); none has been done.
 6. Deferred audit items: status chips in map popups; rest of the map speed-up (M16: React Query, static points file, which touches the SEO-owned prerender); remapping 11 saves that point at suppressed listings; near-search total count ignores suppression; saint/mount synonyms in near search; dashboard and tracker duplicate requests (L20); queueing never-crawled saved places for discovery (M23 crawler side, 75 no-system places retry 2027-03-01, 167 blocked systems need a manual look); L7, L13, L14 copy and design items.
-7. Owner decisions waiting: whether signed-out visitors should see application links (gated on purpose in #86; a gate hides the most useful thing from AI-referred visitors); a one-time "how did you find us" prompt for existing students (most `heard_about` is empty; PR #44 overlaps); repair of the 2 zero-hour rows and the 3 rows with no organisation (L5); the M2 trigger that would clear a password when Google later proves the address; PR #44 (HOLD).
+7. Owner decisions waiting: whether signed-out visitors should see application links (gated on purpose in #86; a gate hides the most useful thing from AI-referred visitors); repair of the 2 zero-hour rows and the 3 rows with no organisation (L5); the M2 trigger that would clear a password when Google later proves the address; PR #44 (approved, merge turns the popup on).
 
 ## Rules
 
@@ -54,4 +54,4 @@ Day-one dashboard; Password section in Settings; "Houston, Texas" search (288, w
 
 ## Owner to-do (nothing here blocks an agent)
 
-Resend API key and DNS for `updates.clinicalhours.org`, a postal address for email footers, `CRON_SECRET`; a Vercel firewall rate limit on `/mcp`; restrict the Mapbox token; confirm the super-admin list; Bing Webmaster Tools and Brave submission (`docs/seo/aeo-diagnosis-2026-12-02.md`); decide PR #44, the test accounts, whether admins may read journal text, and the L5 and M2 items above.
+Resend API key and DNS for `updates.clinicalhours.org`, a postal address for email footers, `CRON_SECRET`; a Vercel firewall rate limit on `/mcp`; restrict the Mapbox token; confirm the super-admin list; Bing Webmaster Tools and Brave submission (`docs/seo/aeo-diagnosis-2026-12-02.md`); merge PR #44, decide the test accounts, whether admins may read journal text, and the L5 and M2 items above.

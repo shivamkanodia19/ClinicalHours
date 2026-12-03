@@ -51,4 +51,9 @@ describe("shouldAskExisting", () => {
     it("steps aside for another prompt", () => expect(ask({ otherPromptActive: true })).toBe(false));
     it("steps aside for an open dialog or the tour", () => expect(ask({ dialogOpen: true })).toBe(false));
   });
+
+  describe("no double ask", () => {
+    it("skips a visit where the setup card is asking the same question", () => expect(ask({ setupAsksHeard: true })).toBe(false));
+    it("still asks when the setup card is not asking it", () => expect(ask({ setupAsksHeard: false })).toBe(true));
+  });
 });

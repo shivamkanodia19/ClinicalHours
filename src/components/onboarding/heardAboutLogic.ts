@@ -1,8 +1,8 @@
 import { DAY_MS, accountAgeMs } from "@/components/dashboard/promptOrder";
 
 /**
- * Feature gate for the one-time "How did you hear about ClinicalHours?" popup. This branch is the gate: the PR is held, and
- * merging it turns the popup on for existing students. Set to false to ship the code dark.
+ * Feature gate for the one-time "How did you hear about ClinicalHours?" popup for existing students. Set to false to ship the
+ * code dark.
  */
 export const ASK_EXISTING_ENABLED = true;
 
@@ -27,6 +27,8 @@ export interface HeardPromptInput {
   shown: boolean;
   /** Setup prompt, import popup, tour prompt or any other dashboard prompt is up or waiting. */
   otherPromptActive: boolean;
+  /** The setup card is up (or about to be) and is asking "How did you find ClinicalHours?" itself. Never ask twice. */
+  setupAsksHeard?: boolean;
   /** Another dialog is open right now, or the tour is running. */
   dialogOpen: boolean;
   now?: Date;
@@ -36,7 +38,7 @@ export interface HeardPromptInput {
 export function shouldAskExisting(i: HeardPromptInput): boolean {
   if (!(i.enabled ?? ASK_EXISTING_ENABLED)) return false;
   if (!i.isStudent || !i.profileLoaded) return false;
-  if (i.shown || i.otherPromptActive || i.dialogOpen) return false;
+  if (i.shown || i.otherPromptActive || i.dialogOpen || i.setupAsksHeard) return false;
   if (i.heardAbout && i.heardAbout.trim()) return false;
   const age = accountAgeMs(i.accountCreatedAt, i.now);
   return age !== null && age > ASK_MIN_AGE_DAYS * DAY_MS;

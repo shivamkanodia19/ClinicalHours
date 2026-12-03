@@ -148,7 +148,7 @@ const Dashboard = () => {
         savedCount={savedCount}
         onImport={() => openImport("dashboard_popup")}
       />
-      <HeardAboutPopup quiet={loaded && prompt === null && !importOpen} setupVisible={setup.visible} />
+      <HeardAboutPopup quiet={loaded && prompt === null && !importOpen} setupVisible={setup.visible} setupAsksHeard={setup.visible && setup.questions.heard} />
       <HoursImportDialog open={importOpen} onOpenChange={setImportOpen} source={importSource} onImported={data.refresh} />
 
       {loaded && settled && <FeedbackCard hasActivity={data.totalHours > 0} />}
