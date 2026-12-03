@@ -84,19 +84,31 @@ const Settings = () => {
     if (deleteConfirmText !== "DELETE") return;
     setDeleting(true);
     try {
-      // Remove the student's uploaded resumes first (best effort): the database function cannot delete
-      // storage objects, and the Privacy page promises uploaded files go with the account.
+      // List the resumes first, while the account still exists. Nothing is removed until the delete succeeds,
+      // so a failed delete never leaves an account with missing files.
+      let resumePaths: string[] = [];
       if (user?.id) {
         try {
           const { data: files } = await supabase.storage.from("resumes").list(user.id, { limit: 100 });
-          if (files?.length) await supabase.storage.from("resumes").remove(files.map((f) => `${user.id}/${f.name}`));
-        } catch (cleanupError) {
-          logger.error("Resume cleanup before account deletion failed", cleanupError);
+          resumePaths = (files ?? []).map((f) => `${user.id}/${f.name}`);
+        } catch (listError) {
+          logger.error("Resume listing before account deletion failed", listError);
         }
       }
 
       const { error } = await supabase.rpc("delete_user_account");
       if (error) throw error;
+
+      // The database function cannot delete storage objects, and the Privacy page promises uploaded files go with
+      // the account. Best effort, using the session that is still valid until sign-out. A failure here is only logged.
+      if (resumePaths.length) {
+        try {
+          const { error: removeError } = await supabase.storage.from("resumes").remove(resumePaths);
+          if (removeError) throw removeError;
+        } catch (cleanupError) {
+          logger.error("Resume cleanup after account deletion failed", cleanupError);
+        }
+      }
 
       toast.success("Account deleted successfully.");
       await signOut();
