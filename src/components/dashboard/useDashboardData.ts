@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
@@ -122,11 +123,14 @@ export function useDashboardData() {
             )
             .eq("user_id", userId)
             .order("created_at", { ascending: false }),
-          supabase
-            .from("experience_entries")
-            .select("id, opportunity_id, hours, moment, entry_date, custom_organization_name")
-            .eq("user_id", userId)
-            .order("entry_date", { ascending: false }),
+          fetchAllRows(() =>
+            supabase
+              .from("experience_entries")
+              .select("id, opportunity_id, hours, moment, entry_date, custom_organization_name")
+              .eq("user_id", userId)
+              .order("entry_date", { ascending: false })
+              .order("id"),
+          ),
           supabase
             .from("student_applications")
             .select(

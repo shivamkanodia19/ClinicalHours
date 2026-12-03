@@ -44,6 +44,8 @@ Summary:
 
 ## seo/
 
+- `seo/aeo-diagnosis-2026-12-02.md` (2026-12-02, current): AEO first pass. AI crawlers are not blocked, Bing has new pages, Brave has only the old apex home page.
+- `seo/aeo-prompts.md` (2026-12-02, current): the 20-prompt weekly AEO tracking set.
 - `seo/2026-12-seo-strategy.md` (2026-12-02, current): Google SEO strategy and on-page changes (#87). Owned with the outside SEO person.
 
 ## mcp/ and aeo
@@ -53,6 +55,7 @@ Summary:
 
 ## research/ (all historical: usability tests with AI personas)
 
+- `research/2026-12-reliability-audit.md` (2026-12-02, current): six-lens reliability audit and its eight fix batches (#93 to #100).
 - `research/2026-12-persona-usability.md` (round 1) and `...-round2.md` to `...-round6.md` (2026-12-01 to 12-02). Round 7 (`...-round7.md`) arrives with PR #90. It recommends stopping open-ended persona rounds.
 
 ## Older and background (historical)

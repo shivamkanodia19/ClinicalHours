@@ -21,6 +21,16 @@ import { PageSkeleton } from "./components/layout/Skeletons";
 const CHUNK_RELOAD_KEY = "chunk_reload";
 
 const safeSession = {
+  /** False when the browser blocks sessionStorage: then the one-time reload guard cannot work, so we never auto-reload. */
+  available(): boolean {
+    try {
+      sessionStorage.setItem("__ch_probe", "1");
+      sessionStorage.removeItem("__ch_probe");
+      return true;
+    } catch {
+      return false;
+    }
+  },
   get(key: string): string | null {
     try {
       return sessionStorage.getItem(key);
@@ -58,7 +68,7 @@ function lazyRetry<T extends React.ComponentType<any>>(
         return mod;
       },
       (err) => {
-        if (!safeSession.get(CHUNK_RELOAD_KEY)) {
+        if (safeSession.available() && !safeSession.get(CHUNK_RELOAD_KEY)) {
           safeSession.set(CHUNK_RELOAD_KEY, "1");
           window.location.reload();
           return new Promise<{ default: T }>(() => {}); // never resolves — page is reloading

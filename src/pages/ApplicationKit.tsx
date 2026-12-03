@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { useAuth } from "@/hooks/useAuth";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -38,11 +39,14 @@ interface KitData {
 
 async function loadKit(userId: string): Promise<KitData> {
   const [exp, jr, saved, tracker] = await Promise.all([
-    supabase
-      .from("experience_entries")
-      .select("activity_type, hours, entry_date, supervisor_name, custom_organization_name, opportunity_id")
-      .eq("user_id", userId)
-      .order("entry_date", { ascending: true }),
+    fetchAllRows(() =>
+      supabase
+        .from("experience_entries")
+        .select("activity_type, hours, entry_date, supervisor_name, custom_organization_name, opportunity_id")
+        .eq("user_id", userId)
+        .order("entry_date", { ascending: true })
+        .order("id"),
+    ),
     supabase
       .from("journal_entries")
       .select("id, title, body, entry_date, experience_label")
