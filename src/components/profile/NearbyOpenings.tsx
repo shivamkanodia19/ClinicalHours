@@ -25,6 +25,7 @@ import { useEmailPreferences } from "./useEmailPreferences";
 import { useEmailVerified } from "@/hooks/useEmailVerified";
 import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import { useStudentProfile } from "./useStudentProfile";
+import { checkedDay } from "@/lib/checkedDate";
 
 interface DirectoryRow {
   /** opportunities.id, looked up by slug after the search (the directory RPC does not return it). */
@@ -41,6 +42,7 @@ interface DirectoryRow {
     opens_on?: string | null;
     closes_on?: string | null;
     checked_on?: string | null;
+    checked_at?: string | null;
     stale?: boolean;
   } | null;
 }
@@ -261,7 +263,7 @@ export function NearbyOpenings({ className, setupCardVisible = false }: { classN
           {data.map((r) => {
             const st = STATUS_LABEL[r.application?.status ?? ""] ?? { label: "Check site", cls: "bg-muted text-foreground" };
             const applyHref = safeHref(r.application?.apply_url) ?? safeHref(r.links?.facility_website);
-            const checked = checkedOnLabel(r.application?.checked_on, today, r.application?.stale === true);
+            const checked = checkedOnLabel(checkedDay(r.application?.checked_at, r.application?.checked_on), today, r.application?.stale === true);
             const opens = r.application?.status === "opening_soon" ? shortDate(r.application?.opens_on) : null;
             const isSaved = !!r.id && savedIds.has(r.id);
             return (

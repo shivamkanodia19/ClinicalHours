@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import {
   CAP_REASONS,
   CHECK_RUNNING_LINE,
   CHECK_SLOW_LINE,
+  NO_SITE_LINE,
   READ_NO_ANSWER_LINE,
+  REQUEST_STALLED_LINE,
   SIGNED_OUT_CHECK_MESSAGE,
   SIGNED_OUT_QUEUED_MESSAGE,
   checkedStampLine,
@@ -32,12 +35,23 @@ export function CheckOutcome({
   signedIn,
   websiteUrl,
   className,
+  onAskAgain,
+  noSite,
+  phone,
+  opportunity,
 }: {
   state: LiveCheckState;
   panel: CheckPanel;
   signedIn: boolean;
   websiteUrl: string | null;
   className?: string;
+  /** "Ask again" after a request ran out of patience (7 days). */
+  onAskAgain?: () => void;
+  /** No website and no stored page: say so at once instead of queueing a check that can never run. */
+  noSite?: boolean;
+  phone?: string | null;
+  /** For the "tell us their site" correction link. */
+  opportunity?: { id: string; name: string };
 }) {
   const site = websiteUrl ? (
     <>
@@ -62,8 +76,50 @@ export function CheckOutcome({
       );
     }
     if (panel.kind === "requested") return <p>{requestedLine(panel.on)}</p>;
+    if (panel.kind === "stalled") {
+      return (
+        <p>
+          {REQUEST_STALLED_LINE}{" "}
+          {onAskAgain && (
+            <button type="button" className="link" onClick={onAskAgain}>
+              Ask again
+            </button>
+          )}
+        </p>
+      );
+    }
     return null;
   };
+
+  if (noSite && state.phase === "idle") {
+    return (
+      <div role="status" aria-live="polite" className={className}>
+        <p>
+          {NO_SITE_LINE}
+          {phone ? (
+            <>
+              {" "}
+              Call them:{" "}
+              <a href={`tel:${phone}`} className="link tabular-nums">
+                {phone}
+              </a>
+              .
+            </>
+          ) : null}
+          {opportunity && (
+            <>
+              {" "}
+              Know their site?{" "}
+              <Link to="/contact" state={{ topic: "correction", opportunityId: opportunity.id, opportunityName: opportunity.name }} className="link">
+                Tell us
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      </div>
+    );
+  }
 
   if (state.phase === "idle") {
     const p = saved(false);

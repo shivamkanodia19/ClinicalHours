@@ -661,6 +661,7 @@ const OpportunityDetail = () => {
           key={opportunity.id}
           opportunity={{ id: opportunity.id, slug: opportunity.slug, name: opportunity.name }}
           websiteUrl={websiteUrl}
+          phone={opportunity.phone}
           isSaved={isSaved}
           signedIn={!!user}
           hasTabBar={hasTabBar}

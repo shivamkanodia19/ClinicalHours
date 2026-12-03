@@ -98,9 +98,9 @@ export async function runLiveCheck(opportunityId: string): Promise<CheckResponse
 export async function fetchMyCheckState(opportunityId: string): Promise<ServerCheckState | null> {
   const { data, error } = await db.rpc("my_listing_check_state", { p_opportunity_id: opportunityId });
   if (error || !data || typeof data !== "object") return null;
-  const d = data as { checked_at?: unknown; requested_at?: unknown };
+  const d = data as { checked_at?: unknown; requested_at?: unknown; has_site?: unknown };
   const s = (v: unknown) => (typeof v === "string" && v ? v : null);
-  return { checked_at: s(d.checked_at), requested_at: s(d.requested_at) };
+  return { checked_at: s(d.checked_at), requested_at: s(d.requested_at), has_site: typeof d.has_site === "boolean" ? d.has_site : null };
 }
 
 export const myCheckStateKey = (opportunityId: string, userId: string | null) => ["my-check-state", opportunityId, userId] as const;
@@ -117,10 +117,16 @@ export function useMyCheckState(opportunityId: string | undefined, enabled: bool
   });
 }
 
-/** Files the "please check this one" request. Resolves true when filed (or already filed). */
-export async function requestStatusCheck(opportunityId: string): Promise<boolean> {
+/** Files the "please check this one" request. `noSite` = the place has no website and no stored page, so nothing was filed. */
+export async function requestStatusCheckResult(opportunityId: string): Promise<{ queued: boolean; noSite: boolean }> {
   const { data, error } = await db.rpc("request_status_check", { p_opportunity_id: opportunityId });
-  return !error && !!data && (data as { ok?: boolean }).ok === true;
+  const d = (!error && data ? data : {}) as { ok?: boolean; no_site?: boolean };
+  return { queued: d.ok === true, noSite: d.no_site === true };
+}
+
+/** Resolves true when filed (or already filed). */
+export async function requestStatusCheck(opportunityId: string): Promise<boolean> {
+  return (await requestStatusCheckResult(opportunityId)).queued;
 }
 
 // ------------------------------------------------------------------ survey (private to the student and the admin team)
