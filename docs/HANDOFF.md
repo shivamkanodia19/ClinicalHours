@@ -112,7 +112,7 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 Checked 2026-12-03 (evening, US Central). Nothing from the December session is in flight.
 
 - **Production is current.** Everything through #111 is deployed. Second audit built and merged: A #105, E #106, B #107, D #108, C #109, M20/M23 UI #110, L5 #111. Migrations `20261220000100` to `20261220000600` (except `0200`) applied.
-- **Live check done 2026-12-03** with `ch-persona-36`: day-one dashboard, Settings password form, Houston, Texas search, Texas filter, no gates when signed in, map, weekly-shift suggestions, two-tab conflict dialog. Not done: return to the listing after sign-up (needs a password on production) and #110 on production.
+- **Live check done 2026-12-03** with `ch-persona-36`: day-one dashboard, Settings password form, Houston, Texas search, Texas filter, no gates when signed in, map, weekly-shift suggestions, two-tab conflict dialog. #110 checked live (Taking applications filter, chips, open first). Not done: return to the listing after sign-up (needs a password on production).
 - **Crawler schedule** fired on its own on 2026-12-03 and succeeded. `cron_health()` feeds the daily heartbeat.
 - **#44** (draft, HOLD): owner decides.
 - **AEO**: first pass in `docs/seo/aeo-diagnosis-2026-12-02.md`; the first weekly prompt run has not been done.
