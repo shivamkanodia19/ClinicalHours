@@ -1,5 +1,7 @@
 # Next agent: finish the December 2026 session
 
+**Status 2026-12-02 (late): items 1 to 3 are done (#90 to #100), and the AEO first pass is in `docs/seo/`. What is left is in `docs/HANDOFF.md` section 8: redeploy production, run the signed-in checks, and do the weekly AEO prompt runs.**
+
 Written 2026-12-03 at the end of a long build session. Read this first, then `docs/HANDOFF.md` once it exists on main.
 
 ## State of main

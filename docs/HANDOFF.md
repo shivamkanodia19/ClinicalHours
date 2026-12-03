@@ -98,8 +98,8 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 | Crawler | One real Actions run (50 pages) green; 07:17 UTC schedule had not fired as of 12-02 evening. Verify it ran on 12-03. | V |
 | MCP `/mcp` | Healthy, six tools. Not in the registry yet. | V |
 | Map | Works again after the Mapbox token swap. Round 7 found it opens on a whole-world view. | V |
-| Account gate | Merged in #86. Shown/click counts undercounted in Admin. | U |
-| Ask us to check | Result and caps work. Round 7 (#90) makes a live result show on every screen right away and after reload (overlay view, tested in SQL as an authenticated student 2026-12-02). Not yet seen in a browser. | V (SQL), U (UI) |
+| Account gate | Merged in #86. Signed-out gates (apply link, show more, 4th map card) verified on production 2026-12-02. Shown/click counts undercounted in Admin. | V (signed out) |
+| Ask us to check | Result and caps work. Round 7 (#90) makes a live result show on every screen right away and after reload (overlay view, tested in SQL as an authenticated student 2026-12-02). Not deployed or seen in a browser yet. | V (SQL), U (UI) |
 | Saved-place alerts (in-app) | Detect job every 6 h. The "Changes at your saved places" card has never been seen with real data. | N |
 | Recurring shifts, import/export, summary | Verified by personas in rounds 5 to 7. AMCAS category names unverified. | V (AI personas) |
 | Email | Built, not configured. Nothing has been sent. | U |
@@ -109,12 +109,14 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 
 ## 8. In flight
 
-Checked with `gh pr list` on 2026-12-02.
+Checked 2026-12-02 (late evening, US Central).
 
-- **#90** `fix/r7` (merged 2026-12-02; production deploy waits on the Vercel daily build limit, redeploy once it resets): round 7 fixes (live check result on every screen, request lifecycle, dashboard tracker block, conflict prompts in the dialog, weekly-shift place suggestions, one hours formatter, neutral wording before a path is chosen, generic-word search). Report: `docs/research/2026-12-persona-usability-round7.md`. Migration `20261218000100` is applied in production.
+- **Production is behind main.** The Vercel Hobby limit (100 deployments a day) was hit on 2026-12-02. Production still serves #87. Everything merged after it (#88 to #100) deploys on the first successful production build: once the limit resets, run one redeploy of the latest `main`. Both Vercel projects (`clinical-hours` and `clinicalhours`) build every push, so each push costs two deployments.
+- **Round 7 (#90)** and **reliability fixes (#93 to #100)**: merged. Their DB migrations (`20261218000100`, `20261219000100`, `20261219000200`) are applied. Report: `docs/research/2026-12-reliability-audit.md`.
+- **Live check after deploy** (not done yet, because the code is not live): sign in with a test account and check return to the listing after sign-up, the two-tab conflict dialog, the day-one dashboard, weekly-shift place suggestions, and that the gates disappear when signed in. The signed-out gates (application link, "show more", 4th map card) were verified on production on 2026-12-02.
 - **#44** (draft, HOLD): one-time popup asking existing students how they heard about us. 1,055 students would be asked. Owner decides.
-- **Reliability and edge-case audit**: the first run never wrote its report. Re-run with six lenses (data integrity, accounts and sessions, loading and error states, cross-screen consistency, phone/accessibility/speed, background jobs and directory data); report at `docs/research/2026-12-reliability-audit.md`.
-- SEO strategy merged as #87 (`docs/seo/2026-12-seo-strategy.md`).
+- **AEO investigation**: first pass in `docs/seo/aeo-diagnosis-2026-12-02.md`, 20-prompt set in `docs/seo/aeo-prompts.md`. The first weekly prompt run has not been done.
+- **Crawler schedule**: `crawl.yml` has only ever run by hand. Check that the 07:17 UTC run fired on 2026-12-03. If not, re-register the schedule (audit M9).
 
 ## 9. Owner to-do
 
@@ -128,9 +130,11 @@ All from session notes unless marked.
 6. Tell the outside SEO person about the sign-up gate and the SEO PR.
 7. Set a role address for `CRAWLER_CONTACT` (the GitHub Actions secret may still be a personal email).
 8. Decide PR #44. Decide whether to delete the `ch-persona-*` test accounts. Decide about two junk user-created listings.
-9. MCP registry publish (DNS TXT for `org.clinicalhours`), set `OPENAI_APPS_CHALLENGE_TOKEN`, submit to Bing and Brave.
+9. MCP registry publish (DNS TXT for `org.clinicalhours`), set `OPENAI_APPS_CHALLENGE_TOKEN`. Add the site to Bing Webmaster Tools and submit it to Brave. Brave holds only the old apex home page and `/auth` (see `docs/seo/aeo-diagnosis-2026-12-02.md`).
 10. Decide `tracking_events` retention. Decide whether admins may see journal text (today: no).
-11. Optional: free mail forwarding so `support@clinicalhours.org` receives mail (no MX today; the app shows the Gmail address).
+11. Redeploy production once the Vercel daily limit resets. Consider disconnecting the second Vercel project (`clinicalhours`) from GitHub, so pushes stop costing two deployments.
+12. Decide the four owner items in `docs/research/2026-12-reliability-audit.md`: email verification copy and gates, prerender exit code (with the SEO person), rebuild cadence, `seo_requirement_slugs`.
+13. Optional: free mail forwarding so `support@clinicalhours.org` receives mail (no MX today; the app shows the Gmail address).
 
 ## 10. Next tasks (briefs)
 
@@ -165,5 +169,6 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-02: round 7 (#90) and reliability audit (#92) plus eight fix batches (#93 to #100) merged; three migrations applied; signed-out gates verified live; AEO first pass and prompt set added; production waits on the Vercel daily limit.
 - Updated 2026-12-02: rebased on #88; recorded the round 7 overlay view, the unapplied `seo_requirement_slugs` migration and the in-flight list.
 - Updated 2026-12-02: first handoff written. Added `CLAUDE.md`, `docs/README.md`, seven briefs. AEO light diagnosis recorded in `docs/briefs/aeo-investigation.md`.
