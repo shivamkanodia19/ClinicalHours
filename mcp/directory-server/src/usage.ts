@@ -12,6 +12,12 @@ export function usageFilters(f: Record<string, unknown> | undefined): Record<str
   return out;
 }
 
+/** The client's own name when it sent one; otherwise the guess from its User-Agent (stateless calls carry no clientInfo). */
+export function clientLabel(e: Pick<CallEvent, "client_name" | "medium">): string | null {
+  if (e.client_name) return e.client_name;
+  return e.medium && e.medium !== "other" ? `${e.medium} (user-agent)` : null;
+}
+
 export function createUsageLogger(cfg: UsageLoggerConfig): (e: CallEvent) => Promise<void> {
   const base = cfg.url.replace(/\/+$/, "");
   const doFetch = cfg.fetchImpl ?? fetch;
@@ -22,7 +28,7 @@ export function createUsageLogger(cfg: UsageLoggerConfig): (e: CallEvent) => Pro
         method: "POST",
         headers: { "content-type": "application/json", apikey: cfg.anonKey, authorization: `Bearer ${cfg.anonKey}` },
         body: JSON.stringify({
-          p_tool: e.tool, p_client_name: e.client_name, p_client_version: e.client_version ?? null,
+          p_tool: e.tool, p_client_name: clientLabel(e), p_client_version: e.client_version ?? null,
           p_filters: usageFilters(e.filters), p_query_prefix: e.query ? e.query.slice(0, 80) : null,
           p_result_count: e.result_count, p_duration_ms: Math.max(0, Math.round(e.duration_ms)),
         }),
