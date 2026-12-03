@@ -172,7 +172,7 @@ export default function StudentsPage() {
       <AnalyticsHeader
         title="Students"
         range={false}
-        description="Every student account, paged on the server. Click a row for the full profile."
+        description="Students only, paged on the server: admins, staff and test accounts are left out unless you switch them on. Click a row for the full profile."
         actions={
           <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleExport} disabled={exporting || total === 0}>
             {exporting ? <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />}
@@ -187,7 +187,7 @@ export default function StudentsPage() {
       )}
 
       <ReportCard
-        title={list.data ? `${fmtInt(total)} students` : "Students"}
+        title={list.data ? `${fmtInt(total)} ${includeInternal ? "accounts (including test and staff)" : "students (excludes staff, admins, test)"}` : "Students"}
         info={
           <>
             Last active = the later of the last sign-in and the last tracked event. Sessions are distinct tracked sessions, all time. Test and staff accounts are hidden unless you switch them on. Segments:{" "}

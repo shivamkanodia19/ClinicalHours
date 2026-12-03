@@ -5,6 +5,7 @@ import { AnalyticsHeader } from "@/components/analytics/AnalyticsHeader";
 import { KpiCard } from "@/components/analytics/KpiCard";
 import { ReportCard, ReportState } from "@/components/analytics/ReportCard";
 import { TrendChart } from "@/components/analytics/TrendChart";
+import { AccountsCard } from "@/components/analytics/OwnerCards";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { DEFINITIONS } from "@/lib/analytics/definitions";
@@ -64,8 +65,10 @@ export default function OverviewPage() {
     <div className="space-y-6">
       <AnalyticsHeader
         title="Overview"
-        description="Real student-side traffic only: bots, staff, admin and hospital accounts are filtered out on the server."
+        description="Real student-side traffic only: bots, staff, admins, hospital accounts and test accounts are filtered out on the server. Days and ranges are Central time; each change compares with the same days shifted back."
       />
+
+      <AccountsCard />
 
       {overview.isError && !m ? (
         <ReportCard title="Key metrics">

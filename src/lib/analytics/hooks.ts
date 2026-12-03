@@ -2,6 +2,9 @@ import { useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   fetchAcquisition,
+  fetchAccountBreakdown,
+  fetchDashboardExtras,
+  fetchMcpUsage,
   fetchContentEngagement,
   fetchDataHealth,
   fetchGrowthBreakdown,
@@ -38,6 +41,9 @@ export const analyticsKeys = {
   usage: (s: string, u: string) => [ROOT, "usage", s, u] as const,
   breakdown: (s: string, u: string) => [ROOT, "breakdown", s, u] as const,
   listings: () => [ROOT, "listings"] as const,
+  accounts: () => [ROOT, "accounts"] as const,
+  extras: (s: string, u: string) => [ROOT, "extras", s, u] as const,
+  mcp: (d: number) => [ROOT, "mcp", d] as const,
 };
 
 /** Don't retry when the backend is not migrated or access is denied. */
@@ -162,6 +168,24 @@ export function useGrowthBreakdown(r: ResolvedRange) {
 
 export function useListingHealth() {
   return useQuery({ queryKey: analyticsKeys.listings(), queryFn: fetchListingHealth, ...base, staleTime: 5 * 60_000 });
+}
+
+export function useAccountBreakdown() {
+  return useQuery({ queryKey: analyticsKeys.accounts(), queryFn: fetchAccountBreakdown, ...base, staleTime: 5 * 60_000 });
+}
+
+export function useDashboardExtras(r: ResolvedRange) {
+  return useQuery({
+    queryKey: analyticsKeys.extras(keyOf(r.since), keyOf(r.until)),
+    queryFn: () => fetchDashboardExtras(r.since, r.until),
+    placeholderData: keepPreviousData,
+    ...base,
+  });
+}
+
+/** Super admin only; the query errors with kind "forbidden" for other admins. */
+export function useMcpUsage(days = 30) {
+  return useQuery({ queryKey: analyticsKeys.mcp(days), queryFn: () => fetchMcpUsage(days), ...base, staleTime: 5 * 60_000 });
 }
 
 /** Zero-clean-event day ranges from get_data_health plus the documented outage. */
