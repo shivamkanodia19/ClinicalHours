@@ -31,6 +31,10 @@ export interface ShiftEntryLike {
   /** Free-text place, or the saved place's name for an entry linked to an opportunity. */
   organization: string | null;
   entry_date: string;
+  /** The schedule this entry was confirmed from. Null/absent for manual entries and rows from before the column existed. */
+  source_schedule_id?: string | null;
+  /** The shift date it was confirmed for (normally equals entry_date, but the student may edit entry_date later). */
+  source_shift_date?: string | null;
 }
 
 export interface PendingShift {
@@ -98,8 +102,12 @@ function sameDayPlace(s: Pick<ShiftScheduleLike, "opportunity_id" | "organizatio
 }
 
 /** True when an entry already exists for this shift's place on its date (so confirming it again would duplicate it). */
-export function isShiftLogged(shift: Pick<PendingShift, "opportunity_id" | "organization_name" | "date">, entries: ShiftEntryLike[]): boolean {
-  return entries.some((e) => e.entry_date.slice(0, 10) === shift.date && sameDayPlace(shift, e));
+export function isShiftLogged(shift: Pick<PendingShift, "opportunity_id" | "organization_name" | "date"> & { scheduleId?: string }, entries: ShiftEntryLike[]): boolean {
+  return entries.some((e) => {
+    // An entry confirmed from a schedule only counts for that schedule; older rows fall back to (place, date).
+    if (e.source_schedule_id) return e.source_schedule_id === shift.scheduleId && (e.source_shift_date ?? e.entry_date).slice(0, 10) === shift.date;
+    return e.entry_date.slice(0, 10) === shift.date && sameDayPlace(shift, e);
+  });
 }
 
 /**
@@ -142,8 +150,16 @@ export function pendingShifts(
     const from = firstOnOrAfter(startsOn > floor ? startsOn : floor, s.weekday);
     const last = s.ends_on && s.ends_on.slice(0, 10) < today ? s.ends_on.slice(0, 10) : today;
     const ended = isScheduleEnded(s, today);
-    const mine = entries.filter((e) => sameDayPlace(s, e));
-    const done = new Set(mine.map((e) => e.entry_date.slice(0, 10)));
+    // Entries tied to a schedule hide only that schedule's shift (so two schedules at one place on one weekday stay
+    // separate); entries without a source (manual, or from before source_schedule_id) match by place and date.
+    const done = new Set<string>();
+    for (const e of entries) {
+      if (e.source_schedule_id) {
+        if (e.source_schedule_id === s.id) done.add((e.source_shift_date ?? e.entry_date).slice(0, 10));
+      } else if (sameDayPlace(s, e)) {
+        done.add(e.entry_date.slice(0, 10));
+      }
+    }
 
     for (let d = from; d <= last; d = addDaysISO(d, 7)) {
       if (done.has(d) || skipped.has(`${s.id}|${d}`)) continue;

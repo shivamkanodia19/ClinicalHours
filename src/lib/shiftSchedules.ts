@@ -121,7 +121,7 @@ export async function fetchRecentEntries(userId: string, today: string): Promise
   const since = addDaysISO(today, -(PENDING_WINDOW_DAYS + 7));
   const { data, error } = await supabase
     .from("experience_entries")
-    .select("opportunity_id, entry_date, custom_organization_name, opportunities:opportunity_id (name)")
+    .select("opportunity_id, entry_date, custom_organization_name, source_schedule_id, source_shift_date, opportunities:opportunity_id (name)")
     .eq("user_id", userId)
     .gte("entry_date", since);
   if (error) throw error;
@@ -129,6 +129,8 @@ export async function fetchRecentEntries(userId: string, today: string): Promise
     opportunity_id: r.opportunity_id,
     entry_date: String(r.entry_date).slice(0, 10),
     organization: r.custom_organization_name || (r.opportunities as { name?: string } | null)?.name || null,
+    source_schedule_id: r.source_schedule_id,
+    source_shift_date: r.source_shift_date ? String(r.source_shift_date).slice(0, 10) : null,
   }));
 }
 
@@ -178,6 +180,9 @@ export async function removeSkip(scheduleId: string, date: string): Promise<bool
   return !error;
 }
 
+/** Postgres unique_violation: the shift was already confirmed (another tab or device got there first). */
+const UNIQUE_VIOLATION = "23505";
+
 /**
  * Creates one experience entry per confirmed shift (the schedule's place, type, tag and hours; `hours` overrides).
  * Returns the new entry ids in input order, or null when nothing was saved.
@@ -191,7 +196,7 @@ export async function confirmShifts(
   const dates = shifts.map((x) => x.shift.date).sort();
   const { data: existing, error: lookupError } = await supabase
     .from("experience_entries")
-    .select("opportunity_id, entry_date, custom_organization_name, opportunities:opportunity_id (name)")
+    .select("opportunity_id, entry_date, custom_organization_name, source_schedule_id, source_shift_date, opportunities:opportunity_id (name)")
     .eq("user_id", userId)
     .gte("entry_date", dates[0])
     .lte("entry_date", dates[dates.length - 1]);
@@ -200,6 +205,8 @@ export async function confirmShifts(
     opportunity_id: r.opportunity_id,
     entry_date: String(r.entry_date).slice(0, 10),
     organization: r.custom_organization_name || (r.opportunities as { name?: string } | null)?.name || null,
+    source_schedule_id: r.source_schedule_id,
+    source_shift_date: r.source_shift_date ? String(r.source_shift_date).slice(0, 10) : null,
   }));
   const fresh = shifts.filter(({ shift }) => !isShiftLogged(shift, entries));
   const duplicates = shifts.length - fresh.length;
@@ -213,9 +220,25 @@ export async function confirmShifts(
     care_level: shift.care_level,
     entry_date: shift.date,
     hours: roundHours(hours ?? shift.hours),
+    source_schedule_id: shift.scheduleId,
+    source_shift_date: shift.date,
   }));
+  // The lookup above is only a shortcut. The guarantee is the unique index on (user_id, source_schedule_id,
+  // source_shift_date): a concurrent confirm fails with 23505, which means "already confirmed", not an error.
+  // (upsert/onConflict is not used: PostgREST cannot name a partial unique index as the conflict target.)
   const { error } = await supabase.from("experience_entries").insert(rows);
-  return error ? null : { ids: rows.map((r) => r.id), duplicates };
+  if (!error) return { ids: rows.map((r) => r.id), duplicates };
+  if (error.code !== UNIQUE_VIOLATION) return null;
+  // A batch insert is all-or-nothing, so retry row by row to keep the rows that are not duplicates.
+  const ids: string[] = [];
+  let raced = 0;
+  for (const row of rows) {
+    const { error: rowError } = await supabase.from("experience_entries").insert(row);
+    if (!rowError) ids.push(row.id);
+    else if (rowError.code === UNIQUE_VIOLATION) raced++;
+    else return ids.length > 0 ? { ids, duplicates: duplicates + raced } : null;
+  }
+  return { ids, duplicates: duplicates + raced };
 }
 
 export async function deleteEntries(userId: string, ids: string[]): Promise<boolean> {
