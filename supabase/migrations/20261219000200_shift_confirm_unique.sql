@@ -1,4 +1,4 @@
--- NOT APPLIED. Review, then apply BEFORE the app code that writes source_schedule_id / source_shift_date is merged.
+-- APPLIED 2026-12-02, before the app code that writes source_schedule_id / source_shift_date (tested as authenticated in a rolled-back transaction).
 --
 -- Confirming a recurring shift used to be lookup-then-insert, so two tabs or devices confirming at once inserted
 -- the same shift twice and double-counted hours. This records which schedule + date an entry was confirmed from
