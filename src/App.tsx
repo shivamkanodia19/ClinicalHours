@@ -91,7 +91,7 @@ const AdminDashboard = lazyRetry(() => import("./pages/AdminDashboard"));
 const StudentAnalyticsLayout = lazyRetry(() => import("./layouts/StudentAnalyticsLayout"));
 const AnalyticsOverviewPage = lazyRetry(() => import("./pages/analytics/OverviewPage"));
 const AnalyticsStudentsPage = lazyRetry(() => import("./pages/analytics/StudentsPage"));
-const AnalyticsStudentDetailPage = lazyRetry(() => import("./pages/analytics/StudentDetailPage"));
+const AnalyticsStudentDetailPage = lazyRetry(() => import("./pages/analytics/StudentProfilePage"));
 const AnalyticsAcquisitionPage = lazyRetry(() => import("./pages/analytics/AcquisitionPage"));
 const AnalyticsContentPage = lazyRetry(() => import("./pages/analytics/ContentPage"));
 const AnalyticsRetentionPage = lazyRetry(() => import("./pages/analytics/RetentionPage"));
@@ -103,7 +103,6 @@ const ApplicationKit = lazyRetry(() => import("./pages/ApplicationKit"));
 const Unsubscribe = lazyRetry(() => import("./pages/Unsubscribe"));
 const AnalyticsEmailPage = lazyRetry(() => import("./pages/analytics/EmailPage"));
 const AnalyticsFeedbackPage = lazyRetry(() => import("./pages/analytics/FeedbackPage"));
-const AnalyticsStudentWorkspacePage = lazyRetry(() => import("./pages/analytics/StudentWorkspacePage"));
 const PendingApproval = lazyRetry(() => import("./pages/PendingApproval"));
 const NotFound = lazyRetry(() => import("./pages/NotFound"));
 const GoogleAuthCallback = lazyRetry(() => import("./pages/GoogleAuthCallback"));
@@ -171,6 +170,12 @@ function KeyboardShortcuts() {
 function ApplyRedirect() {
   const { slug } = useParams<{ slug: string }>();
   return <Navigate to={slug ? `/opportunities/${slug}` : "/opportunities"} replace />;
+}
+
+/** The old read-only workspace page was merged into the student profile page. */
+function StudentViewRedirect() {
+  const { id } = useParams<{ id: string }>();
+  return <Navigate to={id ? `/analytics/students/${id}` : "/analytics/students"} replace />;
 }
 
 /** /explore is an alias for /opportunities; keep the query string (?q=Houston) and hash. */
@@ -241,7 +246,7 @@ function AppContent() {
                 <Route index element={<AnalyticsOverviewPage />} />
                 <Route path="students" element={<AnalyticsStudentsPage />} />
                 <Route path="students/:id" element={<AnalyticsStudentDetailPage />} />
-                <Route path="students/:id/view" element={<AnalyticsStudentWorkspacePage />} />
+                <Route path="students/:id/view" element={<StudentViewRedirect />} />
                 <Route path="email" element={<AnalyticsEmailPage />} />
                 <Route path="feedback" element={<AnalyticsFeedbackPage />} />
                 <Route path="acquisition" element={<AnalyticsAcquisitionPage />} />
