@@ -1,6 +1,6 @@
 /**
  * Crawl heartbeat (read only):  npx tsx crawler/scripts/heartbeat.ts
- * Reads crawl.runs / crawl.pages / crawl.page_checks through CRAWLER_DATABASE_URL (the crawler_writer role, SELECT only here),
+ * Reads crawl.runs / crawl.pages / crawl.page_checks / directory.meta through CRAWLER_DATABASE_URL (the crawler_writer role, SELECT only here),
  * applies the limits in crawler/src/health.ts, prints a markdown report (also to $GITHUB_STEP_SUMMARY) and exits 1 on a problem.
  * No LLM, no web requests. Prints counters only, never the connection string.
  */
@@ -25,7 +25,9 @@ async function main(): Promise<void> {
       `SELECT count(*) FILTER (WHERE new_status = ANY ($2::public.application_status[]) AND NOT (prev_status = ANY ($2::public.application_status[])))::int AS gained,
               count(*) FILTER (WHERE prev_status = ANY ($2::public.application_status[]) AND NOT (new_status = ANY ($2::public.application_status[])))::int AS lost
          FROM crawl.page_checks WHERE error IS NULL AND new_status IS NOT NULL AND prev_status IS NOT NULL AND checked_at >= $1`, [since, POSITIVE_STATUSES]);
-    const v = evaluateHeartbeat({ now: new Date(), runs: runs.slice(0, 2), dueNow: due?.n ?? 0, positiveNow: pos?.n ?? 0, gained: mv?.gained ?? 0, lost: mv?.lost ?? 0 });
+    const [meta] = await db.query<{ refreshed_at: Date | null }>(`SELECT refreshed_at FROM directory.meta WHERE id = 1`);
+    const v = evaluateHeartbeat({ now: new Date(), runs: runs.slice(0, 2), dueNow: due?.n ?? 0, positiveNow: pos?.n ?? 0, gained: mv?.gained ?? 0, lost: mv?.lost ?? 0,
+      directoryRefreshedAt: meta?.refreshed_at ?? null });
     const lines = [
       `## Crawl heartbeat: ${v.ok ? "healthy" : "PROBLEM"}`,
       ...v.problems.map((p) => `- PROBLEM: ${p}`),

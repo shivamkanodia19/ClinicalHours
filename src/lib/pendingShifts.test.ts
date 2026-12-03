@@ -108,6 +108,37 @@ describe("pendingShifts", () => {
     expect(pendingShifts([s], [entry("2026-12-01", "mercy hospital", "opp-1")], "2026-12-01")).toEqual([]);
   });
 
+  it("two schedules at the same place on the same weekday are both pending", () => {
+    const r = pendingShifts([sched({ id: "a" }), sched({ id: "b" })], [], "2026-12-01");
+    expect(r.filter((p) => p.date === "2026-12-01").map((p) => p.scheduleId).sort()).toEqual(["a", "b"]);
+  });
+
+  it("an entry with source_schedule_id hides only its own schedule's shift", () => {
+    const e: ShiftEntryLike = { ...entry("2026-12-01"), source_schedule_id: "a", source_shift_date: "2026-12-01" };
+    const r = pendingShifts([sched({ id: "a" }), sched({ id: "b" })], [e], "2026-12-01");
+    const today = r.filter((p) => p.date === "2026-12-01").map((p) => p.scheduleId);
+    expect(today).toEqual(["b"]);
+  });
+
+  it("keys a sourced entry by its source shift date, not the (editable) entry date", () => {
+    const e: ShiftEntryLike = { ...entry("2026-12-02"), source_schedule_id: "a", source_shift_date: "2026-12-01" };
+    const r = pendingShifts([sched({ id: "a" })], [e], "2026-12-01");
+    expect(dates(r)).not.toContain("2026-12-01");
+  });
+
+  it("entries without source_schedule_id still match by place and date", () => {
+    const r = pendingShifts([sched({ id: "a" }), sched({ id: "b" })], [entry("2026-12-01")], "2026-12-01");
+    expect(r.filter((p) => p.date === "2026-12-01")).toEqual([]);
+  });
+
+  it("isShiftLogged follows the same rule", () => {
+    const shift = { opportunity_id: null, organization_name: "Mercy Hospital", date: "2026-12-01", scheduleId: "b" };
+    const e: ShiftEntryLike = { ...entry("2026-12-01"), source_schedule_id: "a", source_shift_date: "2026-12-01" };
+    expect(isShiftLogged(shift, [e])).toBe(false);
+    expect(isShiftLogged({ ...shift, scheduleId: "a" }, [e])).toBe(true);
+    expect(isShiftLogged(shift, [entry("2026-12-01")])).toBe(true);
+  });
+
   it("drops skipped dates, only for that schedule", () => {
     const a = sched({ id: "a", starts_on: "2026-11-24" });
     const b = sched({ id: "b", starts_on: "2026-11-24", organization_name: "Clinic B" });

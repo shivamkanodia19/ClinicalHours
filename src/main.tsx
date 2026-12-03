@@ -5,11 +5,12 @@ import App from "./App.tsx";
 import "./index.css";
 
 // A stale tab can request a hashed chunk that a newer deploy removed. Reload once
-// (guarded by sessionStorage so it can never loop) to pick up the current build.
+// (guarded by sessionStorage so it can never loop) to pick up the current build. Same key as lazyRetry in App.tsx,
+// which clears it after a chunk loads, so a later deploy in the same session can reload once again.
 window.addEventListener("vite:preloadError", () => {
   try {
-    if (sessionStorage.getItem("ch_preload_reload")) return;
-    sessionStorage.setItem("ch_preload_reload", "1");
+    if (sessionStorage.getItem("chunk_reload")) return;
+    sessionStorage.setItem("chunk_reload", "1");
   } catch {
     return;
   }

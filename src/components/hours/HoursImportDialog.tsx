@@ -34,7 +34,7 @@ import {
   type HoursParseResult,
   type TableMapping,
 } from "@/lib/import/hoursImport";
-import { deleteImported, insertImported, loadImportContext, type ImportContext } from "./hoursImportData";
+import { deleteImported, ImportRollbackError, insertImported, loadImportContext, type ImportContext } from "./hoursImportData";
 
 const MAX_FILE_BYTES = 1_000_000;
 const PICKER_FIELDS: HoursField[] = ["date", "organization", "hours", "activity", "supervisor", "notes"];
@@ -199,9 +199,13 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
           },
         },
       });
-    } catch {
+    } catch (err) {
       setSaving(false);
-      setSaveError("Nothing was saved. Check your connection and try again.");
+      setSaveError(
+        err instanceof ImportRollbackError
+          ? `The import stopped part way and ${err.ids.length} ${err.ids.length === 1 ? "session was" : "sessions were"} saved. Check the Hours page and remove any you don't want.`
+          : "Nothing was saved. Check your connection and try again.",
+      );
     }
   };
 

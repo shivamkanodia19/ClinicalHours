@@ -72,6 +72,7 @@ interface SelectedDetail {
 }
 
 const BATCH = 1000;
+const PAGE_TIMEOUT_MS = 15000;
 const WAVE = 4; // concurrent page requests; 27 at once overwhelmed the API (500s)
 
 type PointRow = { id: string; name: string; type: string; location: string; latitude: unknown; longitude: unknown; slug: string | null; state_code: string | null };
@@ -84,29 +85,41 @@ async function fetchPage(i: number, withCount: boolean) {
       .not("latitude", "is", null)
       .not("longitude", "is", null)
       .order("id")
-      .range(i * BATCH, i * BATCH + BATCH - 1);
-  const res = await run();
+      .range(i * BATCH, i * BATCH + BATCH - 1)
+      .abortSignal(AbortSignal.timeout(PAGE_TIMEOUT_MS)); // a hung request becomes an error instead of an endless spinner
+  const safeRun = async () => {
+    try {
+      return await run();
+    } catch (err) {
+      return { data: null, count: null, error: err as Error };
+    }
+  };
+  const res = await safeRun();
   if (!res.error) return res;
   await new Promise((r) => setTimeout(r, 400)); // one retry for transient 5xx
-  return run();
+  return safeRun();
 }
 
 /** All geocoded opportunities (~26k rows), light columns only. First page carries the count; the rest load in small waves. */
-async function fetchAllPoints(): Promise<MapOpportunity[]> {
+async function fetchAllPoints(): Promise<{ points: MapOpportunity[]; partial: boolean }> {
   const first = await fetchPage(0, true);
   if (first.error) throw first.error;
   const rows: PointRow[] = [...((first.data as PointRow[] | null) ?? [])];
   const pages = Math.max(1, Math.ceil((first.count ?? rows.length) / BATCH));
+  let partial = false;
   for (let start = 1; start < pages; start += WAVE) {
     const wave = await Promise.all(
       Array.from({ length: Math.min(WAVE, pages - start) }, (_, k) => fetchPage(start + k, false)),
     );
     for (const b of wave) {
-      if (b.error) throw b.error;
+      if (b.error) {
+        partial = true; // keep what loaded; the student can retry
+        continue;
+      }
       rows.push(...((b.data as PointRow[] | null) ?? []));
     }
   }
-  return rows.map((r) => ({
+  const points = rows.map((r) => ({
     id: r.id,
     name: r.name,
     type: r.type,
@@ -116,7 +129,10 @@ async function fetchAllPoints(): Promise<MapOpportunity[]> {
     slug: r.slug,
     state_code: r.state_code,
   }));
+  return { points, partial };
 }
+
+const DETAIL_UNAVAILABLE: SelectedDetail = { website: null, hours_required: null, avg_rating: null, review_count: 0, description: null };
 
 const ANY = "any";
 
@@ -131,6 +147,7 @@ const ImmersiveMap = () => {
   const [points, setPoints] = useState<MapOpportunity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [partial, setPartial] = useState(false);
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -164,8 +181,13 @@ const ImmersiveMap = () => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setPartial(false);
     fetchAllPoints()
-      .then((p) => !cancelled && setPoints(p))
+      .then((r) => {
+        if (cancelled) return;
+        setPoints(r.points);
+        setPartial(r.partial);
+      })
       .catch((err) => {
         logger.error("Map data failed", err);
         if (!cancelled) setError("Couldn't load opportunities.");
@@ -237,8 +259,12 @@ const ImmersiveMap = () => {
       .select("website, hours_required, avg_rating, review_count, description")
       .eq("id", selectedId)
       .maybeSingle()
-      .then(({ data }) => {
-        if (cancelled || !data) return;
+      .then(({ data, error: detailError }) => {
+        if (cancelled) return;
+        if (detailError || !data) {
+          setDetail(DETAIL_UNAVAILABLE);
+          return;
+        }
         setDetail({
           website: data.website,
           hours_required: data.hours_required,
@@ -378,11 +404,26 @@ const ImmersiveMap = () => {
           </>
         ) : loading ? (
           "Loading sites…"
+        ) : error ? (
+          <span className="text-destructive">
+            {error}{" "}
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="link">
+              Try again
+            </button>
+          </span>
         ) : (
           <>
             <span className="font-medium tabular-nums text-foreground">{filtered.length.toLocaleString()}</span>{" "}
             {filtered.length === 1 ? "place" : "places"}
             {near ? ` within ${radius} mi` : " on the map"}
+            {partial && (
+              <>
+                {". Some places didn't load. "}
+                <button type="button" onClick={() => setAttempt((n) => n + 1)} className="link">
+                  Try again
+                </button>
+              </>
+            )}
           </>
         )}
       </p>
@@ -428,7 +469,7 @@ const ImmersiveMap = () => {
           onClick={() => toggleSave(selected.id)}
           disabled={saved.pendingIds.has(selected.id)}
           aria-pressed={saved.savedIds.has(selected.id)}
-          aria-label={saved.savedIds.has(selected.id) ? "Remove from saved" : "Save"}
+          aria-label="Save"
           title={saved.savedIds.has(selected.id) ? "Saved" : "Save"}
         >
           {saved.pendingIds.has(selected.id) ? (
@@ -483,14 +524,6 @@ const ImmersiveMap = () => {
         <div className="rounded-lg border border-border bg-surface p-4 shadow-md">
           <h1 className="mb-3 font-sans text-h4 font-semibold">Places on the map</h1>
           {filtersUI}
-          {error && (
-            <p className="mt-2 text-ui text-destructive">
-              {error}{" "}
-              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="link">
-                Try again
-              </button>
-            </p>
-          )}
         </div>
         {selectedCard ? (
           <div className="rounded-lg border border-border bg-surface p-4 shadow-md">{selectedCard}</div>
