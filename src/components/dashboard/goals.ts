@@ -254,6 +254,11 @@ export function formatHours(n: number): string {
   return r.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(r) ? 0 : 1, maximumFractionDigits: 1 });
 }
 
+/** "1 hour", "2.5 hours": the unit agrees with the number. */
+export function hoursPhrase(n: number): string {
+  return `${formatHours(n)} ${Math.round(n * 10) / 10 === 1 ? "hour" : "hours"}`;
+}
+
 export const MAX_HOURS_GOAL = 9999;
 
 export type GoalParse = { ok: true; value: number; alreadyPassed: boolean } | { ok: false; error: string };

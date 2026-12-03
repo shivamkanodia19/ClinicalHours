@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { formatDeadline, goalProgressText, paceStatus, formatPercent, hoursLabel, parseGoalInput, perWeekLabel, readHoursGoal, resolveHoursGoal, DEFAULT_HOURS_GOAL } from "./goals";
+import { formatDeadline, goalProgressText, paceStatus, formatPercent, hoursLabel, hoursPhrase, parseGoalInput, perWeekLabel, readHoursGoal, resolveHoursGoal, DEFAULT_HOURS_GOAL } from "./goals";
 import { getGraduationYears } from "@/lib/data/graduationYears";
 import { splitCityState } from "@/components/onboarding/onboardingLogic";
 
@@ -139,5 +139,14 @@ describe("resolveHoursGoal", () => {
   it("falls back to the path default when nothing is set", () => {
     expect(resolveHoursGoal({ profileGoal: null, storedGoal: null, path: "pre_pa" })).toMatchObject({ goal: 2000, syncUp: false });
     expect(resolveHoursGoal({ profileGoal: undefined, storedGoal: null, path: null })).toMatchObject({ goal: DEFAULT_HOURS_GOAL, syncUp: false });
+  });
+});
+
+describe("hoursPhrase (round 7: 'Deleted 1 hrs')", () => {
+  it("agrees with the number", () => {
+    expect(hoursPhrase(1)).toBe("1 hour");
+    expect(hoursPhrase(2.5)).toBe("2.5 hours");
+    expect(hoursPhrase(0)).toBe("0 hours");
+    expect(hoursPhrase(1048.5)).toBe("1,048.5 hours");
   });
 });

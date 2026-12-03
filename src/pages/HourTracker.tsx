@@ -14,7 +14,7 @@ import { LogHoursDialog, type HourLogValues } from "@/components/LogHoursDialog"
 import { HoursHeatmap } from "@/components/dashboard/HoursHeatmap";
 import { HoursRing } from "@/components/dashboard/HoursRing";
 import { HOUR_TYPES, HOUR_TYPE_COLOR, amcasCategory, hourTypeLabel } from "@/components/dashboard/hourTypes";
-import { formatHours } from "@/components/dashboard/goals";
+import { formatHours, hoursPhrase } from "@/components/dashboard/goals";
 import { groupHoursByPlace, lastShift, planPlaceMerge, type PlaceTotal } from "@/components/dashboard/dashboardValue";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
@@ -660,7 +660,7 @@ const HourTracker = () => {
       opportunity_id: target.organization_id,
       action: "deleted",
     });
-    offerUndo(`Deleted ${formatHours(target.hours)} hrs at ${target.organization} on ${dateLabel(target.session_date)}.`, restore);
+    offerUndo(`Deleted ${hoursPhrase(target.hours)} at ${target.organization} on ${dateLabel(target.session_date)}.`, restore);
     refreshDerived();
     await loadLogs();
   };
