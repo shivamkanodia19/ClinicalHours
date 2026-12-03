@@ -72,22 +72,25 @@ export function takePendingSave(now = Date.now()): PendingSave | null {
   return parse(fromSession, now) ?? parse(fromLocal, now);
 }
 
-/** Where sign-in itself leaves a student when no redirect survived (a sign-in link ignores ?redirect). */
-const LANDING_PATHS = new Set(["/dashboard"]);
+/** Pages that are part of signing in itself: the return waits there, because Auth.tsx / the email-link page redirect on their own. */
+function isSignInPath(pathname: string): boolean {
+  return pathname.startsWith("/auth") || pathname.startsWith("/check-email");
+}
 
 /**
- * After the pending save ran: go back to the listing the student started from, but only when they are sitting on a post-sign-in
- * landing page (never yank someone who already moved on, and never from /auth: Auth.tsx's own redirect comes first).
+ * Once the student is signed in: go back to the listing they started from, wherever sign-in left them (/dashboard after Auth.tsx,
+ * but also "/" or an onboarding page after an emailed or admin-sent link, which ignores ?redirect). The only places it waits are
+ * the sign-in pages themselves. The saved action expires after 30 minutes, which is what keeps this from yanking anyone later.
  */
 export function shouldReturnToListing(pathname: string, returnTo: string | undefined): boolean {
   if (!returnTo) return false;
   const base = returnTo.split(/[?#]/)[0];
-  return LANDING_PATHS.has(pathname) && pathname !== base;
+  return pathname !== base && !isSignInPath(pathname);
 }
 
-/** Pages where an unfinished return should keep waiting (sign-in is still in progress); anywhere else it is dropped. */
+/** True while sign-in is still in progress, so an unfinished return should keep waiting; anywhere else it is done or moot. */
 export function returnStillPossible(pathname: string): boolean {
-  return pathname === "/dashboard" || pathname.startsWith("/auth") || pathname.startsWith("/check-email");
+  return isSignInPath(pathname);
 }
 
 // ── Other intents (the account gate): finish the tapped action once the student is signed in and back on the page ──────────────

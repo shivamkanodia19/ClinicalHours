@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
 import type { Opportunity } from "@/types";
-import { matchesQuery, queryTokens, rankByMatch, tokenFilter } from "@/lib/searchMatch";
+import { cleanSearchQuery, matchesQuery, queryTokens, rankByMatch, tokenFilter } from "@/lib/searchMatch";
 import { parseLocation, sortByDisplayName } from "@/components/opportunities/opportunityUtils";
 
 export interface OpportunityFilters {
@@ -67,7 +67,7 @@ interface DistanceRow {
 }
 
 async function fetchPage(filters: OpportunityFilters, offset: number) {
-  const q = filters.q.trim().slice(0, 100);
+  const q = cleanSearchQuery(filters.q.trim().slice(0, 100));
 
   if (filters.near) {
     // The distance RPC only does substring matching, so "osu" also returns "Urosurgical". Ask it for the longest word

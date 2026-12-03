@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  SIGNED_OUT_CHECK_MESSAGE, signedOutCheckHeading, checkPanel, requestedLine, appFromCheck, daysSince, isValidAnswer, needsCheck, nextSurveyQuestion, primaryAction, shouldQueue, statusLine, viewForCheck,
+  SIGNED_OUT_CHECK_MESSAGE, signedOutCheckHeading, checkPanel, requestedLine, requestStalled, appFromCheck, daysSince, isValidAnswer, needsCheck, nextSurveyQuestion, primaryAction, shouldQueue, statusLine, viewForCheck,
   SURVEY, SURVEY_QUESTIONS, csvCell, disagreesWithCrawler, type ListingApp,
 } from "./logic";
 
@@ -163,12 +163,22 @@ describe("checkPanel: state that survives a reload", () => {
     expect(checkPanel(app(), { checked_at: "2026-12-02T20:42:00Z", requested_at: null }, none)).toMatchObject({ kind: "checked", noAnswer: false });
   });
   it("an open request shows its date while there is still no answer", () => {
-    const p = checkPanel(unknown, { checked_at: null, requested_at: "2026-12-02T10:00:00Z" }, none);
-    expect(p.kind).toBe("requested");
-    expect(requestedLine(new Date(2026, 11, 2))).toBe("We're looking for their volunteer page. Requested Dec 2. We'll show the result here and on your dashboard.");
+    const recent = new Date(Date.now() - 86_400_000).toISOString();
+    expect(checkPanel(unknown, { checked_at: null, requested_at: recent }, none).kind).toBe("requested");
+    expect(requestedLine(new Date(2026, 11, 2))).toBe("Requested Dec 2. Usually 1–3 days.");
+  });
+  it("after 7 days without a result the request is stalled (Ask again)", () => {
+    const old = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    expect(checkPanel(unknown, { checked_at: null, requested_at: old }, none).kind).toBe("stalled");
+    expect(requestStalled(new Date(Date.now() - 6 * 86_400_000))).toBe(false);
+    expect(requestStalled(new Date(Date.now() - 7 * 86_400_000))).toBe(true);
+  });
+  it("a check that finished wins over an old request", () => {
+    const old = new Date(Date.now() - 8 * 86_400_000).toISOString();
+    expect(checkPanel(unknown, { checked_at: new Date().toISOString(), requested_at: old }, none).kind).toBe("checked");
   });
   it("a request no longer matters once the status is known and fresh", () => {
-    expect(checkPanel(app(), { checked_at: null, requested_at: "2026-12-02T10:00:00Z" }, none).kind).toBe("none");
+    expect(checkPanel(app(), { checked_at: null, requested_at: new Date().toISOString() }, none).kind).toBe("none");
   });
   it("falls back to this device when the server has nothing", () => {
     expect(checkPanel(unknown, null, { checkedAt: "unknown_time", requestedAt: null })).toMatchObject({ kind: "checked", at: null });
@@ -178,5 +188,18 @@ describe("checkPanel: state that survives a reload", () => {
   it("a cached refusal with no answer reads as 'read, still can't tell', not an apology", () => {
     const v = viewForCheck({ ok: true, outcome: "denied", reason: "cached", checked_today: true, result: { status: "unknown" } });
     expect(v).toEqual({ kind: "still_unknown", message: "We read their page and still can't tell." });
+  });
+});
+
+describe("check dates use the viewer's day", () => {
+  it("appFromCheck turns the instant into the local calendar day, not the UTC date", () => {
+    const at = "2026-12-03T00:52:00Z"; // Dec 2, 6:52 PM in Chicago
+    const a = appFromCheck({ status: "rolling", checked_on: "2026-12-03", checked_at: at });
+    const d = new Date(at);
+    const local = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    expect(a?.checked_on).toBe(local);
+  });
+  it("without an instant the UTC date is kept", () => {
+    expect(appFromCheck({ status: "rolling", checked_on: "2026-12-03" })?.checked_on).toBe("2026-12-03");
   });
 });

@@ -5,7 +5,7 @@ import { toast as sonner } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
-import { formatHours } from "@/components/dashboard/goals";
+import { formatHours, hoursPhrase } from "@/components/dashboard/goals";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { localDate, shiftDateLabel, type PendingShift } from "@/lib/pendingShifts";
 import { confirmShifts, deleteEntries, recordSkip, removeSkip, saveShiftNote } from "@/lib/shiftSchedules";
@@ -84,7 +84,7 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
     }
   };
 
-  const label = (p: PendingShift, hours = p.hours) => `${formatHours(hours)} hrs at ${displayName(p.organization_name) || p.organization_name}`;
+  const label = (p: PendingShift, hours = p.hours) => `${hoursPhrase(hours)} at ${displayName(p.organization_name) || p.organization_name}`;
 
   const confirmOne = (p: PendingShift, hours?: number) =>
     withBusy([p.key], async () => {

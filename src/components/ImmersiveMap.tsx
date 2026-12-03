@@ -38,7 +38,7 @@ import {
   DEFAULT_RADIUS,
   OPPORTUNITY_TYPES,
   RADIUS_OPTIONS,
-  cleanHours,
+  hoursChip,
   displayName,
   formatLocation,
   ensureHttps,
@@ -410,7 +410,7 @@ const ImmersiveMap = () => {
       </div>
       {detail ? (
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-meta text-muted-foreground">
-          {cleanHours(detail.hours_required) && <span className="tabular-nums">{cleanHours(detail.hours_required)}</span>}
+          {hoursChip(detail.hours_required) && <span className="tabular-nums">{hoursChip(detail.hours_required)}</span>}
           {detail.review_count > 0 && detail.avg_rating != null && (
             <span className="tabular-nums">
               {detail.avg_rating.toFixed(1)}
