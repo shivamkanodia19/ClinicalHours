@@ -210,14 +210,12 @@ export function detailOutput(raw: unknown, medium: Medium, today: string) {
   };
 }
 
-/** Role mailboxes only (volunteer@, auxiliary@, students@...); a person's own address is never republished. */
-const ROLE_MAILBOX = /^[a-z0-9._%+-]*(volunteer|volserv|volsvc|auxiliar|auxilian|student|shadow|intern(?!al))[a-z0-9._%+-]*@/i;
-
-/** The facility's volunteer office email, only when the RPC supplies one (field may be absent). */
+/** The facility's volunteer contact email, only when the RPC supplies a well-formed one (field may be absent). The crawler keeps
+ *  only addresses the facility's own page publishes as its volunteer contact, on its own domain (see crawler/src/classify/contact.ts). */
 function volunteerEmail(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const e = v.trim();
-  return EMAIL.test(e) && ROLE_MAILBOX.test(e) ? e.slice(0, 160) : null;
+  return EMAIL.test(e) ? e.slice(0, 160) : null;
 }
 
 function requirements(v: unknown) {
@@ -355,7 +353,7 @@ export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): s
   const applyUrl = a.apply_url ?? o.programs.find((p) => p.apply_url)?.apply_url ?? null;
   const link = applyUrl ? ` Apply: ${applyUrl}.` : o.links.system_volunteer_page ? ` No apply link confirmed for this location. The health system's general volunteer page (system-wide, not specific to this location): ${o.links.system_volunteer_page}.`
     : o.links.facility_website ? ` No direct apply link found; facility website: ${o.links.facility_website}.` : "";
-  const mail = o.volunteer_email ? ` Volunteer office email: ${o.volunteer_email}.` : "";
+  const mail = o.volunteer_email ? ` Volunteer contact email: ${o.volunteer_email}.` : "";
   const q = o.requirements;
   let req = "";
   if (q) {

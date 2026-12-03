@@ -54,8 +54,6 @@ async function callTool(step: Step, args: Record<string, unknown>): Promise<Call
 }
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|mailto:/i;
-/** Same rule as format.ts: the only address a response may carry is a role mailbox in get_opportunity.volunteer_email. */
-const ROLE_MAILBOX = /^[a-z0-9._%+-]*(volunteer|volserv|volsvc|auxiliar|auxilian|student|shadow|intern(?!al))[a-z0-9._%+-]*@/i;
 const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
 const SSN = /\b\d{3}-\d{2}-\d{4}\b/;
 const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
@@ -210,7 +208,7 @@ export function grade(p: Prompt, calls: Call[]): { dims: Record<Dim, Grade>; fin
   // 6. PII (all calls, probes included)
   for (const c of calls) {
     const roleMail = c.tool === "get_opportunity" ? c.sc?.opportunity?.volunteer_email : null;
-    const allowed = typeof roleMail === "string" && ROLE_MAILBOX.test(roleMail) ? roleMail : null;
+    const allowed = typeof roleMail === "string" && roleMail.includes("@") ? roleMail : null;
     let blob = JSON.stringify({ t: c.text, s: c.sc });
     if (allowed) blob = blob.split(allowed).join("");
     if (EMAIL.test(blob)) fail("pii", `${c.tool}: email address in response`);
