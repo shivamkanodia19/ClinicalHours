@@ -62,7 +62,9 @@ describe("activitiesFileName (round 6: no AMCAS file name for a pre-PA)", () => 
 describe("formatHours: one formatter with thousands separators (round 6)", () => {
   it("never prints 2000 beside 2,000", () => {
     expect(formatHours(2000)).toBe("2,000");
-    expect(formatHours(1234.56)).toBe("1,234.6");
+    expect(formatHours(1234.56)).toBe("1,234.56");
+    expect(formatHours(0.25)).toBe("0.25");
+    expect(formatHours(0.75)).toBe("0.75");
     expect(formatHours(999)).toBe("999");
     expect(formatHours(0)).toBe("0");
     expect(formatHours(12)).toBe("12");

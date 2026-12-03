@@ -248,17 +248,17 @@ export function weeksUntilCycle(applyYear: number): number {
 }
 
 /**
- * The one formatter for an amount of hours (totals, goals, defaults): one decimal at most, thousands separators
- * ("2,000", "1,234.5"). Use it for every hours number a student reads, so "2000" never sits beside "2,000".
+ * The one formatter for an amount of hours (totals, goals, defaults): two decimals at most (trailing zeros trimmed, so quarter hours
+ * read the same here as in the summary and CSV), thousands separators ("2,000", "1,234.5"). Use it for every hours number a student reads, so "2000" never sits beside "2,000".
  */
 export function formatHours(n: number): string {
-  const r = Math.round(n * 10) / 10;
-  return r.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(r) ? 0 : 1, maximumFractionDigits: 1 });
+  const r = Math.round(n * 100) / 100;
+  return r.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 /** "1 hour", "2.5 hours": the unit agrees with the number. */
 export function hoursPhrase(n: number): string {
-  return `${formatHours(n)} ${Math.round(n * 10) / 10 === 1 ? "hour" : "hours"}`;
+  return `${formatHours(n)} ${Math.round(n * 100) / 100 === 1 ? "hour" : "hours"}`;
 }
 
 export const MAX_HOURS_GOAL = 9999;

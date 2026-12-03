@@ -13,6 +13,7 @@ import { insertableRow, isBareCustomRow, isBareSavedRow, offerUndo } from "@/lib
 import { toDbPatch, type EditableField } from "@/lib/tracker/patch";
 import type { ImportRow } from "@/lib/tracker/csv";
 import { hoursBySite, type HoursEntryLike } from "@/lib/hoursMatching";
+import { hoursPhrase } from "@/components/dashboard/goals";
 import type { HourLogLike } from "@/components/dashboard/dashboardValue";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { scheduleHref, shiftFeatureAvailable } from "@/lib/shiftSchedules";
@@ -78,7 +79,16 @@ export function useTrackerRows() {
       }),
     [query.data],
   );
-  return { rows, hourLogs, signedIn, isLoading: signedIn && query.isLoading, isError: query.isError, refetch: query.refetch };
+  return {
+    rows,
+    hourLogs,
+    signedIn,
+    isLoading: signedIn && query.isLoading,
+    // The full error is for "nothing to show"; a failed refetch with data kept is `refreshFailed`.
+    isError: query.isError && !query.data,
+    refreshFailed: query.isError && !!query.data,
+    refetch: query.refetch,
+  };
 }
 
 /** Optimistic mutations. Each one updates the cache first and rolls back with a toast on error. */
@@ -95,6 +105,11 @@ export function useTrackerActions() {
   const rollback = (prev: TrackerData | undefined, title: string) => {
     if (prev) qc.setQueryData(key, prev);
     toast({ title, variant: "destructive" });
+  };
+  /** A write that matched no row: the row was removed on another device. Show the latest list instead of a false success. */
+  const rowGone = () => {
+    void qc.invalidateQueries({ queryKey: key });
+    toast({ title: "That row was changed on another device", description: "Showing the latest list.", variant: "destructive" });
   };
 
   const updateCell = useCallback(
@@ -113,12 +128,16 @@ export function useTrackerActions() {
       const apply = <T extends { id: string }>(list: T[]) => list.map((x) => (x.id === row.id ? { ...x, ...patch } : x));
       write((d) => (row.kind === "custom" ? { ...d, custom: apply(d.custom) } : { ...d, saved: apply(d.saved) }));
 
-      const { error } =
+      const { data: updated, error } =
         row.kind === "custom"
-          ? await supabase.from("tracker_items").update(patch).eq("id", row.id).eq("user_id", user.id)
-          : await supabase.from("saved_opportunities").update(patch).eq("id", row.id).eq("user_id", user.id);
+          ? await supabase.from("tracker_items").update(patch).eq("id", row.id).eq("user_id", user.id).select("id")
+          : await supabase.from("saved_opportunities").update(patch).eq("id", row.id).eq("user_id", user.id).select("id");
       if (error) {
         rollback(prev, "Couldn't save that change");
+        return false;
+      }
+      if (!updated || updated.length === 0) {
+        rowGone();
         return false;
       }
       if (field === "status") {
@@ -235,13 +254,18 @@ export function useTrackerActions() {
         saved: row.kind === "clinicalhours" ? d.saved.filter((x) => x.id !== row.id) : d.saved,
         custom: row.kind === "custom" ? d.custom.filter((x) => x.id !== row.id) : d.custom,
       }));
-      const { error } =
+      const { data: deleted, error } =
         row.kind === "custom"
-          ? await supabase.from("tracker_items").delete().eq("id", row.id).eq("user_id", user.id)
-          : await supabase.from("saved_opportunities").delete().eq("id", row.id).eq("user_id", user.id);
+          ? await supabase.from("tracker_items").delete().eq("id", row.id).eq("user_id", user.id).select("id")
+          : await supabase.from("saved_opportunities").delete().eq("id", row.id).eq("user_id", user.id).select("id");
       if (error) {
         rollback(prev, "Couldn't delete that row");
         return false;
+      }
+      if (!deleted || deleted.length === 0) {
+        // Already gone elsewhere: nothing was removed here, so no Undo (it would re-insert a stale copy).
+        void qc.invalidateQueries({ queryKey: key });
+        return true;
       }
       trackFeature("tracker", "row_deleted", { kind: row.kind });
       const bare = original ? (row.kind === "custom" ? isBareCustomRow(original) : isBareSavedRow(original)) : true;
@@ -314,7 +338,7 @@ export function useTrackerActions() {
       }
       void qc.invalidateQueries({ queryKey: ["tracker"] });
       void qc.invalidateQueries({ queryKey: ["journal"] });
-      sonnerToast.success(`Added ${entry.hours} hours to your log.`, { action: { label: "View hours", onClick: () => navigate("/hours") } });
+      sonnerToast.success(`Added ${hoursPhrase(entry.hours)} to your log.`, { action: { label: "View hours", onClick: () => navigate("/hours") } });
       return true;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

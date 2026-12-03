@@ -10,6 +10,8 @@ export interface ShiftsState {
   loading: boolean;
   schedules: ShiftSchedule[];
   pending: PendingShift[];
+  /** Skips or recent entries could not be read, so "pending" is empty only because nothing could be checked. */
+  loadFailed: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -51,7 +53,9 @@ export function useShifts(): ShiftsState {
   }, [schedules, ready, entriesQ.data, skipsQ.data, today]);
 
   return {
-    available: !!uid && schedules !== null && !schedulesQ.isError,
+    // A failed refetch keeps the schedules already loaded; only "never loaded" counts as unavailable.
+    available: !!uid && schedules !== null,
+    loadFailed: !!uid && !!schedules && schedules.length > 0 && (skipsQ.isError || entriesQ.isError) && !ready,
     loading: !!uid && (schedulesQ.isLoading || (!!schedules && schedules.length > 0 && !ready && !skipsQ.isError && !entriesQ.isError)),
     schedules: schedules ?? [],
     pending,

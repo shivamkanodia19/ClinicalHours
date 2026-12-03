@@ -44,7 +44,7 @@ function useIsNarrow() {
 }
 
 export default function Tracker() {
-  const { rows, signedIn, isLoading, isError, refetch } = useTrackerRows();
+  const { rows, signedIn, isLoading, isError, refreshFailed, refetch } = useTrackerRows();
   const actions = useTrackerActions();
   const narrow = useIsNarrow();
   const [searchParams] = useSearchParams();
@@ -130,6 +130,14 @@ export default function Tracker() {
           />
         ) : (
           <>
+            {refreshFailed && (
+              <p role="status" className="mb-2 text-ui text-muted-foreground">
+                Couldn't refresh your tracker.{" "}
+                <button type="button" className="link font-medium" onClick={() => void refetch()}>
+                  Try again
+                </button>
+              </p>
+            )}
             <p className="mb-2 overflow-x-auto whitespace-nowrap text-ui text-muted-foreground" aria-label="Summary">
               <span className="font-medium text-foreground tabular-nums">{rows.length}</span> {rows.length === 1 ? "site" : "sites"}
               {breakdown.map(({ status: st, count }) => (
