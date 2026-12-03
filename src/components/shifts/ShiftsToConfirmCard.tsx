@@ -168,6 +168,31 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
       await changed();
     });
 
+  /** "Dismiss these": skips every unconfirmed shift of a schedule the student has ended, in one tap, with Undo. */
+  const dismissEnded = () => {
+    const batch = pending.filter((p) => p.ended);
+    return withBusy(
+      batch.map((p) => p.key),
+      async () => {
+        const results = await Promise.all(batch.map((p) => recordSkip(p.scheduleId, p.date)));
+        const done = batch.filter((_, i) => results[i]);
+        if (done.length < batch.length) sonner.error("Couldn't dismiss all of them. Try again in a moment.");
+        if (done.length === 0) return;
+        trackFeature("hours", "ended_shifts_dismissed", { count: done.length });
+        offerUndo(
+          `Dismissed ${done.length} ${done.length === 1 ? "shift" : "shifts"} from ended schedules.`,
+          async () => {
+            const back = await Promise.all(done.map((p) => removeSkip(p.scheduleId, p.date)));
+            await changed();
+            return back.every(Boolean);
+          },
+          { done: "Shifts are back on your list" },
+        );
+        await changed();
+      },
+    );
+  };
+
   const saveNote = (j: JustConfirmed) =>
     withBusy([j.entryId], async () => {
       if (!user) return;
@@ -213,7 +238,12 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
         <h2 id="shifts-title" className="text-lg font-semibold text-foreground">
           Shifts to confirm
         </h2>
-        <div className="flex items-baseline gap-3">
+        <div className="flex flex-wrap items-baseline gap-3">
+          {pending.some((p) => p.ended) && (
+            <button type="button" className="link text-meta" disabled={pending.some((p) => p.ended && busy.has(p.key))} onClick={() => void dismissEnded()}>
+              Dismiss {pending.every((p) => p.ended) ? "these" : "the ones from ended schedules"}
+            </button>
+          )}
           {pending.length > 2 && (
             <Button size="sm" disabled={pending.some((p) => busy.has(p.key))} onClick={() => void confirmAll()}>
               Confirm all {pending.length}
@@ -273,7 +303,7 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
               <p className="min-w-0 text-ui text-foreground">
                 <span className="tabular-nums">{shiftDateLabel(p.date)}</span> · <span className="font-medium">{displayName(p.organization_name) || p.organization_name}</span> ·{" "}
                 <span className="tabular-nums">{formatHours(p.hours)} hrs</span>
-                {p.paused ? <span className="text-muted-foreground"> · paused schedule</span> : null}
+                {p.ended ? <span className="text-muted-foreground"> · from a schedule you ended</span> : p.paused ? <span className="text-muted-foreground"> · paused schedule</span> : null}
               </p>
               {editing ? (
                 <form

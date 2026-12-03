@@ -6,6 +6,7 @@ import { DirectoryStatusChip, DirectoryStatusProvider } from "@/components/track
 import { useTrackerActions, useTrackerRows } from "@/components/tracker/useTrackerData";
 import { SavedNextStep } from "@/components/stickiness/SavedNextStep";
 import { BentoCard } from "./BentoCard";
+import { formatHours } from "./goals";
 import { pickSavedPlaces } from "./dashboardValue";
 
 /** The student's saved places (max 3): whether each is taking volunteers, and a one-click way to log hours there. */
@@ -67,7 +68,7 @@ export function SavedPlacesCard({ className }: { className?: string }) {
                 )}
                 <p className="text-meta text-muted-foreground">
                   {p.status}
-                  {p.hours ? ` · ${Math.round(p.hours * 10) / 10} hrs logged` : " · No hours logged yet"}
+                  {p.hours ? ` · ${formatHours(p.hours)} hrs logged` : " · No hours logged yet"}
                 </p>
                 <SavedNextStep row={p} updateCell={updateCell} />
               </div>

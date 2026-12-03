@@ -46,6 +46,8 @@ export interface PendingShift {
   hours: number;
   /** True when the schedule is paused: an earlier shift that is still waiting. */
   paused?: boolean;
+  /** True when the schedule has been ended: this is an earlier shift (on or before its end date) that was never confirmed. */
+  ended?: boolean;
 }
 
 /** Only the last 8 weeks are ever offered; older missed shifts are left alone. */
@@ -139,6 +141,7 @@ export function pendingShifts(
     const floor = s.paused ? addDaysISO(today, -(PAUSED_WINDOW_DAYS - 1)) : windowStart;
     const from = firstOnOrAfter(startsOn > floor ? startsOn : floor, s.weekday);
     const last = s.ends_on && s.ends_on.slice(0, 10) < today ? s.ends_on.slice(0, 10) : today;
+    const ended = isScheduleEnded(s, today);
     const mine = entries.filter((e) => sameDayPlace(s, e));
     const done = new Set(mine.map((e) => e.entry_date.slice(0, 10)));
 
@@ -159,6 +162,7 @@ export function pendingShifts(
         care_level: s.care_level,
         hours: s.hours,
         ...(s.paused ? { paused: true } : {}),
+        ...(ended ? { ended: true } : {}),
       });
     }
   }

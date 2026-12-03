@@ -8,8 +8,8 @@ describe("hoursRowsToCsv", () => {
       { entry_date: "2026-10-01", organization: "Clinic", activity_type: null, hours: 1.5, supervisor_name: null, moment: null },
     ]);
     const lines = csv.split(/\r?\n/);
-    expect(lines[0]).toBe("Date,Organization,Activity,Care level,Hours,Supervisor,Notes");
-    expect(lines[1]).toBe("2026-10-01,Clinic,,,1.5,,");
+    expect(lines[0]).toBe("Date,Organization,Activity,Care level,Hours,Supervisor,Notes,Period start,Period end");
+    expect(lines[1]).toBe("2026-10-01,Clinic,Clinical volunteering,,1.5,,,,");
     expect(lines[2]).toContain("'=cmd()");
     expect(lines[2]).toContain("PCE");
     expect(lines[2]).toContain("'@x");

@@ -76,6 +76,11 @@ export function applicationSystem(path: Path | null | undefined): ApplicationSys
   }
 }
 
+/** Base name of the hours summary download: "amcas-activities", "caspa-activities", or just "activities" when no service is named. */
+export function activitiesFileName(sys: ApplicationSystem): string {
+  return sys.named ? `${sys.name.toLowerCase()}-activities` : "activities";
+}
+
 /**
  * What the student is working toward, for sentences like "why you want to ___". Only pre-med says physician;
  * a path that is unknown or has no single career (high school, other) stays neutral rather than guessing.

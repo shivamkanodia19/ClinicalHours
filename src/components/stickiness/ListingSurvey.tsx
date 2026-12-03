@@ -29,7 +29,8 @@ interface SurveyProps {
   context: "listing" | "saved_row";
   trackerStatus?: string | null;
   className?: string;
-  onDone?: () => void;
+  /** `answered` is true after a saved answer, false after Skip. */
+  onDone?: (answered: boolean) => void;
 }
 
 function ListingGate(props: SurveyProps) {
@@ -63,7 +64,7 @@ function SurveyBody({ opportunityId, placeName, context, trackerStatus, classNam
     setSaving(false);
     if (ok) {
       setChanging(null);
-      onDone?.();
+      onDone?.(true);
     } else setFailed({ q, value });
   };
 
@@ -74,7 +75,7 @@ function SurveyBody({ opportunityId, placeName, context, trackerStatus, classNam
     }
     rememberSurveySkip(opportunityId);
     setSkipped(true);
-    onDone?.();
+    onDone?.(false);
   };
 
   // Follow-up on a saved row stays out of the way: nothing to ask means nothing to show.
