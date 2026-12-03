@@ -23,6 +23,8 @@ interface DirApplication {
   scope: string | null;
   /** The page the status came from. */
   source_url: string | null;
+  /** The volunteer office's email, when the crawler read one off their page. Absent until the migration is applied. */
+  volunteer_email?: string | null;
 }
 
 const STATUS_STYLE: Record<DirStatus, { label: string; cls: string }> = {
@@ -33,10 +35,15 @@ const STATUS_STYLE: Record<DirStatus, { label: string; cls: string }> = {
   unknown: { label: NOT_CONFIRMED, cls: "bg-muted text-muted-foreground" },
 };
 
+/** A plain address or nothing: it goes into a mailto: link, so anything else is dropped. */
+export function safeEmail(v: unknown): string | null {
+  return typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@[A-Za-z0-9.-]{1,100}\.[A-Za-z]{2,24}$/.test(v) ? v : null;
+}
+
 /** Directory data is treated as data: only whitelisted fields are read, URLs must be http(s). */
 function parse(res: unknown): DirApplication | null {
   const root = res as {
-    opportunity?: { application?: Record<string, unknown>; programs?: Array<Record<string, unknown>> };
+    opportunity?: { application?: Record<string, unknown>; programs?: Array<Record<string, unknown>>; volunteer_email?: unknown };
     application?: Record<string, unknown>;
   } | null;
   const a = root?.opportunity?.application ?? root?.application;
@@ -54,6 +61,7 @@ function parse(res: unknown): DirApplication | null {
     stale: a.stale === true,
     scope: str(a.scope),
     source_url: src && /^https?:\/\//i.test(src) ? src : null,
+    volunteer_email: safeEmail(root?.opportunity?.volunteer_email),
   };
 }
 

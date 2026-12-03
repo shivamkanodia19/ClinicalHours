@@ -11,7 +11,7 @@ export type DiscoveredVia = "seed_application_links" | "homepage_anchor" | "path
 export interface Link { href: string; text: string }
 
 /** Bump on ANY rule change; pages classified by an older version are reclassified even if the hash is unchanged. */
-export const CLASSIFIER_VERSION = "2026-12-12.1";
+export const CLASSIFIER_VERSION = "2026-12-21.1";
 
 export interface ClassifyResult {
   status: AppStatus;
@@ -22,6 +22,9 @@ export interface ClassifyResult {
   /** What the page asks of applicants (age, hours, references, screening). Null when it states none. */
   requirements: Requirements | null;
   apply_url: string | null;
+  /** The volunteer office's email when the page gives one that is plainly theirs (see classify/contact.ts). */
+  volunteer_email: string | null;
+  volunteer_email_source: "mailto" | "text" | null;
   platform: string | null;
   evidence: string | null;   // <= 200 chars
   confidence: Confidence;

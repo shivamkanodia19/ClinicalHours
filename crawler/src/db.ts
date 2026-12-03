@@ -37,6 +37,8 @@ export interface PagePatch {
   min_age?: number | null; evidence?: string | null; confidence?: Confidence | null; classifier_version?: string;
   /** JSON text of a Requirements object (text so both PgStore and CliStore pass it through unchanged). */
   requirements?: string | null;
+  /** Describes the page, so (like requirements) written even under manual_lock. */
+  volunteer_email?: string | null; volunteer_email_source?: "mailto" | "text" | null;
 }
 export interface CoverageRow { opportunity_id: string; coverage: Coverage }
 export interface RunStats {
@@ -104,6 +106,7 @@ const PATCH_COLS: (keyof PagePatch)[] = [
   "etag", "last_modified", "content_hash", "final_url", "http_status", "tier", "next_check_at", "last_fetched_at",
   "last_changed_at", "checked_at", "page_kind", "raw_status", "closed_reason", "opens_on", "closes_on", "apply_url",
   "platform", "min_age", "evidence", "confidence", "classifier_version", "requirements",
+  "volunteer_email", "volunteer_email_source",
 ];
 
 export class PgStore implements Store {

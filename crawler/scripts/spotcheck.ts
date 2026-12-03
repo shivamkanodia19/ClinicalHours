@@ -50,7 +50,7 @@ async function main(): Promise<void> {
         const r = await fetcher.get(s.url);
         if (r.outcome !== "ok" && r.outcome !== "not_modified") { results.push({ ...base, error: r.error ?? r.outcome }); continue; }
         const ex = extract(r.body ?? "", r.finalUrl);
-        const res = classify(ex.text, r.finalUrl, ex.mainLinks, today, ex.title);
+        const res = classify(ex.text, r.finalUrl, ex.mainLinks, today, ex.title, ex.mailtos);
         const members = (await store.membersOfPage(s.page_id)) as Member[];
         const cov = computeCoverage(members, ex.text, ex.title, s.system_key, s.host).get(s.opportunity_id);
         results.push({ ...base, fetched: true, freshStatus: res.status, freshCoverage: cov });
