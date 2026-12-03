@@ -54,7 +54,7 @@ describe("buildTourSteps", () => {
     mount(ALL_DESKTOP);
     const steps = buildTourSteps({ isMobile: false }, () => true);
     for (const i of [1, 2, 3]) expect(steps[i].element).toBeUndefined();
-    expect(steps[1].popover?.description).toMatch(/Taking applications/);
+    expect(steps[1].popover?.description).toMatch(/Open or opening soon/);
     expect(steps[2].popover?.description).toMatch(/Apply link/);
   });
 
