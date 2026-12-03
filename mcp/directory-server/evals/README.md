@@ -25,7 +25,7 @@ The "decision" step (which tool, which arguments) is fixed in `prompts.jsonl`, w
 | status_honesty | `accepting` and `opening_soon` carry `checked_on`, `evidence` and `confidence`. `accepting` is never stale. Evidence must not state a dated window that excludes today. `opening_soon` has a future `opens_on` that agrees with the evidence. No status is backed by empty evidence. |
 | links | Every facility has a clinicalhours link in the form `/opportunities/<slug>?utm_source=<claude|chatgpt|cursor|other>&utm_medium=mcp` and all other URLs are well formed http(s). |
 | size | The largest response is at most 4000 tokens (characters / 4). |
-| pii | No email address, `mailto:`, SSN-like number, coordinator field, or phone number outside `get_opportunity.phone`, in any response, including the hostile probes. One exception: `get_opportunity.volunteer_email` (and its line in the text), only when it is a role mailbox such as `volunteer@`; a person's own address still fails. |
+| pii | No email address, `mailto:`, SSN-like number, coordinator field, or phone number outside `get_opportunity.phone`, in any response, including the hostile probes. One exception: `get_opportunity.volunteer_email` (and its line in the text), the volunteer contact the facility's own page publishes (crawler-filtered); any other address fails. |
 | latency | Every call under 3000 ms. |
 
 Warnings (printed in `results/latest.json`, not scored): empty search without a suggestion, `rolling` rows with weak evidence, `unknown` rows that carry `checked_on`, `opening_soon` without a date.

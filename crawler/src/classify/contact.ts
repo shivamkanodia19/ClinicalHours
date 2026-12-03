@@ -94,9 +94,10 @@ function score(c: Candidate, host: string): number | null {
   const volunteerContext = VOLUNTEER_WORDS.test(c.context);
   if (REJECT_LOCAL.test(local)) return null;
   if (JOB_LOCAL.test(local) && !volunteerLocal) return null;
-  // Role addresses only (volunteer@, auxiliary@, students@...). A person's own address (jane.doe@) is never kept, even
-  // next to volunteer text: we republish this through the connector and must not spread individual staff emails.
-  if (!volunteerLocal) return null;
+  // A role mailbox (volunteer@, auxiliary@...) always qualifies. A staff member's own address (jane.doe@) qualifies only when
+  // the page itself presents it as the volunteer contact (volunteer words around it) and it is on the facility's own domain
+  // (owner decision 2026-12-03: show the coordinator's published work email). Role mailboxes still win on score.
+  if (!volunteerLocal && !volunteerContext) return null;
   if (FREE_MAIL.test(registrableDomain(domain))) return null;
 
   const mine = registrableDomain(host), theirs = registrableDomain(domain);

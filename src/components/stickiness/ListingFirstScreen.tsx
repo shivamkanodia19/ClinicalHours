@@ -204,7 +204,7 @@ export function ListingFirstScreen({
 
         {!loading && status.data?.volunteer_email && (
           <p className="text-meta text-muted-foreground" data-testid="volunteer-office-email">
-            Volunteer office:{" "}
+            Volunteer contact:{" "}
             <a href={`mailto:${status.data.volunteer_email}`} className="link">
               {status.data.volunteer_email}
             </a>
