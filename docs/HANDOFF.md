@@ -170,6 +170,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-03 (admin dashboard audit): student count reconciled (1,131 accounts, 54 excluded: 5 admins, 5 staff, 44 test or internal, leaves 1,077 students); Overview shows the reconciliation; comparison windows, connector usage days and heard-about grouping fixed; sign-up sources, directory quality, activation and connector usage cards added. Migration 20261222000100 NOT applied yet (review, then apply by hand).
 - Updated 2026-12-03 (late): analytics, onboarding and data pass merged (#114 to #119) and checked live; connector usage log and volunteer email migrations applied.
 - Updated 2026-12-03: second audit batches A to E, M20/M23 UI and L5 merged (#105 to #111); five migrations applied; production redeployed; signed-in checks done live; crawl schedule confirmed.
 - Updated 2026-12-02: round 7 (#90) and reliability audit (#92) plus eight fix batches (#93 to #100) merged; three migrations applied; signed-out gates verified live; AEO first pass and prompt set added; production waits on the Vercel daily limit.

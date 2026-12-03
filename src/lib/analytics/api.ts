@@ -1023,3 +1023,130 @@ export async function fetchListingHealth(): Promise<ListingHealth> {
       : null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// get_account_breakdown / get_dashboard_extras / mcp_usage_summary
+// (migration 20261222000100_admin_dashboard_accuracy.sql)
+// ---------------------------------------------------------------------------
+
+export interface AccountBreakdown {
+  accounts: number;
+  students: number;
+  excluded: number;
+  admins_moderators: number;
+  hospital_clinic_staff: number;
+  excluded_list: number;
+  test_or_internal_email: number;
+  students_email_confirmed: number;
+  students_never_signed_in: number;
+  students_onboarded: number;
+}
+
+export async function fetchAccountBreakdown(): Promise<AccountBreakdown> {
+  const r = await callRpc<Record<string, unknown>>("get_account_breakdown");
+  return {
+    accounts: num(r?.accounts),
+    students: num(r?.students),
+    excluded: num(r?.excluded),
+    admins_moderators: num(r?.admins_moderators),
+    hospital_clinic_staff: num(r?.hospital_clinic_staff),
+    excluded_list: num(r?.excluded_list),
+    test_or_internal_email: num(r?.test_or_internal_email),
+    students_email_confirmed: num(r?.students_email_confirmed),
+    students_never_signed_in: num(r?.students_never_signed_in),
+    students_onboarded: num(r?.students_onboarded),
+  };
+}
+
+export interface DashboardExtras {
+  signup_sources: { total: number; by_channel: { channel: string; count: number }[]; by_referrer: { host: string; count: number }[] };
+  heard_about: {
+    answered: number;
+    students: number;
+    by_category: { category: string; count: number; details: { detail: string; count: number }[] }[];
+  };
+  activation: { students: number; saved_a_place: number; logged_hours: number; saved_or_logged: number };
+  directory: {
+    shown: number;
+    hidden: number;
+    with_apply_link: number;
+    with_volunteer_email: number;
+    status: Record<string, number>;
+  };
+}
+
+export async function fetchDashboardExtras(since: Date, until: Date): Promise<DashboardExtras> {
+  const r = await callRpc<Record<string, unknown>>("get_dashboard_extras", { p_since: iso(since), p_until: iso(until) });
+  const ss = (r?.signup_sources ?? {}) as Record<string, unknown>;
+  const h = (r?.heard_about ?? {}) as Record<string, unknown>;
+  const a = (r?.activation ?? {}) as Record<string, unknown>;
+  const d = (r?.directory ?? {}) as Record<string, unknown>;
+  const st = (d.status ?? {}) as Record<string, unknown>;
+  return {
+    signup_sources: {
+      total: num(ss.total),
+      by_channel: arr(ss.by_channel).map((x) => ({ channel: String(x.channel ?? "unknown"), count: num(x.count) })),
+      by_referrer: arr(ss.by_referrer).map((x) => ({ host: String(x.host ?? ""), count: num(x.count) })),
+    },
+    heard_about: {
+      answered: num(h.answered),
+      students: num(h.students),
+      by_category: arr(h.by_category).map((x) => ({
+        category: String(x.category ?? "other"),
+        count: num(x.count),
+        details: arr(x.details).map((y) => ({ detail: String(y.detail ?? ""), count: num(y.count) })),
+      })),
+    },
+    activation: {
+      students: num(a.students),
+      saved_a_place: num(a.saved_a_place),
+      logged_hours: num(a.logged_hours),
+      saved_or_logged: num(a.saved_or_logged),
+    },
+    directory: {
+      shown: num(d.shown),
+      hidden: num(d.hidden),
+      with_apply_link: num(d.with_apply_link),
+      with_volunteer_email: num(d.with_volunteer_email),
+      status: Object.fromEntries(Object.entries(st).map(([k, v]) => [k, num(v)])),
+    },
+  };
+}
+
+export interface McpUsage {
+  days: number;
+  total_calls: number;
+  by_tool: { tool: string; calls: number; avg_results: number | null; empty: number }[];
+  by_client: { client: string; calls: number }[];
+  by_day: { day: string; calls: number }[];
+  top_queries: { query_prefix: string; calls: number }[];
+}
+
+function sumCalls(rows: Record<string, unknown>[], key: string): { k: string; calls: number }[] {
+  const m = new Map<string, number>();
+  for (const x of rows) {
+    const k = String(x[key] ?? "unknown");
+    m.set(k, (m.get(k) ?? 0) + num(x.calls));
+  }
+  return [...m.entries()].map(([k, calls]) => ({ k, calls })).sort((p, q) => q.calls - p.calls);
+}
+
+/** Super admin only. A "forbidden" error means the viewer is an admin but not a super admin: hide the card. */
+export async function fetchMcpUsage(days: number): Promise<McpUsage> {
+  const r = await callRpc<Record<string, unknown>>("mcp_usage_summary", { p_days: days });
+  return {
+    days: num(r?.days),
+    total_calls: num(r?.total_calls),
+    by_tool: arr(r?.by_tool).map((x) => ({
+      tool: String(x.tool ?? ""),
+      calls: num(x.calls),
+      avg_results: numOrNull(x.avg_results),
+      empty: num(x.empty),
+    })),
+    by_client: sumCalls(arr(r?.by_day_client), "client").map((x) => ({ client: x.k, calls: x.calls })),
+    by_day: sumCalls(arr(r?.by_day_tool), "day")
+      .map((x) => ({ day: x.k, calls: x.calls }))
+      .sort((p, q) => (p.day < q.day ? 1 : -1)),
+    top_queries: arr(r?.top_queries).map((x) => ({ query_prefix: String(x.query_prefix ?? ""), calls: num(x.calls) })),
+  };
+}

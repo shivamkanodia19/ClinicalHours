@@ -70,7 +70,7 @@ export function RangePicker({ showPresets = true }: { showPresets?: boolean }) {
           <PopoverContent align="end" className="w-72 space-y-4">
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">Custom range</p>
-              <p className="text-xs text-muted-foreground">Inclusive Central-time days. Compared with the same number of days before.</p>
+              <p className="text-xs text-muted-foreground">Inclusive Central-time days. Compared with the same days shifted back by the length of the range.</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">

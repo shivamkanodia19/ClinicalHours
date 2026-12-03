@@ -6,6 +6,13 @@ import { AccountWallCard } from "@/components/analytics/AccountWallCard";
 import { KpiCard } from "@/components/analytics/KpiCard";
 import { BodySkeleton, EmptyNote, ReportCard, ReportState } from "@/components/analytics/ReportCard";
 import { TrendChart } from "@/components/analytics/TrendChart";
+import {
+  ActivationCard,
+  ConnectorUsageCard,
+  DirectoryQualityCard,
+  HeardAboutCard,
+  SignupSourcesCard,
+} from "@/components/analytics/OwnerCards";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { RankedListing } from "@/lib/analytics/api";
 import { fmtDate, fmtInt, fmtPct, fmtRelative, safeRatio } from "@/lib/analytics/format";
@@ -387,25 +394,13 @@ export default function GrowthPage() {
           </ReportState>
         </ReportCard>
 
-        <ReportCard
-          title="How students heard about us"
-          info="Free-text answers to the optional signup question, lowercased and grouped by identical text. The full list is on the Ops tools page."
-          description={g ? `${fmtInt(g.heard_about.answered)} answers so far` : undefined}
-          bodyClassName="px-4 pb-4 pt-4"
-        >
-          <ReportState query={growth} skeleton={<BodySkeleton rows={4} />}>
-            {(d) => (
-              <BarList
-                rows={d.heard_about.top}
-                rowKey={(r) => r.answer}
-                label={(r) => r.answer}
-                labelHeader="Answer"
-                columns={[{ key: "count", label: "Students", value: (r) => r.count }]}
-                empty={<EmptyNote>No answers yet.</EmptyNote>}
-              />
-            )}
-          </ReportState>
-        </ReportCard>
+        <HeardAboutCard />
+
+        <SignupSourcesCard />
+
+        <ActivationCard />
+
+        <ConnectorUsageCard />
 
         <ReportCard
           title="Premium interest"
@@ -433,6 +428,8 @@ export default function GrowthPage() {
           </ReportState>
         </ReportCard>
       </div>
+
+      <DirectoryQualityCard />
 
       <ReportCard
         title="Listing data health"
