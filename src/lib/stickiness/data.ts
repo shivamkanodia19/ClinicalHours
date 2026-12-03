@@ -161,6 +161,22 @@ export function useMyReports() {
   return { reports: q.data?.reports ?? {}, available: q.data?.available ?? false, isLoading: q.isLoading };
 }
 
+/**
+ * This student's answers for ONE place, read fresh from the server (never the cache), or null when they cannot be read
+ * (signed out, table not applied yet, network). Used to decide, at the moment a survey would appear, whether there is anything to ask.
+ */
+export async function fetchAnsweredFor(opportunityId: string): Promise<Partial<Record<SurveyQuestion, string>> | null> {
+  const { data: auth } = await supabase.auth.getSession();
+  if (!auth.session?.user) return null;
+  const { data, error } = await db.from("listing_reports").select("opportunity_id, question, answer");
+  if (error) return null;
+  const out: Partial<Record<SurveyQuestion, string>> = {};
+  for (const r of (data ?? []) as Array<{ opportunity_id: string; question: string; answer: string }>) {
+    if (r.opportunity_id === opportunityId && SURVEY_QUESTIONS.includes(r.question as SurveyQuestion)) out[r.question as SurveyQuestion] = r.answer;
+  }
+  return out;
+}
+
 /** Saves (or changes) one answer. Insert, then update on a conflict: the table lets a student change only `answer` and `note`. */
 export function useSaveReport() {
   const qc = useQueryClient();
