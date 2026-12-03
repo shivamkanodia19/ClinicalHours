@@ -18,6 +18,13 @@ describe("heartbeat", () => {
     expect(v.ok).toBe(false);
     expect(v.problems[0]).toMatch(/skipped or died/);
   });
+  it("checks the directory refresh age when given, even with no crawl run", () => {
+    expect(evaluateHeartbeat(input({ directoryRefreshedAt: "2026-12-03T06:10:00Z" })).ok).toBe(true);
+    expect(evaluateHeartbeat(input({ directoryRefreshedAt: "2026-12-02T18:10:00Z" })).problems.join()).toMatch(/directory refresh last succeeded 17 h ago/);
+    expect(evaluateHeartbeat(input({ directoryRefreshedAt: null })).problems.join()).toMatch(/never succeeded/);
+    expect(evaluateHeartbeat(input({ runs: [], directoryRefreshedAt: "2026-12-01T00:00:00Z" })).problems.join()).toMatch(/directory refresh/);
+    expect(evaluateHeartbeat(input()).notes.join()).not.toMatch(/directory refresh/);
+  });
   it("fails when there is no run at all, or none crawled anything", () => {
     expect(evaluateHeartbeat(input({ runs: [] })).ok).toBe(false);
     expect(evaluateHeartbeat(input({ runs: [run({ fetched: 0, not_modified: 0, errors: 9 })] })).problems.join()).toMatch(/none of the recent runs crawled/);
