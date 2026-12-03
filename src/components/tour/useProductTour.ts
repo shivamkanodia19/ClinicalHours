@@ -84,31 +84,49 @@ export function useProductTour() {
         steps,
         showProgress: true,
         progressText: "{{current}} of {{total}}",
-        showButtons: ["next", "previous", "close"],
+        showButtons: ["next", "previous"],
         nextBtnText: "Next",
         prevBtnText: "Back",
         doneBtnText: "Done",
-        closeBtnLabel: "Skip tour",
         allowClose: true,
         allowKeyboardControl: true,
         overlayClickBehavior: "close",
         disableActiveInteraction: true,
-        overlayOpacity: 0.6,
+        overlayOpacity: 0.45,
         popoverClass: "ch-tour-popover",
         stagePadding: 6,
+        stageRadius: 8,
         smoothScroll: !reduced,
         animate: !reduced,
         onHighlighted: (_el, _step, opts) => {
           if (typeof opts.index === "number") lastSeen = opts.index;
         },
-        onPopoverRender: (popover) => {
-          if (popover.footer.querySelector(".ch-tour-skip")) return;
+        onPopoverRender: (popover, { state }) => {
+          const index = state.activeIndex ?? 0;
+          const header = popover.wrapper.querySelector(".ch-tour-progress");
+          if (!header) {
+            const el = document.createElement("div");
+            el.className = "ch-tour-progress";
+            el.innerHTML = '<span class="ch-tour-count"></span><span class="ch-tour-bar" aria-hidden="true"><span></span></span>';
+            popover.wrapper.insertBefore(el, popover.wrapper.firstChild);
+          }
+          const count = popover.wrapper.querySelector(".ch-tour-count");
+          const fill = popover.wrapper.querySelector<HTMLElement>(".ch-tour-bar > span");
+          if (count) count.textContent = `${index + 1} of ${steps.length}`;
+          if (fill) fill.style.width = `${((index + 1) / steps.length) * 100}%`;
+          const existing = popover.footer.querySelector<HTMLElement>(".ch-tour-skip");
+          if (existing) {
+            existing.hidden = index === steps.length - 1;
+            return;
+          }
           const skip = document.createElement("button");
           skip.type = "button";
           skip.className = "ch-tour-skip";
-          skip.textContent = "Skip tour";
+          skip.textContent = "Skip";
+          skip.setAttribute("aria-label", "Skip tour");
           skip.addEventListener("click", () => drv.destroy());
-          popover.footer.appendChild(skip);
+          skip.hidden = index === steps.length - 1;
+          popover.footer.insertBefore(skip, popover.footer.firstChild);
         },
         onDestroyed: (_el, _step, opts) => {
           window.removeEventListener("keydown", onEscape, true);
