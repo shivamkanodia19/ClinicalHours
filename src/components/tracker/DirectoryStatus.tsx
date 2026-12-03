@@ -64,6 +64,7 @@ interface BatchState {
   map: StatusMap | undefined;
   isFetching: boolean;
   isError: boolean;
+  refetch: () => void;
 }
 const SLUG_RE = /^[a-z0-9-]{3,120}$/;
 const DirectoryStatusContext = createContext<BatchState | null>(null);
@@ -75,8 +76,9 @@ export function DirectoryStatusProvider({ slugs, children }: { slugs: Array<stri
   const q = useQuery({
     queryKey: ["directory-status-batch", key],
     enabled: key.length > 0,
-    staleTime: 60 * 60 * 1000,
+    staleTime: 12 * 60 * 1000,
     gcTime: 2 * 60 * 60 * 1000,
+    refetchOnWindowFocus: true,
     retry: 1,
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<StatusMap> => {
@@ -90,18 +92,23 @@ export function DirectoryStatusProvider({ slugs, children }: { slugs: Array<stri
   const lastGood = useRef<StatusMap | undefined>(undefined);
   if (q.data && !q.isPlaceholderData) lastGood.current = q.data;
   const map = q.data ?? lastGood.current;
-  const value = useMemo(() => ({ map, isFetching: q.isFetching, isError: q.isError }), [map, q.isFetching, q.isError]);
+  const refetch = q.refetch;
+  const value = useMemo(
+    () => ({ map, isFetching: q.isFetching, isError: q.isError, refetch: () => void refetch() }),
+    [map, q.isFetching, q.isError, refetch],
+  );
   return <DirectoryStatusContext.Provider value={value}>{children}</DirectoryStatusContext.Provider>;
 }
 
 export function useDirectoryStatus(slug: string | null) {
   const ctx = useContext(DirectoryStatusContext);
-  if (!slug || !ctx) return { data: null, isLoading: false, isError: !ctx && !!slug };
+  if (!slug || !ctx) return { data: null, isLoading: false, isError: !ctx && !!slug, refetch: () => {} };
   const known = ctx.map && slug in ctx.map;
   return {
     data: known ? ctx.map![slug] : null,
     isLoading: !known && ctx.isFetching,
     isError: !known && !ctx.isFetching && ctx.isError,
+    refetch: ctx.refetch,
   };
 }
 
@@ -118,8 +125,9 @@ export function ListingOpenings({ slug, fallback }: { slug: string | null; fallb
 }
 
 function ListingOpeningsInner({ slug, fallback }: { slug: string | null; fallback: ReactNode }) {
-  const { data, isLoading } = useDirectoryStatus(slug);
+  const { data, isLoading, isError } = useDirectoryStatus(slug);
   if (isLoading) return <span className="inline-block h-5 w-16 animate-pulse rounded-sm bg-muted" aria-label="Loading status" />;
+  if (isError) return <DirectoryStatusChip slug={slug} />;
   if (!data || data.status === "unknown") return <>{fallback}</>;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -135,10 +143,20 @@ function ListingOpeningsInner({ slug, fallback }: { slug: string | null; fallbac
 }
 
 export function DirectoryStatusChip({ slug }: { slug: string | null }) {
-  const { data, isLoading, isError } = useDirectoryStatus(slug);
+  const { data, isLoading, isError, refetch } = useDirectoryStatus(slug);
   if (!slug) return <span className="text-muted-foreground" aria-label="No directory status">-</span>;
   if (isLoading) return <span className="inline-block h-5 w-16 animate-pulse rounded-sm bg-muted" aria-label="Loading status" />;
-  if (isError || !data) return <span className="text-meta text-muted-foreground">{NOT_CONFIRMED}</span>;
+  if (isError) {
+    return (
+      <span className="text-meta text-muted-foreground">
+        Couldn't load the status.{" "}
+        <button type="button" className="link" onClick={refetch}>
+          Try again
+        </button>
+      </span>
+    );
+  }
+  if (!data) return <span className="text-meta text-muted-foreground">{NOT_CONFIRMED}</span>;
 
   const s = STATUS_STYLE[data.status];
   const detail =

@@ -10,7 +10,7 @@ import { useTrackerActions, useTrackerRows } from "./useTrackerData";
 
 /** Compact dashboard widget: counts per lane, next 3 dates, link to /tracker. */
 export default function TrackerSummaryCard({ className }: { className?: string }) {
-  const { rows, hourLogs, signedIn, isLoading } = useTrackerRows();
+  const { rows, hourLogs, signedIn, isLoading, isError, refetch } = useTrackerRows();
   const actions = useTrackerActions();
   const [adding, setAdding] = useState(false);
   // Places with hours that are not in the tracker (imported or typed): never say "Nothing tracked yet" next to a hours total.
@@ -45,6 +45,18 @@ export default function TrackerSummaryCard({ className }: { className?: string }
     return (
       <div className={box}>
         <Skeleton className="h-5 w-2/3" />
+      </div>
+    );
+  }
+  if (isError) {
+    return (
+      <div className={box}>
+        <p className="text-ui text-muted-foreground">
+          Couldn't load your saved places.{" "}
+          <button type="button" className="link" onClick={() => void refetch()}>
+            Try again
+          </button>
+        </p>
       </div>
     );
   }

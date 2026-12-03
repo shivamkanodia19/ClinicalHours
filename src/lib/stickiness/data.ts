@@ -42,11 +42,18 @@ export function trackListing(action: string, props: Record<string, string | numb
 
 // ------------------------------------------------------------------ status for a listing (works signed out)
 
-/** The listing's directory status through the anon-callable mcp_get_opportunity (tracker_directory_status needs a session). */
+/** What the listing shows when the status request fails (never "Not confirmed yet": that would be a guess). */
+export const STATUS_LOAD_ERROR = "Couldn't load the status.";
+
+/**
+ * The listing's directory status through the anon-callable mcp_get_opportunity (tracker_directory_status needs a session).
+ * Null = no status on file. A failed request throws, so react-query retries it and does not cache the failure as "unknown".
+ */
 export async function fetchListingStatus(slug: string): Promise<ListingApp | null> {
   if (!/^[a-z0-9-]{3,120}$/.test(slug)) return null;
   const { data, error } = await db.rpc("mcp_get_opportunity", { p_slug: slug });
-  if (error || !data) return null;
+  if (error) throw new Error(error.message);
+  if (!data) return null;
   return parseDirApplication(data);
 }
 
@@ -54,7 +61,8 @@ export function useListingStatus(slug: string | null | undefined) {
   return useQuery({
     queryKey: ["listing-status", slug],
     enabled: !!slug,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 12 * 60 * 1000,
+    refetchOnWindowFocus: true,
     retry: 1,
     queryFn: () => fetchListingStatus(slug as string),
   });
