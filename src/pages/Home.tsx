@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { Search } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePath } from "@/components/profile/usePath";
-import { usesAmcas } from "@/lib/path";
+import { showsAmcasTools } from "@/lib/path";
 import { SEO } from "@/components/SEO";
 import { PageShell } from "@/components/layout/PageShell";
 import { Section, SectionHeading } from "@/components/layout/Section";
@@ -349,7 +349,7 @@ function AnswerBlock({ count }: { count: number | null }) {
 /* ------------------------------------------------------------------------- */
 
 function HowItWorks() {
-  const mdPath = usesAmcas(usePath());
+  const mdPath = showsAmcasTools(usePath());
   const steps: JourneyStep[] = STEPS.map((step, i) => ({
     title: step.title,
     body: step.body,

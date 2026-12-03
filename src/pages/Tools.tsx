@@ -7,7 +7,7 @@ import { RowList, Row } from "@/components/layout/RowList";
 import { DataLabel } from "@/components/layout/DataLabel";
 import { TOOLS, toolsForPath, type ToolDef } from "@/components/tools/tools";
 import { usePath } from "@/components/profile/usePath";
-import { applicationSystem, usesAmcas } from "@/lib/path";
+import { applicationSystem, showsAmcasTools } from "@/lib/path";
 import { PREMIUM_PRICE_LABEL } from "@/components/PremiumGate";
 import { Badge } from "@/components/ui/badge";
 import { useOpportunityCount } from "@/hooks/useOpportunityCount";
@@ -48,7 +48,7 @@ export default function Tools() {
   const count = useOpportunityCount();
   const { isPremium } = usePremiumStatus();
   const path = usePath();
-  const tools = toolsForPath(TOOLS, applicationSystem(path).name, usesAmcas(path));
+  const tools = toolsForPath(TOOLS, showsAmcasTools(path) ? "AMCAS" : applicationSystem(path).name, showsAmcasTools(path));
   const FREE_TOOLS = tools.filter(isFree);
   const PREMIUM_TOOLS = tools.filter(isPremiumTool);
   const countText = count > 0 ? count.toLocaleString("en-US") : null;
