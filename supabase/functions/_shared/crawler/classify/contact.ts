@@ -95,7 +95,9 @@ function score(c: Candidate, host: string): number | null {
   const volunteerContext = VOLUNTEER_WORDS.test(c.context);
   if (REJECT_LOCAL.test(local)) return null;
   if (JOB_LOCAL.test(local) && !volunteerLocal) return null;
-  if (!volunteerLocal && !volunteerContext) return null;          // nothing ties this address to volunteering
+  // Role addresses only (volunteer@, auxiliary@, students@...). A person's own address (jane.doe@) is never kept, even
+  // next to volunteer text: we republish this through the connector and must not spread individual staff emails.
+  if (!volunteerLocal) return null;
   if (FREE_MAIL.test(registrableDomain(domain))) return null;
 
   const mine = registrableDomain(host), theirs = registrableDomain(domain);

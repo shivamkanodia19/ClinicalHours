@@ -13,9 +13,10 @@ describe("extractVolunteerEmail: accepts", () => {
       .toEqual({ email: "volunteer@stlukeshospital.org", source: "text" });
   });
 
-  it("a mailto link whose local part is a person but the block names the volunteer office", () => {
+  it("never keeps a person's own address, even when the block names the volunteer office", () => {
     const r = pick("", [mt("jane.doe@stlukeshospital.org", "Jane Doe", "Volunteer Coordinator: Jane Doe, contact her to start the process")]);
-    expect(r).toEqual({ email: "jane.doe@stlukeshospital.org", source: "mailto" });
+    expect(r).toBeNull();
+    expect(pick("Volunteer questions? Email jsmith@stlukeshospital.org")).toBeNull();
   });
 
   it("prefers the volunteer mailbox over a generic one on the same page", () => {
