@@ -170,6 +170,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-03 (night): owner decisions shipped: links and results public (#122), coordinator emails (#123), existing-student popup (#44), tour look (#121, #125), admin dashboard accuracy (#124, migration applied); IndexNow sent all sitemap URLs.
 - Updated 2026-12-03 (admin dashboard audit): student count reconciled (1,131 accounts, 54 excluded: 5 admins, 5 staff, 44 test or internal, leaves 1,077 students); Overview shows the reconciliation; comparison windows, connector usage days and heard-about grouping fixed; sign-up sources, directory quality, activation and connector usage cards added. Migration 20261222000100 NOT applied yet (review, then apply by hand).
 - Updated 2026-12-03: PR #44 updated after owner approval: the existing-student popup now uses the setup card chips (`HEARD_CHIPS`) and skips any visit where the setup card asks the same question.
 - Updated 2026-12-03 (late): analytics, onboarding and data pass merged (#114 to #119) and checked live; connector usage log and volunteer email migrations applied.
