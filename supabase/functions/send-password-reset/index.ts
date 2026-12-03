@@ -151,22 +151,12 @@ const handler = async (req: Request): Promise<Response> => {
       }
     };
 
-    // Find user by email using filter (more efficient than listUsers + find)
-    let user = null;
+    // Direct lookup by address (service role only). listUsers returned only the first page, so most accounts were never found.
+    let user: { id: string } | null = null;
     try {
-      const { data, error: userError } = await supabaseAdmin.auth.admin.listUsers({
-        perPage: 1,
-        page: 1,
-      });
-      
-      // Search through users (SDK limitation - filter by email manually but with pagination)
-      if (!userError && data?.users) {
-        // Use a targeted approach: fetch users and filter by email
-        const { data: allUsers } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
-        if (allUsers?.users) {
-          user = allUsers.users.find(u => u.email?.toLowerCase() === email.toLowerCase().trim());
-        }
-      }
+      const { data: userId, error: lookupErr } = await supabaseAdmin.rpc("auth_user_id_by_email", { p_email: email });
+      if (lookupErr) throw lookupErr;
+      if (typeof userId === "string" && userId) user = { id: userId };
     } catch (lookupError) {
       // Silently handle lookup errors to prevent information leakage
       console.error("Error looking up user:", lookupError);

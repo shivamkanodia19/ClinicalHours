@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PageSkeleton } from "@/components/layout/Skeletons";
 import { SEO } from "@/components/SEO";
 import { HoursCsvDownload } from "@/components/settings/HoursCsvDownload";
+import { ChangePassword } from "@/components/settings/ChangePassword";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trackFeature, trackLogout } from "@/lib/tracking";
 import { Button } from "@/components/ui/button";
@@ -369,6 +370,14 @@ const Settings = () => {
                   </Button>
                   <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
                 </div>
+              </section>
+
+              <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">
+                <header className="mb-6">
+                  <h2 className="font-sans text-h3 font-semibold text-foreground">Password</h2>
+                  <p className="mt-1 text-ui text-muted-foreground">Change your password. If you signed up with Google, this adds a password you can also sign in with.</p>
+                </header>
+                <ChangePassword />
               </section>
 
               <section className="border-t border-border pt-8 first:border-t-0 first:pt-0">

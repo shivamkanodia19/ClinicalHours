@@ -1,15 +1,15 @@
--- Reliability batch A (accounts, sessions, deletion). Idempotent: safe to re-run. NOT applied by the PR; the owner applies it by hand:
---   supabase db query --linked -f supabase/migrations/20261219000100_reliability_batch_a.sql
--- Then deploy the edge functions listed in docs/security/2026-12-account-recovery-and-deletion.md.
+-- Accounts: deletion that works, password-reset lookup, orphan rows (docs/research/2026-12-reliability-audit-second-pass.md).
+-- Idempotent: safe to re-run. Applied by hand:
+--   supabase db query --linked --project-ref txtzthvqbmcfciujrbpk -f supabase/migrations/20261220000100_accounts_deletion_and_reset.sql
+-- Then deploy the send-password-reset edge function.
 --
---   C1  Account deletion worked never: delete_user_account() ended in auth.delete_user(), which does not exist. Replaced by
---       purge_user_account_data(): one transaction that removes every row keyed by the user and the auth user itself.
---       The delete-account edge function (service role) calls it, then removes the resume files.
---   M1  Rows left behind by past deletions are removed and the missing user foreign keys are added (ON DELETE CASCADE),
---       so a future deletion can never leave saved places, baselines or tokens behind.
---   H1  auth_user_id_by_email(): direct lookup for the password-reset function (it used to read the first 1,000 users).
---   M2  Pre-hijack defence: when Google proves an address, a password set on that address BEFORE it was ever verified is cleared.
---   Also: cleanup_unverified_accounts() now uses the same purge.
+--   C1  Account deletion never worked: delete_user_account() and cleanup_unverified_accounts() ended in auth.delete_user(),
+--       which does not exist. Both now call purge_user_account_data(): one transaction that removes every row keyed by
+--       the user and then the auth user itself. delete_user_account() keeps its name and signature, so Settings is unchanged.
+--   M1  Rows left behind by past deletions are removed and the missing user foreign keys are added (ON DELETE CASCADE).
+--   H1  auth_user_id_by_email(): direct lookup for the password-reset function (it used to read only the first 1,000 users).
+--   Not here: the M2 pre-hijack trigger (clears a password when Google proves the address). It changes sign-in behaviour
+--   and needs an owner decision.
 
 -- ============================================================================================================
 -- 0. Deletion log: keep a hash of the address (not the address) and a free-text note for follow-ups.
@@ -164,9 +164,24 @@ $$;
 revoke all on function public.purge_user_account_data(uuid, text) from public, anon, authenticated;
 grant execute on function public.purge_user_account_data(uuid, text) to service_role;
 
--- The old RPC could never work and left resume files behind when it was reached through the app. Deletion now goes
--- through the delete-account edge function only.
-drop function if exists public.delete_user_account();
+-- The signed-in student's own deletion. Same name and signature as before, so the app keeps calling it.
+create or replace function public.delete_user_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Not authenticated' using errcode = '28000';
+  end if;
+  perform public.purge_user_account_data(v_user_id, 'user_requested');
+end;
+$$;
+revoke all on function public.delete_user_account() from public, anon;
+grant execute on function public.delete_user_account() to authenticated, service_role;
 
 -- Unverified-account cleanup (cron) uses the same purge, so it can no longer leave rows behind or fail on auth.delete_user.
 create or replace function public.cleanup_unverified_accounts()
@@ -181,6 +196,7 @@ begin
   for rec in
     select id from auth.users
     where email_confirmed_at is null
+      and last_sign_in_at is null   -- never remove someone who has used the account
       and created_at < timezone('utc', now()) - interval '24 hours'
   loop
     begin
@@ -193,48 +209,3 @@ end;
 $$;
 revoke all on function public.cleanup_unverified_accounts() from public, anon, authenticated;
 grant execute on function public.cleanup_unverified_accounts() to service_role;
-
--- ============================================================================================================
--- 4. M2: pre-hijack defence without email. Sign-up auto-confirms, so anyone can register someone else's address with a
---    password of their own. When Google later proves that address (identity added, same verified address) on an account
---    whose address was never verified, the password is treated as untrusted: it is cleared and older sessions end.
---    The real owner keeps access through Google and can add a password again in Settings. Accounts created with Google,
---    and accounts already verified, are left alone. A failure here never blocks the sign-in (warning only).
--- ============================================================================================================
-create or replace function public.mark_google_email_verified()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_was_verified boolean;
-begin
-  if new.provider = 'google'
-     and coalesce((new.identity_data->>'email_verified')::boolean, false)
-     and lower(coalesce(new.identity_data->>'email','')) = lower(coalesce((select u.email from auth.users u where u.id = new.user_id), '')) then
-
-    select coalesce(p.email_verified, false) into v_was_verified from public.profiles p where p.id = new.user_id;
-
-    update public.profiles set email_verified = true
-    where id = new.user_id and coalesce(email_verified, false) = false;
-
-    if not coalesce(v_was_verified, false) then
-      begin
-        update auth.users u
-           set encrypted_password = '', updated_at = now()
-         where u.id = new.user_id
-           and coalesce(u.encrypted_password, '') <> ''
-           and coalesce(u.raw_app_meta_data->>'provider', 'email') <> 'google';
-        if found then
-          delete from auth.sessions s where s.user_id = new.user_id and s.created_at < now() - interval '2 minutes';
-        end if;
-      exception when others then
-        raise warning 'mark_google_email_verified: could not clear unverified password for %: %', new.user_id, sqlerrm;
-      end;
-    end if;
-  end if;
-  return new;
-end;
-$$;
-revoke all on function public.mark_google_email_verified() from public, anon, authenticated;
