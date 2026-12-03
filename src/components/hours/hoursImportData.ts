@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/fetchAllRows";
 import { displayName } from "@/components/opportunities/opportunityUtils";
 import { localDelete, localInsert, localSelect, TABLES } from "@/lib/localStore";
 import type { ExistingEntry, HoursDraft, PlaceLike } from "@/lib/import/hoursImport";
@@ -28,11 +29,13 @@ export async function loadImportContext(userId: string | null): Promise<ImportCo
     return { existing, places: [], existingFailed: false };
   }
   const [entries, saved] = await Promise.all([
-    supabase
-      .from("experience_entries")
-      .select("entry_date, hours, custom_organization_name, opportunities:opportunity_id (name)")
-      .eq("user_id", userId)
-      .limit(5000),
+    fetchAllRows(() =>
+      supabase
+        .from("experience_entries")
+        .select("entry_date, hours, custom_organization_name, opportunities:opportunity_id (name)")
+        .eq("user_id", userId)
+        .order("id"),
+    ),
     supabase.from("saved_opportunities").select("opportunity_id, opportunities!inner(name)").eq("user_id", userId),
   ]);
   const existing: ExistingEntry[] = (entries.data ?? []).map((row) => {
@@ -57,6 +60,17 @@ export interface ImportItem {
 }
 
 const CHUNK = 200;
+
+/** An import failed part way and the earlier rows could not be removed again. `ids` are the rows left behind. */
+export class ImportRollbackError extends Error {
+  constructor(
+    public readonly ids: string[],
+    public readonly cause?: unknown,
+  ) {
+    super("Import failed and some rows were saved. They may need removing.");
+    this.name = "ImportRollbackError";
+  }
+}
 
 /** Inserts every item or none: if a later chunk fails, the earlier ones are removed again. Returns the new ids. */
 export async function insertImported(userId: string | null, items: ImportItem[]): Promise<string[]> {
@@ -91,7 +105,7 @@ export async function insertImported(userId: string | null, items: ImportItem[])
     }));
     const { data, error } = await supabase.from("experience_entries").insert(payload).select("id");
     if (error || !data) {
-      if (ids.length) await deleteImported(userId, ids);
+      if (ids.length && !(await deleteImported(userId, ids))) throw new ImportRollbackError(ids, error);
       throw error ?? new Error("insert failed");
     }
     ids.push(...data.map((d) => d.id));
