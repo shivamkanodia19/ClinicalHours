@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { usePath } from "@/components/profile/usePath";
-import { applicationSystem } from "@/lib/path";
+import { applicationSystem, usesAmcas } from "@/lib/path";
+import { formatDisplayDate } from "@/lib/journal/dates";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
@@ -113,7 +114,10 @@ function KitSection({ title, children }: { title: string; children: React.ReactN
 }
 
 const ApplicationKit = () => {
-  const appName = applicationSystem(usePath()).name;
+  const path = usePath();
+  const appName = applicationSystem(path).name;
+  // Most Meaningful entries are an AMCAS idea; the journal hides them on other paths, so the kit does too.
+  const showMeaningful = usesAmcas(path);
   const { user, isGuest, loading, isReady } = useAuth();
   const { profile } = useStudentProfile();
   const signedIn = !!user && !isGuest;
@@ -256,32 +260,34 @@ const ApplicationKit = () => {
               )}
             </KitSection>
 
+            {showMeaningful && (
             <KitSection title="Most Meaningful entries">
               {(data?.journal.length ?? 0) === 0 ? (
                 <Hint to="/journal">Mark up to 3 journal entries as Most Meaningful.</Hint>
               ) : (
                 <ul className="space-y-2">
                   {data!.journal.map((j) => {
-                    const len = j.body.length;
+                    const len = j.body.trim().length;
                     return (
                       <li key={j.id} className="break-inside-avoid text-ui">
                         <div className="flex justify-between gap-3">
                           <span className="font-medium text-foreground">{j.title?.trim() || j.experience_label || "Untitled entry"}</span>
                           <span className={len > AMCAS_MM_LIMIT ? "shrink-0 tabular-nums text-destructive" : "shrink-0 tabular-nums text-muted-foreground"}>
-                            {len} / {AMCAS_MM_LIMIT} chars
+                            {len.toLocaleString()} / {AMCAS_MM_LIMIT.toLocaleString()} chars
                           </span>
                         </div>
                         <p className="text-meta text-muted-foreground">
-                          {j.entry_date}
+                          {formatDisplayDate(j.entry_date)}
                           {j.experience_label && j.title ? ` · ${j.experience_label}` : ""}
                         </p>
-                        <p className="mt-0.5 line-clamp-3 whitespace-pre-line text-meta text-foreground print:line-clamp-none">{j.body.slice(0, 600)}{len > 600 ? "…" : ""}</p>
+                        <p className="mt-0.5 line-clamp-3 whitespace-pre-line text-meta text-foreground print:line-clamp-none">{j.body}</p>
                       </li>
                     );
                   })}
                 </ul>
               )}
             </KitSection>
+            )}
 
             <KitSection title="Contacts">
               {(data?.contacts.length ?? 0) === 0 ? (

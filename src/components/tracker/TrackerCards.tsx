@@ -42,37 +42,37 @@ export function TrackerCards({ rows, actions, today }: { rows: TrackerRow[]; act
             </div>
             <div className="mt-1 grid grid-cols-2 gap-x-1">
               <Field label="Role" className="col-span-2">
-                <EditableCell value={r.role} label={`Role for ${r.name}`} placeholder="Add role" onCommit={(v) => actions.updateCell(r, "role", v)} />
+                <EditableCell value={r.role} label={`Role for ${r.name}`} placeholder="Add role" className="h-11 text-base md:h-8 md:text-ui" onCommit={(v) => actions.updateCell(r, "role", v)} />
               </Field>
               <Field label="Applied">
-                <EditableCell type="date" value={r.appliedOn ?? ""} label={`Applied date for ${r.name}`} onCommit={(v) => actions.updateCell(r, "applied", v)} />
+                <EditableCell type="date" value={r.appliedOn ?? ""} label={`Applied date for ${r.name}`} className="h-11 text-base md:h-8 md:text-ui" onCommit={(v) => actions.updateCell(r, "applied", v)} />
               </Field>
               <Field label="Deadline">
-                <ReminderDateCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} onCommit={(v) => actions.updateCell(r, "deadline", v)} />
+                <ReminderDateCell type="date" value={r.deadline ?? ""} label={`Deadline for ${r.name}`} className="h-11 text-base md:h-8 md:text-ui" onCommit={(v) => actions.updateCell(r, "deadline", v)} />
               </Field>
               <Field label={overdue ? "Follow-up (overdue)" : "Follow-up"}>
                 <ReminderDateCell
                   type="date"
                   value={r.followUp ?? ""}
                   label={`Follow-up date for ${r.name}${overdue ? " (overdue)" : ""}`}
-                  className={cn(overdue && "bg-destructive-soft font-medium text-destructive")}
+                  className={cn("h-11 text-base md:h-8 md:text-ui", overdue && "bg-destructive-soft font-medium text-destructive")}
                   onCommit={(v) => actions.updateCell(r, "followUp", v)}
                 />
               </Field>
               {r.kind === "custom" && (
                 <Field label="Prior hours">
-                  <EditableCell type="number" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="e.g. 10" onCommit={(v) => actions.updateCell(r, "hours", v)} />
+                  <EditableCell type="number" value={r.priorHours == null ? "" : String(r.priorHours)} label={`Prior hours for ${r.name} (typed, added to logged hours)`} placeholder="e.g. 10" className="h-11 text-base md:h-8 md:text-ui" onCommit={(v) => actions.updateCell(r, "hours", v)} />
                   <TypedHoursNote row={r} onConvert={actions.convertTypedHours} />
                 </Field>
               )}
               <Field label="Contact">
-                <EditableCell value={r.contactName} label={`Contact name for ${r.name}`} placeholder="Name" onCommit={(v) => actions.updateCell(r, "contactName", v)} />
+                <EditableCell value={r.contactName} label={`Contact name for ${r.name}`} placeholder="Name" className="h-11 text-base md:h-8 md:text-ui" onCommit={(v) => actions.updateCell(r, "contactName", v)} />
               </Field>
               <Field label="Email">
-                <EditableCell type="email" value={r.contactEmail} label={`Contact email for ${r.name}`} placeholder="Email" onCommit={(v) => actions.updateCell(r, "contactEmail", v)} />
+                <EditableCell type="email" value={r.contactEmail} label={`Contact email for ${r.name}`} placeholder="Email" className="h-11 text-base md:h-8 md:text-ui" onCommit={(v) => actions.updateCell(r, "contactEmail", v)} />
               </Field>
               <Field label="Notes" className="col-span-2">
-                <EditableCell value={r.notes} label={`Notes for ${r.name}`} placeholder="Add notes" onCommit={(v) => actions.updateCell(r, "notes", v)} />
+                <EditableCell value={r.notes} label={`Notes for ${r.name}`} placeholder="Add notes" className="h-11 text-base md:h-8 md:text-ui" onCommit={(v) => actions.updateCell(r, "notes", v)} />
               </Field>
             </div>
           </article>

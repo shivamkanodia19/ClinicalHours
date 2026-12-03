@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { matchSavedPlace, placeSuggestions } from "@/lib/hoursMatching";
 import { PlaceInput } from "./PlaceInput";
 import { CARE_LEVELS, type CareLevel } from "@/lib/path";
-import { WEEKDAY_NAMES, WEEKDAY_SHORT, localDate } from "@/lib/pendingShifts";
+import { WEEKDAY_NAMES, WEEKDAY_SHORT, localDate, startsOnAfterEdit } from "@/lib/pendingShifts";
 import { createSchedule, updateSchedule, validateScheduleInput, type ShiftSchedule } from "@/lib/shiftSchedules";
 import { trackFeature } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
@@ -117,7 +117,7 @@ export function ScheduleDialog({ open, onOpenChange, schedule, prefill, places, 
     setSaving(true);
     try {
       if (schedule) {
-        const ok = await updateSchedule(user.id, schedule.id, input);
+        const ok = await updateSchedule(user.id, schedule.id, { ...input, starts_on: startsOnAfterEdit(schedule, input, localDate()) });
         if (!ok) {
           toast({ title: "Couldn't save changes", description: "Try again in a moment.", variant: "destructive" });
           return;

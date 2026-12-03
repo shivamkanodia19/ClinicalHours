@@ -7,6 +7,7 @@ import {
   localMinutes,
   pendingShifts,
   shiftDateLabel,
+  startsOnAfterEdit,
   timeLabel,
   timeToMinutes,
   weekdayOf,
@@ -299,5 +300,24 @@ describe("isShiftLogged", () => {
   });
   it("is false for another date or another place", () => {
     expect(isShiftLogged(shift, [entry("2026-11-24"), entry("2026-12-01", "St Luke's")])).toBe(false);
+  });
+});
+
+describe("startsOnAfterEdit", () => {
+  const old = { weekday: 2, opportunity_id: "o1", organization_name: "Mercy Hospital", starts_on: "2026-09-01" };
+  it("moves the start to today when the weekday changes", () => {
+    expect(startsOnAfterEdit(old, { ...old, weekday: 3 }, "2026-12-03")).toBe("2026-12-03");
+  });
+  it("moves the start to today when the place changes", () => {
+    expect(startsOnAfterEdit(old, { ...old, opportunity_id: null, organization_name: "Other Clinic" }, "2026-12-03")).toBe("2026-12-03");
+  });
+  it("keeps a future start date", () => {
+    expect(startsOnAfterEdit({ ...old, starts_on: "2027-01-05" }, { ...old, starts_on: "2027-01-05", weekday: 4 }, "2026-12-03")).toBe("2027-01-05");
+  });
+  it("leaves hours-only edits alone", () => {
+    expect(startsOnAfterEdit(old, { ...old }, "2026-12-03")).toBe("2026-09-01");
+  });
+  it("respects a start date the student changed", () => {
+    expect(startsOnAfterEdit(old, { ...old, weekday: 3, starts_on: "2026-11-01" }, "2026-12-03")).toBe("2026-11-01");
   });
 });

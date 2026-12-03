@@ -123,6 +123,23 @@ export function isScheduleEnded(s: Pick<ShiftScheduleLike, "weekday" | "starts_o
 }
 
 /**
+ * The start date to save when a schedule is edited. Moving the day or changing the place would otherwise offer the
+ * new day or place for past weeks that were never worked there, so the start moves up to today. Hours-only edits,
+ * and edits where the student changed the Starts date themselves, keep the date they chose.
+ */
+export function startsOnAfterEdit(
+  old: Pick<ShiftScheduleLike, "weekday" | "opportunity_id" | "organization_name" | "starts_on">,
+  next: Pick<ShiftScheduleLike, "weekday" | "opportunity_id" | "organization_name" | "starts_on">,
+  today: string,
+): string {
+  const oldStart = old.starts_on.slice(0, 10);
+  if (next.starts_on.slice(0, 10) !== oldStart) return next.starts_on;
+  const movedPlace = next.opportunity_id !== old.opportunity_id || normalizeOrgName(next.organization_name) !== normalizeOrgName(old.organization_name);
+  if (next.weekday === old.weekday && !movedPlace) return next.starts_on;
+  return oldStart > today ? oldStart : today;
+}
+
+/**
  * Shifts waiting for confirmation, oldest first.
  *
  * For each active schedule: every date that falls on its weekday, from the later of the schedule's start and the
