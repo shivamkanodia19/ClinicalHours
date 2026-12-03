@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { toast as sonner } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +12,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePath } from "@/components/profile/usePath";
 import { CARE_LEVELS, tracksCareLevel, type CareLevel } from "@/lib/path";
 import { UNSPECIFIED_PLACE } from "@/lib/hoursMatching";
+import { invalidateHoursQueries } from "@/lib/hoursQueries";
 import { formatDisplayDate } from "@/lib/journal/dates";
 import { trackFeature } from "@/lib/tracking";
 import { toISODate } from "@/lib/journal/dates";
@@ -162,7 +164,12 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
     const date = parseLooseDate(text, new Date(), "start") ?? "";
     patchRow(r.id, { rawDate: text, date });
   };
-  const fillUnspecified = (ids: number[]) => setRows((cur) => cur.map((r) => (ids.includes(r.id) ? { ...r, organization: UNSPECIFIED_PLACE } : r)));
+  /** Every row can be taken out of the import, flagged or not: a row is never stuck. */
+  const removeRow = (id: number) => {
+    setRows((cur) => cur.filter((r) => r.id !== id));
+    setInclude(({ [id]: _gone, ...rest }) => rest);
+  };
+  const fillUnspecified =(ids: number[]) => setRows((cur) => cur.map((r) => (ids.includes(r.id) ? { ...r, organization: UNSPECIFIED_PLACE } : r)));
   const tagAll = (level: CareLevel | null) => setRows((cur) => cur.map((r) => ({ ...r, care_level: level })));
 
   const doImport = async () => {
@@ -174,8 +181,7 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
       const ids = await insertImported(userId, items);
       const done = summarizeRows(toImport);
       trackFeature("hours", "import_completed", { rows: done.sessions, hours: Math.round(done.hours), places: done.places, source });
-      void qc.invalidateQueries({ queryKey: ["tracker"] });
-      void qc.invalidateQueries({ queryKey: ["journal"] });
+      void invalidateHoursQueries(qc);
       onImported?.();
       onOpenChange(false);
       sonner.success(summaryText(done), {
@@ -185,7 +191,7 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
           onClick: () => {
             void deleteImported(userId, ids).then((ok) => {
               trackFeature("hours", "import_undo", { rows: ids.length, ok });
-              void qc.invalidateQueries({ queryKey: ["tracker"] });
+              void invalidateHoursQueries(qc);
               onImported?.();
               if (ok) sonner.success("Import undone. Those sessions are removed.");
               else sonner.error("Couldn't remove all of them. Check your connection and try Undo again from the Hours page.");
@@ -356,7 +362,17 @@ export function HoursImportDialog({ open, onOpenChange, source, onImported }: Pr
                 const on = importable[i];
                 const n = i + 1;
                 return (
-                  <li key={r.id} className={`grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 p-2.5 sm:grid-cols-[auto_9.5rem_1fr_5.5rem] sm:items-start ${p.length ? "bg-destructive/5" : ""}`}>
+                  <li key={r.id} className={`relative grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 p-2.5 pr-11 sm:grid-cols-[auto_9.5rem_1fr_5.5rem] sm:items-start ${p.length ? "bg-destructive/5" : ""}`}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1.5 top-1.5 h-8 w-8 text-muted-foreground"
+                      aria-label={`Remove row ${n} from the import`}
+                      onClick={() => removeRow(r.id)}
+                    >
+                      <X className="h-4 w-4" aria-hidden />
+                    </Button>
                     <Checkbox
                       checked={on}
                       disabled={p.length > 0}

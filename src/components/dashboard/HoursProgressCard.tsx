@@ -151,7 +151,7 @@ export function HoursProgressCard({ totalHours, entries, className, onImport }: 
             <span className="font-display text-4xl font-medium leading-none tracking-[-0.025em] text-foreground tabular-nums">
               {formatHours(totalHours)}
             </span>
-            <span className="mt-1 text-meta text-muted-foreground tabular-nums">of {goal} hrs</span>
+            <span className="mt-1 text-meta text-muted-foreground tabular-nums">of {formatHours(goal)} hrs</span>
           </div>
           <span className="sr-only">
             {goalProgressText(totalHours, goal)}
@@ -228,7 +228,7 @@ export function HoursProgressCard({ totalHours, entries, className, onImport }: 
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => void useDefault()}
               >
-                Use the {pathLabel ?? "standard"} default ({pathDefault})
+                Use the {pathLabel ?? "standard"} default ({formatHours(pathDefault)})
               </button>
             </div>
           )}
@@ -308,7 +308,7 @@ export function HoursProgressCard({ totalHours, entries, className, onImport }: 
 
       {!editing && goalIsCustom && pathLabel && (
         <p className="mt-3 text-meta text-muted-foreground">
-          Your goal is {goal}. The default for {pathLabel} is {pathDefault}.{" "}
+          Your goal is {formatHours(goal)}. The default for {pathLabel} is {formatHours(pathDefault)}.{" "}
           <button type="button" className="link" onClick={() => void useDefault()}>
             Use default
           </button>

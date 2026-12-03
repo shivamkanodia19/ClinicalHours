@@ -12,6 +12,7 @@ import { PageSkeleton } from "@/components/layout/Skeletons";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { trackFeature } from "@/lib/tracking";
+import { formatHours } from "@/components/dashboard/goals";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { SignInPrompt } from "@/components/profile/SignInPrompt";
 import {
@@ -187,7 +188,7 @@ const ApplicationKit = () => {
                 </p>
               </div>
               <p className="text-ui tabular-nums text-foreground">
-                <span className="font-semibold">{total}</span> total hours
+                <span className="font-semibold">{formatHours(total)}</span> total hours
               </p>
             </div>
             {(!name || !profile?.university || !profile?.graduation_year) && (
@@ -233,7 +234,7 @@ const ApplicationKit = () => {
                     <li key={x.site} className="break-inside-avoid text-ui">
                       <div className="flex justify-between gap-3">
                         <span className="font-medium text-foreground">{x.site}</span>
-                        <span className="shrink-0 tabular-nums">{x.hours} hrs</span>
+                        <span className="shrink-0 tabular-nums">{formatHours(x.hours)} hrs</span>
                       </div>
                       <p className="text-meta text-muted-foreground">
                         {formatDateRange(x.firstDate, x.lastDate)}

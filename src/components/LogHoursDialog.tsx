@@ -50,8 +50,12 @@ interface LogHoursDialogProps {
   trackedOpportunities?: Array<{ id: string; name: string }>;
   /** Names of the student's own tracker clinics: suggested like saved places (they match hours by name). */
   extraPlaceNames?: string[];
+  /** Heading for the suggestion chips: "Saved places", or "Recent places" when they all come from past entries. */
+  suggestionLabel?: string;
   /** Id of the session being edited (or null for a new one). The form re-seeds only when it opens or this changes. */
   editingId?: string | null;
+  /** Changes when the open form must be refilled from `initial` (the newest saved row after "Reload"). */
+  reseedKey?: number;
   canReflect?: boolean;
   /** Department is only stored for local (browser) logs. */
   showDepartment?: boolean;
@@ -72,7 +76,9 @@ export function LogHoursDialog({
   prefillNote,
   trackedOpportunities = [],
   extraPlaceNames = [],
+  suggestionLabel = "Saved places",
   editingId = null,
+  reseedKey = 0,
   canReflect,
   showDepartment,
   showCareLevel,
@@ -133,7 +139,7 @@ export function LogHoursDialog({
     // whenever the care-level map refreshes (focus refetch), which used to wipe what the student was typing.
     // trackedOpportunities intentionally read only on open
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, editingId, prefill]);
+  }, [open, editingId, prefill, reseedKey]);
 
   /** Close from Esc, outside tap, X or Cancel: ask first when there is something typed to lose. */
   const requestClose = (next: boolean) => {
@@ -273,8 +279,8 @@ export function LogHoursDialog({
               )}
               {fieldError("org", `${uid}-org-err`)}
               {suggestionNames.length > 0 && !org.trim() && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Your saved places">
-                  <span className="text-meta text-muted-foreground">Saved places:</span>
+                <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label={suggestionLabel}>
+                  <span className="text-meta text-muted-foreground">{suggestionLabel}:</span>
                   {suggestionNames.slice(0, 4).map((n) => (
                     <Button key={n} type="button" variant="outline" size="sm" className="h-7 max-w-full truncate px-2.5 text-meta" onClick={() => setOrg(n)}>
                       {n}

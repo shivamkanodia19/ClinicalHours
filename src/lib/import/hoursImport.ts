@@ -5,7 +5,7 @@
  */
 import Papa from "papaparse";
 import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
-import { normalizeOrgName, matchSavedPlace, isGenericPlace } from "@/lib/hoursMatching";
+import { normalizeOrgName, matchSavedPlace, isGenericPlace, UNSPECIFIED_PLACE } from "@/lib/hoursMatching";
 import { MAX_SESSION_HOURS, validateSessionDate } from "@/lib/hourLogValidation";
 import { formatDisplayDate, parseDateString, toISODate } from "@/lib/journal/dates";
 
@@ -29,8 +29,8 @@ export const FIELD_LABELS: Record<HoursField, string> = {
 /** Header text (lower-case, letters and digits only) that means each field. */
 const HEADER_SYNONYMS: Record<HoursField, string[]> = {
   date: ["date", "day", "session date", "shift date", "entry date", "when", "dates"],
-  start: ["start", "start date", "from", "begin", "began", "first day", "start of period"],
-  end: ["end", "end date", "to", "through", "until", "last day", "finished", "end of period"],
+  start: ["start", "start date", "from", "begin", "began", "first day", "start of period", "period start"],
+  end: ["end", "end date", "to", "through", "until", "last day", "finished", "end of period", "period end"],
   organization: [
     "organization", "organisation", "org", "place", "site", "hospital", "clinic", "location", "facility", "employer", "where",
     "volunteer site", "place name", "organization name", "site name", "hospital clinic", "workplace",
@@ -84,6 +84,8 @@ export interface HoursDraft {
   period?: { start: string; end: string } | null;
   /** The sheet gave no single place ("All places", "Various") or none at all: the student picks or types one. */
   placeGeneric?: boolean;
+  /** The line said "Total" but gave no period and no date ("Total 9.5 hrs"): the row explains what is missing. */
+  totalNoPeriod?: boolean;
 }
 
 export type TableMapping = Partial<Record<HoursField, number>>;
@@ -218,11 +220,17 @@ export function parsePeriod(input: string, ref: Date = new Date()): { range: { s
 }
 
 /**
+ * The marker import writes into a total's note, with the ". " that joins it to the rest. Normally first; a total with no
+ * single place has "Place in your sheet: ..." in front of it, so it is found at the start of any sentence.
+ */
+const IMPORTED_TOTAL_TAG = /(?:^|(?<=\.\s))Imported total for ([A-Za-z]{3,9}\.? \d{1,2}, \d{4})(?: to ([A-Za-z]{3,9}\.? \d{1,2}, \d{4}))?(?:\.\s*|$)/;
+
+/**
  * Reads back the marker import writes into a total's note: "Imported total for Jan 1, 2026 to Feb 28, 2026".
  * Null when the note is not an imported total. `start` is null when the total named one date only.
  */
 export function parseImportedTotal(notes: string | null | undefined): { start: string | null; end: string } | null {
-  const m = /^Imported total for ([A-Za-z]{3,9}\.? \d{1,2}, \d{4})(?: to ([A-Za-z]{3,9}\.? \d{1,2}, \d{4}))?/.exec((notes ?? "").trim());
+  const m = IMPORTED_TOTAL_TAG.exec((notes ?? "").trim());
   if (!m) return null;
   const a = parseDateString(m[1]);
   const b = m[2] ? parseDateString(m[2]) : a;
@@ -322,7 +330,7 @@ function blankDraft(): HoursDraft {
 }
 
 /** Undo the leading apostrophe the app's CSV export adds to cells that start with = + - @ (formula safety). */
-const unsafeCell = (v: string) => v.replace(/^'(?=[=+\-@])/, "").trim();
+const unsafeCell = (v: string) => v.replace(/^'(?=[=+\-@\t\r])/, "").trim();
 
 const clip = (s: string) => s.slice(0, MAX_NOTE_CHARS);
 
@@ -343,7 +351,9 @@ export function problemMessage(code: HoursProblem, r: HoursDraft, today: string 
     case "invalid_date":
       return r.date && !r.rawDate ? PROBLEM_TEXT.invalid_date : describeBadDate(r.rawDate || r.date);
     case "missing_date":
-      return "Add the date of this session (or the last day, for a total).";
+      return r.totalNoPeriod
+        ? "This looks like a total, but it has no period or date. Type the date it ends (it is saved as one entry on that day), or go Back and write the period, like 1/1/2026 to 2/28/2026. Or remove the row."
+        : "Add the date of this session (or the last day, for a total).";
     case "future_date":
       return `${formatDisplayDate(r.date)} is after today (${formatDisplayDate(today)}).`;
     case "missing_hours":
@@ -367,9 +377,19 @@ function applyActivity(r: HoursDraft, raw: string) {
   if (!exact && t.toLowerCase() !== "volunteer") r.notes = r.notes ? `Role: ${t}. ${r.notes}` : `Role: ${t}`;
 }
 
+/**
+ * Puts the total marker into the note. The app's own export already carries it (and it must not be doubled): a note that has
+ * this exact marker is left exactly as it was, so an export re-imports unchanged; any other marker is replaced.
+ */
+function setTotalNote(r: HoursDraft, tag: string) {
+  const have = IMPORTED_TOTAL_TAG.exec(r.notes);
+  if (have && have[0].replace(/\.\s*$/, "") === tag) return;
+  const rest = r.notes.replace(IMPORTED_TOTAL_TAG, "").trim();
+  r.notes = clip(rest ? `${tag}. ${rest}` : tag);
+}
+
 function finishTotalNote(r: HoursDraft, range: { start: string; end: string }) {
-  const tag = `Imported total for ${rangeLabel(range)}`;
-  r.notes = clip(r.notes ? `${tag}. ${r.notes}` : tag);
+  setTotalNote(r, `Imported total for ${rangeLabel(range)}`);
 }
 
 /**
@@ -390,8 +410,7 @@ function applyDatedTotal(r: HoursDraft, date: string) {
   r.isTotal = true;
   r.date = date;
   r.rawDate = usDate(date);
-  const tag = `Imported total for ${formatDisplayDate(date)}`;
-  r.notes = clip(r.notes ? `${tag}. ${r.notes}` : tag);
+  setTotalNote(r, `Imported total for ${formatDisplayDate(date)}`);
 }
 
 /** Rows that sum the sheet ("Total", "Grand total" with no date) are dropped: importing them would count hours twice. */
@@ -400,6 +419,12 @@ const SUM_ROW = /^(?:grand\s+)?totals?:?$/i;
 /** No single place: blank, or "All places", "Various". The student must type or pick one before the row imports. */
 function applyPlace(r: HoursDraft, raw: string) {
   const t = raw.trim();
+  // "Unspecified place" is what an earlier import (or this app's export) stored for a total with no place: a value, not a gap.
+  if (normalizeOrgName(t) === normalizeOrgName(UNSPECIFIED_PLACE)) {
+    r.organization = UNSPECIFIED_PLACE;
+    r.placeGeneric = false;
+    return;
+  }
   if (!t || isGenericPlace(t)) {
     r.organization = "";
     r.placeGeneric = true;
@@ -473,6 +498,9 @@ function rowFromCells(cells: string[], mapping: TableMapping, ref: Date): HoursD
   const hoursText = get("hours");
   r.hours = parseHours(hoursText);
 
+  // Before the total marker is written, so a "Role: ..." note never ends up in front of "Imported total for ...".
+  applyActivity(r, get("activity"));
+
   let range: { start: string; end: string } | null = null;
   const dateText = get("date");
   const start = get("start");
@@ -493,8 +521,13 @@ function rowFromCells(cells: string[], mapping: TableMapping, ref: Date): HoursD
     // "Total 2/28/2026": a total even though it names one day.
     if (parsed && TOTAL_LABEL.test(single)) applyDatedTotal(r, parsed);
   }
+  // The app's own export: a total's note names its period, so a CSV without period columns still reads back as a total.
+  if (!r.isTotal) {
+    const t = parseImportedTotal(r.notes);
+    if (t?.start) applyTotal(r, { start: t.start, end: t.end }, ref);
+    else if (t) applyDatedTotal(r, r.date || t.end);
+  }
   applyPlace(r, orgText);
-  applyActivity(r, get("activity"));
 
   // The sheet's own grand-total line is not an entry: importing it would count every hour twice.
   const labelOnly = TOTAL_LABEL.test(dateText) && !dateText.replace(TOTAL_LABEL, "").trim();
@@ -544,6 +577,8 @@ function rowFromLine(raw: string, ref: Date): HoursDraft | null {
   });
   const dates = found.map((f) => f.text);
   const hadTotalWord = /\btotals?\b/i.test(raw);
+  // "Total 9.5 hrs": a total that names no period and no day. Kept as a row the student can fix or remove.
+  if (hadTotalWord && dates.length === 0) r.totalNoPeriod = true;
   if (dates.length >= 2) {
     const a = parseLooseDate(dates[0], ref, "start");
     const b = parseLooseDate(dates[1], ref, "end");
@@ -685,7 +720,8 @@ export interface ImportSummary {
 }
 
 export function summarizeRows(rows: Array<Pick<HoursDraft, "organization" | "hours">>): ImportSummary {
-  const places = new Set(rows.map((r) => normalizeOrgName(r.organization)).filter(Boolean));
+  // "Unspecified place" holds hours but is not a place: the same rule the Summary and Hours by place use.
+  const places = new Set(rows.filter((r) => !isGenericPlace(r.organization)).map((r) => normalizeOrgName(r.organization)));
   return { sessions: rows.length, hours: r2(rows.reduce((s, r) => s + (r.hours ?? 0), 0)), places: places.size };
 }
 
