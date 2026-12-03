@@ -35,7 +35,7 @@ export function SavedAlertToggle({
   className?: string;
 }) {
   const { data } = useDirectoryStatus(slug);
-  const { isOn, setOn, enabled, isLoading } = useAlertFlags();
+  const { isOn, setOn, enabled, isLoading, loadError } = useAlertFlags();
   const { configured } = useEmailConfigured();
   const [params] = useSearchParams();
   const handledStop = useRef(false);
@@ -47,7 +47,8 @@ export function SavedAlertToggle({
     void setOn(opportunityId, false).then((ok) => ok && toast.success("Alerts are off for this place."));
   }, [stop, opportunityId, enabled, isLoading, setOn]);
 
-  if (!opportunityId || !enabled) return null;
+  // Unknown bell state (the read failed): show nothing rather than a bell that may be wrong.
+  if (!opportunityId || !enabled || loadError) return null;
   if (trackerStatus && DONE.has(trackerStatus)) return null;
 
   const on = isOn(opportunityId);

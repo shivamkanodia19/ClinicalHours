@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { logger } from "@/lib/logger";
 import type { Opportunity } from "@/types";
-import { cleanSearchQuery, matchesQuery, queryTokens, rankByMatch, tokenFilter } from "@/lib/searchMatch";
+import { abbreviateTrailingState, cleanSearchQuery, matchesQuery, queryTokens, rankByMatch, tokenFilter } from "@/lib/searchMatch";
 import { parseLocation, sortByDisplayName } from "@/components/opportunities/opportunityUtils";
 
 export interface OpportunityFilters {
@@ -67,7 +67,8 @@ interface DistanceRow {
 }
 
 async function fetchPage(filters: OpportunityFilters, offset: number) {
-  const q = cleanSearchQuery(filters.q.trim().slice(0, 100));
+  // "Houston, Texas" is searched as "Houston, tx": locations read "City, ST".
+  const q = abbreviateTrailingState(cleanSearchQuery(filters.q.trim().slice(0, 100)));
 
   if (filters.near) {
     // The distance RPC only does substring matching, so "osu" also returns "Urosurgical". Ask it for the longest word
@@ -156,13 +157,21 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     return { results, total, next: raw, hasMore: hasMoreRows && results.length > 0 };
   }
 
-  let query = supabase.from("opportunities_with_ratings").select(LIST_COLUMNS, { count: "exact" });
-  if (filters.type) query = query.eq("type", filters.type);
-  if (filters.state) query = query.ilike("location", `%, ${filters.state}`);
-  query = applyQuery(query, q);
-  const { data, error, count } = await query.order("name", { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
+  const runList = (modern: boolean) => {
+    // `modern` uses the view's state_code and suppressed columns (migration 20261220000300). Without them (migration not
+    // applied yet) fall back to the old location-text state filter and no suppression filter, so Explore never breaks.
+    let query = supabase.from("opportunities_with_ratings").select(modern ? `${LIST_COLUMNS}, state_code` : LIST_COLUMNS, { count: "exact" });
+    if (filters.type) query = query.eq("type", filters.type);
+    if (filters.state) query = modern ? query.eq("state_code", filters.state) : query.ilike("location", `%, ${filters.state}`);
+    if (modern) query = query.eq("suppressed", false);
+    query = applyQuery(query, q);
+    return query.order("name", { ascending: true }).range(offset, offset + PAGE_SIZE - 1);
+  };
+  let res = await runList(true);
+  if (res.error?.code === "42703" || res.error?.code === "PGRST204") res = await runList(false); // column does not exist yet
+  const { data, error, count } = res;
   if (error) throw error;
-  const mapped: Opportunity[] = (data ?? []).map((r) => ({
+  const mapped: Opportunity[] = ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
     ...(r as unknown as Opportunity),
     latitude: r.latitude != null ? Number(r.latitude) : null,
     longitude: r.longitude != null ? Number(r.longitude) : null,
@@ -174,8 +183,9 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
   // page by that, then put name matches first when searching (the page label says "Best match first" in that case).
   const byName = sortByDisplayName(mapped);
   const results = offset === 0 ? rankByMatch(byName, q) : byName;
-  // The ratings view has no state column; look it up only for rows whose location text lacks one.
-  const missing = results.filter((r) => !parseLocation(r.location).state).map((r) => r.id);
+  // Rows that came back without a state_code (the migration is not applied yet) and whose location text has no state:
+  // look the code up.
+  const missing = results.filter((r) => !r.state_code && !parseLocation(r.location).state).map((r) => r.id);
   if (missing.length) {
     const { data: states } = await supabase.from("opportunities").select("id, state_code").in("id", missing);
     const byId = new Map((states ?? []).map((s) => [s.id, s.state_code]));
@@ -257,6 +267,7 @@ export function useOpportunitySearch(filters: OpportunityFilters, enabled = true
           next: page.next,
           hasMore: page.hasMore,
           loadingMore: false,
+          error: null,
         };
       });
     } catch (err) {
