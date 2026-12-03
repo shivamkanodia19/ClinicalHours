@@ -34,7 +34,7 @@ function definitions({ isMobile }: TourStepOptions): StepDef[] {
     {
       selectors: [],
       title: "Check a listing, then apply",
-      description: "Open a listing to see its status and the date we last checked. Use the Apply link to go straight to their application.",
+      description: "Open a listing to see its status and the date we last checked. When there is an Apply link, it goes straight to their application.",
     },
     {
       selectors: [],
