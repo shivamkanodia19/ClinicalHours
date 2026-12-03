@@ -89,6 +89,7 @@ const Opportunities = () => {
   const radius = (RADIUS_OPTIONS as readonly number[]).includes(radiusParam) ? radiusParam : DEFAULT_RADIUS;
   const q = (params.get("q") ?? "").slice(0, 100);
   const sortAz = params.get("sort") === "az";
+  const openOnly = params.get("open") === "1";
   // /explore?city=Atlanta&state=GA: the city becomes the search text (then ?q owns it, so clearing works).
   const cityParam = (params.get("city") ?? "").slice(0, 100);
   // Set when the map turns out to be unusable at runtime (rejected token), so its entry points disappear.
@@ -134,13 +135,14 @@ const Opportunities = () => {
       state: sortFrom ? "" : stateCode,
       near: sortFrom,
       radius: nearKind === "home" ? null : radius,
+      open: openOnly,
     }),
     // sortFrom is a fresh object per render; key on its coordinates
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [q, type, stateCode, sortFrom?.lat, sortFrom?.lng, nearKind, radius, zipLoc],
+    [q, type, stateCode, sortFrom?.lat, sortFrom?.lng, nearKind, radius, zipLoc, openOnly],
   );
   const filterKey = JSON.stringify(filters);
-  const hasFilters = Boolean(q || type || stateCode || near);
+  const hasFilters = Boolean(q || type || stateCode || near || openOnly);
 
   const updateParams = useCallback(
     (patch: Record<string, string | null>) => {
@@ -259,6 +261,10 @@ const Opportunities = () => {
     updateParams({ state: value || null, near: null, radius: null });
     trackFilterChanged("state", value || "any", { source: "list" });
   };
+  const toggleOpenOnly = () => {
+    updateParams({ open: openOnly ? null : "1" });
+    trackFilterChanged("taking_applications", openOnly ? "off" : "on", { source: "list" });
+  };
   const setRadius = (v: string) => {
     updateParams({ radius: v });
     trackFilterChanged("radius", Number(v), { source: "list" });
@@ -270,7 +276,7 @@ const Opportunities = () => {
   const clearAll = () => {
     setSearchInput("");
     lastPushedQ.current = "";
-    updateParams({ q: null, type: null, state: null, near: null, radius: null });
+    updateParams({ q: null, type: null, state: null, near: null, radius: null, open: null });
   };
 
   const [locating, setLocating] = useState(false);
@@ -352,10 +358,11 @@ const Opportunities = () => {
     return resultCountText({ shown: results.length, total: total ?? results.length, hasMore: false });
   })();
   // The list is A to Z, except that a typed name pushes closer name matches to the top.
+  const orderNote = hasQuery ? "Best matches first, then A to Z." : openOnly ? "Sorted A to Z." : "Places taking applications first, then A to Z.";
   const listOrder = hasQuery ? "Best match first" : "A to Z";
   const sortLabel = nearKind === "home" ? `Nearest to ${homeLabel} first` : sortFrom ? "Nearest first" : listOrder;
   const farLabel = sortFrom && results.length > 0 ? farNote(results[0].distance) : null;
-  const activeFilterCount = [q, type, near ? "near" : stateCode].filter(Boolean).length;
+  const activeFilterCount = [q, type, near ? "near" : stateCode, openOnly].filter(Boolean).length;
 
   const headline = stateCode
     ? `Clinical opportunities in ${STATE_NAME_BY_ABBR[stateCode]}`
@@ -532,6 +539,21 @@ const Opportunities = () => {
                 </>
               )}
             </div>
+
+            <div className="shrink-0 lg:shrink">
+              <span className="mb-1.5 hidden text-ui font-medium text-foreground lg:block">Status</span>
+              <button
+                type="button"
+                aria-pressed={openOnly}
+                onClick={toggleOpenOnly}
+                className={cn(
+                  "inline-flex h-10 items-center whitespace-nowrap rounded-md border px-3 text-ui font-medium transition-[background-color,color] duration-150 lg:w-full",
+                  openOnly ? "border-border-strong bg-primary-soft text-foreground" : "border-border-strong bg-surface text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                Taking applications
+              </button>
+            </div>
           </div>
         </aside>
 
@@ -587,7 +609,7 @@ const Opportunities = () => {
           {!loading && !originPending && results.length > 0 && !sortFrom && !zip && !sortAz && (
             <div className="mb-3 space-y-2 text-meta text-muted-foreground">
               <p>
-                {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."} To sort by distance, use your location, enter a ZIP code
+                {orderNote} To sort by distance, use your location, enter a ZIP code
                 {!canEdit ? ", or sign in and add your city" : ", or add your city here"}.
               </p>
               {canEdit && (!homeCity || !homeCode) && (
@@ -618,7 +640,7 @@ const Opportunities = () => {
           )}
           {sortAz && !sortFrom && (
             <p className="mb-3 text-meta text-muted-foreground">
-              {hasQuery ? "Best matches first, then A to Z." : "Sorted A to Z."}{" "}
+              {orderNote}{" "}
               <button
                 type="button"
                 onClick={() => updateParams({ sort: null })}
@@ -635,6 +657,7 @@ const Opportunities = () => {
               {type && <FilterChip label={`Type: ${typeLabel(type)}`} onRemove={() => setType(ANY)} />}
               {stateCode && !near && <FilterChip label={`State: ${stateCode}`} onRemove={() => setStateFilter(ANY)} />}
               {near && <FilterChip label={`Within ${radius} mi of you`} onRemove={clearNear} />}
+              {openOnly && <FilterChip label="Taking applications" onRemove={toggleOpenOnly} />}
               {activeFilterCount > 1 && (
                 <button type="button" onClick={clearAll} className="text-meta text-primary underline decoration-1 underline-offset-[0.16em] hover:text-primary-hover hover:decoration-[3px]">
                   Clear all

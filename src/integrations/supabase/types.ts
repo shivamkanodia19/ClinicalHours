@@ -4350,6 +4350,8 @@ export type Database = {
           source: string | null
           state_code: string | null
           suppressed: boolean | null
+          app_status: string | null
+          status_rank: number | null
           type: Database["public"]["Enums"]["opportunity_type"] | null
           updated_at: string | null
           website: string | null
