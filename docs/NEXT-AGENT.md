@@ -1,0 +1,34 @@
+# Next agent: finish the December 2026 session
+
+Written 2026-12-03 at the end of a long build session. Read this first, then `docs/HANDOFF.md` once it exists on main.
+
+## State of main
+
+Everything through PR 87 is merged and deployed (landing page, setup, hours import, recurring shifts, listing page, live status check, alerts in-app, feedback, admin pages, sign-up gate, crawler accuracy, security fixes, SEO on-page pass). Database migrations up to `20261217000100` are applied by hand. The map works. Email is built but not configured.
+
+## Three things were still running when the session ended
+
+They ran as background agents in local worktrees under `/Users/shivam/ClinicalHours/.claude/worktrees/`. If the session was closed, they stopped. Check each and finish it.
+
+1. **Round 7 fixes**: worktree `agent-a89cc839eb399ba52`, branch `fix/r7` (8 commits ahead of main, 4 files uncommitted, not pushed, no PR yet). Scope and acceptance are in `docs/research/2026-12-persona-usability-round7.md`. The most important item: a live "Ask us to check" result showed "taking applications" and reverted after reload, because readers use `directory.entries_mv` (refreshed every 6 hours). The fix overlays the newest on-demand result in the status readers. Finish: commit, merge `origin/main`, run `npx vitest run`, `npx tsc --noEmit -p tsconfig.app.json`, `npm run build`, push, open a PR. Its migration (prefix `20261218000100`) must be tested as an authenticated role inside a rolled-back transaction, then applied before merge.
+2. **Handoff docs**: worktree `agent-abc81940e5f43b2cb`, branch `docs/handoff` (work uncommitted). Goal: `docs/HANDOFF.md`, root `CLAUDE.md`, `docs/briefs/*.md` (AEO investigation first), `docs/README.md`. If the work is missing or thin, write it fresh from the brief list below.
+3. **Reliability audit** (read-only): it writes `docs/research/2026-12-reliability-audit.md` into `/Users/shivam/ClinicalHours-student`. If the file exists, commit it and build its fix batches in parallel worktrees. If it does not, re-run the audit with six lenses: data integrity, accounts and sessions, loading and error states, cross-screen consistency, phone and accessibility and speed, background jobs and directory data.
+
+## Then
+
+- Verify on the live site, signed in with a test account, the things that are only unit-tested: return to the listing after sign-up, the application-link gate, "show more" gate in search, map gate, two-tab conflict dialog, day-one dashboard, weekly-shift place suggestions.
+- Start the AEO investigation (owner's next priority): AI assistants used to cite the site and no longer do. Check robots rules for AI crawlers, `llms.txt`, Bing and Brave index presence, whether bot tracking was switched off around 2026-11-30, and build a 20-prompt tracking set.
+- Draft PR 44 (one-time popup asking existing students how they heard about us) stays on HOLD until the owner says to merge.
+
+## Rules
+
+- Work in a git worktree, one PR per area, squash merge only after CI passes. Use your own `mktemp -d` scratch directory.
+- Never change `robots.txt`, sitemap generation, canonicals or noindex rules. An outside SEO person owns them.
+- Supabase project `txtzthvqbmcfciujrbpk` is on the free tier. Apply migrations with `supabase db query --linked --project-ref txtzthvqbmcfciujrbpk -f <file>`; they must be idempotent with a unique version prefix. Test policies and RPCs as an authenticated role, not only as owner.
+- Never print secrets. Never trust `user_metadata` for authorization.
+- Local sign-in does not work. Verify signed-in flows on the live site with test accounts (`ch-persona-N@clinicalhours-test.example`, created through the Supabase admin API and signed in by a one-time link). They are excluded from analytics.
+- Sign-up gate off switch: `src/lib/accountWall.ts`. Live-check kill switch: table `listing_check_settings`.
+
+## Owner to-do (nothing here blocks an agent)
+
+Resend API key and DNS for `updates.clinicalhours.org`, a postal address for email footers, `CRON_SECRET`; a Vercel firewall rate limit on `/mcp`; restrict the Mapbox token to the site's URLs; confirm the super-admin list; tell the SEO person about the sign-up gate and the SEO changes; decide on PR 44, the test accounts, and whether admins may read journal text.
