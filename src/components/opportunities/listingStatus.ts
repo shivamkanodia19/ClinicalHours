@@ -2,31 +2,39 @@
 
 export type ListingStatus = "accepting" | "rolling" | "opening_soon" | "closed";
 
+/**
+ * Explore only: a place whose status is unknown but that is linked to a crawled volunteer program page. It is never a real
+ * status (the connector and the listing keep status "unknown"), so it is not in ListingStatus or the open filter.
+ */
+export const PROGRAM_LISTED_STATUS = "program_listed";
+
 /** Statuses the "Taking applications" filter keeps. */
 export const OPEN_STATUSES: ListingStatus[] = ["accepting", "rolling", "opening_soon"];
 
-const CHIPS: Record<ListingStatus, { label: string; cls: string }> = {
+const CHIPS: Record<ListingStatus | typeof PROGRAM_LISTED_STATUS, { label: string; cls: string }> = {
   accepting: { label: "Accepting", cls: "bg-success-soft text-success" },
   opening_soon: { label: "Opening soon", cls: "bg-info-soft text-info" },
   rolling: { label: "Rolling", cls: "bg-indigo-soft text-indigo" },
   closed: { label: "Closed", cls: "bg-muted text-muted-foreground" },
+  program_listed: { label: "Program listed", cls: "bg-primary-soft text-primary" },
 };
 
 export function isOpenStatus(status: string | null | undefined): boolean {
   return !!status && (OPEN_STATUSES as string[]).includes(status);
 }
 
-/** The chip for a known status. Unknown or missing status shows nothing (most places have none). */
+/** The chip for a known status, or "Program listed". Unknown or missing status shows nothing (most places have none). */
 export function statusChip(status: string | null | undefined): { label: string; cls: string } | null {
-  return status && status in CHIPS ? CHIPS[status as ListingStatus] : null;
+  return status && status in CHIPS ? CHIPS[status as keyof typeof CHIPS] : null;
 }
 
-/** Stable: places taking applications first, everything else after, each group keeping its order. */
+/** Stable: places taking applications first, then places with a volunteer program page, then everything else; each group keeps its order. */
 export function openFirst<T extends { app_status?: string | null }>(rows: T[]): T[] {
   const open: T[] = [];
+  const listed: T[] = [];
   const rest: T[] = [];
-  for (const r of rows) (isOpenStatus(r.app_status) ? open : rest).push(r);
-  return [...open, ...rest];
+  for (const r of rows) (isOpenStatus(r.app_status) ? open : r.app_status === PROGRAM_LISTED_STATUS ? listed : rest).push(r);
+  return [...open, ...listed, ...rest];
 }
 
 const toRad = (d: number) => (d * Math.PI) / 180;

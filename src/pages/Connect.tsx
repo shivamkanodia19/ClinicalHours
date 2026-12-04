@@ -42,7 +42,7 @@ const STATUSES: { name: string; text: string }[] = [
   { name: "Opening soon", text: "The site names a date when applications open." },
   { name: "Rolling", text: "The site takes applications all year with no fixed window." },
   { name: "Closed", text: "Applications are shut, usually until a stated date." },
-  { name: "Unknown", text: "We have not confirmed it. Check the facility's own page before you plan around it." },
+  { name: "Unknown", text: "We have not confirmed it. Check the facility's own page before you plan around it. When we did find the facility's volunteer program page but it never says whether applications are open, the result is marked program found, with a link to that page." },
 ];
 
 function Code({ children }: { children: string }) {
@@ -128,7 +128,7 @@ export default function Connect() {
         <Section spacing="sm" divider aria-labelledby="returns">
           <SectionHeading id="returns" title="What comes back" />
           <ul className="prose-ledger max-w-[65ch] text-body">
-            <li>The application status: accepting, opening soon, rolling, closed or unknown.</li>
+            <li>The application status: accepting, opening soon, rolling, closed or unknown, plus whether we found the facility's volunteer program page when the status is unknown.</li>
             <li>The date we last checked it, and how confident we are.</li>
             <li>The program (general, student, teen or shadowing), plus the opening date or deadline when the site gives one.</li>
             <li>The facility's address and a link to its own application page.</li>

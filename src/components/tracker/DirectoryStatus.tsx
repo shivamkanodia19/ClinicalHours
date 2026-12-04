@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { trackFeature } from "@/lib/tracking";
 import { formatShortDate } from "@/lib/tracker/rows";
 import { checkedDay } from "@/lib/checkedDate";
-import { NOT_CONFIRMED } from "@/lib/stickiness/logic";
+import { NOT_CONFIRMED, PROGRAM_LISTED, PROGRAM_LISTED_LINE } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { tagBase } from "@/components/dashboard/types";
 
@@ -25,6 +25,10 @@ interface DirApplication {
   source_url: string | null;
   /** The volunteer office's email, when the crawler read one off their page. Absent until the migration is applied. */
   volunteer_email?: string | null;
+  /** Unknown status, but we read their volunteer program page (it never says whether applications are open). */
+  program_found?: boolean;
+  /** That volunteer program page. */
+  program_page_url?: string | null;
 }
 
 const STATUS_STYLE: Record<DirStatus, { label: string; cls: string }> = {
@@ -43,7 +47,7 @@ export function safeEmail(v: unknown): string | null {
 /** Directory data is treated as data: only whitelisted fields are read, URLs must be http(s). */
 function parse(res: unknown): DirApplication | null {
   const root = res as {
-    opportunity?: { application?: Record<string, unknown>; programs?: Array<Record<string, unknown>>; volunteer_email?: unknown };
+    opportunity?: { application?: Record<string, unknown>; programs?: Array<Record<string, unknown>>; volunteer_email?: unknown; links?: Record<string, unknown> };
     application?: Record<string, unknown>;
   } | null;
   const a = root?.opportunity?.application ?? root?.application;
@@ -52,6 +56,7 @@ function parse(res: unknown): DirApplication | null {
   const str = (v: unknown) => (typeof v === "string" && v ? v : null);
   const url = str(a.apply_url);
   const src = str(root?.opportunity?.programs?.[0]?.source_url);
+  const page = str(root?.opportunity?.links?.volunteer_page);
   return {
     status,
     apply_url: url && /^https?:\/\//i.test(url) ? url : null,
@@ -62,6 +67,8 @@ function parse(res: unknown): DirApplication | null {
     scope: str(a.scope),
     source_url: src && /^https?:\/\//i.test(src) ? src : null,
     volunteer_email: safeEmail(root?.opportunity?.volunteer_email),
+    program_found: status === "unknown" && a.program_found === true,
+    program_page_url: page && /^https?:\/\//i.test(page) ? page : null,
   };
 }
 
@@ -136,7 +143,8 @@ function ListingOpeningsInner({ slug, fallback }: { slug: string | null; fallbac
   const { data, isLoading, isError } = useDirectoryStatus(slug);
   if (isLoading) return <span className="inline-block h-5 w-16 animate-pulse rounded-sm bg-muted" aria-label="Loading status" />;
   if (isError) return <DirectoryStatusChip slug={slug} />;
-  if (!data || data.status === "unknown") return <>{fallback}</>;
+  if (!data || (data.status === "unknown" && !data.program_found)) return <>{fallback}</>;
+  if (data.status === "unknown") return <DirectoryStatusChip slug={slug} />;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       <DirectoryStatusChip slug={slug} />
@@ -165,6 +173,36 @@ export function DirectoryStatusChip({ slug }: { slug: string | null }) {
     );
   }
   if (!data) return <span className="text-meta text-muted-foreground">{NOT_CONFIRMED}</span>;
+
+  if (data.status === "unknown" && data.program_found) {
+    return (
+      <TooltipProvider delayDuration={150}>
+        <span className="inline-flex items-center gap-1.5">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span tabIndex={0} className={cn(tagBase, "bg-primary-soft text-primary")}>
+                {PROGRAM_LISTED}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{PROGRAM_LISTED_LINE}</TooltipContent>
+          </Tooltip>
+          {data.program_page_url && (
+            <a
+              href={data.program_page_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link inline-flex items-center gap-0.5 text-meta"
+              aria-label="Their volunteer page (opens in a new tab)"
+              onClick={() => trackFeature("tracker", "directory_link_clicked")}
+            >
+              Their page
+              <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
+          )}
+        </span>
+      </TooltipProvider>
+    );
+  }
 
   const s = STATUS_STYLE[data.status];
   const detail =

@@ -121,6 +121,7 @@ export const Application = z.object({
   scope: z.enum(SCOPES).nullable().describe("facility = page about this facility; system_wide = system page covering all locations; unverified = system page that does not name it (status unknown)."),
   evidence: z.string().max(200).nullable(),
   apply_url: z.string().nullable(),
+  program_found: z.boolean(),
 });
 export const Summary = z.object({
   slug: z.string(),
@@ -133,7 +134,7 @@ export const Summary = z.object({
   application: Application,
   min_age: z.number().nullable(),
   citation: z.string(),
-  links: z.object({ clinicalhours: z.string(), facility_website: z.string().nullable(), system_volunteer_page: z.string().nullable().describe("System-wide volunteer page, only with unknown status.") }),
+  links: z.object({ clinicalhours: z.string(), facility_website: z.string().nullable(), system_volunteer_page: z.string().nullable().describe("System-wide volunteer page, only with unknown status."), volunteer_page: z.string().nullable() }),
 });
 const StatusCounts = z.object(Object.fromEntries(STATUSES.map((s) => [s, z.number()])) as Record<(typeof STATUSES)[number], z.ZodNumber>);
 export const Suggestion = z.object({

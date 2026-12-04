@@ -20,10 +20,23 @@ export interface ListingApp {
   source_url?: string | null;
   /** The volunteer office's email from their page, when known. */
   volunteer_email?: string | null;
+  /** Status is unknown, but we read their volunteer program page; it just never says whether applications are open. */
+  program_found?: boolean;
+  /** That volunteer program page. */
+  program_page_url?: string | null;
 }
 
 /** The one phrase for "we have no answer", on cards, the listing, tracker chips, the dashboard and the list. "Varies" is only ever a time commitment. */
 export const NOT_CONFIRMED = "Not confirmed yet";
+
+/** The chip for an unknown status when we did find their volunteer program page (the status itself stays "unknown"). */
+export const PROGRAM_LISTED = "Program listed";
+export const PROGRAM_LISTED_LINE = "They have a volunteer program but don't post whether applications are open. Apply or contact them directly.";
+
+/** Unknown status, but linked to a crawled volunteer program page. */
+export function isProgramListed(app: Pick<ListingApp, "status" | "program_found"> | null | undefined): boolean {
+  return !!app && app.status === "unknown" && app.program_found === true;
+}
 
 /** A check older than this is offered again. */
 export const STALE_DAYS = 30;
@@ -56,6 +69,7 @@ export function primaryAction(app: ListingApp | null): PrimaryAction {
 
 /** One plain sentence, with the checked date when we have one. */
 export function statusLine(app: ListingApp | null): string {
+  if (app && isProgramListed(app)) return `${PROGRAM_LISTED_LINE}${app.checked_on ? ` Checked ${formatShortDate(app.checked_on)}.` : ""}`;
   // Unknown carries no date: the directory's "verified" month is about the address and phone, not about openings.
   if (!app || app.status === "unknown") return `${NOT_CONFIRMED}.`;
   const checked = app.checked_on ? ` Checked ${formatShortDate(app.checked_on)}.` : "";

@@ -43,6 +43,49 @@ describe("apply links", () => {
   });
 });
 
+describe("volunteer platform links (program-listed follow-up, 2026-12-24)", () => {
+  const apply = (href: string, text = "Apply now") => [{ href, text }];
+
+  it("a link to volunteer-only software counts on a /careers or /join-our-team page too", () => {
+    for (const url of ["https://x.org/careers/volunteer", "https://x.org/join-our-team/volunteer/volunteer-application"]) {
+      const r = classify("Join our volunteer team and support patients.", url, apply("https://www.volgistics.com/appform/123456"), NOW, "");
+      expect(r.status).toBe("rolling");
+      expect(r.confidence).toBe("medium");
+      expect(r.evidence).toContain("volgistics");
+    }
+    const vsys = classify("Join our team.", "https://x.org/careers/volunteer", apply("https://umiami.vsyslive.com/pages/app/VOLAPP"), NOW, "");
+    expect(vsys.status).toBe("rolling");
+    expect(vsys.platform).toBe("vsys");
+  });
+
+  it("a career-page quote with no volunteer words is still dropped when the platform link is a generic form", () => {
+    const r = classify("Nursing students. Open application period: September 1 to October 30, 2026 for pre-residency nurses.", "https://www.balladhealth.org/careers/nursing/student-opportunities",
+      apply("https://forms.office.com/Pages/ResponsePage.aspx?id=abc", "Student internship form"), NOW, "");
+    expect(r.status).toBe("unknown");
+  });
+
+  it("an open phrase with no volunteer words on a careers URL is still dropped, even if the URL path names volunteering", () => {
+    const r = classify("We are currently accepting applications for our program.", "https://x.org/careers/volunteer/apply", [], NOW, "");
+    expect(r.status).toBe("unknown");
+  });
+
+  it("a Login link is skipped, and an apply link on the same page is used; Login alone stays unknown", () => {
+    const both = classify("Volunteer with us.", "https://x.org/volunteer",
+      [{ href: "https://www.volgistics.com/vicnet/1/login", text: "Login" }, { href: "https://www.volgistics.com/appform/99", text: "Volunteer application" }], NOW, "");
+    expect(both.status).toBe("rolling");
+    expect(both.apply_url).toBe("https://www.volgistics.com/appform/99");
+    const loginOnly = classify("Volunteer with us.", "https://x.org/volunteer", [{ href: "https://www.volgistics.com/vicnet/1/login", text: "Login" }], NOW, "");
+    expect(loginOnly.status).toBe("unknown");
+    expect(loginOnly.reasons).toContain("platform_link_login_only:volgistics");
+  });
+
+  it("Jotform and Formstack forms count only when the link reads like volunteering", () => {
+    expect(classify("Volunteer with us.", "https://x.org/volunteer", apply("https://redeemerhealthsystem.formstack.com/forms/hospice_volunteer_application", "Volunteer application"), NOW, "").status).toBe("rolling");
+    expect(classify("Volunteer with us.", "https://x.org/volunteer", apply("https://form.jotform.com/252095750045051", "Volunteer form"), NOW, "").platform).toBe("jotform");
+    expect(classify("Volunteer with us.", "https://x.org/volunteer", apply("https://form.jotform.com/252095750045051", "Contact us"), NOW, "").status).toBe("unknown");
+  });
+});
+
 describe("quoteIsPast", () => {
   it("is true only when every month-year has ended and no standing intake is named", () => {
     expect(quoteIsPast("for our June 2026 cycle", NOW)).toBe(true);

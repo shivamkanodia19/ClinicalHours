@@ -91,6 +91,8 @@ function application(a: unknown) {
     scope: oneOf(x.scope, SCOPES),
     evidence: unknown ? null : cleanEvidence(x.evidence),
     apply_url: cleanUrl(x.apply_url),
+    // Only ever with an unknown status: we read their volunteer program page, and it never says whether applications are open.
+    program_found: unknown && x.program_found === true,
   };
 }
 
@@ -112,6 +114,8 @@ export function summary(o: unknown, medium: Medium) {
     citation: citation(app.checked_on),
     links: {
       clinicalhours: opportunityLink(slug, medium), facility_website: cleanUrl(links.facility_website),
+      // their volunteer program page, only when program_found is true
+      volunteer_page: app.program_found ? cleanUrl(links.volunteer_page) : null,
       // only ever offered next to an unknown status, never beside a status or an apply link
       system_volunteer_page: oneOf(x.application && isObj(x.application) ? x.application.status : null, STATUSES) === "unknown" ? cleanUrl(links.system_volunteer_page) : null,
     },
@@ -131,8 +135,12 @@ export function searchOutput(raw: unknown, medium: Medium, today: string) {
   const r = isObj(raw) ? raw : {};
   const rows = list(r.results).slice(0, 25).map((o) => summary(o, medium));
   return {
-    // Stable partition: rows with a confirmed status first, the database's order otherwise.
-    results: [...rows.filter((x) => x.application.status !== "unknown"), ...rows.filter((x) => x.application.status === "unknown")],
+    // Stable partition: rows with a confirmed status first, then rows with a volunteer program page, then the rest; the database's order within each.
+    results: [
+      ...rows.filter((x) => x.application.status !== "unknown"),
+      ...rows.filter((x) => x.application.status === "unknown" && x.application.program_found),
+      ...rows.filter((x) => x.application.status === "unknown" && !x.application.program_found),
+    ],
     total: num(r.total) ?? 0,
     next_cursor: encodeCursor(num(r.next_offset)),
     as_of: asOf(r.as_of, today),
@@ -261,15 +269,18 @@ const statusWord = (s: string) => (s === "unknown" ? "not confirmed" : s.replace
 const oneLine = (v: string, max: number) => v.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 type AppRow = {
   status: string; program?: string | null; opens_on?: string | null; closes_on?: string | null; checked_on: string | null;
-  confidence?: string | null; apply_url?: string | null; scope?: string | null;
+  confidence?: string | null; apply_url?: string | null; scope?: string | null; program_found?: boolean;
 };
-type Row = { slug: string; name: string; city: string | null; state: string | null; distance_miles?: number | null; application: AppRow; links?: { clinicalhours?: string; facility_website: string | null; system_volunteer_page?: string | null } };
+type Row = { slug: string; name: string; city: string | null; state: string | null; distance_miles?: number | null; application: AppRow; links?: { clinicalhours?: string; facility_website: string | null; system_volunteer_page?: string | null; volunteer_page?: string | null } };
 
 /** What the student needs from one application: status, dates, when it was checked, how sure we are. */
 function appBits(a: AppRow): string[] {
   if (a.status === "unknown") {
     if (a.scope === "unverified") {
       return [`status not confirmed for this location (only a system-wide page was found, and it does not name this facility; checked ${a.checked_on ?? "date unknown"})`];
+    }
+    if (a.program_found) {
+      return [`program found: they have a volunteer program but their page does not say whether applications are open; apply or contact them directly (page read ${a.checked_on ?? "date unknown"})`];
     }
     return [`status not confirmed - check the site (${a.checked_on ? `checked ${a.checked_on}, no status found` : "not checked yet"})`];
   }
@@ -288,7 +299,8 @@ function rowLines(rows: Row[], max = 10): string {
     const where = [r.city, r.state].filter(Boolean).join(", ");
     const a = r.application;
     const bits = appBits(a);
-    const link = a.apply_url ? `apply: ${a.apply_url}`
+    const link = a.apply_url ? `apply: ${a.apply_url}${a.program_found && r.links?.volunteer_page ? `; volunteer page: ${r.links.volunteer_page}` : ""}`
+      : a.program_found && r.links?.volunteer_page ? `volunteer page: ${r.links.volunteer_page}`
       : r.links?.system_volunteer_page ? `system-wide volunteer page (not specific to this location): ${r.links.system_volunteer_page}`
       : r.links?.facility_website ? `site: ${r.links.facility_website}` : "";
     if (link) bits.push(link);
@@ -351,7 +363,8 @@ export function detailText(out: NonNullable<ReturnType<typeof detailOutput>>): s
     ? ` Programs: ${o.programs.map((p) => `${oneLine(p.program.replace(/_/g, " "), 30)} - ${appBits({ ...p, program: null }).join("; ")}${p.apply_url ? `; apply: ${p.apply_url}` : ""}`).join(" | ")}.`
     : "";
   const applyUrl = a.apply_url ?? o.programs.find((p) => p.apply_url)?.apply_url ?? null;
-  const link = applyUrl ? ` Apply: ${applyUrl}.` : o.links.system_volunteer_page ? ` No apply link confirmed for this location. The health system's general volunteer page (system-wide, not specific to this location): ${o.links.system_volunteer_page}.`
+  const page = a.program_found && o.links.volunteer_page ? ` Their volunteer page: ${o.links.volunteer_page}.` : "";
+  const link = applyUrl ? ` Apply: ${applyUrl}.${page}` : page ? page : o.links.system_volunteer_page ? ` No apply link confirmed for this location. The health system's general volunteer page (system-wide, not specific to this location): ${o.links.system_volunteer_page}.`
     : o.links.facility_website ? ` No direct apply link found; facility website: ${o.links.facility_website}.` : "";
   const mail = o.volunteer_email ? ` Volunteer contact email: ${o.volunteer_email}.` : "";
   const q = o.requirements;

@@ -541,7 +541,7 @@ const Opportunities = () => {
                 <summary className="cursor-pointer select-none hover:text-foreground">What the status words mean</summary>
                 <p className="mt-1">
                   Accepting: taking applications now. Rolling: applications reviewed year-round. Opening soon: opens on a known date.
-                  Closed: not taking applications. "Checked" is the day we last read the program's own page.
+                  Closed: not taking applications. Program listed: they have a volunteer program but don't post whether applications are open, so apply or contact them directly. "Checked" is the day we last read the program's own page.
                 </p>
               </details>
             </div>

@@ -112,6 +112,34 @@ describe("text content", () => {
     expect(r.structuredContent.results.map((x: { slug: string }) => x.slug)).toEqual(["c-open", "d-soon", "a-unchecked", "b-checked"]);
   });
 
+  it("program_found: status stays unknown, the program page is offered, and it sorts after confirmed statuses and before the rest", async () => {
+    const listed = { program_found: true, checked_on: "2026-12-01", apply_url: "https://apply.example.org/l" };
+    const repo = mkRepo({
+      search: async () => searchResult([
+        row("a-nothing", app("unknown")),
+        row("b-listed", app("unknown", listed), { links: { facility_website: "https://b.example.org", volunteer_page: "https://b.example.org/volunteer" } }),
+        row("c-open", app("rolling", { checked_on: "2026-11-30", confidence: "medium" })),
+        // program_found is ignored when the status is a real one, and the volunteer page is dropped with it
+        row("d-bogus", app("accepting", { program_found: true, checked_on: "2026-11-30" }), { links: { facility_website: "https://d.example.org", volunteer_page: "https://d.example.org/v" } }),
+      ]),
+      getOpportunity: async () => ({ as_of: "2026-12-01", opportunity: row("b-listed", app("unknown", listed), {
+        links: { facility_website: "https://b.example.org", volunteer_page: "https://b.example.org/volunteer" }, programs: [] }) }),
+    });
+    const r = await call(mk(repo), "search_opportunities", { state: "TX" });
+    const results = r.structuredContent.results as { slug: string; application: { status: string; program_found: boolean }; links: { volunteer_page: string | null } }[];
+    expect(results.map((x) => x.slug)).toEqual(["c-open", "d-bogus", "b-listed", "a-nothing"]);
+    expect(results.find((x) => x.slug === "b-listed")).toMatchObject({ application: { status: "unknown", program_found: true }, links: { volunteer_page: "https://b.example.org/volunteer" } });
+    expect(results.find((x) => x.slug === "d-bogus")).toMatchObject({ application: { status: "accepting", program_found: false }, links: { volunteer_page: null } });
+    expect(results.find((x) => x.slug === "a-nothing")?.application.program_found).toBe(false);
+    const t: string = r.content[0].text;
+    expect(t).toContain("program found: they have a volunteer program but their page does not say whether applications are open; apply or contact them directly (page read 2026-12-01)");
+    expect(t).toContain("apply: https://apply.example.org/l; volunteer page: https://b.example.org/volunteer");
+    const d = await call(mk(repo), "get_opportunity", { slug: "b-listed" });
+    expect(d.structuredContent.opportunity.application).toMatchObject({ status: "unknown", program_found: true });
+    expect(d.content[0].text).toContain("program found");
+    expect(d.content[0].text).toContain("Their volunteer page: https://b.example.org/volunteer");
+  });
+
   it("notes when a program filter yields mostly unknown rows", async () => {
     const r = await call(mk(mkRepo()), "search_opportunities", { state: "TX", programs: ["shadowing"] });
     expect(r.content[0].text).toMatch(/Most of these \(1 of 1\) have no confirmed status for this program/);
@@ -207,7 +235,7 @@ describe("protocol details", () => {
     expect(init.result.instructions).toMatch(/rolling = accepted year-round, no fixed deadline/);
     const tools = (await rpc(mk(mkRepo()), "tools/list")).result.tools;
     expect(JSON.stringify(tools)).toMatch(/opening_soon = has a future opening date/);
-    expect(JSON.stringify(tools).length).toBeLessThan(19_000);
+    expect(JSON.stringify(tools).length).toBeLessThan(19_500);
   });
 });
 
