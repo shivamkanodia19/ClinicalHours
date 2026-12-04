@@ -346,7 +346,50 @@ export function reportInsertRow(opportunityId: string, question: SurveyQuestion,
   return { opportunity_id: opportunityId, question, answer };
 }
 
-export const SURVEY_PRIVACY = "Only the ClinicalHours team sees this. It helps us keep listings accurate.";
+export const SURVEY_PRIVACY = "Answers appear only as an anonymous count, never with your name. Only the ClinicalHours team can see who answered. A yes or no also asks us to re-check their page.";
+
+/** The anonymous count from listing_student_reports: yes and no answers from the last 120 days, plus the month of the latest of each ("2026-12"). */
+export interface StudentReports {
+  yes: number;
+  no: number;
+  yes_latest: string | null;
+  no_latest: string | null;
+}
+
+export function parseStudentReports(raw: unknown): StudentReports | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  const m = (v: unknown) => (typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : null);
+  const out = { yes: n(r.yes), no: n(r.no), yes_latest: m(r.yes_latest), no_latest: m(r.no_latest) };
+  return out.yes + out.no > 0 ? out : null;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function monthLabel(ym: string | null): string {
+  if (!ym) return "";
+  return `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+}
+
+/**
+ * The lines under the crawler's status line, one per answer that has any. Counts only, never names. When the students' answers
+ * disagree with the crawler's status (disagreesWithCrawler), the same wording is used and the page's own status line above stays.
+ */
+export function studentReportLines(reports: StudentReports | null, storedStatus: string | null | undefined): string[] {
+  if (!reports) return [];
+  const lines: string[] = [];
+  const one = (count: number, latest: string | null, answer: "yes" | "no") => {
+    if (count <= 0) return;
+    const what = answer === "yes" ? "taking volunteers" : "not taking volunteers";
+    const when = count === 1 ? `(${monthLabel(latest)})` : `(latest ${monthLabel(latest)})`;
+    const who = count === 1 ? "1 student said they were" : `${count} students said they were`;
+    const differs = disagreesWithCrawler("taking_volunteers", answer, storedStatus) ? " That differs from what their page says." : "";
+    lines.push(`${who} ${what} ${when}.${differs}`);
+  };
+  one(reports.yes, reports.yes_latest, "yes");
+  one(reports.no, reports.no_latest, "no");
+  return lines;
+}
 
 export function isSurveyQuestion(q: string): q is SurveyQuestion {
   return Object.prototype.hasOwnProperty.call(SURVEY, q);

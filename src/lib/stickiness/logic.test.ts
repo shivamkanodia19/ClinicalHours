@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SIGNED_OUT_CHECK_MESSAGE, signedOutCheckHeading, checkPanel, requestedLine, requestStalled, appFromCheck, daysSince, isValidAnswer, needsCheck, nextSurveyQuestion, primaryAction, shouldQueue, statusLine, viewForCheck,
-  SURVEY, SURVEY_QUESTIONS, csvCell, disagreesWithCrawler, type ListingApp,
+  SURVEY, SURVEY_PRIVACY, SURVEY_QUESTIONS, csvCell, disagreesWithCrawler, parseStudentReports, studentReportLines, type ListingApp,
 } from "./logic";
 
 const NOW = new Date("2026-12-02T15:00:00Z");
@@ -201,5 +201,37 @@ describe("check dates use the viewer's day", () => {
   });
   it("without an instant the UTC date is kept", () => {
     expect(appFromCheck({ status: "rolling", checked_on: "2026-12-03" })?.checked_on).toBe("2026-12-03");
+  });
+});
+
+describe("student reports count", () => {
+  it("reads only counts and a year-month, and is null when nobody answered", () => {
+    expect(parseStudentReports({ yes: 3, no: 0, yes_latest: "2026-12", no_latest: null })).toEqual({ yes: 3, no: 0, yes_latest: "2026-12", no_latest: null });
+    expect(parseStudentReports({ yes: 0, no: 0, yes_latest: null, no_latest: null })).toBeNull();
+    expect(parseStudentReports(null)).toBeNull();
+    expect(parseStudentReports({ yes: "5", no: -2, yes_latest: "soon" })).toBeNull();
+    expect(parseStudentReports({ yes: 1, no: 0, yes_latest: "2026-13" })?.yes_latest).toBeNull();
+  });
+
+  it("words the lines in plain language with the month", () => {
+    const r = { yes: 1, no: 4, yes_latest: "2026-12", no_latest: "2026-11" };
+    expect(studentReportLines(r, "unknown")).toEqual([
+      "1 student said they were taking volunteers (Dec 2026).",
+      "4 students said they were not taking volunteers (latest Nov 2026).",
+    ]);
+    expect(studentReportLines(null, "rolling")).toEqual([]);
+  });
+
+  it("says so when students disagree with the crawler, and not otherwise", () => {
+    const yes = { yes: 2, no: 0, yes_latest: "2026-12", no_latest: null };
+    expect(studentReportLines(yes, "closed")[0]).toBe("2 students said they were taking volunteers (latest Dec 2026). That differs from what their page says.");
+    expect(studentReportLines(yes, "rolling")[0]).not.toMatch(/differs/);
+    const no = { yes: 0, no: 1, yes_latest: null, no_latest: "2026-12" };
+    expect(studentReportLines(no, "accepting")[0]).toMatch(/differs/);
+  });
+
+  it("the privacy line promises an anonymous count and no dashes", () => {
+    expect(SURVEY_PRIVACY).toMatch(/anonymous count/);
+    expect(SURVEY_PRIVACY + studentReportLines({ yes: 1, no: 1, yes_latest: "2026-12", no_latest: "2026-12" }, "closed").join(" ")).not.toMatch(/—/);
   });
 });

@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { trackFeature, type FeatureName } from "@/lib/tracking";
 import { parseDirApplication } from "@/components/tracker/DirectoryStatus";
-import { isValidAnswer, reportInsertRow, type CheckResponse, type ListingApp, type ServerCheckState, type SurveyQuestion, SURVEY_QUESTIONS } from "./logic";
+import { isValidAnswer, parseStudentReports, reportInsertRow, type CheckResponse, type ListingApp, type ServerCheckState, type SurveyQuestion, SURVEY_QUESTIONS } from "./logic";
 
 // ------------------------------------------------------------------ plumbing
 
@@ -65,6 +65,24 @@ export function useListingStatus(slug: string | null | undefined) {
     refetchOnWindowFocus: true,
     retry: 1,
     queryFn: () => fetchListingStatus(slug as string),
+  });
+}
+
+/** The anonymous count of student yes/no answers for this place (last 120 days). Null when there are none or the backend piece is missing. */
+export function useStudentReports(opportunityId: string | undefined) {
+  return useQuery({
+    queryKey: ["listing-student-reports", opportunityId],
+    enabled: !!opportunityId,
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await db.rpc("listing_student_reports", { p_opportunity_id: opportunityId as string });
+      if (error) {
+        if (isMissingBackend(error)) return null;
+        throw new Error(error.message);
+      }
+      return parseStudentReports(data);
+    },
   });
 }
 

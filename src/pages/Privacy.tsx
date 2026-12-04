@@ -53,6 +53,7 @@ const Privacy = () => {
                 <li>Votes and other in-app actions</li>
                 <li>Hours you log, shifts you schedule, journal entries, and applications you track</li>
                 <li>Requests to re-check a listing's volunteer status, and the places you ask us to alert you about</li>
+                <li>Your answers to the short questions about a place, such as whether it is taking volunteers. A yes or no answer also asks our crawler to re-read that place's page. On the listing, answers appear only as an anonymous count (for example "3 students said they were taking volunteers") with no name, never your individual answer. Only you and the ClinicalHours team can see who answered</li>
                 <li>Your answer if you tell us how you heard about ClinicalHours</li>
               </ul>
               <p>
