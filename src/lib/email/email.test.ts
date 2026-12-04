@@ -72,12 +72,13 @@ describe("rendering", () => {
     );
     expect(html).not.toContain("javascript:");
   });
-  it("includes preheader, one button, text part, dark-mode css and no remote images", () => {
+  it("includes preheader, one button, text part, light-only color scheme and only the logo image", () => {
     const c = composeEmail(cfgFull, { kind: "announcement", to: "a@b.co", template: announcementBackOnline("Sam", "https://s.test"), token: TOKEN });
     expect(c.rendered.html).toContain("Here is what is new");
-    expect(c.rendered.html).toContain("prefers-color-scheme:dark");
-    expect(c.rendered.html).not.toMatch(/<img/i);
-    expect(c.rendered.html.match(/class="ch-btn"[^>]*>\s*<a /g)?.length).toBe(1);
+    expect(c.rendered.html).toContain("color-scheme:light only");
+    expect(c.rendered.html.match(/<img/gi)?.length).toBe(1);
+    expect(c.rendered.html).toContain('src="https://www.clinicalhours.org/logo.png"');
+    expect(c.rendered.html.match(/class="ch-btn"/g)?.length).toBe(1);
     expect(c.rendered.text).toContain("Open your dashboard: https://s.test/dashboard");
     expect(c.rendered.text).toContain("Hi Sam,");
   });
@@ -347,7 +348,7 @@ describe("saved-place alerts", () => {
     const t = savedAlertEmail("<b>Al</b>", [evil], 0, "https://site.example");
     const html = renderHtml(t.content, { reason: "r" }, t.subject);
     expect(html).not.toContain("<script>");
-    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<img src=1");
     expect(html).toContain("&lt;script&gt;");
     expect(t.content.quietLink).toBeUndefined();
     expect(t.content.button?.url).toBe("https://site.example/tracker");

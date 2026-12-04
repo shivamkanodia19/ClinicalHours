@@ -32,7 +32,7 @@ describe("announcement formatting", () => {
     const html = renderHtml(t.content, { reason: "r" }, t.subject);
     const text = renderText(t.content, { reason: "r" });
     expect(html).toContain("<strong>Sam</strong>");
-    expect(html).toMatch(/<ul[^>]*><li[^>]*><a href="https:\/\/a.com\/"/);
+    expect(html).toMatch(/<td[^>]*><a href="https:\/\/a.com\/"[^>]*>Apply<\/a><\/td>/);
     expect(text).toContain("Hi Sam,");
     expect(text).toContain("- Apply (https://a.com)");
     expect(t.content.preheader).toBe("Hi Sam,");
