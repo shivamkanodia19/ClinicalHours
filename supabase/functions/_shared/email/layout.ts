@@ -1,4 +1,5 @@
 import type { EmailContent, EmailFooter } from "./types.ts";
+import { inlineHtml, listItems, plainText } from "./format.ts";
 
 /**
  * Table-based, inline-styled layout that holds up in Gmail, Apple Mail and Outlook.
@@ -61,8 +62,18 @@ const DARK_CSS = `
 }`;
 
 export function renderHtml(content: EmailContent, footer: EmailFooter, subject: string): string {
-  const p = (t: string) =>
-    `<p class="ch-ink" style="margin:0 0 16px 0;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink};">${esc(t)}</p>`;
+  const linkAttrs = ` class="ch-link" style="color:${C.primary};text-decoration:underline;"`;
+  const p = (t: string) => {
+    if (content.formatted) {
+      const items = listItems(t);
+      if (items)
+        return `<ul class="ch-ink" style="margin:0 0 16px 0;padding:0 0 0 22px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink};">${items
+          .map((i) => `<li style="margin:0 0 6px 0;">${inlineHtml(i, linkAttrs)}</li>`)
+          .join("")}</ul>`;
+    }
+    const inner = content.formatted ? inlineHtml(t.replace(/\s*\n\s*/g, " "), linkAttrs) : esc(t);
+    return `<p class="ch-ink" style="margin:0 0 16px 0;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink};">${inner}</p>`;
+  };
 
   const bullets = content.bullets?.length
     ? `<ul class="ch-ink" style="margin:0 0 20px 0;padding:0 0 0 22px;font-family:${FONT};font-size:16px;line-height:1.6;color:${C.ink};">${content.bullets
@@ -150,7 +161,12 @@ ${quiet}
 }
 
 export function renderText(content: EmailContent, footer: EmailFooter): string {
-  const out: string[] = [content.heading, "", ...content.paragraphs.flatMap((t) => [t, ""])];
+  const para = (t: string) => {
+    if (!content.formatted) return t;
+    const items = listItems(t);
+    return items ? items.map((i) => `- ${plainText(i)}`).join("\n") : plainText(t.replace(/\s*\n\s*/g, " "));
+  };
+  const out: string[] = [content.heading, "", ...content.paragraphs.flatMap((t) => [para(t), ""])];
   if (content.bullets?.length) out.push(...content.bullets.map((b) => `- ${b}`), "");
   const href = content.button ? safeUrl(content.button.url) : null;
   if (content.button && href) out.push(`${content.button.label}: ${href}`, "");

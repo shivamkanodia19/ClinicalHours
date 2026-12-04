@@ -1,4 +1,5 @@
 import { cleanSubject, renderHtml, renderText } from "./layout.ts";
+import { plainText } from "./format.ts";
 import { fmtHours, hoursProgress, type SavedEvent } from "./policy.ts";
 import type { EmailContent, EmailFooter, RenderedEmail } from "./types.ts";
 
@@ -59,13 +60,15 @@ export function announcementBackOnline(firstName: string, siteUrl: string): Temp
 /** A free-form announcement written by an admin (subject + plain-text body; blank lines split paragraphs). */
 export function announcementCustom(firstName: string, subject: string, body: string, siteUrl: string, button?: { label: string; path: string }): Template {
   const merged = body.replace(/\{\{\s*first_name\s*\}\}/gi, () => firstName);
-  const paragraphs = merged.split(/\n{2,}/).map((p) => p.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean);
+  // Line breaks inside a paragraph are kept so "- " lists survive; the layout joins plain lines.
+  const paragraphs = merged.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   return {
     subject: subject.replace(/\{\{\s*first_name\s*\}\}/gi, () => firstName),
     content: {
-      preheader: paragraphs[0]?.slice(0, 90) ?? "",
+      preheader: plainText(paragraphs[0] ?? "").replace(/\s+/g, " ").slice(0, 90),
       heading: subject.replace(/\{\{\s*first_name\s*\}\}/gi, () => firstName).slice(0, 120),
       paragraphs,
+      formatted: true,
       button: button ? { label: button.label, url: `${siteUrl}${button.path}` } : undefined,
     },
   };

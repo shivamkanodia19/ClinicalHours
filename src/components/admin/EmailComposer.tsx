@@ -40,6 +40,36 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
   const [busy, setBusy] = useState<"test" | "send" | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const seq = useRef(0);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+
+  // Wrap the selected text in markers (or insert a placeholder), keeping the selection on the text.
+  const wrap = (before: string, after: string, placeholder: string) => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const { selectionStart: a, selectionEnd: b, value } = el;
+    const picked = value.slice(a, b) || placeholder;
+    const next = value.slice(0, a) + before + picked + after + value.slice(b);
+    set({ body: next });
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(a + before.length, a + before.length + picked.length);
+    });
+  };
+  const addLink = () => {
+    const url = window.prompt("Link address (https://...)", "https://www.clinicalhours.org/");
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url.trim())) return toast.error("Links need to start with https://");
+    wrap("[", `](${url.trim()})`, "link text");
+  };
+  const addList = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const { selectionStart: a, selectionEnd: b, value } = el;
+    const lines = (value.slice(a, b) || "First item\nSecond item").split("\n").map((l) => (l.startsWith("- ") ? l : `- ${l}`));
+    const pre = a > 0 && !value.slice(0, a).endsWith("\n\n") ? (value.slice(0, a).endsWith("\n") ? "\n" : "\n\n") : "";
+    set({ body: value.slice(0, a) + pre + lines.join("\n") + "\n\n" + value.slice(b) });
+    requestAnimationFrame(() => el.focus());
+  };
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const problem = draftProblem(draft);
@@ -96,7 +126,7 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
   };
 
   const sample = dry?.sample;
-  const preheader = draft.mode === "custom" ? draft.body.trim().split(/\n{2,}/)[0]?.replace(/\s+/g, " ").slice(0, 90) : "";
+  const preheader = draft.mode === "custom" ? draft.body.trim().split(/\n\s*\n/)[0]?.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*+/g, "").replace(/\s+/g, " ").slice(0, 90) : "";
 
   return (
     <section className="space-y-5" aria-labelledby="composer-h">
@@ -129,7 +159,25 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
               </div>
               <div>
                 <Label htmlFor="em-body">Message</Label>
+                <div className="mt-1 flex flex-wrap gap-1" role="toolbar" aria-label="Formatting">
+                  <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0 font-bold" title="Bold" aria-label="Bold" onClick={() => wrap("**", "**", "bold text")}>
+                    B
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0 italic" title="Italic" aria-label="Italic" onClick={() => wrap("*", "*", "italic text")}>
+                    I
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-8 px-2" onClick={addLink}>
+                    Link
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-8 px-2" onClick={addList}>
+                    List
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-8 px-2" onClick={() => wrap("{{first_name}}", "", "")}>
+                    First name
+                  </Button>
+                </div>
                 <Textarea
+                  ref={bodyRef}
                   id="em-body"
                   value={draft.body}
                   onChange={(e) => set({ body: e.target.value })}
@@ -137,7 +185,8 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
                   placeholder={"Hi {{first_name}},\n\nWrite your message here. Leave a blank line between paragraphs.\n\nThe ClinicalHours team"}
                 />
                 <p className="mt-1 text-meta text-muted-foreground">
-                  Blank line = new paragraph. <code>{"{{first_name}}"}</code> becomes each student's first name. The first paragraph is the inbox preview line.
+                  Select text and use the buttons, or type <code>**bold**</code>, <code>*italic*</code>, <code>[text](https://...)</code>, or start lines with{" "}
+                  <code>- </code> for a list. Blank line = new paragraph. The first paragraph is the inbox preview line.
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
