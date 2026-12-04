@@ -27,19 +27,16 @@ export const BACK_ONLINE = {
   preheader: "The site was down while we rebuilt it. Here is what is new.",
   heading: "ClinicalHours is back",
   intro:
-    "ClinicalHours was offline for a while while we rebuilt it. It is back up, your account and saved places are still there, and a few things are new:",
+    "ClinicalHours was offline for a while while we rebuilt it. It's back up, your account and saved places are still there, and a few things are new:",
   bullets: [
-    "Live volunteer status on listings, so you can see which places are accepting, opening soon or closed before you spend time applying.",
+    "Live volunteer status on listings, plus an updated directory of opportunities. A bot pulls in data from clinics across the country, so you can find opportunities in one place.",
     "An hours tracker with goals, so you can see how far along you are.",
     "A journal for the moments from your shifts you will want for essays and interviews.",
     "Imports, if you already track hours or places somewhere else.",
-    "It also works inside ChatGPT and Claude, if you would rather ask for places near you in plain language.",
+    "It also works inside ChatGPT and Claude, if you would rather ask for places near you in plain language. Just ask it to pull from clinicalhours.org.",
   ],
-  button: "Open your dashboard",
-  closing: [
-    "If something looks wrong, or you have an idea, just reply to this email. It reaches us directly.",
-    "The ClinicalHours team",
-  ],
+  button: "Sign in now",
+  closing: [] as string[],
 };
 
 export function announcementBackOnline(firstName: string, siteUrl: string): Template {
@@ -51,7 +48,7 @@ export function announcementBackOnline(firstName: string, siteUrl: string): Temp
       heading: c.heading,
       paragraphs: [`Hi ${firstName},`, c.intro],
       bullets: c.bullets,
-      button: { label: c.button, url: `${siteUrl}/dashboard` },
+      button: { label: c.button, url: `${siteUrl}/auth` },
       closing: c.closing,
     },
   };

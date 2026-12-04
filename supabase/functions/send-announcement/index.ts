@@ -119,7 +119,6 @@ serve(async (req: Request): Promise<Response> => {
   // ---- real send
   if (body.confirm !== "SEND") return json({ error: 'Add confirm: "SEND" to send for real' }, 400, corsHeaders);
   if (!cfg.configured) return json({ ok: false, sent: 0, not_configured: true, status }, 200, corsHeaders);
-  if (!cfg.postalAddress) return json({ error: "Set EMAIL_POSTAL_ADDRESS first (required in the footer of announcement mail)" }, 400, corsHeaders);
 
   const { data: page, error: pageErr } = await admin.rpc("email_audience_page", { p_kind: "announcement", p_dedupe_key: dedupeKey, p_limit: limit });
   if (pageErr) {

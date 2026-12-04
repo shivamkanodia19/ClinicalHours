@@ -78,21 +78,21 @@ describe("rendering", () => {
     expect(c.rendered.html).toContain("color-scheme:light only");
     expect(c.rendered.html.match(/<img/gi)?.length).toBe(1);
     expect(c.rendered.html).toContain('src="https://www.clinicalhours.org/logo.png"');
-    expect(c.rendered.html.match(/class="ch-btn"/g)?.length).toBe(1);
-    expect(c.rendered.text).toContain("Open your dashboard: https://s.test/dashboard");
+    expect(c.rendered.html.match(/class="ch-cta"/g)?.length).toBe(1);
+    expect(c.rendered.text).toContain("Sign in now: https://s.test/auth");
     expect(c.rendered.text).toContain("Hi Sam,");
   });
 });
 
 describe("compose: unsubscribe and headers", () => {
-  it("adds one-click headers, visible unsubscribe link, preferences link and postal address to subscription mail", () => {
+  it("adds one-click headers, visible unsubscribe link, and preferences link to subscription mail, with no postal address", () => {
     const c = composeEmail(cfgFull, { kind: "announcement", to: "a@b.co", template: announcementBackOnline("Sam", "https://s.test"), token: TOKEN });
     expect(c.problems).toEqual([]);
     expect(c.message.headers?.["List-Unsubscribe"]).toBe(`<https://abc.supabase.co/functions/v1/email-unsubscribe?token=${TOKEN}>`);
     expect(c.message.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
     expect(c.rendered.html).toContain(`/unsubscribe?token=${TOKEN}`);
     expect(c.rendered.html).toContain("/settings?tab=notifications");
-    expect(c.rendered.html).toContain("1 Main St, Springfield");
+    expect(c.rendered.html).not.toContain("1 Main St, Springfield");
     expect(c.rendered.text).toContain("Unsubscribe:");
   });
   it("puts no secrets in links other than the unsubscribe token", () => {
@@ -100,10 +100,10 @@ describe("compose: unsubscribe and headers", () => {
     expect(c.rendered.html).not.toContain("re_test");
     expect(c.rendered.html).not.toContain("inbox@example.org");
   });
-  it("flags a real send with no postal address or token, but not a preview", () => {
+  it("flags a real send with no token, but not a preview", () => {
     const noAddr = readEmailConfig((n) => ({ RESEND_API_KEY: "k", EMAIL_FROM: "a@b.co", SUPABASE_URL: "https://abc.supabase.co" } as Record<string, string>)[n]);
     const t = announcementBackOnline("Sam", "https://s.test");
-    expect(composeEmail(noAddr, { kind: "announcement", to: "a@b.co", template: t, token: TOKEN }).problems.join()).toMatch(/POSTAL/);
+    expect(composeEmail(noAddr, { kind: "announcement", to: "a@b.co", template: t, token: TOKEN }).problems).toEqual([]);
     expect(composeEmail(noAddr, { kind: "announcement", to: "a@b.co", template: t }).problems.join()).toMatch(/token/);
     expect(composeEmail(noAddr, { kind: "announcement", to: "a@b.co", template: t, preview: true }).problems).toEqual([]);
   });
@@ -111,7 +111,7 @@ describe("compose: unsubscribe and headers", () => {
     const c = composeEmail(cfgFull, { kind: "verification", to: "a@b.co", template: verificationEmail("Sam", "https://s.test/verify-email?token=t") });
     expect(c.message.headers).toBeUndefined();
     expect(c.rendered.html).not.toMatch(/unsubscribe/i);
-    expect(c.rendered.html).toContain("Button not working?");
+    expect(c.rendered.html).toContain("Link not working?");
   });
 });
 

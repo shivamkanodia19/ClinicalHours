@@ -42,12 +42,10 @@ export function composeEmail(cfg: EmailConfig, i: ComposeInput): Composed {
         const oneClick = oneClickUnsubscribeUrl(cfg, token);
         if (oneClick) headers = listUnsubscribeHeaders(oneClick);
         else problems.push("No valid unsubscribe token or SUPABASE_URL for the one-click header");
-        if (!cfg.postalAddress && !i.preview) problems.push("EMAIL_POSTAL_ADDRESS is not set (required for marketing/announcement mail)");
         return {
           reason: FOOTER_REASON[i.kind],
           unsubscribeUrl: token ? unsubscribePageUrl(cfg, token) : undefined,
           preferencesUrl: preferencesUrl(cfg),
-          postalAddress: cfg.postalAddress ?? (i.preview ? POSTAL_PLACEHOLDER : undefined),
         };
       })();
 
