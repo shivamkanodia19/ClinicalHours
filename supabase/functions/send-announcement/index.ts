@@ -11,6 +11,7 @@ import { emailStatus } from "../_shared/email/config.ts";
  * Admin-only announcement sender (the "we're back" email, or a custom one).
  *
  *   POST { template?: "back_online" | "custom", subject?, body?,      custom text; {{first_name}} allowed
+ *          button_label?, button_path?,   optional button to a path on the site (custom only)
  *          dry_run?: true,            counts + one rendered sample, sends NOTHING
  *          test_to?: true | "<your own email>",   sends one copy to the calling admin only
  *          limit?: number,            max recipients this call (default 100, max 500): use it to spread a send over days
@@ -29,7 +30,18 @@ function templateFor(body: Record<string, unknown>, firstName: string, siteUrl: 
     const text = typeof body.body === "string" ? body.body.trim() : "";
     if (!subject || !text) return { error: "Custom announcements need a subject and a body" };
     if (subject.length > 150 || text.length > 20_000) return { error: "Subject or body too long" };
-    return { t: announcementCustom(firstName, subject, text, siteUrl), campaign: `custom-${shortHash(subject + "\n" + text)}` };
+    // Optional button: a short label and a path on our own site (never an outside link).
+    let button: { label: string; path: string } | undefined;
+    const label = typeof body.button_label === "string" ? body.button_label.trim() : "";
+    const path = typeof body.button_path === "string" ? body.button_path.trim() : "";
+    if (label || path) {
+      if (!label || !path) return { error: "A button needs both a label and a link" };
+      if (label.length > 40) return { error: "Button label too long (40 characters max)" };
+      if (!/^\/(?!\/)[A-Za-z0-9\-._~/?=&%#]*$/.test(path) || path.length > 200) return { error: "Button link must be a path on the site, like /opportunities" };
+      button = { label, path };
+    }
+    const key = subject + "\n" + text + (button ? `\n${button.label}\n${button.path}` : "");
+    return { t: announcementCustom(firstName, subject, text, siteUrl, button), campaign: `custom-${shortHash(key)}` };
   }
   return { t: announcementBackOnline(firstName, siteUrl), campaign: BACK_ONLINE.slug };
 }
