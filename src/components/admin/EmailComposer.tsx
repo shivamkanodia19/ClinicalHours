@@ -133,8 +133,7 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
       <header className="space-y-1">
         <h2 id="composer-h" className="font-sans text-h3 font-semibold">Email students</h2>
         <p className="text-ui text-muted-foreground">
-          Goes to every verified student who has announcements on and has not unsubscribed. Each email gets the unsubscribe link and the postal
-          address automatically.
+          Goes to every verified student who has announcements on and has not unsubscribed. Each email gets an unsubscribe link automatically.
         </p>
       </header>
 
@@ -154,7 +153,7 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
             <>
               <div>
                 <Label htmlFor="em-subject">Subject</Label>
-                <Input id="em-subject" value={draft.subject} maxLength={150} onChange={(e) => set({ subject: e.target.value })} className="mt-1" placeholder="New: hospitals near you are taking volunteers" />
+                <Input id="em-subject" value={draft.subject} maxLength={150} onChange={(e) => set({ subject: e.target.value })} className="mt-1" placeholder="Type a subject" />
                 <p className="mt-1 text-meta text-muted-foreground">{draft.subject.length}/150. Under about 60 shows in full on phones.</p>
               </div>
               <div>
@@ -182,7 +181,7 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
                   value={draft.body}
                   onChange={(e) => set({ body: e.target.value })}
                   className="mt-1 min-h-[260px] font-sans"
-                  placeholder={"Hi {{first_name}},\n\nWrite your message here. Leave a blank line between paragraphs.\n\nThe ClinicalHours team"}
+                  placeholder="Type your message. Start with Hi {{first_name}}, and leave a blank line between paragraphs."
                 />
                 <p className="mt-1 text-meta text-muted-foreground">
                   Select text and use the buttons, or type <code>**bold**</code>, <code>*italic*</code>, <code>[text](https://...)</code>, or start lines with{" "}
@@ -192,11 +191,11 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="em-btn-label">Button text (optional)</Label>
-                  <Input id="em-btn-label" value={draft.buttonLabel} maxLength={40} onChange={(e) => set({ buttonLabel: e.target.value })} className="mt-1" placeholder="See openings" />
+                  <Input id="em-btn-label" value={draft.buttonLabel} maxLength={40} onChange={(e) => set({ buttonLabel: e.target.value })} className="mt-1" placeholder="e.g. Sign in now" />
                 </div>
                 <div>
                   <Label htmlFor="em-btn-path">Button link</Label>
-                  <Input id="em-btn-path" value={draft.buttonPath} onChange={(e) => set({ buttonPath: e.target.value })} className="mt-1" placeholder="/volunteer-openings" />
+                  <Input id="em-btn-path" value={draft.buttonPath} onChange={(e) => set({ buttonPath: e.target.value })} className="mt-1" placeholder="e.g. /auth" />
                 </div>
               </div>
               <Button size="sm" variant="ghost" onClick={() => setDraft(EMPTY)}>
@@ -274,6 +273,7 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
           </Button>
         </div>
         {!configured && <p className="text-meta text-muted-foreground">Sending is off until email is configured (see Setup above).</p>}
+        {configured && problem && <p className="text-ui text-destructive" role="status">Can't send yet: {problem}</p>}
         {result && <p className="text-ui" role="status">{result}</p>}
         <p className="text-meta text-muted-foreground">
           Resend's free plan allows 100 emails a day. Send 100 a day: each run picks up where the last stopped and never emails anyone twice. Editing the

@@ -88,7 +88,6 @@ export default function AdminEmailTab() {
               {check(info.status.api_key, "RESEND_API_KEY", "supabase secrets set RESEND_API_KEY=...")}
               {check(info.status.from, "EMAIL_FROM", "an address on your verified Resend domain")}
               {check(info.status.reply_to, "EMAIL_REPLY_TO", "where replies should land")}
-              {check(info.status.postal_address, "EMAIL_POSTAL_ADDRESS", "required in the footer before any announcement")}
             </ul>
             <p className="text-ui text-muted-foreground">
               Would reach today: {Object.entries(info.audiences).map(([k, v]) => `${k} ${v ? v.eligible : "?"}`).join(", ")}.
