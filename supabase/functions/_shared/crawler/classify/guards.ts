@@ -3,12 +3,15 @@
 // shadowing (a nurse pre-residency or internship window on a careers page says nothing about volunteering), and a
 // positive one must not already be in the past. Pure; may only move a result to 'unknown'.
 import type { ClassifyResult } from "../types.ts";
+import { PLATFORMS } from "./platforms.ts";
 
 const POSITIVE = new Set(["accepting", "opening_soon", "rolling"]);
 const KNOWN = new Set(["accepting", "opening_soon", "rolling", "closed"]);
 const CAREER_PATH = /\/(?:careers?|jobs?|employment|work-with-us|join-our-team|nursing-careers?)(?:[/.?_-]|$)/i;
 const CAREER_WORDS = /\b(?:nurs(?:e|es|ing) (?:residen|pre-?residen|extern)|residency|externship|job (?:openings?|postings?)|employment|internships?)\b/i;
 const VOLUNTEER_WORDS = /volunteer|shadow|ride[- ]?along/i;
+// Volunteer-only software (Volgistics, VSys, GivePulse...): a link to it is a volunteer application by definition, wherever the page sits.
+const VOLUNTEER_PLATFORMS = new Set(PLATFORMS.filter((p) => !p.weak).map((p) => p.id));
 const ALWAYS = /always|year[- ]round|ongoing|rolling|any ?time|continu/i;
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
@@ -35,7 +38,8 @@ export function applyGuards(res: ClassifyResult, url: string, fetchedOn: string)
   let path = url;
   try { path = new URL(url).pathname; } catch { /* keep the raw string */ }
   let why: string | null = null;
-  if (!VOLUNTEER_WORDS.test(ev) && (CAREER_PATH.test(path) || CAREER_WORDS.test(ev))) why = "guard:career_context";
+  const volunteerBasis = res.reasons.some((r) => /^rolling:(?:own_)?platform:/.test(r) && VOLUNTEER_PLATFORMS.has(r.split(":").pop() as string));
+  if (!VOLUNTEER_WORDS.test(ev) && !volunteerBasis && (CAREER_PATH.test(path) || CAREER_WORDS.test(ev))) why = "guard:career_context";
   else if (POSITIVE.has(res.status) && res.status !== "opening_soon" && quoteIsPast(ev, fetchedOn)) why = "guard:past_dated_window";
   if (!why) return res;
   res.reasons.push(why, `was:${res.status}`);

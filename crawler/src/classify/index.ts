@@ -185,13 +185,15 @@ function classifyCore(text: string, url: string, links: Link[], fetchedOn: strin
     res.evidence = `Page is a ${own.id} application portal`;
     return finish();
   }
+  // A bare "Login" link is a portal for existing volunteers, not evidence of an open application path. Use the first link that is not one.
+  const isLogin = (h: (typeof hits)[number]) => /^(?:log\s?in|sign\s?in|member login|volunteer login)$/i.test(h.link.text.trim());
+  const applyHits = hits.filter((h) => !isLogin(h));
   if (hits.length) {
-    const h = hits[0];
-    // A bare "Login" link is a portal for existing volunteers, not evidence of an open application path.
-    if (/^(?:log\s?in|sign\s?in|member login|volunteer login)$/i.test(h.link.text.trim())) {
-      reasons.push(`platform_link_login_only:${h.platform.id}`);
+    if (!applyHits.length) {
+      reasons.push(`platform_link_login_only:${hits[0].platform.id}`);
       return finish();
     }
+    const h = applyHits[0];
     const label = /[A-Za-z0-9]/.test(h.link.text) ? `: "${h.link.text.trim().slice(0, 80)}"` : "";
     res.evidence = `Links to ${h.platform.id} application portal${label}`.slice(0, 200);
     if (isInjection(res.evidence)) res.evidence = `Links to ${h.platform.id} application portal`;

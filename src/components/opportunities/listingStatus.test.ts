@@ -28,6 +28,19 @@ describe("listing status on Explore", () => {
     expect(openFirst(rows).map((r) => r.id)).toEqual(["b", "d", "a", "c"]);
   });
 
+  it("puts places with a volunteer program page after the open ones and before the rest", () => {
+    const rows = [
+      { id: "a", app_status: null },
+      { id: "p1", app_status: "program_listed" },
+      { id: "b", app_status: "rolling" },
+      { id: "c", app_status: "closed" },
+      { id: "p2", app_status: "program_listed" },
+    ];
+    expect(openFirst(rows).map((r) => r.id)).toEqual(["b", "p1", "p2", "a", "c"]);
+    expect(isOpenStatus("program_listed")).toBe(false);
+    expect(statusChip("program_listed")?.label).toBe("Program listed");
+  });
+
   it("orders open places by distance, drops those with no coordinates or past the radius, and counts exactly", () => {
     const origin = { lat: 30.2672, lng: -97.7431 }; // Austin
     const rows = [

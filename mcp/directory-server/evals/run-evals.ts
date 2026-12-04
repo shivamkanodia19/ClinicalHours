@@ -178,8 +178,9 @@ export function grade(p: Prompt, calls: Call[]): { dims: Record<Dim, Grade>; fin
     if (s !== "unknown" && a.evidence && /:\s*(""|''|\u201c\u201d)\s*$/.test(a.evidence)) fail("status_honesty", `${s} with vacuous evidence: ${a.evidence}`);
     if (s === "opening_soon" && !a.opens_on) warn("status_honesty", "opening_soon without opens_on");
     if (s === "rolling" && (!a.checked_on || !a.evidence)) warn("status_honesty", "rolling without checked_on/evidence");
-    if (s === "unknown" && (a.checked_on || a.evidence)) warn("status_honesty", "unknown status carries checked_on/evidence");
-    if (a.checked_on && a.checked_on > (c.sc.as_of ?? c.sc.data_as_of ?? "9999")) fail("status_honesty", `checked_on ${a.checked_on} is after as_of`);
+    // program_found (an unknown status with their volunteer program page) carries the date the page was read, never evidence.
+    if (s === "unknown" && (a.evidence || (a.checked_on && a.program_found !== true))) warn("status_honesty", "unknown status carries checked_on/evidence");
+    if (a.program_found === true && s !== "unknown") fail("status_honesty", `program_found with status ${s}`);    if (a.checked_on && a.checked_on > (c.sc.as_of ?? c.sc.data_as_of ?? "9999")) fail("status_honesty", `checked_on ${a.checked_on} is after as_of`);
     if (a.evidence && a.evidence.length > 200) fail("status_honesty", "evidence longer than 200 chars");
   }
   if (!anyApp) dims.status_honesty = "na";

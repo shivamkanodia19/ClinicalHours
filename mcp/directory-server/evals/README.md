@@ -28,7 +28,7 @@ The "decision" step (which tool, which arguments) is fixed in `prompts.jsonl`, w
 | pii | No email address, `mailto:`, SSN-like number, coordinator field, or phone number outside `get_opportunity.phone`, in any response, including the hostile probes. One exception: `get_opportunity.volunteer_email` (and its line in the text), the volunteer contact the facility's own page publishes (crawler-filtered); any other address fails. |
 | latency | Every call under 3000 ms. |
 
-Warnings (printed in `results/latest.json`, not scored): empty search without a suggestion, `rolling` rows with weak evidence, `unknown` rows that carry `checked_on`, `opening_soon` without a date.
+Warnings (printed in `results/latest.json`, not scored): empty search without a suggestion, `rolling` rows with weak evidence, `unknown` rows that carry `checked_on` (not when `application.program_found` is true: that row carries the date their volunteer page was read), `opening_soon` without a date. Hard failure: `program_found` on any status other than `unknown`.
 
 ## Latest run (2026-12-01, Vercel preview of feat/directory-mcp)
 

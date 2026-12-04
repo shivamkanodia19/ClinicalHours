@@ -16,7 +16,7 @@ export const PLATFORMS: Platform[] = [
   { id: "volunteerhub", re: /volunteerhub\.com/ },
   { id: "galaxydigital", re: /galaxydigital\.com|(?:^|[/.])getconnected\./ },
   { id: "betterimpact", re: /betterimpact\.com|myimpactpage\.com/ },
-  { id: "vsys", re: /vsys\.(?:com|net)|vsys\.live/ },
+  { id: "vsys", re: /vsys(?:live|web)?\.(?:com|net|live)/ },
   { id: "givepulse", re: /givepulse\.com/ },
   { id: "volunteerlocal", re: /volunteerlocal\.com/ },
   { id: "samaritan", re: /samaritan(?:technologies)?\.com|samaritan\.(?:app|io)/ },
@@ -25,6 +25,8 @@ export const PLATFORMS: Platform[] = [
   { id: "taleo", re: /taleo\.net/, weak: true },
   { id: "signupgenius", re: /signupgenius\.com/, weak: true },
   { id: "google_forms", re: /forms\.gle\/|docs\.google\.com\/forms/, weak: true },
+  { id: "jotform", re: /(?:^|[/.])jotform\.com/, weak: true },
+  { id: "formstack", re: /formstack\.com/, weak: true },
   { id: "ms_forms", re: /forms\.office\.com|forms\.microsoft\.com/, weak: true },
 ];
 
