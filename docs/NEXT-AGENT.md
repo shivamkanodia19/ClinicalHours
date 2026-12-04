@@ -39,6 +39,15 @@
 
 Only 5,436 of 26,584 listings are linked to a crawled page, so most listings can never get a status, application link or email. Growing discovery (more health systems and facility volunteer pages) is the biggest data lever. Also worth adding: the volunteer office phone and the coordinator's name, the same way as the email (`crawler/src/classify/contact.ts`).
 
+## Program listed and student reports (2026-12-03, #129, #130)
+
+- "Unknown" usually means we found the facility's volunteer program but its page never says whether applications are open. 1,188 such listings now read **Program listed** (chip, line, link to their volunteer page and application link) in Explore, listings, the tracker and the connector (`program_found`, status enum unchanged). Explore sorts open, then program listed, then the rest. Classifier `2026-12-24.1` reads more application platforms as rolling (about 38 pages on the next crawl).
+- Student answers to "Are they taking volunteers right now?" now queue a crawler re-check (trigger on `listing_reports`, capped per student) and show on the listing as an anonymous count from the last 120 days (`listing_student_reports`). Privacy page updated. As of 2026-12-03 no real student had answered yet (4 answers, all test accounts; the question went live 2026-12-02).
+- Migrations `20261224000100` and `0200` applied; `check-listing` redeployed. Explore's main query went from 45 to 97 ms to about 175 to 215 ms warm after the view change; watch it.
+- The front end for #129 and #130 deploys with the next production build (Vercel's daily limit was hit on 2026-12-03). Until then production shows no chip for program-listed places, which is harmless.
+- Not built: student-added places (131 custom organization names in hour logs, 9 tracker rows, none with a website) never reach the crawler. Building it needs a website field, a suggestions table, abuse checks, dedupe, admin review and mapping into the crawler's site list.
+- Signed-in students can run the crawler on a listing ("check this place", `check-listing`): up to 2 stored pages, 5 an hour and 20 a day per student, cached 24 hours; the result updates the listing for everyone.
+
 ## Verified live on 2026-12-03 (test account `ch-persona-36`, one-time link)
 
 Day-one dashboard; Password section in Settings; "Houston, Texas" search (288, was 13); Texas state filter (2,504, matches the database); "Show more" and the application link with no gate when signed in; map loads 26,021 places; weekly-shift setup suggests saved places; two-tab conflict dialog appears and Reload shows the newer version. After #110: `/opportunities?open=1` shows 490 places with status chips, and the default list (26,025 places) puts places taking applications first.
