@@ -118,7 +118,7 @@ describe("templates", () => {
   it("custom announcements merge first_name and split paragraphs", () => {
     const t = announcementCustom("Sam", "News {{first_name}}", "Hi {{first_name}}\nline two\n\nSecond paragraph", "https://s.test");
     expect(t.subject).toBe("News Sam");
-    expect(t.content.paragraphs).toEqual(["Hi Sam line two", "Second paragraph"]);
+    expect(t.content.paragraphs).toEqual(["Hi Sam\nline two", "Second paragraph"]);
   });
   it("reminder subject names the single item, or counts several", () => {
     expect(reminderEmail("S", [{ name: "Mercy", date: "2026-12-01" }], [], "https://s.test").subject).toBe("Follow up with Mercy");

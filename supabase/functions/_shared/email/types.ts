@@ -12,6 +12,8 @@ export interface EmailContent {
   heading: string;
   /** Plain strings. They are HTML-escaped when rendered; never put markup in them. */
   paragraphs: string[];
+  /** Paragraphs use the light formatting in format.ts (**bold**, *italic*, [links](https://...), "- " lists). Admin announcements only. */
+  formatted?: boolean;
   bullets?: string[];
   /** The single call to action. url must be http(s). */
   button?: { label: string; url: string };
