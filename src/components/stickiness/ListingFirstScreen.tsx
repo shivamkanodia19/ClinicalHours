@@ -3,8 +3,8 @@ import { Bell, Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SavedAlertToggleStandalone } from "@/components/tracker/SavedAlertToggle";
-import { STATUS_LOAD_ERROR, useListingStatus, useMyCheckState } from "@/lib/stickiness/data";
-import { checkPanel, isProgramListed, needsCheck, primaryAction, statusLine, type ListingApp } from "@/lib/stickiness/logic";
+import { STATUS_LOAD_ERROR, useListingStatus, useMyCheckState, useStudentReports } from "@/lib/stickiness/data";
+import { checkPanel, isProgramListed, needsCheck, primaryAction, statusLine, studentReportLines, type ListingApp } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { CheckOutcome } from "./CheckOutcome";
 import { useLiveCheck } from "./useLiveCheck";
@@ -56,6 +56,7 @@ export function ListingFirstScreen({
   onRequireApplyLink?: (url: string) => void;
 }) {
   const status = useListingStatus(opportunity.slug);
+  const studentReports = useStudentReports(opportunity.id);
   const [fresh, setFresh] = useState<ListingApp | null>(null);
   const app: ListingApp | null | undefined = fresh ?? (status.isLoading ? undefined : (status.data ?? null));
   const loading = app === undefined;
@@ -196,6 +197,13 @@ export function ListingFirstScreen({
               )}
             </p>
           )}
+          {!loading &&
+            !statusFailed &&
+            studentReportLines(studentReports.data ?? null, known?.status).map((line) => (
+              <p key={line} className="mt-1 text-meta text-muted-foreground" data-testid="student-report-line">
+                {line}
+              </p>
+            ))}
         </div>
 
         {/* ONE main button. */}

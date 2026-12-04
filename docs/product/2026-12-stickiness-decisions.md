@@ -18,10 +18,10 @@ People come to find opportunities, so the first job is that the place they look 
 - Crawl what students search, view and save before anything else.
 - When a status is unknown, give the student something to do: "Check this place for me" queues a priority check and tells them the result.
 - Ask students who visited or applied: "Are they taking volunteers?" One tap. Student reports are the cheapest fresh data we can get and no competitor has them.
-  - The survey is exactly two questions, asked one at a time, never blocking, and private (only the student and the ClinicalHours team see answers; nothing is shown publicly):
+  - The survey is exactly two questions, asked one at a time, never blocking, and anonymous (only the student and the ClinicalHours team see who answered; question 1 shows on the listing only as an anonymous count of yes and no answers from the last 120 days, and a yes or no queues a crawler re-check for that place):
     1. "Are they taking volunteers right now?" Yes / No / Not sure.
     2. "How did you apply?" Online form / Email / Phone / In person / Through my school / Other.
-  - Where they appear: question 1 on the listing page; question 2 first as a follow-up on a saved place marked Applied, Accepted or Rejected, and also after logging hours at a place. Students see their own answers and can change them, under the line "Only the ClinicalHours team sees this. It helps us keep listings accurate."
+  - Where they appear: question 1 on the listing page; question 2 first as a follow-up on a saved place marked Applied, Accepted or Rejected, and also after logging hours at a place. Students see their own answers and can change them, under the line "Answers appear only as an anonymous count, never with your name. Only the ClinicalHours team can see who answered. A yes or no also asks us to re-check their page."
   - The team reads them in the admin Tools tab ("Student reports": filter by place or question, "Disagrees with crawler", CSV) and per student under "Survey answers" on the student workspace.
 - Never show a positive status we cannot stand behind. Unknown is better than wrong.
 - Search must not dead-end: ZIP, city, misspellings, and a clear "nearest match is 40 miles away".
