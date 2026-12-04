@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { EmailComposer } from "./EmailComposer";
 
 type Kind = "announcement" | "reminder" | "digest" | "openings" | "verification";
 
@@ -20,13 +18,6 @@ interface StatusResponse {
   audiences: Record<string, { eligible: number } | null>;
   sample?: { subject: string; html: string; text: string };
 }
-interface DryRun {
-  eligible: number;
-  already_sent: number;
-  remaining: number;
-  would_send_now: number;
-}
-
 const TEMPLATES: Array<{ kind: Kind; label: string }> = [
   { kind: "announcement", label: "We're back (announcement)" },
   { kind: "reminder", label: "Follow-up / deadline reminder" },
@@ -58,12 +49,6 @@ export default function AdminEmailTab() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>("announcement");
   const [preview, setPreview] = useState<StatusResponse["sample"]>();
-  const [dry, setDry] = useState<DryRun | null>(null);
-  const [limit, setLimit] = useState(100);
-  const [confirm, setConfirm] = useState("");
-  const [busy, setBusy] = useState<"test" | "send" | "dry" | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-
   const load = useCallback(async (k: Kind) => {
     const { data, error } = await invoke<StatusResponse>("email-status", { preview: k });
     if (error || !data) {
@@ -80,37 +65,6 @@ export default function AdminEmailTab() {
   }, [kind, load]);
 
   const configured = !!info?.status.configured;
-
-  const runDry = async () => {
-    setBusy("dry");
-    const { data, error } = await invoke<DryRun>("send-announcement", { template: "back_online", dry_run: true, limit });
-    setBusy(null);
-    if (error || !data) return toast.error(error ?? "Dry run failed");
-    setDry(data);
-  };
-
-  const sendTest = async () => {
-    setBusy("test");
-    const { data, error } = await invoke<{ ok: boolean; error?: string }>("send-announcement", { template: "back_online", test_to: true });
-    setBusy(null);
-    if (error) return toast.error(error);
-    if (data?.ok) toast.success("Test sent to your own address.");
-    else toast.error(data?.error ?? "Test did not send");
-  };
-
-  const send = async () => {
-    setBusy("send");
-    const { data, error } = await invoke<{ sent: number; failed: number; skipped: number; deferred: number; errors: string[] }>("send-announcement", {
-      template: "back_online",
-      confirm: "SEND",
-      limit,
-    });
-    setBusy(null);
-    setConfirm("");
-    if (error || !data) return toast.error(error ?? "Send failed");
-    setResult(`Sent ${data.sent}, failed ${data.failed}, already sent ${data.skipped}, held back by limits ${data.deferred}.${data.errors?.length ? ` First error: ${data.errors[0]}` : ""}`);
-    void runDry();
-  };
 
   const check = (ok: boolean, label: string, how: string) => (
     <li className="flex items-center gap-2 text-ui">
@@ -162,40 +116,7 @@ export default function AdminEmailTab() {
         )}
       </section>
 
-      <section className="space-y-4">
-        <h2 className="font-sans text-h3 font-semibold">Announcement: "We're back"</h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <Label htmlFor="email-limit">Max recipients per run</Label>
-            <Input id="email-limit" type="number" min={1} max={500} value={limit} onChange={(e) => setLimit(Number(e.target.value) || 1)} className="mt-1 w-32" />
-          </div>
-          <Button variant="outline" onClick={() => void runDry()} disabled={busy !== null}>
-            {busy === "dry" ? "Checking..." : "Dry run (sends nothing)"}
-          </Button>
-          <Button variant="outline" onClick={() => void sendTest()} disabled={!configured || busy !== null}>
-            {busy === "test" ? "Sending..." : "Send test to me"}
-          </Button>
-        </div>
-        {dry && (
-          <p className="text-ui" role="status">
-            {dry.eligible} people can get this. {dry.already_sent} already got it. {dry.remaining} left. This run would send {dry.would_send_now}.
-          </p>
-        )}
-        <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <Label htmlFor="email-confirm">Type SEND to enable the button</Label>
-            <Input id="email-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="mt-1 w-40" autoComplete="off" />
-          </div>
-          <Button onClick={() => void send()} disabled={!configured || confirm !== "SEND" || busy !== null}>
-            {busy === "send" ? "Sending..." : "Send announcement"}
-          </Button>
-        </div>
-        {!configured && <p className="text-meta text-muted-foreground">Sending is disabled until email is configured.</p>}
-        {result && <p className="text-ui" role="status">{result}</p>}
-        <p className="text-meta text-muted-foreground">
-          Free Resend plans allow 100 emails a day. Run it once a day with the limit at 100 and it resumes where it left off; anyone already emailed is skipped.
-        </p>
-      </section>
+      <EmailComposer invoke={invoke} configured={configured} />
     </div>
   );
 }
