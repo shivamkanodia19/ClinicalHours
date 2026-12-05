@@ -26,8 +26,8 @@ const rolling: ItemStatus = { status: "rolling", program: "general_volunteer", c
 
 describe("hub titles, intros and descriptions", () => {
   it("adds real counts to titles", () => {
-    expect(cityTitle("Danbury", "CT", 7)).toBe("Clinical Volunteering in Danbury, CT: 7 Places");
-    expect(cityTitle("Danbury", "CT")).toBe("Clinical Volunteering in Danbury, CT");
+    expect(cityTitle("Danbury", "CT", 7)).toBe("Hospital & Clinical Volunteering in Danbury, CT: 7 Places");
+    expect(cityTitle("Danbury", "CT")).toBe("Hospital & Clinical Volunteering in Danbury, CT");
     expect(stateTitle("Ohio", 839)).toBe("Clinical Volunteering & Clinical Hours in Ohio (839 places)");
   });
 

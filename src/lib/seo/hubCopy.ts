@@ -75,14 +75,15 @@ export function stateFaqs(d: Pick<StateDetail, "name" | "count" | "byType" | "ci
 }
 
 export function cityTitle(city: string, stateAbbr: string, count?: number): string {
-  return `Clinical Volunteering in ${city}, ${stateAbbr}${count ? `: ${fmt(count)} ${count === 1 ? "Place" : "Places"}` : ""}`;
+  // "Hospital" because Search Console shows city pages ranking for "hospital volunteer (opportunities)".
+  return `Hospital & Clinical Volunteering in ${city}, ${stateAbbr}${count ? `: ${fmt(count)} ${count === 1 ? "Place" : "Places"}` : ""}`;
 }
 
 export function cityDescription(city: string, stateName: string, count: number, items: HubItem[]): string {
   const names = items.slice(0, 2).map((i) => i.name);
   const { open } = statusTally(items);
   const openPart = open ? ` ${fmt(open)} with a confirmed open volunteer application.` : "";
-  return `${fmt(count)} hospitals, clinics and programs in ${city}, ${stateName}${names.length ? ` such as ${names.join(" and ")}` : ""} where pre-meds can find clinical volunteering, shadowing and clinical hours.${openPart}`.slice(
+  return `${fmt(count)} hospitals, clinics and programs in ${city}, ${stateName}${names.length ? ` such as ${names.join(" and ")}` : ""} where pre-meds can find hospital volunteer opportunities, clinical volunteering, shadowing and clinical hours.${openPart}`.slice(
     0,
     300,
   );
