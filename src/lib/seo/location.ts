@@ -59,9 +59,24 @@ export function slugify(input: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+/**
+ * One spelling per city, so variants share one hub page (Search Console showed "Saint Louis" and
+ * "St. Louis" as two competing pages): "Saint X"/"St X" → "St. X", "N. X" → "North X", and a trailing
+ * state code is dropped ("Las Vegas NV", "Washington D.C."). vercel.json redirects the old slugs.
+ */
+export function canonicalCityName(c: string): string {
+  let out = c
+    .replace(/^(saint|st\.?)\s+/i, "St. ")
+    .replace(/^([nsew])\.?\s+(?=\w{2})/i, (_, d: string) => ({ n: "North ", s: "South ", e: "East ", w: "West " })[d.toLowerCase() as "n"]);
+  const parts = out.split(" ");
+  const last = parts[parts.length - 1].replace(/\./g, "");
+  if (parts.length > 1 && /^[a-z]{2}$/i.test(last) && findState(last.toUpperCase())) out = parts.slice(0, -1).join(" ");
+  return out;
+}
+
 function cleanCity(raw: string | undefined | null): string | null {
   if (!raw) return null;
-  const c = raw.replace(/\s+/g, " ").trim();
+  const c = canonicalCityName(raw.replace(/\s+/g, " ").trim());
   if (!c || c.length > 60 || JUNK_CITY.test(c)) return null;
   // A bare state name is not a city ("Texas").
   if (findState(c) && !/^(new york|washington)$/i.test(c)) return null;

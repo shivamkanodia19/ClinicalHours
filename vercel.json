@@ -115,6 +115,13 @@
       ]
     }
   ],
+  "redirects": [
+    { "source": "/clinical-volunteering/:state/saint-:city", "destination": "/clinical-volunteering/:state/st-:city", "permanent": true },
+    { "source": "/clinical-volunteering/district-of-columbia/washington-dc", "destination": "/clinical-volunteering/district-of-columbia/washington", "permanent": true },
+    { "source": "/clinical-volunteering/nevada/las-vegas-nv", "destination": "/clinical-volunteering/nevada/las-vegas", "permanent": true },
+    { "source": "/clinical-volunteering/nevada/n-las-vegas", "destination": "/clinical-volunteering/nevada/north-las-vegas", "permanent": true },
+    { "source": "/clinical-volunteering/california/n-hollywood", "destination": "/clinical-volunteering/california/north-hollywood", "permanent": true }
+  ],
   "rewrites": [
     {
       "source": "/mcp",
