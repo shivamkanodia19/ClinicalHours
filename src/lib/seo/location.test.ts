@@ -18,4 +18,22 @@ describe("import labels", () => {
     expect(parsePlaceString("Mechanicsville, VA").city).toBe("Mechanicsville");
     expect(parsePlaceString("Batch CSV 5").city).toBeNull();
   });
+  it("gives each city one spelling so variants share a hub page", () => {
+    expect(parsePlaceString("Saint Louis, MO").city).toBe("St. Louis");
+    expect(parsePlaceString("St Louis, MO").city).toBe("St. Louis");
+    expect(parsePlaceString("St. Louis, MO").city).toBe("St. Louis");
+    expect(parsePlaceString("Saint Louis Park, MN").city).toBe("St. Louis Park");
+    expect(parsePlaceString("Washington DC, DC").city).toBe("Washington");
+    expect(parsePlaceString("Washington D.C., DC").city).toBe("Washington");
+    expect(parsePlaceString("Las Vegas NV, NV").city).toBe("Las Vegas");
+    expect(parsePlaceString("N. Hollywood, CA").city).toBe("North Hollywood");
+    expect(parsePlaceString("N Las Vegas, NV").city).toBe("North Las Vegas");
+  });
+  it("leaves real names alone", () => {
+    expect(parsePlaceString("Ste. Genevieve, MO").city).toBe("Ste. Genevieve");
+    expect(parsePlaceString("Stamford, CT").city).toBe("Stamford");
+    expect(parsePlaceString("Norfolk, VA").city).toBe("Norfolk");
+    expect(parsePlaceString("Washington, DC").city).toBe("Washington");
+    expect(parsePlaceString("New York, NY").city).toBe("New York");
+  });
 });

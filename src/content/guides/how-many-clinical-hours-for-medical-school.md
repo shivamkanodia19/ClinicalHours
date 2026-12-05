@@ -1,8 +1,8 @@
 ---
 title: "How Many Clinical Hours Do You Need for Medical School?"
-description: "There is no official minimum for MD or DO programs. Here are the benchmarks advisors actually give for clinical, shadowing and volunteer hours, with sources."
+description: "No official minimum. Advisors suggest 100+ clinical hours as a floor, a few hundred as competitive, and 40 to 50 hours of shadowing. Sources included."
 slug: how-many-clinical-hours-for-medical-school
-updated: 2026-11-29
+updated: 2026-12-05
 category: "Hours & applications"
 summary: "No MD or DO school body sets a required number of clinical hours. University advisors commonly suggest at least 100 hours as a floor and describe a few hundred as competitive, alongside roughly 40 to 50 hours of shadowing. What matters most is steady, patient-facing experience over months or years that you can reflect on in your application."
 related: [how-to-get-clinical-hours, what-counts-as-clinical-experience, amcas-work-and-activities-hours]

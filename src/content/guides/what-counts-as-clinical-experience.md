@@ -1,8 +1,8 @@
 ---
-title: "What Counts as Clinical Experience for Medical School?"
-description: "A clear matrix of what usually counts, sometimes counts and does not count as clinical experience for MD, DO and PA applications: scribe, EMT, CNA, hospice, research, front desk and more."
+title: "What Counts as Clinical Experience? EMT, Scribe, CNA & More"
+description: "Yes or no for each role: EMT, CNA, scribe (even virtual), medical assistant, hospice, patient transport, research and shadowing, for MD, DO and PA school."
 slug: what-counts-as-clinical-experience
-updated: 2026-11-29
+updated: 2026-12-05
 category: "Getting started"
 summary: "Clinical experience is time spent interacting with patients or directly supporting their care, such as EMT, CNA, medical assistant, scribe, hospice and patient-facing hospital or clinic volunteering. Shadowing is usually listed separately. Research, front-desk and gift-shop roles generally do not count unless you regularly interact with patients. When in doubt, ask whether a patient would remember you."
 related: [shadowing-vs-clinical-experience-vs-volunteering, how-to-get-clinical-hours, pa-school-patient-care-experience-hours]
@@ -15,6 +15,22 @@ faqs:
     a: "Usually not, unless you regularly interact with patients, for example consenting participants or collecting data at the bedside. Lab or chart-review research belongs in the research section."
   - q: "Does shadowing count as clinical experience?"
     a: "Shadowing is usually counted separately. It is observational, so many advisors and PA programs, such as UNE and the University of Wisconsin, do not treat it as patient care. List it as its own experience."
+  - q: "Does EMT count as clinical experience?"
+    a: "Yes. EMT work is direct patient assessment and treatment, so it counts as clinical experience for MD and DO applications and as patient care experience (PCE) for PA school. Count the hours you work or volunteer on calls, not your EMT course hours."
+  - q: "Does working as a CNA count as clinical hours for med school?"
+    a: "Yes. CNAs give hands-on care such as vitals, mobility and hygiene, which is clinical experience for medical school and patient care experience for PA school."
+  - q: "Does being a medical assistant count as clinical experience?"
+    a: "Yes. Rooming patients, taking vitals and assisting with procedures is clinical experience for MD and DO applications, and most PA programs count it as patient care experience."
+  - q: "Does virtual scribing count as clinical experience?"
+    a: "It counts less clearly than in-person scribing. Remote scribes document visits without being in the room, so some advisors treat it as weaker clinical exposure. Describe it accurately and pair it with an in-person, patient-facing role if you can."
+  - q: "Does patient transport count as clinical hours?"
+    a: "Usually yes. Transporters move and talk with patients throughout a shift, which meets the simple test of interacting with patients. Log it as clinical experience and describe the patient contact."
+  - q: "Does volunteering at a hospital count as clinical hours?"
+    a: "It depends on the role. Patient-facing units such as the emergency department, oncology or pediatrics count. Gift shop, front desk or filing roles usually do not, because you rarely interact with patients."
+  - q: "Does volunteering at a nursing home count as clinical experience?"
+    a: "Yes, when you spend time with residents, for example helping at meals, leading activities or keeping residents company. Office-only volunteering does not count."
+  - q: "Does a patient access representative job count as clinical experience?"
+    a: "Usually not. Registration and scheduling are mostly administrative, so most schools treat them as health care experience rather than clinical experience. PA programs generally count them as health care experience, not patient care experience."
 ---
 
 ## What is the simple test?
