@@ -1,8 +1,8 @@
 ---
-title: "Clinical Gap Year Jobs for Pre-Meds: Options, Timeline and Pay"
+title: "Medical School Gap Year Jobs: Best Clinical Jobs for Pre-Meds"
 description: "Most medical students now take at least one gap year. The best full-time clinical jobs for a gap year, a month-by-month timeline, and how to make the year count on your application."
 slug: clinical-gap-year
-updated: 2026-11-29
+updated: 2026-12-05
 category: "Hours & applications"
 summary: "Most matriculants now take time off: in the AAMC's 2023 survey, about 73% reported at least a year between college and medical school. The strongest clinical gap year jobs are medical scribe, medical assistant, CNA or patient care tech, EMT, and clinical research coordinator roles with patient contact. Line up a job before graduation and plan to apply during the gap year."
 related: [paid-clinical-jobs-for-pre-meds, scribe-vs-emt-vs-cna-vs-medical-assistant, amcas-work-and-activities-hours]

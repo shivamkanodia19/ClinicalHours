@@ -33,6 +33,10 @@ faqs:
     a: "Usually not. Registration and scheduling are mostly administrative, so most schools treat them as health care experience rather than clinical experience. PA programs generally count them as health care experience, not patient care experience."
 ---
 
+## What are clinical hours?
+
+Clinical hours are the hours you spend in patient-facing roles, such as EMT, CNA, medical assistant, scribe, hospice or patient-facing hospital volunteering. Medical, PA and nursing schools ask for them to see that you understand patient care. Shadowing is usually logged separately. To start building them, see [how to get clinical hours](/guides/how-to-get-clinical-hours).
+
 ## What is the simple test?
 
 Ask: **Am I interacting with patients, or directly helping someone who is?** If yes, it is very likely clinical. If you are in a hospital but never see patients (gift shop, filing, lab bench), it is usually health care exposure or volunteering, not clinical experience.
