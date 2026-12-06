@@ -11,43 +11,23 @@ import { HOUR_TYPES } from "@/components/dashboard/hourTypes";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { absoluteUrl } from "@/lib/site";
+import {
+  TRACKER_DESCRIPTION,
+  TRACKER_FAQ,
+  TRACKER_HEADING,
+  TRACKER_PATH,
+  TRACKER_SESSION_FIELDS,
+  TRACKER_TITLE,
+} from "@/lib/seo/trackerCopy";
 
-const PATH = "/clinical-hours-tracker";
-const TITLE = "Free Clinical Hours Tracker for Pre-Meds";
-const DESCRIPTION =
-  "Log shadowing, clinical volunteering and patient-care hours as you go, then export an organized summary or CSV for AMCAS, AACOMAS or CASPA. Free, no credit card.";
-
+const PATH = TRACKER_PATH;
+const TITLE = TRACKER_TITLE;
+const DESCRIPTION = TRACKER_DESCRIPTION;
 
 /** Real photo: a student with a stethoscope taking notes next to a patient. */
 const HERO_PHOTO = getHumanClip("human-2");
 
-/** Fields come straight from the HourTracker log form. */
-const SESSION_FIELDS: Array<{ title: string; text: string }> = [
-  {
-    title: "Organization",
-    text: "Type the hospital or clinic, or link a place you saved so it lines up with your dashboard.",
-  },
-  {
-    title: "Date and hours",
-    text: "One entry per shift, in decimal hours (3.5, not 3:30). Totals update as you go.",
-  },
-  {
-    title: "Activity type",
-    text: "Clinical volunteering, shadowing, paid clinical work, research and more. Each maps to an AMCAS experience type.",
-  },
-  {
-    title: "Supervisor",
-    text: "Who you worked with. You'll need a contact for each experience on your application.",
-  },
-  {
-    title: "Notes",
-    text: "A line or two about what you did. This is what you'll write your descriptions from later.",
-  },
-  {
-    title: "Totals and charts",
-    text: "Total hours, hours by type and a calendar heatmap. You can search or filter any session.",
-  },
-];
+const SESSION_FIELDS = TRACKER_SESSION_FIELDS;
 
 const EXPORT_STEPS = [
   {
@@ -68,32 +48,7 @@ const EXPORT_STEPS = [
   },
 ];
 
-const FAQ: Array<{ q: string; a: string }> = [
-  {
-    q: "Is the clinical hours tracker really free?",
-    a: "Yes. Logging sessions, totals, the category breakdown, the activity heatmap and both exports (AMCAS summary and CSV) are free. Premium adds structured reflections and writing tools, but you never need it to track or export hours.",
-  },
-  {
-    q: "Do I need an account?",
-    a: "No. Without an account your sessions are saved in your current browser. Create a free account to save them to your profile so they follow you across devices.",
-  },
-  {
-    q: "Can I use the export for AACOMAS or CASPA?",
-    a: "Yes. The summary is plain text grouped by organization, with hours, dates, session counts and supervisors, and the CSV has one row per session. Those are the details AMCAS, AACOMAS and CASPA all ask for, so you can copy from either into any of them. Experience types follow AMCAS names, so check each service's own categories and character limits.",
-  },
-  {
-    q: "What should count as clinical hours?",
-    a: "Generally, clinical experience means direct interaction with patients, such as volunteering in an emergency department, working as a scribe, EMT or CNA, or hospice companionship. Shadowing is usually counted separately. Log it with its own activity type. Schools and programs define these differently, so check their guidance.",
-  },
-  {
-    q: "Does ClinicalHours verify my hours?",
-    a: "No. You are responsible for reporting accurate hours. Recording a supervisor for each experience makes it easy to list a contact who can confirm them.",
-  },
-  {
-    q: "Where do I find opportunities to log?",
-    a: "Search clinical volunteering, shadowing and other opportunities near you on ClinicalHours, save the ones you contact, and link them when you log a session.",
-  },
-];
+const FAQ = TRACKER_FAQ;
 
 export default function ClinicalHoursTrackerLanding() {
   const jsonLd = [
@@ -129,7 +84,7 @@ export default function ClinicalHoursTrackerLanding() {
           <div className="lg:col-span-7">
             <PageHeader
               className="mb-0 md:mb-0"
-              title="Log your clinical hours before you forget them"
+              title={TRACKER_HEADING}
               description="Add each shift the day you do it: where, how long, who supervised. When you apply, export one tidy summary for AMCAS, AACOMAS or CASPA."
             />
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">

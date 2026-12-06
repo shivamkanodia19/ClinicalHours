@@ -1,8 +1,8 @@
 ---
-title: "How to Log Clinical Hours for AMCAS Work & Activities"
+title: "AMCAS Work & Activities: How to Report Your Clinical Hours"
 description: "How AMCAS Work & Activities handles hours: 15 entries, 700 characters, most meaningful experiences, completed vs anticipated hours, repeated experiences, and how to estimate honestly."
 slug: amcas-work-and-activities-hours
-updated: 2026-11-29
+updated: 2026-12-06
 category: "Hours & applications"
 summary: "AMCAS gives you up to 15 Work & Activities entries. Each has dates, total hours, a contact person and a 700-character description, and up to three can be marked most meaningful for an extra 1,325 characters. Report hours you have actually completed, list future hours separately as anticipated, and keep a log so every number is defensible."
 related: [how-many-clinical-hours-for-medical-school, shadowing-vs-clinical-experience-vs-volunteering, what-counts-as-clinical-experience]
