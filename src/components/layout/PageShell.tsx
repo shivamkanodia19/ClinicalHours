@@ -11,6 +11,8 @@ interface PageShellProps {
   footer?: boolean;
   /** Render the top navigation (default true). */
   nav?: boolean;
+  /** See-through nav over a full-bleed hero until the page scrolls (home only). */
+  navOverlay?: boolean;
   /**
    * Background treatment. The aurora options are retired and render the same flat paper
    * background as "plain". "sunken" uses --surface-sunken (rare: full-page empty states).
@@ -34,6 +36,7 @@ export function PageShell({
   children,
   footer = true,
   nav = true,
+  navOverlay = false,
   background = "plain",
   contained = true,
   offsetNav = true,
@@ -48,7 +51,7 @@ export function PageShell({
         className,
       )}
     >
-      {nav && <Navigation />}
+      {nav && <Navigation overlay={navOverlay} />}
       <main
         id="main"
         className={cn(

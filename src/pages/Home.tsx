@@ -145,7 +145,7 @@ function Landing() {
   };
 
   return (
-    <PageShell background="plain" contained={false} offsetNav={false} mainClassName="pb-0 md:pb-0">
+    <PageShell background="plain" contained={false} offsetNav={false} navOverlay mainClassName="pb-0 md:pb-0">
       <SEO
         title="ClinicalHours: Find clinical volunteering and shadowing near you"
         brandSuffix={false}
@@ -265,6 +265,35 @@ function HomeSearch({ id }: { id: string }) {
 /* Hero                                                                       */
 /* ------------------------------------------------------------------------- */
 
+/**
+ * The atrium footage behind the hero and the closing band: video, a readability scrim (darker on the
+ * text side) and optional fades into the paper background so the footage never ends on a hard edge.
+ * The parent must be `relative isolate overflow-hidden`; content sits above it.
+ */
+function VideoBackdrop({ fadeTop = false, fadeBottom = false }: { fadeTop?: boolean; fadeBottom?: boolean }) {
+  return (
+    <>
+      <BackgroundHeroVideo clip={HERO_BACKGROUND} className="-z-20" />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.62)_0%,rgba(18,14,12,0.7)_60%,rgba(18,14,12,0.45)_100%)] md:bg-[linear-gradient(90deg,rgba(18,14,12,0.82)_0%,rgba(18,14,12,0.6)_45%,rgba(18,14,12,0.2)_100%)]"
+      />
+      {fadeTop && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 -z-10 h-40 bg-gradient-to-t from-transparent via-background/70 to-background md:h-56"
+        />
+      )}
+      {fadeBottom && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 -z-10 h-56 bg-gradient-to-b from-transparent via-background/70 to-background md:h-72"
+        />
+      )}
+    </>
+  );
+}
+
 function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
   const count = stats.opportunities;
   return (
@@ -273,17 +302,7 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
         aria-labelledby="hero-title"
         className="relative isolate flex min-h-[min(100svh,56rem)] items-center overflow-hidden pb-40 pt-[calc(var(--nav-height)+2.5rem)] md:pb-56 md:pt-[calc(var(--nav-height)+4rem)]"
       >
-        <BackgroundHeroVideo clip={HERO_BACKGROUND} className="-z-20" />
-        {/* Readability scrim: darker on the text side and at the bottom; the clip itself is already graded and dimmed. */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.62)_0%,rgba(18,14,12,0.7)_60%,rgba(18,14,12,0.45)_100%)] md:bg-[linear-gradient(90deg,rgba(18,14,12,0.82)_0%,rgba(18,14,12,0.6)_45%,rgba(18,14,12,0.2)_100%)]"
-        />
-        {/* The footage dissolves into the page instead of ending on a hard edge. */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 bottom-0 -z-10 h-56 bg-gradient-to-b from-transparent via-background/70 to-background md:h-72"
-        />
+        <VideoBackdrop fadeBottom />
         {/* "dark" scopes the dark-theme tokens to the hero so text and the search box stay legible on video. */}
         <div className="dark container grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12">
           <div className="lg:col-span-7 xl:col-span-6">
@@ -478,12 +497,17 @@ function Faq() {
 
 function ClosingBand() {
   return (
-    <Section spacing="md" tone="sunken" aria-labelledby="proof-title" className="border-t border-border">
-      <div className="container">
+    <section
+      aria-labelledby="proof-title"
+      className="relative isolate overflow-hidden pb-40 pt-48 md:pb-56 md:pt-64"
+    >
+      <VideoBackdrop fadeTop fadeBottom />
+      {/* Same footage and dark tokens as the hero, so the page opens and closes on one picture. */}
+      <div className="dark container">
         <div className="max-w-[40rem]">
           <h2
             id="proof-title"
-            className="font-display text-[1.5rem] font-medium leading-[1.15] tracking-[-0.02em] text-foreground sm:text-h2"
+            className="font-display text-[1.75rem] font-medium leading-[1.12] tracking-[-0.02em] text-foreground sm:text-h1"
           >
             Ready to find your first shift?
           </h2>
@@ -498,7 +522,7 @@ function ClosingBand() {
           </div>
         </div>
       </div>
-    </Section>
+    </section>
   );
 }
 

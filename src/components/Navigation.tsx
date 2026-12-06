@@ -84,7 +84,15 @@ function initialsOf(name: string | undefined, email: string | undefined) {
   return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
-const Navigation = () => {
+interface NavigationProps {
+  /**
+   * See-through over a full-bleed hero (home only): no fill or hairline and dark-theme tokens until
+   * the page scrolls, then the normal solid bar.
+   */
+  overlay?: boolean;
+}
+
+const Navigation = ({ overlay = false }: NavigationProps) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, isGuest, signOut } = useAuth();
@@ -95,6 +103,7 @@ const Navigation = () => {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { resolvedTheme, setTheme } = useTheme();
 
   const pathname = location.pathname;
@@ -122,6 +131,16 @@ const Navigation = () => {
     setMenuOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!overlay) return;
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [overlay]);
+
+  const seeThrough = overlay && !scrolled && !menuOpen;
+
   const handleSignOut = useCallback(async () => {
     trackLogout();
     await signOut();
@@ -140,8 +159,14 @@ const Navigation = () => {
       >
         Skip to content
       </a>
-      {/* Solid paper bar with a bottom hairline. No blur, no transparency. */}
-      <header className="fixed inset-x-0 top-0 z-50 h-nav border-b border-border bg-background">
+      {/* Solid paper bar with a bottom hairline. Over the home hero video it starts see-through and
+          borrows the dark-theme tokens so its text stays legible, then turns solid once you scroll. */}
+      <header
+        className={cn(
+          "fixed inset-x-0 top-0 z-50 h-nav border-b transition-[background-color,border-color] duration-200",
+          seeThrough ? "dark border-transparent bg-transparent" : "border-border bg-background",
+        )}
+      >
         <nav aria-label="Primary" className="container relative flex h-full items-center gap-4">
           <Link
             to={inStudentApp ? "/dashboard" : "/"}
