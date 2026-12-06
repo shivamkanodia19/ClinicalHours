@@ -1,4 +1,4 @@
-import type { EmailKind } from "./types.ts";
+import { TRANSACTIONAL_KINDS, type EmailKind, type SubscriptionKind } from "./types.ts";
 
 /** Pure rules: who may get what, dedupe keys, digest math, reminder windows. */
 
@@ -21,7 +21,7 @@ export const DEFAULT_PREFS: EmailPrefs = {
   unsubscribed_all: false,
 };
 
-const PREF_FOR_KIND: Record<Exclude<EmailKind, "verification">, keyof EmailPrefs> = {
+const PREF_FOR_KIND: Record<SubscriptionKind, keyof EmailPrefs> = {
   announcement: "announcements",
   reminder: "reminders",
   digest: "weekly_digest",
@@ -38,11 +38,29 @@ export interface Candidate {
 
 /** Same filter as the SQL function, usable in tests and for sanity checks. */
 export function isEligible(kind: EmailKind, c: Candidate): boolean {
-  if (kind === "verification") return true;
+  if (TRANSACTIONAL_KINDS.includes(kind)) return true;
   if (!c.emailConfirmed || c.internal || c.anonymous) return false;
   const prefs = { ...DEFAULT_PREFS, ...(c.prefs ?? {}) };
   if (prefs.unsubscribed_all) return false;
-  return Boolean(prefs[PREF_FOR_KIND[kind]]);
+  return Boolean(prefs[PREF_FOR_KIND[kind as SubscriptionKind]]);
+}
+
+// ---------------------------------------------------------------- daily send budget
+
+/** Resend's free plan: 100 emails a day (resets at midnight UTC). Override with EMAIL_DAILY_LIMIT on a paid plan. */
+export const DEFAULT_DAILY_LIMIT = 100;
+/** Kept back every day for account mail (password resets, confirmations), so a campaign cannot block them. */
+export const DEFAULT_DAILY_RESERVE = 15;
+
+/** Reads a whole number from an env value; anything else gives the fallback. */
+export function intSetting(v: string | undefined | null, fallback: number, min = 0, max = 1_000_000): number {
+  const n = Number((v ?? "").trim());
+  return (v ?? "").trim() !== "" && Number.isInteger(n) && n >= min && n <= max ? n : fallback;
+}
+
+/** How many campaign or notification emails may still go out today. Never negative. */
+export function sendBudget(dailyLimit: number, reserve: number, sentToday: number): number {
+  return Math.max(0, Math.floor(dailyLimit) - Math.max(0, Math.floor(reserve)) - Math.max(0, Math.floor(sentToday)));
 }
 
 // ---------------------------------------------------------------- dedupe keys

@@ -1,9 +1,12 @@
 /** Shared email types. Pure TypeScript: no Deno or DOM globals, so vitest can import these files too. */
 
-export type EmailKind = "announcement" | "reminder" | "digest" | "openings" | "saved_alert" | "verification";
+export type EmailKind = "announcement" | "reminder" | "digest" | "openings" | "saved_alert" | "verification" | "password_reset";
 
 /** Kinds that are service/account mail rather than a subscription: no unsubscribe header or link. */
-export const TRANSACTIONAL_KINDS: readonly EmailKind[] = ["verification"];
+export const TRANSACTIONAL_KINDS: readonly EmailKind[] = ["verification", "password_reset"];
+
+/** Kinds a student can switch on or off (everything that is not account mail). */
+export type SubscriptionKind = Exclude<EmailKind, "verification" | "password_reset">;
 
 /** One email's content. The HTML and plain-text bodies are both rendered from this, so they never drift apart. */
 export interface EmailContent {

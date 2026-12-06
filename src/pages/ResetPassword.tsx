@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import { invokeFunctionWithCSRF } from "@/lib/api/interceptor";
 import { getCSRFToken } from "@/lib/csrf";
@@ -24,6 +24,8 @@ const ResetPassword = () => {
   const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState("");
   const [formError, setFormError] = useState("");
+  const [linkDead, setLinkDead] = useState(false);
+  const submittingRef = useRef(false);
 
   // Warm CSRF cookie before submit (reset-password edge function requires X-CSRF-Token).
   useEffect(() => {
@@ -32,6 +34,7 @@ const ResetPassword = () => {
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     
     const passwordValidation = validatePasswordStrength(password);
     if (!passwordValidation.valid) {
@@ -44,6 +47,7 @@ const ResetPassword = () => {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       const { data, error } = await invokeFunctionWithCSRF("reset-password", {
@@ -65,15 +69,17 @@ const ResetPassword = () => {
     } catch (error: unknown) {
       logger.error("Error resetting password", error);
       setStatus("error");
+      setLinkDead(/expired|invalid/i.test(error instanceof Error ? error.message : ""));
       const errMsg = error instanceof Error ? error.message : "";
       const displayMessage = errMsg.includes("expired") || errMsg.includes("invalid")
-        ? "This reset link is invalid or has expired. Please request a new one."
+        ? "This reset link is invalid, already used, or has expired. Send yourself a new one."
         : errMsg.includes("password") || errMsg.includes("length") || errMsg.includes("character") || errMsg.includes("letter") || errMsg.includes("number") || errMsg.includes("digit")
         ? "Password needs at least 8 characters with both letters and numbers."
         : "Failed to reset password. Try again in a moment.";
       setErrorMessage(displayMessage);
       toast.error(displayMessage);
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -93,6 +99,9 @@ const ResetPassword = () => {
           <p className="mt-2 text-ui text-muted-foreground">This password reset link is invalid or has expired.</p>
         </div>
         <Button asChild className="mt-6 w-full">
+          <Link to="/auth?view=forgot">Send a new reset link</Link>
+        </Button>
+        <Button asChild variant="ghost" className="mt-2 w-full">
           <Link to="/auth">Back to sign in</Link>
         </Button>
       </AuthShell>
@@ -129,15 +138,21 @@ const ResetPassword = () => {
           <p className="mt-2 text-ui text-muted-foreground">{errorMessage}</p>
         </div>
         <div className="mt-6 space-y-2">
-          <Button
-            onClick={() => {
-              setStatus("idle");
-              setErrorMessage("");
-            }}
-            className="w-full"
-          >
-            Try again
-          </Button>
+          {linkDead ? (
+            <Button asChild className="w-full">
+              <Link to="/auth?view=forgot">Send a new reset link</Link>
+            </Button>
+          ) : (
+            <Button
+              onClick={() => {
+                setStatus("idle");
+                setErrorMessage("");
+              }}
+              className="w-full"
+            >
+              Try again
+            </Button>
+          )}
           <Button asChild variant="ghost" className="w-full">
             <Link to="/auth">Back to sign in</Link>
           </Button>

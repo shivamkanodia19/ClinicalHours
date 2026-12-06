@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { readEmailConfig } from "../_shared/email/config.ts";
 import { composeEmail } from "../_shared/email/compose.ts";
 import { sendEmail } from "../_shared/email/send.ts";
+import { logTransactional } from "../_shared/email/server.ts";
 import { firstNameOf } from "../_shared/email/policy.ts";
 import { verificationEmail } from "../_shared/email/templates.ts";
 import { validateOrigin, getCorsHeaders, authenticateFromCookie } from "../_shared/auth.ts";
@@ -123,7 +124,6 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    console.log(`Sending verification email to ${email} for user ${userId}`);
 
     // Check rate limit (shared DB limiter keyed on the account, plus the per-isolate guard). Fails closed.
     const dbLimit = await reserveRateLimit(supabaseAdmin, `verify-email-send:user:${userId}`, MAX_EMAILS_PER_USER, 3600);
@@ -190,7 +190,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Shared layout (same look as every other ClinicalHours email). EMAIL_FROM falls back to the old sender
     // until the new domain is set up in Resend.
     const cfg = readEmailConfig((n) =>
-      n === "EMAIL_FROM" ? Deno.env.get(n) ?? "ClinicalHours <support@clinicalhours.org>" : Deno.env.get(n));
+      n === "EMAIL_FROM" ? Deno.env.get(n) ?? "ClinicalHours <hello@updates.clinicalhours.org>" : Deno.env.get(n));
     const composed = composeEmail(cfg, {
       kind: "verification",
       to: email,
@@ -210,7 +210,7 @@ const handler = async (req: Request): Promise<Response> => {
       throw new Error(errorMessage);
     }
 
-    console.log("Verification email sent successfully");
+    await logTransactional(supabaseAdmin, userId, "verification", composed.rendered.subject, sendResult.id);
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,

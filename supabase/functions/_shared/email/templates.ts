@@ -89,7 +89,7 @@ export function reminderEmail(firstName: string, followUps: ReminderItem[], dead
   const only = followUps.length + deadlines.length === 1 ? (followUps[0] ?? deadlines[0]) : null;
   const subject = only
     ? `${followUps.length ? "Follow up with" : "Deadline for"} ${only.name}`
-    : `${total} things due on your tracker`;
+    : `${total} things coming up on your tracker`;
   const bullets = [
     ...followUps.map((i) => `Follow up with ${i.name} (planned for ${prettyDate(i.date)})`),
     ...deadlines.map((i) => `${i.name}: deadline ${prettyDate(i.date)}`),
@@ -98,8 +98,8 @@ export function reminderEmail(firstName: string, followUps: ReminderItem[], dead
     subject,
     content: {
       preheader: bullets[0]?.slice(0, 90) ?? "From your ClinicalHours tracker",
-      heading: total === 1 ? "One thing is due" : "Due on your tracker",
-      paragraphs: [`Hi ${firstName},`, "You asked us to remind you about these:"],
+      heading: total === 1 ? "One reminder from your tracker" : "Coming up on your tracker",
+      paragraphs: [`Hi ${firstName},`, total === 1 ? "You set this date in your tracker:" : "You set these dates in your tracker:"],
       bullets,
       button: { label: "Open your tracker", url: `${siteUrl}/tracker` },
     },
@@ -129,7 +129,7 @@ export function weeklyDigest(firstName: string, d: DigestData, siteUrl: string):
     content: {
       preheader: bullets[0] ?? "Your hours, follow-ups and openings",
       heading: "Your week",
-      paragraphs: [`Hi ${firstName}, here is where things stand.`],
+      paragraphs: [`Hi ${firstName}, here is your week so far.`],
       bullets,
       button: { label: "Open your dashboard", url: `${siteUrl}/dashboard` },
     },
@@ -152,11 +152,11 @@ const STATUS_WORDS: Record<string, string> = { accepting: "accepting volunteers"
 export function openingsEmail(firstName: string, city: string, places: OpeningPlace[], siteUrl: string): Template {
   const shown = places.slice(0, 5);
   return {
-    subject: `Places near ${city} open to volunteers`,
+    subject: `Volunteer openings near ${city}`,
     content: {
-      preheader: `${shown.length} ${shown.length === 1 ? "place" : "places"} near ${city} you have not seen yet`,
-      heading: `Open near ${city}`,
-      paragraphs: [`Hi ${firstName},`, `These places near ${city} are open to volunteers right now:`],
+      preheader: `${shown.length} ${shown.length === 1 ? "place" : "places"} near ${city}, from each place's own page`,
+      heading: `Openings near ${city}`,
+      paragraphs: [`Hi ${firstName},`, `These places near ${city} are taking volunteers or opening soon:`],
       bullets: shown.map((p) => `${p.name}${p.city ? `, ${p.city}` : ""} (${STATUS_WORDS[p.status] ?? p.status})`),
       button: { label: "See them on ClinicalHours", url: `${siteUrl}/opportunities` },
       closing: ["Status comes from each place's own page and may have changed since we last checked. Check before you apply."],
@@ -187,7 +187,7 @@ export function savedAlertEmail(firstName: string, shown: SavedEvent[], more: nu
     ? soon
       ? `${cleanName(one.name)} is opening soon`
       : `${cleanName(one.name)} is taking applications`
-    : `${total} places you saved have opened`;
+    : `${total} places you saved have news`;
   const bullets = shown.map(savedLine);
   if (more > 0) bullets.push(`And ${more} more. They are on your dashboard.`);
   const slugOk = one && /^[a-z0-9-]+$/.test(one.slug);
@@ -196,8 +196,8 @@ export function savedAlertEmail(firstName: string, shown: SavedEvent[], more: nu
     subject,
     content: {
       preheader: bullets[0]?.slice(0, 90) ?? "A place you saved changed",
-      heading: one ? (soon ? "A place you saved is opening soon" : "A place you saved is taking applications") : "Places you saved have opened",
-      paragraphs: [`Hi ${firstName},`, one ? "You asked us to tell you when this place opens:" : "You asked us to tell you when these places open:"],
+      heading: one ? (soon ? "A place you saved is opening soon" : "A place you saved is taking applications") : "News on places you saved",
+      paragraphs: [`Hi ${firstName},`, one ? "You asked us to tell you about this place:" : "You asked us to tell you about these places:"],
       bullets,
       button: one ? { label: "See how to apply", url: placeUrl } : { label: "See your saved places", url: `${siteUrl}/tracker` },
       closing: [
@@ -223,6 +223,23 @@ export function verificationEmail(firstName: string, verifyUrl: string): Templat
       ],
       button: { label: "Confirm my email", url: verifyUrl },
       closing: ["This link works for 24 hours. If you did not create an account, you can ignore this email."],
+    },
+  };
+}
+
+/** Password reset link. Says nothing about the account beyond what the person asked for. */
+export function passwordResetEmail(resetUrl: string): Template {
+  return {
+    subject: "Reset your ClinicalHours password",
+    content: {
+      preheader: "Use this link to set a new password. It works for 1 hour.",
+      heading: "Set a new password",
+      paragraphs: ["Someone asked to reset the password for your ClinicalHours account. If that was you, use the link below."],
+      button: { label: "Set a new password", url: resetUrl },
+      closing: [
+        "This link works for 1 hour and only once. If you did not ask for it, ignore this email. Your password stays the same.",
+        "Signed up with Google? You do not need a password. Use Continue with Google on the sign-in page.",
+      ],
     },
   };
 }

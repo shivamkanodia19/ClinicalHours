@@ -78,14 +78,12 @@ const VerifyEmail = () => {
         // Clean up edge function error messages
         const rawMessage = error.message;
         if (rawMessage.includes("expired")) {
-          message = "This verification link has expired. Please request a new one from the sign-up page.";
+          message = "This link has expired. Sign in and we will send you a new one.";
         } else if (rawMessage.includes("Invalid")) {
-          message = "This verification link is invalid. Please request a new verification email.";
+          message = "This link is not valid, or it was already used. If your email is already confirmed, just sign in.";
         } else if (rawMessage.includes("non-2xx")) {
           // Edge function returned an error - try to extract the actual message
-          message = "Verification failed. The link may be expired or invalid.";
-        } else {
-          message = rawMessage;
+          message = "This link has expired or was already used. If your email is already confirmed, just sign in.";
         }
       }
       

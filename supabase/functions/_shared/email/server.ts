@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkAdminRole, getCorsHeaders, validateOrigin } from "../auth.ts";
 import { readEmailConfig } from "./config.ts";
 import { composeEmail, type ComposeInput } from "./compose.ts";
+import { DEFAULT_DAILY_LIMIT, DEFAULT_DAILY_RESERVE, intSetting, sendBudget } from "./policy.ts";
 import { sendBatch } from "./send.ts";
 import type { EmailConfig, EmailKind, OutgoingEmail } from "./types.ts";
 
@@ -61,6 +62,39 @@ export async function requireAdmin(
   return { caller: { userId: data.user.id, email: data.user.email ?? null }, cors };
 }
 
+export interface DailyBudget {
+  limit: number;
+  reserve: number;
+  sentToday: number;
+  /** Campaign and notification emails that may still go out today. null = unknown (count unavailable): nothing is sent. */
+  left: number | null;
+}
+
+/**
+ * Today's send budget. EMAIL_DAILY_LIMIT (default 100, the free Resend plan) minus EMAIL_DAILY_RESERVE
+ * (default 15, kept for password resets and confirmations) minus what already went out today (UTC).
+ */
+export async function dailyBudget(admin: Admin): Promise<DailyBudget> {
+  const limit = intSetting(Deno.env.get("EMAIL_DAILY_LIMIT"), DEFAULT_DAILY_LIMIT, 1);
+  const reserve = intSetting(Deno.env.get("EMAIL_DAILY_RESERVE"), DEFAULT_DAILY_RESERVE);
+  const { data, error } = await admin.rpc("email_sent_today");
+  if (error || typeof data !== "number") {
+    console.error("[email] daily count unavailable, holding campaign mail", error?.message ?? "");
+    return { limit, reserve, sentToday: 0, left: null };
+  }
+  return { limit, reserve, sentToday: data, left: sendBudget(limit, reserve, data) };
+}
+
+/** Records one account email (verification, password reset) so it counts toward the day and gets delivery status. Never throws. */
+export async function logTransactional(admin: Admin, userId: string, kind: "verification" | "password_reset", subject: string, providerId: string | null | undefined): Promise<void> {
+  try {
+    const { error } = await admin.rpc("email_log_transactional", { p_user_id: userId, p_kind: kind, p_subject: subject, p_provider_id: providerId ?? null });
+    if (error) console.warn("[email] could not log account email", error.message);
+  } catch (err) {
+    console.warn("[email] could not log account email", err instanceof Error ? err.message : "");
+  }
+}
+
 export interface Job {
   userId: string;
   kind: EmailKind;
@@ -75,7 +109,7 @@ export interface RunResult {
   failed: number;
   /** Already sent (or being sent) earlier, so skipped. */
   skipped: number;
-  /** Stopped by a rate limit or quota before sending; safe to run again later. */
+  /** Not sent now: over today's budget, or stopped by a rate limit or quota. Safe to run again later. */
   deferred: number;
   notConfigured: boolean;
   errors: string[];
@@ -91,6 +125,15 @@ export async function runJobs(admin: Admin, cfg: EmailConfig, jobs: Job[]): Prom
     res.notConfigured = true;
     console.warn("[email] not configured: nothing sent");
     return res;
+  }
+  // Stay inside today's budget: whatever does not fit waits for the next run (nothing is claimed for it).
+  const budget = await dailyBudget(admin);
+  const left = budget.left ?? 0;
+  if (budget.left === null && jobs.length) res.errors.push("Could not read today's send count, so nothing was sent. Try again in a minute.");
+  if (jobs.length > left) {
+    res.deferred += jobs.length - left;
+    if (budget.left === 0) res.errors.push(`Daily limit reached (${budget.sentToday} sent today, ${budget.reserve} kept for password resets). Send the rest tomorrow.`);
+    jobs = jobs.slice(0, left);
   }
   const claimed: Array<{ job: Job; msg: OutgoingEmail }> = [];
   for (const job of jobs) {
@@ -131,7 +174,8 @@ export async function runJobs(admin: Admin, cfg: EmailConfig, jobs: Job[]): Prom
     if (r.ok) {
       res.sent++;
       await admin.rpc("email_mark", { p_user_id: job.userId, p_kind: job.kind, p_dedupe_key: job.dedupeKey, p_status: "sent", p_provider_id: r.id });
-    } else if (r.retryable && /quota|rate|too many/i.test(r.error ?? "")) {
+    } else if (r.retryable) {
+      // Quota, rate limit, provider outage or network error: give the row back so a later run can retry it.
       res.deferred++;
       if (res.errors.length < 5 && !res.errors.includes(r.error ?? "")) res.errors.push(r.error ?? "unknown error");
       await admin.rpc("email_release", { p_user_id: job.userId, p_kind: job.kind, p_dedupe_key: job.dedupeKey });

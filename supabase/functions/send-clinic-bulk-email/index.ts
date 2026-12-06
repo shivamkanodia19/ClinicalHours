@@ -5,7 +5,7 @@ import { getCorsHeaders, validateOrigin } from "../_shared/auth.ts";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const RESEND_FROM_EMAIL =
   Deno.env.get("RESEND_FROM_EMAIL")?.trim() ||
-  "ClinicalHours <support@clinicalhours.org>";
+  "ClinicalHours <hello@updates.clinicalhours.org>";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY =
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -295,8 +295,7 @@ const handler = async (req: Request): Promise<Response> => {
               .json()
               .catch(() => ({}))) as Record<string, string>;
             console.error(
-              "Resend API error for",
-              recipient.email,
+              "Resend API error:",
               JSON.stringify(errData),
             );
             if (errors.length < 5) {
@@ -307,7 +306,7 @@ const handler = async (req: Request): Promise<Response> => {
           }
         } catch (err) {
           failed++;
-          console.error("Error sending to", recipient.email, err);
+          console.error("Error sending one email:", err instanceof Error ? err.message : "unknown");
           if (errors.length < 5) {
             errors.push(
               `${recipient.email}: ${err instanceof Error ? err.message : "Failed"}`,
