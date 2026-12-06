@@ -268,43 +268,48 @@ function HomeSearch({ id }: { id: string }) {
 function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
   const count = stats.opportunities;
   return (
-    <section
-      aria-labelledby="hero-title"
-      className="pb-8 pt-[calc(var(--nav-height)+0.75rem)] md:pb-24 md:pt-[calc(var(--nav-height)+3rem)]"
-    >
-      <div className="container grid grid-cols-[minmax(0,1fr)] gap-6 md:gap-8 lg:grid-cols-12 lg:items-center lg:gap-x-14 lg:gap-y-0">
-        {/* Footage, framed and shown whole: nothing sits on top of it. */}
-        <div className="relative isolate aspect-[4/3] overflow-hidden rounded-lg border border-border lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:aspect-auto lg:min-h-[38rem] lg:self-stretch">
-          <BackgroundHeroVideo clip={HERO_BACKGROUND} />
-        </div>
-        <div className="lg:col-span-6 lg:col-start-1 lg:row-start-1">
-          <h1
-            id="hero-title"
-            className="font-display text-display font-medium text-foreground max-sm:text-[2.25rem] max-sm:leading-[1.08]"
-          >
-            Find clinical volunteering near you. Track every hour.
-          </h1>
-          <p className="mt-5 max-w-[34rem] text-body-lg text-muted-foreground md:mt-6">
-            A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
-            hospitals, clinics and hospices for pre-med, pre-PA and pre-nursing students.
-          </p>
-          <div className="mt-7 max-w-[34rem] md:mt-8">
-            <HomeSearch id="hero" />
+    <>
+      <section
+        aria-labelledby="hero-title"
+        className="relative isolate flex min-h-[min(100svh,52rem)] items-center overflow-hidden pb-16 pt-[calc(var(--nav-height)+2.5rem)] md:pb-24 md:pt-[calc(var(--nav-height)+4rem)]"
+      >
+        <BackgroundHeroVideo clip={HERO_BACKGROUND} className="-z-20" />
+        {/* Readability scrim: darker on the text side and at the bottom; the clip itself is already graded and dimmed. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.62)_0%,rgba(18,14,12,0.72)_55%,rgba(18,14,12,0.86)_100%)] md:bg-[linear-gradient(90deg,rgba(18,14,12,0.82)_0%,rgba(18,14,12,0.6)_45%,rgba(18,14,12,0.2)_100%),linear-gradient(0deg,rgba(18,14,12,0.55)_0%,rgba(18,14,12,0)_40%)]"
+        />
+        {/* "dark" scopes the dark-theme tokens to the hero so text and the search box stay legible on video. */}
+        <div className="dark container grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12">
+          <div className="lg:col-span-7 xl:col-span-6">
+            <h1
+              id="hero-title"
+              className="font-display text-display font-medium text-foreground max-sm:text-[2.25rem] max-sm:leading-[1.08]"
+            >
+              Find clinical volunteering near you. Track every hour.
+            </h1>
+            <p className="mt-5 max-w-[34rem] text-body-lg text-muted-foreground md:mt-6">
+              A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
+              hospitals, clinics and hospices for pre-med, pre-PA and pre-nursing students.
+            </p>
+            <div className="mt-7 max-w-[34rem] md:mt-8">
+              <HomeSearch id="hero" />
+            </div>
+            <p className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-ui text-muted-foreground">
+              <span>Free. No account needed to search.</span>
+              {MAP_AVAILABLE && (
+                <Link to="/map" className="link">
+                  Or browse the map
+                </Link>
+              )}
+            </p>
           </div>
-          <p className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-ui text-muted-foreground">
-            <span>Free. No account needed to search.</span>
-            {MAP_AVAILABLE && (
-              <Link to="/map" className="link">
-                Or browse the map
-              </Link>
-            )}
-          </p>
         </div>
-      </div>
-      <div className="container mt-10 md:mt-16">
+      </section>
+      <div className="container pt-10 md:pt-16">
         <SearchDemo className="mx-auto max-w-3xl" />
       </div>
-    </section>
+    </>
   );
 }
 
