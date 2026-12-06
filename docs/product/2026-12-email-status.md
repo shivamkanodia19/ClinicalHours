@@ -41,6 +41,7 @@ Tests: `src/lib/email/delivery.test.ts` (budget, signature check, event mapping,
 - Done: Resend webhook created for delivered, bounced and complained events.
 - Done: `RESEND_WEBHOOK_SECRET` set; delivery events are recorded.
 - Done: recipient detail in Admin > Email > Delivery (migration `20261226000100`, function `email-delivery`).
+- Done: engagement (migration `20261227000100`). Opens from Resend's open pixel (an estimate: Apple Mail opens everything). Clicks from our own redirect `email-click`, which checks an HMAC so links cannot be forged or used as an open redirect; clicks within 30 seconds of sending or from scanner user agents are kept as likely_bot and not counted. "Used the site" is a clean signed-in tracking event within 7 days after the email. Account mail (verification, reset) is never click-tracked. Where an email landed (inbox, promotions, spam) cannot be known by any sender; Gmail Postmaster Tools gives a domain-level spam rate if the owner sets it up.
 - Open: one live password reset from the site after deploy, and a look at Admin > Email > Delivery.
 - Not deployed: fixes to the older hospital-side senders (sender address, no addresses in logs).
 - Not done, owner decision: postal address in the footer of non-account mail (`EMAIL_POSTAL_ADDRESS` is read but not printed), in-app reply threads.
