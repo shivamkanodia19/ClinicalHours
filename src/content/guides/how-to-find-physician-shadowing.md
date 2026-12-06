@@ -2,10 +2,10 @@
 title: "How to Find Physician Shadowing as a Pre-Med (With Email Template)"
 description: "Step-by-step ways to find physician shadowing: who to ask, a cold-email template, what to expect on the day, and how many hours to aim for."
 slug: how-to-find-physician-shadowing
-updated: 2026-11-29
+updated: 2026-12-06
 category: "Getting started"
 summary: "Start with people who already know you: your own doctors, family friends, professors, alumni and your pre-health office. Then email private practices and outpatient clinics directly with a short, specific request. Hospital volunteer offices often don't arrange shadowing. Aim for a few days across two or more specialties, roughly 40 to 50 hours total, and send thank-you notes."
-related: [shadowing-vs-clinical-experience-vs-volunteering, how-many-clinical-hours-for-medical-school, how-to-get-clinical-hours]
+related: [how-many-shadowing-hours-for-medical-school, shadowing-vs-clinical-experience-vs-volunteering, how-to-get-clinical-hours]
 faqs:
   - q: "How many shadowing hours do I need?"
     a: "There is no universal minimum. Harvard's career office suggests 40 to 50 hours, and Duke says most of its applicants shadow at least 50. Some schools set their own requirements, so check your target schools."
@@ -52,7 +52,7 @@ Follow up once after a week. If you hear nothing, move on; it's not personal.
 
 ## How many hours, and in which specialties?
 
-Johns Hopkins advisors recommend shadowing multiple physicians in multiple settings ([JHU](https://studentaffairs.jhu.edu/preprofadvising/pre-medhealth/relevant-experience/shadowing)). A good mix is one primary care field (family medicine, internal medicine or pediatrics) plus one other you're curious about. Benchmarks of about 40–50 hours come from advising offices such as [Harvard](https://careerservices.fas.harvard.edu/getting-experience-premed/); there is no official requirement.
+Johns Hopkins advisors recommend shadowing multiple physicians in multiple settings ([JHU](https://studentaffairs.jhu.edu/preprofadvising/pre-medhealth/relevant-experience/shadowing)). A good mix is one primary care field (family medicine, internal medicine or pediatrics) plus one other you're curious about. Benchmarks of about 40–50 hours come from advising offices such as [Harvard](https://careerservices.fas.harvard.edu/getting-experience-premed/); there is no official requirement. For school-by-school guidance and DO letter rules, see [how many shadowing hours you need](/guides/how-many-shadowing-hours-for-medical-school).
 
 ## Shadowing for PA school
 

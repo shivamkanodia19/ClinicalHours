@@ -66,6 +66,7 @@ Summary:
 - `clinicalhours-prd.md`: original product requirements.
 - `email-templates.md`: older template catalog (the current email code is in `supabase/functions/_shared/email/`).
 - `CALENDLY_SETUP.md`, `CRON_CLEANUP_UNVERIFIED_USERS.md`: setup notes for older features.
+- `marketing/2026-12-campus-outreach-kit.md` (2026-12-06, current): club and community outreach templates, school priority list, UTM tag rules, send log.
 - `marketing/tiktok-pages.md`: marketing pages note.
 - `revamp/`: design system and tracking notes from the 2026-11-30 revamp (`design-system.md`, `ui-direction-paper-ledger.md`, `tracking.md`, `feature-ideas.md`, `media-credits.md`, and audit JSON files).
 - `plans/` (2026-02 and 2026-03): hospital and partner-clinic designs. The partner model was dropped.
