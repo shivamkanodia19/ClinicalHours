@@ -34,6 +34,16 @@ Summary:
 
 Tests: `src/lib/email/delivery.test.ts` (budget, signature check, event mapping, reset template, health rules). The migration was run against production inside a rolled-back transaction, including calls as `authenticated` and `anon` (both denied).
 
+## Rollout state (2026-12-06, later the same day)
+
+- Done: migration `20261225000100` applied and checked (authenticated role is denied on the new table and functions; a permanent bounce after a transient one suppresses the address).
+- Done: six functions deployed (`resend-webhook`, `send-password-reset`, `send-verification-email`, `send-announcement`, `email-status`, `send-notifications`). They were deployed as single-file bundles of the code in this PR.
+- Done: Resend webhook created for delivered, bounced and complained events.
+- Open: set `RESEND_WEBHOOK_SECRET` in Supabase (Edge Functions, Secrets). The value is the signing secret shown on the webhook in Resend.
+- Open: one live password reset from the site after deploy, and a look at Admin > Email > Delivery.
+- Not deployed: fixes to the older hospital-side senders (sender address, no addresses in logs).
+- Not done, owner decision: postal address in the footer of non-account mail (`EMAIL_POSTAL_ADDRESS` is read but not printed), in-app reply threads.
+
 ## Owner steps to turn it on
 
 1. Apply the migration: `supabase db query --linked -f supabase/migrations/20261225000100_email_delivery.sql`.
