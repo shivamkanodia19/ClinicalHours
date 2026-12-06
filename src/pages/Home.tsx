@@ -273,8 +273,8 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
       className="pb-8 pt-[calc(var(--nav-height)+0.75rem)] md:pb-24 md:pt-[calc(var(--nav-height)+3rem)]"
     >
       <div className="container grid grid-cols-[minmax(0,1fr)] gap-6 md:gap-8 lg:grid-cols-12 lg:items-center lg:gap-x-14 lg:gap-y-0">
-        {/* Footage, framed. Text never sits on it; the example sheet below overlaps its lower edge. */}
-        <div className="relative isolate h-24 overflow-hidden rounded-lg border border-border sm:h-44 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:h-auto lg:min-h-[38rem] lg:self-stretch">
+        {/* Footage, framed and shown whole: nothing sits on top of it. */}
+        <div className="relative isolate aspect-[4/3] overflow-hidden rounded-lg border border-border lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:aspect-auto lg:min-h-[38rem] lg:self-stretch">
           <BackgroundHeroVideo clip={HERO_BACKGROUND} />
         </div>
         <div className="lg:col-span-6 lg:col-start-1 lg:row-start-1">
@@ -286,8 +286,7 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
           </h1>
           <p className="mt-5 max-w-[34rem] text-body-lg text-muted-foreground md:mt-6">
             A free directory of {count ? <span className="tabular-nums">{fmt(count)} </span> : null}
-            hospitals, clinics and hospices, with application links and, where we've checked, volunteer status. For pre-med, pre-PA and
-            pre-nursing students.
+            hospitals, clinics and hospices for pre-med, pre-PA and pre-nursing students.
           </p>
           <div className="mt-7 max-w-[34rem] md:mt-8">
             <HomeSearch id="hero" />
@@ -301,7 +300,9 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
             )}
           </p>
         </div>
-        <SearchDemo className="z-10 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:-ml-10 lg:mb-8 lg:w-[84%] lg:self-end lg:justify-self-start" />
+      </div>
+      <div className="container mt-10 md:mt-16">
+        <SearchDemo className="mx-auto max-w-3xl" />
       </div>
     </section>
   );
