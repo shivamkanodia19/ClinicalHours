@@ -8,9 +8,9 @@ export function AuthLogo({ className }: { className?: string }) {
   return (
     <Link
       to="/"
-      className={cn("inline-flex items-center gap-2 rounded-md font-sans text-h4 font-semibold text-foreground", className)}
+      className={cn("inline-flex items-center gap-3 rounded-md font-sans text-h3 font-semibold tracking-[-0.01em] text-foreground", className)}
     >
-      <img src={logo} alt="" width={32} height={32} className="h-8 w-8 object-contain" decoding="async" />
+      <img src={logo} alt="" width={40} height={40} className="h-10 w-10 object-contain" decoding="async" />
       <span>ClinicalHours</span>
     </Link>
   );

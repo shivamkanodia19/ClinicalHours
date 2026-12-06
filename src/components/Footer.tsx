@@ -44,8 +44,8 @@ const Footer = () => {
       <div className="container pb-28 pt-12 md:pb-12">
         <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-12">
           <div className="col-span-2 md:col-span-4">
-            <Link to="/" className="inline-flex items-center gap-2 rounded-sm text-[1.0625rem] font-semibold text-foreground">
-              <img src={logo} alt="" width={20} height={20} className="h-5 w-5" loading="lazy" decoding="async" />
+            <Link to="/" className="inline-flex items-center gap-2.5 rounded-sm text-[1.1875rem] font-semibold text-foreground">
+              <img src={logo} alt="" width={24} height={24} className="h-6 w-6" loading="lazy" decoding="async" />
               ClinicalHours
             </Link>
             <p className="mt-3 max-w-xs text-meta text-muted-foreground">
