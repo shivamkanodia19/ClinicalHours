@@ -48,7 +48,7 @@ describe("resend webhook", () => {
     expect(parseDeliveryEvent(JSON.parse(body))).toEqual({ providerId: "abc-123", type: "bounced", at: "2026-12-05T22:40:00.000Z", bounceType: "Permanent", email: "student@example.com" });
     expect(parseDeliveryEvent({ type: "email.delivered", data: { email_id: "x", to: "a@b.co" } })).toMatchObject({ type: "delivered", bounceType: null, email: "a@b.co" });
     expect(parseDeliveryEvent({ type: "email.complained", data: { email_id: "x" } })).toMatchObject({ type: "complained", email: null });
-    expect(parseDeliveryEvent({ type: "email.opened", data: { email_id: "x" } })).toBeNull();
+    expect(parseDeliveryEvent({ type: "email.clicked", data: { email_id: "x" } })).toBeNull();
     expect(parseDeliveryEvent({ type: "email.bounced", data: {} })).toBeNull();
     expect(parseDeliveryEvent(null)).toBeNull();
   });

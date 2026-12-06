@@ -62,7 +62,8 @@ export type DeliveryEventType = "delivered" | "bounced" | "complained";
 
 export interface DeliveryEvent {
   providerId: string;
-  type: DeliveryEventType;
+  /** opened only counts an open (and proves delivery); it never changes a bounce or complaint. */
+  type: DeliveryEventType | "opened";
   at: string | null;
   /** Permanent, Transient or Undetermined (bounces only). */
   bounceType: string | null;
@@ -73,9 +74,10 @@ const TYPES: Record<string, DeliveryEvent["type"]> = {
   "email.delivered": "delivered",
   "email.bounced": "bounced",
   "email.complained": "complained",
+  "email.opened": "opened",
 };
 
-/** Maps a Resend event to what we store. Returns null for events we do not track (sent, opened, delayed, ...). */
+/** Maps a Resend event to what we store. Returns null for events we do not track (sent, clicked, delayed, ...). Clicks are recorded by email-click instead. */
 export function parseDeliveryEvent(payload: unknown): DeliveryEvent | null {
   const p = (payload ?? {}) as { type?: unknown; created_at?: unknown; data?: Record<string, unknown> };
   const type = typeof p.type === "string" ? TYPES[p.type] : undefined;
