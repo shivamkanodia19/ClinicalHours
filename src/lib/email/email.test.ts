@@ -111,7 +111,7 @@ describe("compose: unsubscribe and headers", () => {
     const c = composeEmail(cfgFull, { kind: "verification", to: "a@b.co", template: verificationEmail("Sam", "https://s.test/verify-email?token=t") });
     expect(c.message.headers).toBeUndefined();
     expect(c.rendered.html).not.toMatch(/unsubscribe/i);
-    expect(c.rendered.html).toContain("Link not working?");
+    expect(c.rendered.html).toContain("Button not working?");
   });
 });
 
@@ -123,7 +123,7 @@ describe("templates", () => {
   });
   it("reminder subject names the single item, or counts several", () => {
     expect(reminderEmail("S", [{ name: "Mercy", date: "2026-12-01" }], [], "https://s.test").subject).toBe("Follow up with Mercy");
-    expect(reminderEmail("S", [{ name: "A", date: "2026-12-01" }], [{ name: "B", date: "2026-12-02" }], "https://s.test").subject).toBe("2 things due on your tracker");
+    expect(reminderEmail("S", [{ name: "A", date: "2026-12-01" }], [{ name: "B", date: "2026-12-02" }], "https://s.test").subject).toBe("2 things coming up on your tracker");
   });
   it("digest and openings read correctly", () => {
     const d = weeklyDigest("S", { hoursLogged: 42.5, hoursGoal: 150, followUps: 1, openingsNear: 3, city: "Austin" }, "https://s.test");
@@ -337,7 +337,7 @@ describe("saved-place alerts", () => {
 
   it("several places: one email, button to the tracker, no per-place stop link, 'and N more'", () => {
     const t = savedAlertEmail("Alex", [ev({ slug: "a" }), ev({ id: "e2", slug: "b", name: "Lakeview Clinic" })], 2, "https://site.example");
-    expect(t.subject).toBe("4 places you saved have opened");
+    expect(t.subject).toBe("4 places you saved have news");
     expect(t.content.button?.url).toBe("https://site.example/tracker");
     expect(t.content.quietLink).toBeUndefined();
     expect(t.content.bullets?.at(-1)).toContain("And 2 more");

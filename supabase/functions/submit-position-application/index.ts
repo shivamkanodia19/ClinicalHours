@@ -280,7 +280,7 @@ Deno.serve(async (req) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <support@clinicalhours.org>",
+            from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>",
             reply_to: Deno.env.get("EMAIL_REPLY_TO")?.trim() || undefined,
             to: [hospitalPage.admin_email],
             subject: `New application received — ${safePositionTitle}`,

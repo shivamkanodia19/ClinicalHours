@@ -171,7 +171,7 @@ const handler = async (req: Request): Promise<Response> => {
       );
     }
 
-    console.log("Received contact form submission:", { name: escapeHtml(name), email: escapeHtml(email), subject: escapeHtml(subject) });
+    console.log("Received contact form submission");
 
     // Basic email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -209,7 +209,7 @@ const handler = async (req: Request): Promise<Response> => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <support@clinicalhours.org>",
+        from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>",
         to: ["clinicalhours.org@gmail.com"],
         reply_to: email,
         subject: `Contact Form: ${safeSubject}`,
@@ -253,7 +253,7 @@ const handler = async (req: Request): Promise<Response> => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <support@clinicalhours.org>",
+        from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>",
         reply_to: Deno.env.get("EMAIL_REPLY_TO")?.trim() || undefined,
         to: [email],
         subject: "We received your message!",

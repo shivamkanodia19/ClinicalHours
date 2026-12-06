@@ -28,6 +28,7 @@ Summary:
 - `product/2026-12-stickiness-decisions.md` (2026-12-02, current): strategy; seekers versus doers.
 - `product/2026-12-account-wall.md` (2026-12, current): the intent-based sign-up gate and why not a hard wall.
 - `product/2026-12-email-plan.md` (2026-12-01, current): email provider, DNS, consent, warm-up.
+- `product/2026-12-email-status.md` (2026-12-06, current): what has been sent, delivery tracking, daily budget, owner steps.
 - `product/2026-12-usage-analysis.md` (2026-12-02, current until refreshed): what students actually do.
 - `product/2026-12-user-flows.md` (2026-12, draft): when to ask for verification and profile data.
 

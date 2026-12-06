@@ -161,7 +161,7 @@ async function runSavedAlerts(admin: Admin, dry: boolean) {
       .from("email_log")
       .select("user_id, dedupe_key")
       .eq("kind", "saved_alert")
-      .eq("status", "sent")
+      .in("status", ["sent", "delivered", "bounced", "complained"])
       .in("dedupe_key", [...new Set(jobs.map((j) => j.dedupeKey))]);
     const ids: string[] = [];
     for (const s of (sent ?? []) as Array<{ user_id: string; dedupe_key: string }>) ids.push(...(idsByKey.get(`${s.user_id}|${s.dedupe_key}`) ?? []));
@@ -195,9 +195,9 @@ async function openingsFor(admin: Admin, cache: Map<string, { total: number; pla
         name: String(r.name ?? ""),
         city: r.city ?? null,
         state: r.state ?? null,
-        status: String(r.application?.status ?? "accepting"),
+        status: String(r.application?.status ?? ""),
         slug: String(r.slug ?? ""),
-      })).filter((p) => p.name && p.slug),
+      })).filter((p) => p.name && p.slug && p.status),
     };
   } else if (error) console.warn("[send-notifications] openings lookup failed", error.message);
   cache.set(k, out);
@@ -242,7 +242,7 @@ async function runWeekly(admin: Admin, dry: boolean) {
   for (const [uid, u] of openUsers) {
     const near = await openingsFor(admin, cache, u.city, u.state);
     if (!near.places.length || !u.city) continue;
-    const { data: prev } = await admin.from("email_log").select("meta").eq("user_id", uid).eq("kind", "openings").eq("status", "sent").order("created_at", { ascending: false }).limit(1);
+    const { data: prev } = await admin.from("email_log").select("meta").eq("user_id", uid).eq("kind", "openings").in("status", ["sent", "delivered", "bounced", "complained"]).order("created_at", { ascending: false }).limit(1);
     const seen = new Set<string>(((prev?.[0]?.meta as { slugs?: string[] } | null)?.slugs) ?? []);
     const fresh = near.places.filter((p) => !seen.has(p.slug));
     if (!fresh.length) continue;
@@ -280,9 +280,19 @@ serve(async (req: Request): Promise<Response> => {
   const admin = adminClient();
   try {
     const result: Record<string, unknown> = { ok: true, configured: cfg.configured, dry_run: dry };
-    if (mode === "daily" || mode === "auto") result.reminders = await runDaily(admin, dry);
-    if (mode === "saved_alerts" || mode === "auto") result.saved_alerts = await runSavedAlerts(admin, dry);
-    if (mode === "weekly" || (mode === "auto" && new Date().getUTCDay() === 1)) result.weekly = await runWeekly(admin, dry);
+    // Each part runs on its own, so one failing query does not stop the others.
+    const part = async (name: string, fn: () => Promise<unknown>) => {
+      try {
+        result[name] = await fn();
+      } catch (err) {
+        console.error(`[send-notifications] ${name} failed`, err instanceof Error ? err.message : err);
+        result[name] = { ok: false, error: "failed; see function logs" };
+        result.ok = false;
+      }
+    };
+    if (mode === "daily" || mode === "auto") await part("reminders", () => runDaily(admin, dry));
+    if (mode === "saved_alerts" || mode === "auto") await part("saved_alerts", () => runSavedAlerts(admin, dry));
+    if (mode === "weekly" || (mode === "auto" && new Date().getUTCDay() === 1)) await part("weekly", () => runWeekly(admin, dry));
     return json(result);
   } catch (err) {
     console.error("[send-notifications] failed", err instanceof Error ? err.message : err);

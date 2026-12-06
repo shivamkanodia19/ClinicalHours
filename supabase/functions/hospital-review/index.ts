@@ -36,7 +36,7 @@ async function sendApprovalEmail(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: "ClinicalHours <noreply@clinicalhours.org>",
+      from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>",
       to: [to],
       subject: "Your ClinicalHours Hospital Account Has Been Approved",
       html: `
@@ -85,7 +85,7 @@ async function sendRejectionEmail(
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      from: "ClinicalHours <noreply@clinicalhours.org>",
+      from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>",
       to: [to],
       subject: "Update on Your ClinicalHours Hospital Account Application",
       html: `

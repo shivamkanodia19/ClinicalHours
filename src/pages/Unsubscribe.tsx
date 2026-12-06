@@ -35,10 +35,10 @@ export default function Unsubscribe() {
         <>
           <h1 className="font-display text-2xl font-semibold tracking-tight">Unsubscribe from ClinicalHours emails?</h1>
           <p className="text-muted-foreground">
-            You'll stop getting reminders, summaries and news. Account and security emails (like password resets) still come through.
+            You'll stop getting saved-place alerts, reminders, weekly summaries, new places near you and news. Account and security emails (like password resets) still come through.
           </p>
           <Button onClick={() => void unsubscribe()} disabled={state === "working"}>
-            {state === "working" ? "Updating..." : "Unsubscribe"}
+            {state === "working" ? "Updating…" : "Unsubscribe"}
           </Button>
         </>
       ) : (
@@ -53,10 +53,10 @@ export default function Unsubscribe() {
           </h1>
           <p role="status" className="text-muted-foreground">
             {ok
-              ? "You won't get reminders, summaries or news from ClinicalHours anymore. Account and security emails (like password resets) still come through. You can turn them back on any time."
+              ? "You won't get saved-place alerts, reminders, weekly summaries, new places near you or news from ClinicalHours anymore. Account and security emails (like password resets) still come through. You can turn them back on any time in your settings (you'll need to sign in)."
               : state === "error"
-                ? "We couldn't update your preferences. Please try again, or turn emails off in your settings."
-                : "The unsubscribe link is invalid or expired. You can turn emails off in your settings."}
+                ? "We couldn't update your preferences. Try again, or sign in and turn emails off in your settings."
+                : "The unsubscribe link is invalid or expired. Sign in and turn emails off in your settings."}
           </p>
           {ok && (
             <p className="text-muted-foreground">
@@ -66,6 +66,7 @@ export default function Unsubscribe() {
               </Link>
             </p>
           )}
+          {state === "error" && <Button onClick={() => void unsubscribe()}>Try again</Button>}
           {!ok && (
             <Button asChild variant="outline">
               <Link to="/settings?tab=notifications">Email settings</Link>

@@ -169,7 +169,7 @@ async function notifyStaffViaResend(senderName: string, senderEmail: string, sub
   await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: "ClinicalHours <noreply@clinicalhours.org>", to: [BCS_STAFF_NOTIFY_EMAIL], reply_to: senderEmail, subject: `[BCS Inbox] ${subject || "(no subject)"}`, html: buildStaffNotificationHtml(senderName, senderEmail, subject, snippet) }),
+    body: JSON.stringify({ from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>", to: [BCS_STAFF_NOTIFY_EMAIL], reply_to: senderEmail, subject: `[BCS Inbox] ${subject || "(no subject)"}`, html: buildStaffNotificationHtml(senderName, senderEmail, subject, snippet) }),
   });
 }
 

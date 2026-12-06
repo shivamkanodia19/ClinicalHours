@@ -62,6 +62,7 @@ const FOOTER_REASON: Record<EmailKind, string> = {
   reminder: "You are getting this because you set a follow-up date or deadline in your tracker.",
   digest: "You are getting this weekly summary because you turned it on in your email settings.",
   openings: "You are getting this because you asked for alerts about places near you.",
-  saved_alert: "You are getting this because you saved a place and asked to hear when it opens. You can turn this off for one place or for everyone.",
+  saved_alert: "You are getting this because you saved a place and asked to hear when it opens. You can turn this off for one place or for all of them.",
   verification: "",
+  password_reset: "",
 };

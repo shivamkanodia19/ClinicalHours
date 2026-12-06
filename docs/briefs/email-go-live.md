@@ -1,5 +1,7 @@
 # Brief: email go-live
 
+Update 2026-12-06: steps 1 to 9 are done and email is sending. Read `docs/product/2026-12-email-status.md` for the live state and what is left. The text below is the original checklist.
+
 Summary:
 1. The whole email system is built and unit-tested but has never sent a message.
 2. It needs a Resend key, a verified sending domain, a postal address and a few secrets.

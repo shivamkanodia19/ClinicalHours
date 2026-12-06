@@ -86,7 +86,7 @@ const handler = async (req: Request): Promise<Response> => {
 
   // Send via Resend
   const resendPayload = {
-    from: "ClinicalHours <noreply@clinicalhours.com>",
+    from: Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>",
     to: [msg.recipient_email],
     subject: msg.subject,
     html: msg.body_html,

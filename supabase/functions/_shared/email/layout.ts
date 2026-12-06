@@ -3,19 +3,24 @@ import { inlineHtml, listItems, plainText } from "./format.ts";
 
 /**
  * Table-based, inline-styled layout that holds up in Gmail, Apple Mail and Outlook.
- * Reads like a letter: no card, no button box. The call to action sits in a sign-off with the logo.
+ * A white card on the site's paper background: logo and name on top, the message, then one solid button
+ * in the brand color right under the text it belongs to. Small print sits below the card.
  * Fonts are the site's own files (public/fonts, same Fraunces and Hanken Grotesk the site self-hosts), loaded
  * where the client allows it (Apple Mail, iOS, Outlook for Mac); Gmail falls back to Georgia / the system sans.
  * Light only, in the site tokens from src/index.css.
  */
 
 const C = {
+  /** Page background: the site's paper tone. */
+  page: "#faf8f5",
   bg: "#ffffff",
   ink: "#1b202c",
   body: "#2a3040",
   muted: "#5c6270",
   line: "#ebe5dc",
   primary: "#8d3d35",
+  /** Card border, a step darker than the hairline so the card reads on paper. */
+  edge: "#e6dfd5",
 };
 
 const FONT = "'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
@@ -28,8 +33,8 @@ const HEAD_CSS = `
 :root{color-scheme:light only;supported-color-schemes:light only}
 body{margin:0;padding:0;-webkit-text-size-adjust:100%}
 @media only screen and (max-width:620px){
-  .ch-pad{padding-left:24px !important;padding-right:24px !important}
-  .ch-h1{font-size:26px !important}
+  .ch-pad{padding-left:22px !important;padding-right:22px !important}
+  .ch-h1{font-size:24px !important}
 }`;
 
 export function esc(s: unknown): string {
@@ -57,21 +62,6 @@ export function cleanSubject(s: string): string {
   return s.replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
 }
 
-const DARK_CSS = `
-:root{color-scheme:light dark;supported-color-schemes:light dark}
-@media (prefers-color-scheme:dark){
-  .ch-body{background-color:#13151c !important}
-  .ch-card{background-color:#1c1f28 !important;border-color:#2c313d !important}
-  .ch-ink{color:#efe9df !important}
-  .ch-muted{color:#a7adbb !important}
-  .ch-brand{color:#e1968e !important}
-  .ch-btn{background-color:#e1968e !important;color:#1b202c !important}
-  .ch-link{color:#e1968e !important}
-  .ch-rule{border-color:#2c313d !important}
-}
-@media only screen and (max-width:620px){
-  .ch-pad{padding-left:20px !important;padding-right:20px !important}
-}`;
 
 export function renderHtml(content: EmailContent, footer: EmailFooter, subject: string): string {
   const text = `font-family:${FONT};font-size:16px;line-height:1.65;color:${C.body};`;
@@ -96,24 +86,29 @@ export function renderHtml(content: EmailContent, footer: EmailFooter, subject: 
 
   const bullets = content.bullets?.length ? list(content.bullets, esc) : "";
 
-  const closing = (content.closing ?? []).map((t) => `<p style="margin:0 0 14px 0;${text}">${esc(t)}</p>`).join("");
+  const closing = (content.closing ?? [])
+    .map((t) => `<p style="margin:0 0 10px 0;font-family:${FONT};font-size:14px;line-height:1.6;color:${C.muted};">${esc(t)}</p>`)
+    .join("");
 
-  // Sign-off: logo, name, and the one call to action as a link. No button box.
+  // Brand row on top of the card: logo and name, linked to the site.
+  const brand = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px 0;"><tr>
+<td valign="middle" style="padding:0 10px 0 0;"><a href="${SITE}/"><img src="${SITE}/logo.png" width="36" height="36" alt="" style="display:block;border:0;width:36px;height:36px;margin-left:-4px;"></a></td>
+<td valign="middle"><a href="${SITE}/" style="font-family:${DISPLAY};font-size:18px;line-height:1.2;font-weight:600;letter-spacing:-0.2px;color:${C.ink};text-decoration:none;">ClinicalHours</a></td>
+</tr></table>`;
+
+  // The one call to action: a solid button (the cell carries the color, so it survives Outlook).
   const href = content.button ? safeUrl(content.button.url) : null;
-  const cta = content.button && href ? { label: content.button.label, href } : { label: "clinicalhours.org", href: `${SITE}/` };
-  const signoff = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:14px 0 0 0;border-top:1px solid ${C.line};"><tr><td style="padding:24px 0 0 0;">
-<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td valign="middle" style="padding:0 12px 0 0;"><a href="${esc(cta.href)}"><img src="${SITE}/logo.png" width="48" height="48" alt="ClinicalHours" style="display:block;border:0;width:48px;height:48px;margin-left:-6px;"></a></td>
-<td valign="middle">
-<div style="font-family:${DISPLAY};font-size:19px;line-height:1.2;font-weight:600;letter-spacing:-0.2px;color:${C.ink};">ClinicalHours</div>
-<a href="${esc(cta.href)}" class="ch-cta" style="font-family:${FONT};font-size:15px;line-height:1.6;font-weight:600;color:${C.primary};text-decoration:none;">${esc(cta.label)}&nbsp;&rarr;</a>
-</td></tr></table>
-</td></tr></table>${
-    // Raw-link fallback only for account mail (verification).
+  const button =
+    content.button && href
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 26px 0;"><tr>
+<td align="center" bgcolor="${C.primary}" style="background-color:${C.primary};border-radius:8px;"><a href="${esc(href)}" class="ch-cta" style="display:inline-block;padding:13px 26px;font-family:${FONT};font-size:16px;line-height:1.25;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">${esc(content.button.label)}</a></td>
+</tr></table>`
+      : "";
+  // Raw-link fallback only for account mail (verification, password reset).
+  const rawLink =
     content.button && href && !footer.unsubscribeUrl
-      ? `<p style="margin:18px 0 0 0;font-family:${FONT};font-size:13px;line-height:1.55;color:${C.muted};">Link not working? Paste this into your browser:<br><a href="${esc(href)}" style="color:${C.primary};word-break:break-all;">${esc(href)}</a></p>`
-      : ""
-  }`;
+      ? `<p style="margin:14px 0 0 0;font-family:${FONT};font-size:13px;line-height:1.55;color:${C.muted};">Button not working? Paste this into your browser:<br><a href="${esc(href)}" style="color:${C.primary};word-break:break-all;">${esc(href)}</a></p>`
+      : "";
 
   const quietHref = content.quietLink ? safeUrl(content.quietLink.url) : null;
   const quiet =
@@ -140,20 +135,22 @@ export function renderHtml(content: EmailContent, footer: EmailFooter, subject: 
 <title>${esc(subject)}</title>
 <style>${HEAD_CSS}</style>
 </head>
-<body style="margin:0;padding:0;background-color:${C.bg};">
+<body style="margin:0;padding:0;background-color:${C.page};">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">${esc(content.preheader)}${"&nbsp;&zwnj;".repeat(40)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.bg}" style="background-color:${C.bg};">
-<tr><td align="center" style="padding:44px 12px 48px 12px;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;">
-<tr><td class="ch-pad" style="padding:0 20px;">
-<h1 class="ch-h1" style="margin:0 0 24px 0;font-family:${DISPLAY};font-size:30px;line-height:1.2;font-weight:600;letter-spacing:-0.5px;color:${C.ink};">${esc(content.heading)}</h1>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background-color:${C.page};">
+<tr><td align="center" style="padding:32px 12px 40px 12px;">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;width:100%;">
+<tr><td class="ch-pad" bgcolor="${C.bg}" style="background-color:${C.bg};border:1px solid ${C.edge};border-radius:14px;padding:36px 40px 34px 40px;">
+${brand}
+<h1 class="ch-h1" style="margin:0 0 20px 0;font-family:${DISPLAY};font-size:28px;line-height:1.2;font-weight:600;letter-spacing:-0.5px;color:${C.ink};">${esc(content.heading)}</h1>
 ${content.paragraphs.map(p).join("\n")}
 ${bullets}
+${button}
 ${closing}
-${signoff}
+${rawLink}
 ${quiet}
-<div style="padding:36px 0 0 0;">${footerHtml}</div>
 </td></tr>
+<tr><td class="ch-pad" style="padding:22px 40px 0 40px;">${footerHtml}</td></tr>
 </table>
 </td></tr>
 </table>
