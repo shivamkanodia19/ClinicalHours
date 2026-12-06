@@ -271,13 +271,18 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
     <>
       <section
         aria-labelledby="hero-title"
-        className="relative isolate flex min-h-[min(100svh,52rem)] items-center overflow-hidden pb-16 pt-[calc(var(--nav-height)+2.5rem)] md:pb-24 md:pt-[calc(var(--nav-height)+4rem)]"
+        className="relative isolate flex min-h-[min(100svh,56rem)] items-center overflow-hidden pb-40 pt-[calc(var(--nav-height)+2.5rem)] md:pb-56 md:pt-[calc(var(--nav-height)+4rem)]"
       >
         <BackgroundHeroVideo clip={HERO_BACKGROUND} className="-z-20" />
         {/* Readability scrim: darker on the text side and at the bottom; the clip itself is already graded and dimmed. */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.62)_0%,rgba(18,14,12,0.72)_55%,rgba(18,14,12,0.86)_100%)] md:bg-[linear-gradient(90deg,rgba(18,14,12,0.82)_0%,rgba(18,14,12,0.6)_45%,rgba(18,14,12,0.2)_100%),linear-gradient(0deg,rgba(18,14,12,0.55)_0%,rgba(18,14,12,0)_40%)]"
+          className="absolute inset-0 -z-10 bg-[linear-gradient(180deg,rgba(18,14,12,0.62)_0%,rgba(18,14,12,0.7)_60%,rgba(18,14,12,0.45)_100%)] md:bg-[linear-gradient(90deg,rgba(18,14,12,0.82)_0%,rgba(18,14,12,0.6)_45%,rgba(18,14,12,0.2)_100%)]"
+        />
+        {/* The footage dissolves into the page instead of ending on a hard edge. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 -z-10 h-56 bg-gradient-to-b from-transparent via-background/70 to-background md:h-72"
         />
         {/* "dark" scopes the dark-theme tokens to the hero so text and the search box stay legible on video. */}
         <div className="dark container grid grid-cols-[minmax(0,1fr)] lg:grid-cols-12">
@@ -306,8 +311,9 @@ function Hero({ stats }: { stats: ReturnType<typeof useSiteStats> }) {
           </div>
         </div>
       </section>
-      <div className="container pt-10 md:pt-16">
-        <SearchDemo className="mx-auto max-w-3xl" />
+      {/* The example sheet rises out of the faded footage, bridging the hero and the page. */}
+      <div className="container relative z-10 -mt-28 md:-mt-40">
+        <SearchDemo className="mx-auto max-w-3xl shadow-[0_24px_60px_-20px_rgba(18,14,12,0.35)]" />
       </div>
     </>
   );
