@@ -620,6 +620,28 @@
   }
 }
 
+/* ---------- Disclosures ---------- */
+/* Native <details> slide open and shut instead of snapping. Browsers without interpolate-size
+   keep the instant toggle. The clip margin keeps focus rings near the edge visible. */
+@supports (interpolate-size: allow-keywords) {
+  details {
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    transition:
+      block-size 150ms ease-out,
+      content-visibility 150ms ease-out allow-discrete;
+  }
+
+  details[open]::details-content {
+    block-size: auto;
+  }
+}
+
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -629,6 +651,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  details::details-content {
+    transition: none !important;
   }
 
   .skeleton-shimmer {
