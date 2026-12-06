@@ -23,7 +23,8 @@ instead of competing with it. Update the table when Search Console shows a new c
 | PA: "does emt count as clinical hours for pa school" (9.5), "pce" | `/guides/pa-school-patient-care-experience-hours` | what-counts guide answers the role question and links here. |
 | Gap year: "medical school gap year jobs" (13.2), "premed gap year jobs" | `/guides/clinical-gap-year` | Title retargeted (PR 139). |
 | Hospice: "is hospice volunteering clinical hours" (9.7), "hospice volunteer requirements" | `/guides/hospice-volunteering-for-pre-meds` | |
-| Hospital volunteering, general: "hospital volunteer" (9.8), "hospital volunteer opportunities" (21.7), "volunteer at hospital" (12) | City pages `/clinical-volunteering/<state>/<city>` | Titles say "Hospital & Clinical Volunteering" (PR 139). Google picks the city by searcher location. |
+| Broad, no place named: "clinical volunteering" (16.4), "clinical volunteering near me", "hospital volunteer opportunities" (21.7), "medical volunteer opportunities" (20.7) | `/clinical-volunteering` (national page) | Was only getting brand searches. Title "Hospital & Clinical Volunteering Opportunities by State", heading "Clinical volunteering near you", definition, 12 largest-city links and 4 FAQs; copy shared with the prerender in `src/lib/seo/nationalHubCopy.ts`. |
+| Hospital volunteering in a place: "hospital volunteer" (9.8), "volunteer at hospital" (12), "[city] hospital volunteer" | City pages `/clinical-volunteering/<state>/<city>` | Titles say "Hospital & Clinical Volunteering" (PR 139). Google picks the city by searcher location. |
 | Hospital volunteer rules: "hospital volunteer requirements", age, background check | `/guides/hospital-volunteer-requirements` | |
 | Summer programs | `/guides/summer-hospital-volunteer-programs` | |
 | Teens: "hospital volunteering for high school students" | `/guides/hospital-volunteering-for-high-school-students` | |
@@ -33,5 +34,4 @@ instead of competing with it. Update the table when Search Console shows a new c
 
 ## Gaps to fill next
 
-- **"Clinical volunteering" (16.4)** shows scattered city pages, not `/clinical-volunteering`. The national hub needs more content of its own to own the broad term.
 - **Search volume**: Search Console only shows searches we already appear for. Use Keyword Planner or Ahrefs to find larger terms we don't rank for yet.
