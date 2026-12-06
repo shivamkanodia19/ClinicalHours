@@ -47,6 +47,7 @@ Summary:
 
 - `seo/aeo-diagnosis-2026-12-02.md` (2026-12-02, current): AEO first pass. AI crawlers are not blocked, Bing has new pages, Brave has only the old apex home page.
 - `seo/aeo-prompts.md` (2026-12-02, current): the 20-prompt weekly AEO tracking set.
+- `seo/2026-12-acquisition-and-search-plan.md` (2026-12-06, current): where sign-ups come from (mostly direct and Bing), and the plan for broad searches like "shadowing hours" and AI Overviews.
 - `seo/2026-12-seo-strategy.md` (2026-12-02, current): Google SEO strategy and on-page changes (#87). Owned with the outside SEO person.
 
 ## mcp/ and aeo
