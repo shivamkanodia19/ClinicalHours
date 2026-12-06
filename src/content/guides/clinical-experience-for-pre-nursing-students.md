@@ -5,7 +5,7 @@ slug: clinical-experience-for-pre-nursing-students
 updated: 2026-11-29
 category: "Pre-PA & pre-nursing"
 summary: "Nursing programs vary widely. Some BSN programs require CNA or medical assistant certification, some require a set number of hands-on healthcare hours (the University of Washington asks for 100), and others only recommend experience. CNA work is the most common path because it is quick to certify and puts you in direct patient care alongside nurses."
-related: [scribe-vs-emt-vs-cna-vs-medical-assistant, hospital-volunteering-for-high-school-students, how-to-get-clinical-hours]
+related: [nursing-school-clinical-hours, scribe-vs-emt-vs-cna-vs-medical-assistant, hospital-volunteering-for-high-school-students, how-to-get-clinical-hours]
 faqs:
   - q: "Do you need to be a CNA to get into nursing school?"
     a: "Some programs require it and many do not. Utah State requires CNA or medical assistant certification, and Texas Tech's traditional BSN requires CNA certification before the first day of class. Others, such as Texas State, treat healthcare experience as helpful but not required."
@@ -24,7 +24,7 @@ faqs:
 | Texas Tech HSC traditional BSN | CNA certification before the first day of class; preference for those certified at the deadline ([TTUHSC](https://www.ttuhsc.edu/nursing/undergrad/bsn/admission-requirements.aspx)) |
 | Western Governors University | Healthcare experience recommended, not required ([WGU](https://www.wgu.edu/admissions/nursing-health-requirements.html)) |
 
-These are examples, not a national standard. Requirements change; confirm on each program's site.
+These are examples, not a national standard. Requirements change; confirm on each program's site. For the clinical hours you will complete inside an RN program, see [how many clinical hours for nursing school](/guides/nursing-school-clinical-hours).
 
 ## Why is CNA the standard path?
 

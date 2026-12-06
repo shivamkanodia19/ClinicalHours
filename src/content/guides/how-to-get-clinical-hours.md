@@ -1,8 +1,8 @@
 ---
-title: "How to Get Clinical Hours as a Pre-Med (8 Real Options)"
-description: "The fastest ways to get clinical hours for medical, PA or nursing school: hospital volunteering, free clinics, hospice, scribing, EMT, CNA and more, compared by cost, training and patient contact."
+title: "How to Get Clinical Hours: 8 Real Options for Pre-Meds"
+description: "Where and how to get clinical hours fast: hospital and free-clinic volunteering, hospice, scribing, EMT, CNA and more, compared by cost and training."
 slug: how-to-get-clinical-hours
-updated: 2026-11-29
+updated: 2026-12-05
 category: "Getting started"
 summary: "Start with a role that puts you near patients within a few weeks: hospital or free-clinic volunteering, hospice volunteering, or a no-certification job like medical scribe. If you have a semester to train, EMT, CNA and medical assistant roles give the most hands-on patient care. Pick one you can keep doing every week for months, and log your hours from day one."
 related: [how-many-clinical-hours-for-medical-school, what-counts-as-clinical-experience, scribe-vs-emt-vs-cna-vs-medical-assistant, hospital-volunteer-requirements]
@@ -21,7 +21,7 @@ faqs:
 
 A clinical hour is time you spend in a health care setting where you **interact with patients** or directly support their care. Admissions committees want evidence that you understand what patient care actually looks like, and that you still want to do it. The AAMC lists exposure to patients and health care teams among the ways applicants show they are ready for medicine ([AAMC](https://students-residents.aamc.org/aspiring-docs-fact-sheets-get-experience/five-ways-gain-experience-without-shadowing)).
 
-Shadowing (watching a physician) is valuable but is usually counted separately. See [shadowing vs clinical experience vs volunteering](/guides/shadowing-vs-clinical-experience-vs-volunteering) for how schools tell them apart.
+Shadowing (watching a physician) is valuable but is usually counted separately. See [shadowing vs clinical experience vs volunteering](/guides/shadowing-vs-clinical-experience-vs-volunteering) for how schools tell them apart, and [what counts as clinical experience](/guides/what-counts-as-clinical-experience) for a role-by-role yes or no.
 
 ## What are the main ways to get clinical hours?
 
