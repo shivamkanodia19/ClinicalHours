@@ -2,30 +2,33 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { getCorsHeaders } from "../_shared/auth.ts";
 import { composeEmail } from "../_shared/email/compose.ts";
 import { emailStatus } from "../_shared/email/config.ts";
-import { adminClient, json, loadConfig, requireAdmin } from "../_shared/email/server.ts";
+import { adminClient, dailyBudget, json, loadConfig, requireAdmin } from "../_shared/email/server.ts";
 import { validateOrigin } from "../_shared/auth.ts";
 import {
   announcementBackOnline,
   openingsEmail,
   reminderEmail,
   savedAlertEmail,
+  passwordResetEmail,
   verificationEmail,
   weeklyDigest,
   type Template,
 } from "../_shared/email/templates.ts";
-import type { EmailKind } from "../_shared/email/types.ts";
+import type { EmailKind, SubscriptionKind } from "../_shared/email/types.ts";
 
 /**
  * Admin-only, except one narrow path. Tells the Email admin card whether email is set up (booleans only, never the key),
  * how many people each kind of email would reach, and renders sample HTML for the template previews.
- *   POST {}                      -> { status, audiences }
+ *   POST {}                      -> { status, audiences, delivery }
+ *                                   delivery = today's budget, sends by campaign with delivered / bounced / complained
+ *                                   counts, and the do-not-mail list. null until migration 20261225000100 is applied.
  *   POST { preview: "<kind>" }   -> also { sample: { subject, html, text } }
  *   POST { scope: "configured" } -> { configured } only. Any visitor; lets the app hide email
  *                                   promises while sending is off. One boolean, nothing else.
  * Sends nothing.
  */
 
-const KINDS: Array<Exclude<EmailKind, "verification">> = ["announcement", "reminder", "digest", "openings", "saved_alert"];
+const KINDS: SubscriptionKind[] = ["announcement", "reminder", "digest", "openings", "saved_alert"];
 
 function sampleTemplate(kind: EmailKind, siteUrl: string): Template {
   switch (kind) {
@@ -55,6 +58,8 @@ function sampleTemplate(kind: EmailKind, siteUrl: string): Template {
         0,
         siteUrl,
       );
+    case "password_reset":
+      return passwordResetEmail(`${siteUrl}/reset-password?token=sample`);
     case "verification":
       return verificationEmail("Alex", `${siteUrl}/verify-email?token=sample`);
     default:
@@ -97,11 +102,23 @@ serve(async (req: Request): Promise<Response> => {
 
   let sample: { subject: string; html: string; text: string } | undefined;
   const wanted = body.preview;
-  if (wanted && (["announcement", "reminder", "digest", "openings", "verification"] as string[]).includes(wanted)) {
+  if (wanted && (["announcement", "reminder", "digest", "openings", "saved_alert", "verification", "password_reset"] as string[]).includes(wanted)) {
     const kind = wanted as EmailKind;
     const c = composeEmail(cfg, { kind, to: "sample@example.com", template: sampleTemplate(kind, cfg.siteUrl), preview: true });
     sample = { subject: c.rendered.subject, html: c.rendered.html, text: c.rendered.text };
   }
 
-  return json({ status: emailStatus(cfg), audiences, sample }, 200, cors);
+  // Delivery: what went out, what came back. Missing RPCs (migration not applied yet) give null, not an error.
+  let delivery: Record<string, unknown> | null = null;
+  const [summary, problems] = await Promise.all([admin.rpc("email_delivery_summary", { p_days: 30 }), admin.rpc("email_problem_list", { p_limit: 50 })]);
+  if (!summary.error && !problems.error) {
+    delivery = {
+      budget: await dailyBudget(admin),
+      webhook: Boolean(Deno.env.get("RESEND_WEBHOOK_SECRET")),
+      campaigns: summary.data ?? [],
+      problems: problems.data ?? [],
+    };
+  }
+
+  return json({ status: emailStatus(cfg), audiences, sample, delivery }, 200, cors);
 });

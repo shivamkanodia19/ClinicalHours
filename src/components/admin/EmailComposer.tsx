@@ -276,7 +276,8 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
         {configured && problem && <p className="text-ui text-destructive" role="status">Can't send yet: {problem}</p>}
         {result && <p className="text-ui" role="status">{result}</p>}
         <p className="text-meta text-muted-foreground">
-          Resend's free plan allows 100 emails a day. Send 100 a day: each run picks up where the last stopped and never emails anyone twice. Editing the
+          Resend's free plan allows 100 emails a day, and 15 of those are kept for password resets and confirmations, so one run sends at most 85. Each
+          run picks up where the last stopped and never emails anyone twice. Editing the
           subject or message makes it a new email, so everyone becomes eligible again.
         </p>
       </div>

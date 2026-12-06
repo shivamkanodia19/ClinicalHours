@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { getCorsHeaders } from "../_shared/auth.ts";
 import { composeEmail } from "../_shared/email/compose.ts";
-import { adminClient, json, loadConfig, requireAdmin, runJobs, type Job } from "../_shared/email/server.ts";
+import { adminClient, dailyBudget, json, loadConfig, requireAdmin, runJobs, type Job } from "../_shared/email/server.ts";
 import { sendBatch } from "../_shared/email/send.ts";
 import { announcementKey, firstNameOf, shortHash } from "../_shared/email/policy.ts";
 import { announcementBackOnline, announcementCustom, BACK_ONLINE, type Template } from "../_shared/email/templates.ts";
@@ -14,7 +14,8 @@ import { emailStatus } from "../_shared/email/config.ts";
  *          button_label?, button_path?,   optional button to a path on the site (custom only)
  *          dry_run?: true,            counts + one rendered sample, sends NOTHING
  *          test_to?: true | "<your own email>",   sends one copy to the calling admin only
- *          limit?: number,            max recipients this call (default 100, max 500): use it to spread a send over days
+ *          limit?: number,            max recipients this call (default 100, max 500): use it to spread a send over days.
+ *                                     Capped by today's budget (EMAIL_DAILY_LIMIT minus EMAIL_DAILY_RESERVE minus sent today).
  *          confirm?: "SEND" }         required for a real send
  *
  * Audience = public.email_audience_page('announcement', ...): verified, non-internal accounts with
@@ -96,6 +97,10 @@ serve(async (req: Request): Promise<Response> => {
   }
   const stats = (statsRows as Array<{ eligible: number; remaining: number }>)?.[0] ?? { eligible: 0, remaining: 0 };
 
+  // Today's budget (the free plan allows 100 a day; some are kept back for password resets and confirmations).
+  const budget = await dailyBudget(admin);
+  const fitsToday = budget.left === null ? limit : Math.min(limit, budget.left);
+
   // ---- dry run: counts + a rendered sample, nothing sent
   if (body.dry_run === true) {
     const sample = composeEmail(cfg, { kind: "announcement", to: "sample@example.com", template: picked.t, preview: true });
@@ -106,7 +111,8 @@ serve(async (req: Request): Promise<Response> => {
         eligible: Number(stats.eligible),
         already_sent: Number(stats.eligible) - Number(stats.remaining),
         remaining: Number(stats.remaining),
-        would_send_now: Math.min(limit, Number(stats.remaining)),
+        would_send_now: Math.min(fitsToday, Number(stats.remaining)),
+        budget,
         status,
         sample: { subject: sample.rendered.subject, html: sample.rendered.html, text: sample.rendered.text },
         headers_preview: sample.message.headers ?? null,
@@ -120,7 +126,7 @@ serve(async (req: Request): Promise<Response> => {
   if (body.confirm !== "SEND") return json({ error: 'Add confirm: "SEND" to send for real' }, 400, corsHeaders);
   if (!cfg.configured) return json({ ok: false, sent: 0, not_configured: true, status }, 200, corsHeaders);
 
-  const { data: page, error: pageErr } = await admin.rpc("email_audience_page", { p_kind: "announcement", p_dedupe_key: dedupeKey, p_limit: limit });
+  const { data: page, error: pageErr } = await admin.rpc("email_audience_page", { p_kind: "announcement", p_dedupe_key: dedupeKey, p_limit: Math.max(fitsToday, 1) });
   if (pageErr) {
     console.error("[send-announcement] audience failed", pageErr.message);
     return json({ error: "Could not load recipients" }, 500, corsHeaders);
@@ -134,7 +140,7 @@ serve(async (req: Request): Promise<Response> => {
   const result = await runJobs(admin, cfg, jobs);
   console.log(`[send-announcement] ${dedupeKey}: sent ${result.sent}, failed ${result.failed}, skipped ${result.skipped}, deferred ${result.deferred}`);
   return json(
-    { ok: true, campaign: dedupeKey, ...result, remaining_after: Math.max(0, Number(stats.remaining) - result.sent), status },
+    { ok: true, campaign: dedupeKey, ...result, remaining_after: Math.max(0, Number(stats.remaining) - result.sent), budget, status },
     200,
     corsHeaders,
   );

@@ -64,4 +64,5 @@ const FOOTER_REASON: Record<EmailKind, string> = {
   openings: "You are getting this because you asked for alerts about places near you.",
   saved_alert: "You are getting this because you saved a place and asked to hear when it opens. You can turn this off for one place or for everyone.",
   verification: "",
+  password_reset: "",
 };

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { budgetLine, campaignHealth, campaignLabel, pct, rate, type Budget, type CampaignRow } from "@/lib/email/delivery";
 import { EmailComposer } from "./EmailComposer";
 
-type Kind = "announcement" | "reminder" | "digest" | "openings" | "verification";
+type Kind = "announcement" | "reminder" | "digest" | "openings" | "verification" | "password_reset";
 
 interface Status {
   configured: boolean;
@@ -17,6 +18,13 @@ interface StatusResponse {
   status: Status;
   audiences: Record<string, { eligible: number } | null>;
   sample?: { subject: string; html: string; text: string };
+  /** null until the delivery migration is applied. */
+  delivery?: {
+    budget: Budget;
+    webhook: boolean;
+    campaigns: CampaignRow[];
+    problems: Array<{ email: string; reason: string; created_at: string }>;
+  } | null;
 }
 const TEMPLATES: Array<{ kind: Kind; label: string }> = [
   { kind: "announcement", label: "We're back (announcement)" },
@@ -24,6 +32,7 @@ const TEMPLATES: Array<{ kind: Kind; label: string }> = [
   { kind: "digest", label: "Weekly summary" },
   { kind: "openings", label: "New places near you" },
   { kind: "verification", label: "Email verification" },
+  { kind: "password_reset", label: "Password reset" },
 ];
 
 /** Reads the message out of a failed functions.invoke without throwing. */
@@ -95,6 +104,70 @@ export default function AdminEmailTab() {
           </>
         )}
       </section>
+
+      {info?.delivery && (
+        <section className="space-y-3">
+          <h2 className="font-sans text-h3 font-semibold">Delivery</h2>
+          <p className="text-ui text-muted-foreground">{budgetLine(info.delivery.budget)}</p>
+          {!info.delivery.webhook && (
+            <p className="text-ui text-muted-foreground">
+              <Badge variant="warning">Missing</Badge> Delivery reports are off, so bounces and spam complaints are not recorded. Add the Resend webhook and set
+              RESEND_WEBHOOK_SECRET.
+            </p>
+          )}
+          {info.delivery.campaigns.length === 0 ? (
+            <p className="text-ui text-muted-foreground">Nothing sent in the last 30 days.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-ui">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1.5 pr-4 font-medium">Email</th>
+                    <th className="py-1.5 pr-4 font-medium">Sent</th>
+                    <th className="py-1.5 pr-4 font-medium">Delivered</th>
+                    <th className="py-1.5 pr-4 font-medium">Bounced</th>
+                    <th className="py-1.5 pr-4 font-medium">Spam reports</th>
+                    <th className="py-1.5 pr-4 font-medium">No report yet</th>
+                    <th className="py-1.5 font-medium">Last sent</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {info.delivery.campaigns.map((c) => (
+                    <tr key={`${c.kind}|${c.campaign}`} className="border-t border-border">
+                      <td className="py-1.5 pr-4">
+                        {campaignLabel(c)}{" "}
+                        {campaignHealth(c) === "stop" && <Badge variant="warning">Stop and check</Badge>}
+                      </td>
+                      <td className="py-1.5 pr-4">{c.total}{c.failed > 0 ? ` (+${c.failed} failed)` : ""}</td>
+                      <td className="py-1.5 pr-4">{c.delivered}</td>
+                      <td className="py-1.5 pr-4">{c.bounced}{c.bounced > 0 ? ` (${pct(rate(c.bounced, c.total))})` : ""}</td>
+                      <td className="py-1.5 pr-4">{c.complained}</td>
+                      <td className="py-1.5 pr-4">{c.waiting}</td>
+                      <td className="py-1.5">{c.last_sent ? new Date(c.last_sent).toLocaleDateString() : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="text-meta text-muted-foreground">
+            Stop a campaign if bounces pass 2% or anyone reports spam. Replies from students go to the reply-to inbox, not here.
+          </p>
+          {info.delivery.problems.length > 0 && (
+            <details className="text-ui">
+              <summary className="cursor-pointer font-medium">Do-not-mail list ({info.delivery.problems.length})</summary>
+              <ul className="mt-2 space-y-1 text-muted-foreground">
+                {info.delivery.problems.map((p) => (
+                  <li key={p.email}>
+                    {p.email}: {p.reason === "complaint" ? "reported spam" : p.reason === "bounce" ? "bounced" : "added by hand"},{" "}
+                    {new Date(p.created_at).toLocaleDateString()}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="font-sans text-h3 font-semibold">Template preview</h2>

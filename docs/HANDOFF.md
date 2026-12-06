@@ -1,10 +1,10 @@
 # ClinicalHours handoff (start here)
 
-Last updated: 2026-12-02. Owner: Shivam Kanodia. Site: https://www.clinicalhours.org. Repo: shivamkanodia19/ClinicalHours.
+Last updated: 2026-12-06. Owner: Shivam Kanodia. Site: https://www.clinicalhours.org. Repo: shivamkanodia19/ClinicalHours.
 
 1. ClinicalHours is a free directory of about 26,500 US hospitals, clinics and hospices, plus an hours tracker and journal, for pre-med, pre-PA and pre-nursing students.
 2. Most visitors come from search, look once, and leave. A small group logs hours every week.
-3. The biggest limits today: most listings have no confirmed status, email sending is switched off, and AI assistants no longer cite us.
+3. The biggest limits today: most listings have no confirmed status, and AI assistants no longer cite us. Email is live since 2026-12-04.
 4. This file is the entry point for every new agent session. Read it, then read one brief in `docs/briefs/`.
 5. Every agent that ships something must update this file in the same PR (see the end).
 
@@ -33,7 +33,7 @@ Source: `docs/product/2026-12-stickiness-decisions.md`, `docs/product/2026-12-ac
 - **Crawler** (`crawler/`): deterministic, no LLM. Reads each hospital system's volunteer page, stores status plus evidence. Runs in GitHub Actions: `crawl.yml` (daily 07:17 UTC, 700 pages), `crawl-heartbeat.yml`, `crawl-spotcheck.yml`, `rebuild-after-crawl.yml` (Mondays), `analytics-heartbeat.yml`. Detail: `docs/crawler/status-2026-12.md`.
 - **MCP connector** (`mcp/directory-server/`, served by `api/mcp.ts` at `/mcp`): six read-only tools, anon key only. Registry name `org.clinicalhours/directory` (`server.json`, not yet published). Spec review: `docs/mcp/spec-2026-07-28-review.md`.
 - **Vercel** (from session notes, unverified): project `clinical-hours` serves www.clinicalhours.org. A second project, `clinicalhours`, exists in the same team. Previews are behind Vercel login. The Mapbox token was replaced in `clinical-hours`.
-- **Email**: built on Resend, not configured. Shared code in `supabase/functions/_shared/email/`. Plan: `docs/product/2026-12-email-plan.md`.
+- **Email**: Resend, live since 2026-12-04 from `hello@updates.clinicalhours.org`. Shared code in `supabase/functions/_shared/email/`. Live state: `docs/product/2026-12-email-status.md`. Plan: `docs/product/2026-12-email-plan.md`.
 - **Analytics**: first-party `tracking_events` table filled by the `track` edge function; Admin pages read RPCs like `get_product_usage`, `get_growth_overview`. Bot rows are dropped at write time (since 2026-12-01).
 
 ## 4. Where things live
@@ -51,7 +51,7 @@ Source: `docs/product/2026-12-stickiness-decisions.md`, `docs/product/2026-12-ac
 | Dashboard, setup, tour | `src/pages/Dashboard.tsx`, `src/components/dashboard/`, `onboarding/`, `tour/` | `profiles` | `promptOrder.test.ts`, `setupChecklist.test.ts` |
 | Account gate | `src/lib/accountWall.ts`, `src/components/wall/` | event `trackFeature("wall", ...)` | `accountWall.test.ts` |
 | Feedback, heard-about | `src/lib/feedback.ts`, `heardAbout.ts` | `student_feedback`, `submit_feedback`, `submit_search_miss` | `feedback.test.ts`, `heardAbout.test.ts` |
-| Email | `supabase/functions/_shared/email/`, `send-announcement`, `send-notifications`, `email-unsubscribe`, `email-status` | `email_preferences`, `email_log`, `email_unsubscribe_tokens` | `src/lib/email/email.test.ts` |
+| Email | `supabase/functions/_shared/email/`, `send-announcement`, `send-notifications`, `email-unsubscribe`, `email-status`, `resend-webhook`, `send-password-reset`, `send-verification-email`, `src/components/admin/AdminEmailTab.tsx` | `email_preferences`, `email_log`, `email_unsubscribe_tokens`, `email_suppressions`, `email_record_event`, `email_sent_today` | `src/lib/email/email.test.ts`, `delivery.test.ts` |
 | Admin | `src/pages/AdminDashboard.tsx`, `src/pages/analytics/`, `src/components/admin/` | `admin_student_profile`, `admin_student_timeline`, `get_growth_overview`, `platform_super_admins`, `is_super_admin()` | none; check on the live admin |
 | Crawler | `crawler/src/`, `.github/workflows/crawl*.yml` | `crawl.systems`, `crawl.pages`, `crawl.page_opportunities`, `crawl.runs`, `crawl_priority_requests` | `npm run crawl:test` |
 | MCP | `mcp/directory-server/`, `api/mcp.ts` | `mcp_search_opportunities`, `mcp_get_opportunity`, `mcp_list_upcoming_openings`, `mcp_directory_stats` | `npm run mcp:test` |
@@ -102,7 +102,7 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 | Ask us to check | Result and caps work. Round 7 (#90) makes a live result show on every screen right away and after reload (overlay view, tested in SQL as an authenticated student 2026-12-02). Not deployed or seen in a browser yet. | V (SQL), U (UI) |
 | Saved-place alerts (in-app) | Detect job every 6 h. The "Changes at your saved places" card has never been seen with real data. | N |
 | Recurring shifts, import/export, summary | Verified by personas in rounds 5 to 7. AMCAS category names unverified. | V (AI personas) |
-| Email | Built, not configured. Nothing has been sent. | U |
+| Email | Live. 200 of about 1,008 "back up" notes sent (3 bounces, no spam reports); 809 left. Password reset checked live 2026-12-06. Delivery tracking, do-not-mail list and daily budget are merged but need migration `20261225000100`, function deploys and the Resend webhook. `send-notifications` is not scheduled. | V (sends), U (tracking) |
 | Admin Growth, student profile, Feedback | Live. Only one real student has answered "How did you hear about us" (social media). | V |
 | Security fixes (#78) | 2 critical and 6 high fixed; some function deploys and mediums pending. | V (docs) |
 | Usability evidence | All from AI personas (rounds 1 to 7). No real student interviews. | - |
@@ -118,6 +118,7 @@ Checked 2026-12-03 (late, US Central). Nothing is in flight.
 - **#44** (approved by owner, ready to merge): one-time "How did you find ClinicalHours?" popup for existing students, same chips as the setup card, never on a visit where the setup card asks it. Merge turns it on.
 - **"Program listed" (PR `feat/program-listed-status`, not merged)**: a listing with status unknown that is linked to a crawled volunteer program page (1,076 of 25,503 unknown listings today) shows the chip "Program listed" and "They have a volunteer program but don't post whether applications are open. Apply or contact them directly." with their volunteer page and the application link we found. The `status` enum is unchanged everywhere; the connector adds `application.program_found` and `links.volunteer_page`. Explore orders open, then program listed, then the rest. Needs migration `20261224000100` applied by hand, then the `check-listing` function redeployed (classifier `2026-12-24.1`). Pages whose final URL does not read like a volunteer page (path probes that redirected to a home or error page, about 1 in 8) do not count. A system page that does not name the facility (3,395 listings) does not count either.
 - **Student reports count (PR `feat/student-reports-count`, branched from the program-listed PR, not merged)**: a yes or no to "Are they taking volunteers right now?" now queues a crawler re-check through the existing `status_check_requests` queue (DB trigger; at most one open request per student and place in 7 days, 20 per student per day, only for places with a website or stored page; the answer is always saved). The listing shows an anonymous count under the crawler line ("3 students said they were taking volunteers (latest Dec 2026).", plus "That differs from what their page says." when a clear conflict) from RPC `listing_student_reports` (last 120 days, counts and year-month only, suppressed listings and test accounts excluded). `SURVEY_PRIVACY`, the Privacy page and the stickiness decisions doc say so. Needs migration `20261224000200` applied by hand (after `20261224000100`). Test: `supabase/tests/student_reports_count.test.sql`. Student-added custom places (tracker, hours) never reach the crawler; not built (needs a website field, a suggestions table, abuse checks and an admin review UI).
+- **Email delivery tracking (2026-12-06, not live yet)**: see `docs/product/2026-12-email-status.md` for the owner steps (migration `20261225000100`, six function deploys, Resend webhook and `RESEND_WEBHOOK_SECRET`).
 - **AEO**: first pass in `docs/seo/aeo-diagnosis-2026-12-02.md`; the first weekly prompt run has not been done.
 - Deferred audit items and owner decisions are listed in `docs/NEXT-AGENT.md`.
 
@@ -125,7 +126,7 @@ Checked 2026-12-03 (late, US Central). Nothing is in flight.
 
 All from session notes unless marked.
 
-1. Get a Resend API key, set up DNS for `updates.clinicalhours.org`, supply a postal address, set secrets. Brief: `docs/briefs/email-go-live.md`.
+1. Email is sending. Left to do: turn on delivery tracking (steps in `docs/product/2026-12-email-status.md`), finish the announcement at 85 a run, then schedule `send-notifications`.
 2. Set `CRON_SECRET`.
 3. Add a Vercel WAF rate limit on `/mcp` (rule in `docs/crawler/status-2026-12.md`).
 4. Restrict the Mapbox token to clinicalhours.org URLs.
@@ -172,6 +173,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-06 (email): recorded that email is live (200 sent); added delivery tracking through a Resend webhook, a do-not-mail list, a daily budget that keeps 15 mails for account email, and a rebuilt password reset mail. Migration `20261225000100` NOT applied yet; functions not deployed yet.
 - Updated 2026-12-03 (program listed): unknown listings with a crawled volunteer page now read "Program listed" (site, Explore, tracker, connector); classifier follow-up for volunteer-only platform links on /careers pages, login-only links and VSys/Jotform/Formstack hosts. Migration `20261224000100` NOT applied yet.
 - Updated 2026-12-03 (student reports count): taking-volunteers answers queue a re-check and show as an anonymous count on the listing; Privacy page updated. Migration `20261224000200` NOT applied yet.
 - Updated 2026-12-03 (night): owner decisions shipped: links and results public (#122), coordinator emails (#123), existing-student popup (#44), tour look (#121, #125), admin dashboard accuracy (#124, migration applied); IndexNow sent all sitemap URLs.

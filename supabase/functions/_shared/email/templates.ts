@@ -227,6 +227,23 @@ export function verificationEmail(firstName: string, verifyUrl: string): Templat
   };
 }
 
+/** Password reset link. Says nothing about the account beyond what the person asked for. */
+export function passwordResetEmail(resetUrl: string): Template {
+  return {
+    subject: "Reset your ClinicalHours password",
+    content: {
+      preheader: "Use this link to set a new password. It works for 1 hour.",
+      heading: "Set a new password",
+      paragraphs: ["Someone asked to reset the password for your ClinicalHours account. If that was you, use the link below."],
+      button: { label: "Set a new password", url: resetUrl },
+      closing: [
+        "This link works for 1 hour and only once. If you did not ask for it, ignore this email. Your password stays the same.",
+        "Signed up with Google? You do not need a password. Use Continue with Google on the sign-in page.",
+      ],
+    },
+  };
+}
+
 /** Footer for account mail: no unsubscribe, still says why. */
 export function transactionalFooter(): EmailFooter {
   return { reason: "You are getting this because of activity on your ClinicalHours account." };
