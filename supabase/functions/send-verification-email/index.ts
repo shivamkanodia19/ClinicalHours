@@ -190,7 +190,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Shared layout (same look as every other ClinicalHours email). EMAIL_FROM falls back to the old sender
     // until the new domain is set up in Resend.
     const cfg = readEmailConfig((n) =>
-      n === "EMAIL_FROM" ? Deno.env.get(n) ?? "ClinicalHours <support@clinicalhours.org>" : Deno.env.get(n));
+      n === "EMAIL_FROM" ? Deno.env.get(n) ?? "ClinicalHours <hello@updates.clinicalhours.org>" : Deno.env.get(n));
     const composed = composeEmail(cfg, {
       kind: "verification",
       to: email,

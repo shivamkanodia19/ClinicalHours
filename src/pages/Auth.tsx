@@ -102,7 +102,7 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(() => searchParams.get("view") === "forgot");
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [resetPaused, setResetPaused] = useState(false);
   const emailStatus = useEmailConfigured();

@@ -30,12 +30,13 @@ function loadDraft(): Draft {
 }
 
 /** Admin > Email: write a message to every student who gets announcements, see exactly what lands, test, then send in daily batches. */
-export function EmailComposer({ invoke, configured }: { invoke: Invoke; configured: boolean }) {
+export function EmailComposer({ invoke, configured, onSent }: { invoke: Invoke; configured: boolean; onSent?: () => void }) {
   const [draft, setDraft] = useState<Draft>(loadDraft);
   const [dry, setDry] = useState<DryRun | null>(null);
   const [previewErr, setPreviewErr] = useState<string | null>(null);
   const [view, setView] = useState<"desktop" | "phone" | "text">("desktop");
-  const [limit, setLimit] = useState(100);
+  const [limitText, setLimitText] = useState("100");
+  const limit = Math.min(500, Math.max(1, Math.floor(Number(limitText)) || 1));
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState<"test" | "send" | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -89,6 +90,8 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
       return;
     }
     const n = ++seq.current;
+    // The old counts describe the old text. Drop them until the new preview is back.
+    setDry(null);
     const t = setTimeout(async () => {
       const { data, error } = await invoke<DryRun>("send-announcement", { ...draftPayload(draft), dry_run: true, limit });
       if (n !== seq.current) return;
@@ -118,10 +121,12 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
     setBusy(null);
     setConfirm("");
     if (error || !data) return toast.error(error ?? "Send failed");
-    setResult(
-      `Sent ${data.sent}, failed ${data.failed}, already had it ${data.skipped}, held back by daily limits ${data.deferred}.` +
-        (data.errors?.length ? ` First error: ${data.errors[0]}` : ""),
-    );
+    const line =
+      `Sent ${data.sent ?? 0}, failed ${data.failed ?? 0}, already had it ${data.skipped ?? 0}, held back for a later run ${data.deferred ?? 0}.` +
+      (data.errors?.length ? ` First error: ${data.errors[0]}` : "");
+    setResult(line);
+    if (!data.sent && (data.failed ?? 0) > 0) toast.error("Nothing was sent. See the error below.");
+    onSent?.();
     setDraft((d) => ({ ...d })); // refresh the counts
   };
 
@@ -262,14 +267,14 @@ export function EmailComposer({ invoke, configured }: { invoke: Invoke; configur
           </Button>
           <div>
             <Label htmlFor="em-limit">Max this run</Label>
-            <Input id="em-limit" type="number" min={1} max={500} value={limit} onChange={(e) => setLimit(Math.min(500, Math.max(1, Number(e.target.value) || 1)))} className="mt-1 w-28" />
+            <Input id="em-limit" type="number" min={1} max={500} value={limitText} onChange={(e) => setLimitText(e.target.value)} onBlur={() => setLimitText(String(limit))} className="mt-1 w-28" />
           </div>
           <div>
             <Label htmlFor="em-confirm">Type SEND to confirm</Label>
             <Input id="em-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} className="mt-1 w-36" autoComplete="off" />
           </div>
-          <Button onClick={() => void send()} disabled={!configured || !!problem || confirm !== "SEND" || busy !== null}>
-            {busy === "send" ? "Sending..." : `Send to ${dry ? Math.min(dry.would_send_now, limit) : "students"}`}
+          <Button onClick={() => void send()} disabled={!configured || !!problem || !!previewErr || !dry || dry.would_send_now < 1 || confirm !== "SEND" || busy !== null}>
+            {busy === "send" ? "Sending..." : !dry ? "Send" : dry.would_send_now < 1 ? "Nothing to send now" : `Send to ${Math.min(dry.would_send_now, limit)}`}
           </Button>
         </div>
         {!configured && <p className="text-meta text-muted-foreground">Sending is off until email is configured (see Setup above).</p>}

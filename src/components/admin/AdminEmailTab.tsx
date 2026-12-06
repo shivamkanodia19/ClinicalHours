@@ -188,7 +188,7 @@ export default function AdminEmailTab() {
         )}
       </section>
 
-      <EmailComposer invoke={invoke} configured={configured} />
+      <EmailComposer invoke={invoke} configured={configured} onSent={() => void load(kind)} />
     </div>
   );
 }

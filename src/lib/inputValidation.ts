@@ -264,7 +264,7 @@ export function validatePasswordStrength(password: string): { valid: boolean; er
 
   // Maximum length: 128 characters
   if (password.length > 128) {
-    return { valid: false, error: "Password needs at least 8 characters with both letters and numbers." };
+    return { valid: false, error: "Password can be at most 128 characters." };
   }
 
   // Check for letters

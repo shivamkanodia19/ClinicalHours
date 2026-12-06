@@ -10,14 +10,52 @@ import { passwordResetEmail } from "../_shared/email/templates.ts";
 /**
  * Sends a password reset link. Public (the person cannot sign in), so:
  *   - the answer is the same whether or not the address has an account
- *   - limits: 3 per address and 20 per source IP per hour (shared DB limiter)
+ *   - limits: 3 per address and 20 per source IP per hour, 40 reset emails a day in total (shared DB limiter)
  *   - only a hash of the token is stored; the link works once, for 1 hour
  *   - no address, token or key is ever logged
  * The mail uses the shared layout and is logged in email_log (kind password_reset), so it gets a delivery status.
  */
 
 const MIN_RESPONSE_TIME_MS = 400;
+/** Most reset emails in one UTC day, across everyone. Keeps a flood of requests from using up the day's mail. */
+const DAILY_RESET_CAP = 40;
 const SAME_ANSWER = { success: true, message: "If an account exists, a reset email will be sent" };
+
+type Admin = ReturnType<typeof adminClient>;
+type Cfg = ReturnType<typeof loadConfig>;
+
+/** Looks the account up and, when there is one, stores a token hash and sends the link. */
+async function deliver(admin: Admin, cfg: Cfg, email: string): Promise<void> {
+  // Direct lookup by address (service role only).
+  const { data: found, error: lookupErr } = await admin.rpc("auth_user_id_by_email", { p_email: email });
+  if (lookupErr) return console.error("[send-password-reset] lookup failed", lookupErr.message);
+  const userId = typeof found === "string" && found ? found : null;
+  if (!userId) return;
+
+  const day = new Date().toISOString().slice(0, 10);
+  const cap = await reserveRateLimit(admin, `pwreset:day:${day}`, DAILY_RESET_CAP, 86400);
+  if (!cap.allowed) return console.error("[send-password-reset] daily reset cap reached");
+
+  const token = crypto.randomUUID() + "-" + crypto.randomUUID();
+  await admin.from("password_reset_tokens").delete().eq("user_id", userId);
+  const { error: insertError } = await admin.from("password_reset_tokens").insert({
+    user_id: userId,
+    email,
+    token: await sha256Hex(token), // only the hash is stored; the raw token lives in the emailed link
+    expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  });
+  if (insertError) return console.error("[send-password-reset] token insert failed", insertError.message);
+
+  // Always the production site, whatever origin asked.
+  const composed = composeEmail(cfg, {
+    kind: "password_reset",
+    to: email,
+    template: passwordResetEmail(`${cfg.siteUrl}/reset-password?token=${token}`),
+  });
+  const sent = await sendEmail(cfg, composed.message);
+  if (!sent.ok) return console.error("[send-password-reset] send failed:", sent.error);
+  await logTransactional(admin, userId, "password_reset", composed.rendered.subject, sent.id);
+}
 
 serve(async (req: Request): Promise<Response> => {
   const corsHeaders = getCorsHeaders(req.headers.get("origin"));
@@ -60,43 +98,13 @@ serve(async (req: Request): Promise<Response> => {
       return reply(SAME_ANSWER);
     }
 
-    // Direct lookup by address (service role only).
-    let userId: string | null = null;
-    const { data: found, error: lookupErr } = await admin.rpc("auth_user_id_by_email", { p_email: email });
-    if (lookupErr) console.error("[send-password-reset] lookup failed", lookupErr.message);
-    else if (typeof found === "string" && found) userId = found;
-
-    if (!userId) {
-      await settle();
-      return reply(SAME_ANSWER);
-    }
-
-    const token = crypto.randomUUID() + "-" + crypto.randomUUID();
-    await admin.from("password_reset_tokens").delete().eq("user_id", userId);
-    const { error: insertError } = await admin.from("password_reset_tokens").insert({
-      user_id: userId,
-      email,
-      token: await sha256Hex(token), // only the hash is stored; the raw token lives in the emailed link
-      expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-    });
-    if (insertError) {
-      console.error("[send-password-reset] token insert failed", insertError.message);
-      throw new Error("Failed to create reset token");
-    }
-
-    // Always the production site, whatever origin asked.
-    const composed = composeEmail(cfg, {
-      kind: "password_reset",
-      to: email,
-      template: passwordResetEmail(`${cfg.siteUrl}/reset-password?token=${token}`),
-    });
-    const sent = await sendEmail(cfg, composed.message);
-    if (!sent.ok) {
-      // Quota, provider outage or a rejected address. The person should try again rather than wait for nothing.
-      console.error("[send-password-reset] send failed:", sent.error);
-      throw new Error("Failed to send email");
-    }
-    await logTransactional(admin, userId, "password_reset", composed.rendered.subject, sent.id);
+    // The lookup and the send run after the answer goes out, so found, not-found and failed all look
+    // the same from outside: same body, same status, same timing.
+    const work = deliver(admin, cfg, email).catch((err) =>
+      console.error("[send-password-reset] error:", err instanceof Error ? err.message : "unknown"));
+    const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+    if (rt?.waitUntil) rt.waitUntil(work);
+    else await work;
 
     await settle();
     return reply(SAME_ANSWER);

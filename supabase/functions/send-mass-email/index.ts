@@ -15,7 +15,8 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-const FROM = "ClinicalHours <updates@clinicalhours.org>";
+// Only updates.clinicalhours.org is verified with the mail provider.
+const FROM = Deno.env.get("EMAIL_FROM")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>";
 const SITE = "https://clinicalhours.org";
 const BATCH_SIZE = 100;
 const PAGE = 1000;
@@ -217,7 +218,7 @@ function buildEmail(r: Recipient, subject: string, body: string, base: Audience[
       <hr style="margin: 30px 0; border: none; border-top: 1px solid #eee;" />
       <p style="font-size: 12px; color: #888;">
         ${why}<br />
-        <a href="${unsubUrl}" style="color: #3b82f6;">Unsubscribe</a> or manage settings in your <a href="${SITE}/profile" style="color: #3b82f6;">profile</a>.
+        <a href="${unsubUrl}" style="color: #3b82f6;">Unsubscribe</a> or manage settings in your <a href="${SITE}/settings?tab=notifications" style="color: #3b82f6;">profile</a>.
       </p>
     </div>`;
   return {

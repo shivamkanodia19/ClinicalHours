@@ -5,7 +5,7 @@ import { getGmailSecrets, sendViaGmail } from "../_shared/gmail.ts";
 import { jsonRateLimitResponse, reserveGmailSendBatch } from "../_shared/rate-limit.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
-const RESEND_FROM_EMAIL = Deno.env.get("RESEND_FROM_EMAIL")?.trim() || "ClinicalHours <support@clinicalhours.org>";
+const RESEND_FROM_EMAIL = Deno.env.get("RESEND_FROM_EMAIL")?.trim() || "ClinicalHours <hello@updates.clinicalhours.org>";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
@@ -476,7 +476,7 @@ const handler = async (req: Request): Promise<Response> => {
             } else {
               failed++;
               const errorData = await emailResponse.json().catch(() => ({})) as Record<string, string>;
-              console.error("Resend API error for", recipient.email, JSON.stringify(errorData));
+              console.error("Resend API error:", JSON.stringify(errorData));
               if (errors.length < 5) {
                 errors.push(`${recipient.email}: ${errorData?.message ?? errorData?.error ?? JSON.stringify(errorData)}`);
               }
@@ -486,7 +486,7 @@ const handler = async (req: Request): Promise<Response> => {
           }
         } catch (err) {
           failed++;
-          console.error("Error sending to", recipient.email, err);
+          console.error("Error sending one email:", err instanceof Error ? err.message : "unknown");
           if (errors.length < 5) {
             errors.push(`${recipient.email}: ${err instanceof Error ? err.message : "Failed to send"}`);
           }

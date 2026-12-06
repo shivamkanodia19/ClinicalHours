@@ -126,7 +126,21 @@ serve(async (req: Request): Promise<Response> => {
   if (body.confirm !== "SEND") return json({ error: 'Add confirm: "SEND" to send for real' }, 400, corsHeaders);
   if (!cfg.configured) return json({ ok: false, sent: 0, not_configured: true, status }, 200, corsHeaders);
 
-  const { data: page, error: pageErr } = await admin.rpc("email_audience_page", { p_kind: "announcement", p_dedupe_key: dedupeKey, p_limit: Math.max(fitsToday, 1) });
+  // Without today's count there is no way to stay inside the daily limit, so nothing goes out.
+  if (budget.left === null) return json({ error: "Could not read today's send count. Nothing was sent. Try again in a minute." }, 503, corsHeaders);
+  if (fitsToday === 0) {
+    return json(
+      {
+        ok: true, campaign: dedupeKey, sent: 0, failed: 0, skipped: 0, deferred: Number(stats.remaining), notConfigured: false,
+        errors: [`Daily limit reached (${budget.sentToday} sent today, ${budget.reserve} kept for password resets). Send the rest tomorrow.`],
+        remaining_after: Number(stats.remaining), budget, status,
+      },
+      200,
+      corsHeaders,
+    );
+  }
+
+  const { data: page, error: pageErr } = await admin.rpc("email_audience_page", { p_kind: "announcement", p_dedupe_key: dedupeKey, p_limit: fitsToday });
   if (pageErr) {
     console.error("[send-announcement] audience failed", pageErr.message);
     return json({ error: "Could not load recipients" }, 500, corsHeaders);

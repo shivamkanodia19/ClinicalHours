@@ -120,7 +120,9 @@ RETURNS integer
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT count(*)::int FROM public.email_log
   WHERE claimed_at >= date_trunc('day', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc'
-    AND status IN ('sent','delivered','bounced','complained')
+    AND (status IN ('sent','delivered','bounced','complained')
+         -- a claim still being sent counts too, so two runs at once cannot both spend the same budget
+         OR (status = 'pending' AND claimed_at > now() - interval '30 minutes'))
 $$;
 
 -- Logs one account email (verification, password reset) that was just sent. Each send gets its own row.

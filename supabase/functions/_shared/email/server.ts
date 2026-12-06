@@ -66,7 +66,7 @@ export interface DailyBudget {
   limit: number;
   reserve: number;
   sentToday: number;
-  /** Campaign and notification emails that may still go out today. null = unknown (count unavailable), so no cap. */
+  /** Campaign and notification emails that may still go out today. null = unknown (count unavailable): nothing is sent. */
   left: number | null;
 }
 
@@ -79,7 +79,7 @@ export async function dailyBudget(admin: Admin): Promise<DailyBudget> {
   const reserve = intSetting(Deno.env.get("EMAIL_DAILY_RESERVE"), DEFAULT_DAILY_RESERVE);
   const { data, error } = await admin.rpc("email_sent_today");
   if (error || typeof data !== "number") {
-    console.warn("[email] daily count unavailable, sending without a cap", error?.message ?? "");
+    console.error("[email] daily count unavailable, holding campaign mail", error?.message ?? "");
     return { limit, reserve, sentToday: 0, left: null };
   }
   return { limit, reserve, sentToday: data, left: sendBudget(limit, reserve, data) };
@@ -128,10 +128,12 @@ export async function runJobs(admin: Admin, cfg: EmailConfig, jobs: Job[]): Prom
   }
   // Stay inside today's budget: whatever does not fit waits for the next run (nothing is claimed for it).
   const budget = await dailyBudget(admin);
-  if (budget.left !== null && jobs.length > budget.left) {
-    res.deferred += jobs.length - budget.left;
+  const left = budget.left ?? 0;
+  if (budget.left === null && jobs.length) res.errors.push("Could not read today's send count, so nothing was sent. Try again in a minute.");
+  if (jobs.length > left) {
+    res.deferred += jobs.length - left;
     if (budget.left === 0) res.errors.push(`Daily limit reached (${budget.sentToday} sent today, ${budget.reserve} kept for password resets). Send the rest tomorrow.`);
-    jobs = jobs.slice(0, budget.left);
+    jobs = jobs.slice(0, left);
   }
   const claimed: Array<{ job: Job; msg: OutgoingEmail }> = [];
   for (const job of jobs) {
@@ -172,7 +174,8 @@ export async function runJobs(admin: Admin, cfg: EmailConfig, jobs: Job[]): Prom
     if (r.ok) {
       res.sent++;
       await admin.rpc("email_mark", { p_user_id: job.userId, p_kind: job.kind, p_dedupe_key: job.dedupeKey, p_status: "sent", p_provider_id: r.id });
-    } else if (r.retryable && /quota|rate|too many/i.test(r.error ?? "")) {
+    } else if (r.retryable) {
+      // Quota, rate limit, provider outage or network error: give the row back so a later run can retry it.
       res.deferred++;
       if (res.errors.length < 5 && !res.errors.includes(r.error ?? "")) res.errors.push(r.error ?? "unknown error");
       await admin.rpc("email_release", { p_user_id: job.userId, p_kind: job.kind, p_dedupe_key: job.dedupeKey });
