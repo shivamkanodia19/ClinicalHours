@@ -5,6 +5,8 @@ import { readEmailConfig } from "./config.ts";
 import { composeEmail, type ComposeInput } from "./compose.ts";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_DAILY_RESERVE, intSetting, sendBudget } from "./policy.ts";
 import { sendBatch } from "./send.ts";
+import { clickKey, clickUrl, trackLinks } from "./clicks.ts";
+import { TRANSACTIONAL_KINDS } from "./types.ts";
 import type { EmailConfig, EmailKind, OutgoingEmail } from "./types.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -136,6 +138,8 @@ export async function runJobs(admin: Admin, cfg: EmailConfig, jobs: Job[]): Prom
     jobs = jobs.slice(0, left);
   }
   const claimed: Array<{ job: Job; msg: OutgoingEmail }> = [];
+  // Links in campaign and alert mail go through email-click, which records the click (see clicks.ts).
+  const linkKey = cfg.supabaseUrl ? await clickKey(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) : null;
   for (const job of jobs) {
     const composed = composeEmail(cfg, {
       ...job.input,
@@ -146,6 +150,10 @@ export async function runJobs(admin: Admin, cfg: EmailConfig, jobs: Job[]): Prom
       res.failed++;
       if (res.errors.length < 5) res.errors.push(composed.problems[0]);
       continue;
+    }
+    if (linkKey && !TRANSACTIONAL_KINDS.includes(job.kind)) {
+      const base = { k: job.kind, u: job.userId, d: job.dedupeKey };
+      composed.message.html = await trackLinks(composed.message.html, (to) => clickUrl(cfg.supabaseUrl as string, linkKey, { ...base, to }));
     }
     const { data: ok, error } = await admin.rpc("email_claim", {
       p_user_id: job.userId,

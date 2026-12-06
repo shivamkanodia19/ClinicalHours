@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { budgetLine, campaignHealth, campaignLabel, pct, rate, type Budget, type CampaignRow } from "@/lib/email/delivery";
+import { budgetLine, campaignHealth, campaignLabel, pct, rate, share, type Budget, type CampaignRow } from "@/lib/email/delivery";
 import { EmailComposer } from "./EmailComposer";
 import { EmailRecipients } from "./EmailRecipients";
 
@@ -131,6 +131,9 @@ export default function AdminEmailTab() {
                     <th className="py-1.5 pr-4 font-medium">Bounced</th>
                     <th className="py-1.5 pr-4 font-medium">Spam reports</th>
                     <th className="py-1.5 pr-4 font-medium">No report yet</th>
+                    <th className="py-1.5 pr-4 font-medium" title="Estimate: Apple Mail opens every email by itself">Opened</th>
+                    <th className="py-1.5 pr-4 font-medium">Clicked</th>
+                    <th className="py-1.5 pr-4 font-medium" title="Visited ClinicalHours signed in within 7 days after the email">Used the site</th>
                     <th className="py-1.5 font-medium">Last sent</th>
                   </tr>
                 </thead>
@@ -157,6 +160,9 @@ export default function AdminEmailTab() {
                       <td className="py-1.5 pr-4">{c.bounced}{c.bounced > 0 ? ` (${pct(rate(c.bounced, c.total))})` : ""}</td>
                       <td className="py-1.5 pr-4">{c.complained}</td>
                       <td className="py-1.5 pr-4">{c.waiting}</td>
+                      <td className="py-1.5 pr-4">{share(c.opened, c.total)}</td>
+                      <td className="py-1.5 pr-4">{share(c.clicked, c.total)}</td>
+                      <td className="py-1.5 pr-4">{share(c.visited, c.total)}</td>
                       <td className="py-1.5">{c.last_sent ? new Date(c.last_sent).toLocaleDateString() : ""}</td>
                     </tr>
                     );
@@ -176,6 +182,11 @@ export default function AdminEmailTab() {
               </div>
             ) : null;
           })()}
+          <p className="text-meta text-muted-foreground">
+            Opened is an estimate (Apple Mail opens every email by itself), and only counts mail sent after Dec 6, 2026. Clicked leaves out
+            mail scanners. Used the site means the student visited ClinicalHours signed in within 7 days. No one can see whether an email
+            landed in the inbox or the spam folder; Delivered only means their mail server accepted it.
+          </p>
           <p className="text-meta text-muted-foreground">
             Stop a campaign if bounces pass 2% or anyone reports spam. Replies from students go to the reply-to inbox, not here.
           </p>
