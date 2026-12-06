@@ -64,6 +64,7 @@ import {
 import { parseGuide, formatGuideDate, type Guide } from "../src/lib/seo/guides";
 import { renderGuideMarkdown } from "../src/lib/seo/markdown";
 import { isImportLocation, placeLabel } from "../src/lib/seo/location";
+import { TRACKER_DESCRIPTION, TRACKER_FAQ, TRACKER_HEADING, TRACKER_SESSION_FIELDS, TRACKER_TITLE } from "../src/lib/seo/trackerCopy";
 import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
 import {
@@ -350,9 +351,7 @@ function loadGuides(): Guide[] {
 const GUIDES_TITLE = "Guides for Pre-Med, Pre-PA & Pre-Nursing Students";
 const GUIDES_DESC =
   "Straight answers on clinical hours: how many you need, what counts, scribe vs EMT vs CNA, shadowing, PA patient care hours, AMCAS Work & Activities and more.";
-const TRACKER_TITLE = "Free Clinical Hours Tracker for Pre-Meds";
-const TRACKER_DESC =
-  "Log shadowing, clinical volunteering and patient-care hours as you go, then export an organized summary or CSV for AMCAS, AACOMAS or CASPA. Free, no credit card.";
+const TRACKER_DESC = TRACKER_DESCRIPTION;
 const TOOLS_DESC =
   "Free tools for pre-med, pre-PA and pre-nursing students: find clinical opportunities, track clinical hours, export for AMCAS and estimate application costs. Premium adds AMCAS, competency and secondary-essay writing tools.";
 
@@ -790,9 +789,12 @@ function trackerPage(): PageSpec {
         isAccessibleForFree: true,
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       },
+      faqJsonLd(TRACKER_FAQ),
     ],
-    body: `<h1>Free clinical hours tracker for pre-meds</h1><p>${esc(TRACKER_DESC)}</p>
-<ul><li>Log each session: organization, role, date, hours and notes.</li><li>See running totals by category (clinical, shadowing, volunteering).</li><li>Export an AMCAS-ready summary (.txt) or a spreadsheet (.csv).</li></ul>
+    body: `<h1>${esc(TRACKER_HEADING)}</h1><p>${esc(TRACKER_DESC)}</p>
+<h2>What to write down for each shift</h2><ul>${TRACKER_SESSION_FIELDS.map((f) => `<li><strong>${esc(f.title)}:</strong> ${esc(f.text)}</li>`).join("")}</ul>
+<p>When you apply, export a summary grouped by experience (AMCAS experience type, total hours, dates, supervisors) or a spreadsheet with one row per shift.</p>
+${faqsHtml(TRACKER_FAQ)}
 <p>${a("/hours", "Open the tracker")} · ${a("/guides/amcas-work-and-activities-hours", "How to report hours on AMCAS")} · ${a("/guides/how-many-clinical-hours-for-medical-school", "How many clinical hours do you need?")}</p>`,
   };
 }
@@ -811,7 +813,7 @@ function toolsPage(): PageSpec {
     jsonLd: [itemListJsonLd(tools.map(([name, path]) => ({ name, path })), "ClinicalHours tools for pre-health students")],
     body: `<h1>Free tools for pre-med and pre-health students</h1><p>${esc(TOOLS_DESC)}</p><ul>${tools
       .map(([n, p]) => `<li>${a(p, n)}</li>`)
-      .join("")}</ul><p>${a("/clinical-hours-tracker", "About the clinical hours tracker")}</p>`,
+      .join("")}</ul><p>${a("/clinical-hours-tracker", "How to log clinical hours for med school")}</p>`,
   };
 }
 

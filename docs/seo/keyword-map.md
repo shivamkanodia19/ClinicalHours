@@ -28,10 +28,10 @@ instead of competing with it. Update the table when Search Console shows a new c
 | Summer programs | `/guides/summer-hospital-volunteer-programs` | |
 | Teens: "hospital volunteering for high school students" | `/guides/hospital-volunteering-for-high-school-students` | |
 | A specific place: "mercy hospital volunteer" (12.2), "advent health shadowing" (7.8), "aurora job shadowing" (8.7) | Listing pages `/opportunities/<slug>` | Only listings with their own data are indexable (see `src/lib/seo/indexable.ts`). |
-| Logging hours: "how to log clinical hours for med school" | `/clinical-hours-tracker` | |
+| Logging hours: "how to log clinical hours for med school" (15.7), "how to track…" (18), "how to document…" (25) | `/clinical-hours-tracker` | Was losing to `/tools`. Title, heading, description and FAQs now target logging; copy shared with the prerender in `src/lib/seo/trackerCopy.ts`. |
+| Reporting hours on AMCAS: "amcas work and activities hours", 700 characters, most meaningful | `/guides/amcas-work-and-activities-hours` | Retitled to "AMCAS Work & Activities: How to Report Your Clinical Hours" so it stops competing for "log". |
 
 ## Gaps to fill next
 
-- **Logging hours for AMCAS**: "how to log clinical hours for med school" lands on general pages. `/guides/amcas-work-and-activities-hours` and the tracker could target it more directly.
 - **"Clinical volunteering" (16.4)** shows scattered city pages, not `/clinical-volunteering`. The national hub needs more content of its own to own the broad term.
 - **Search volume**: Search Console only shows searches we already appear for. Use Keyword Planner or Ahrefs to find larger terms we don't rank for yet.
