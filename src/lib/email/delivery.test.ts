@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { budgetLine, campaignHealth, campaignLabel, pct, rate } from "./delivery";
+import { budgetLine, campaignHealth, campaignLabel, pct, rate, recipientFilters, recipientStatus } from "./delivery";
 import { sendBudget, intSetting } from "../../../supabase/functions/_shared/email/policy";
-import { parseDeliveryEvent, signWebhook, verifyWebhook } from "../../../supabase/functions/_shared/email/webhook";
+import { parseDeliveryEvent, signWebhook, statusFromLastEvent, verifyWebhook } from "../../../supabase/functions/_shared/email/webhook";
 import { passwordResetEmail } from "../../../supabase/functions/_shared/email/templates";
 import { composeEmail } from "../../../supabase/functions/_shared/email/compose";
 import { readEmailConfig } from "../../../supabase/functions/_shared/email/config";
@@ -89,5 +89,24 @@ describe("delivery numbers", () => {
     expect(campaignLabel({ kind: "password_reset", subject: "Reset your ClinicalHours password" })).toBe("Password reset");
     expect(budgetLine({ limit: 100, reserve: 15, sentToday: 20, left: 65 })).toContain("65 left");
     expect(budgetLine({ limit: 100, reserve: 15, sentToday: 0, left: null })).toContain("not available");
+  });
+});
+
+describe("recipient detail", () => {
+  const row = { kind: "announcement", campaign: "announcement:x", subject: "Hi", total: 200, delivered: 150, bounced: 2, complained: 0, failed: 1, waiting: 48, last_sent: null };
+  it("lists filters with counts and drops empty ones", () => {
+    expect(recipientFilters(row).map((f) => `${f.key}:${f.count}`)).toEqual(["all:201", "delivered:150", "bounced:2", "sent:48", "failed:1"]);
+  });
+  it("explains each status in plain words", () => {
+    expect(recipientStatus({ status: "bounced", bounce_type: "Permanent", error: null, attempts: 1 }).detail).toContain("do-not-mail");
+    expect(recipientStatus({ status: "bounced", bounce_type: "Transient", error: null, attempts: 1 }).detail).toContain("Soft bounce");
+    expect(recipientStatus({ status: "failed", bounce_type: null, error: "quota", attempts: 3 }).detail).toBe("Not sent: quota (3 tries).");
+    expect(recipientStatus({ status: "sent", bounce_type: null, error: null, attempts: 1 }).label).toBe("No report yet");
+  });
+  it("maps Resend's last_event without treating an unknown bounce as hard", () => {
+    expect(statusFromLastEvent("opened")).toEqual({ type: "delivered", bounceType: null });
+    expect(statusFromLastEvent("bounced")).toEqual({ type: "bounced", bounceType: "Unknown" });
+    expect(statusFromLastEvent("delivery_delayed")).toBeNull();
+    expect(statusFromLastEvent(undefined)).toBeNull();
   });
 });

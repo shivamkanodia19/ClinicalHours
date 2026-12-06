@@ -58,9 +58,11 @@ export async function verifyWebhook(secret: string | null | undefined, h: Webhoo
     .some(([version, sig]) => version === "v1" && typeof sig === "string" && sameString(sig, expected));
 }
 
+export type DeliveryEventType = "delivered" | "bounced" | "complained";
+
 export interface DeliveryEvent {
   providerId: string;
-  type: "delivered" | "bounced" | "complained";
+  type: DeliveryEventType;
   at: string | null;
   /** Permanent, Transient or Undetermined (bounces only). */
   bounceType: string | null;
@@ -90,4 +92,28 @@ export function parseDeliveryEvent(payload: unknown): DeliveryEvent | null {
     bounceType: type === "bounced" && typeof bounce.type === "string" ? bounce.type.slice(0, 40) : null,
     email: typeof to === "string" && to.length <= 254 ? to.toLowerCase() : null,
   };
+}
+
+/**
+ * Maps the `last_event` Resend reports for one email (GET /emails/{id}) to a delivery status we record.
+ * Used to fill in status for mail sent before the webhook existed, or events the webhook missed.
+ * opened and clicked imply delivered. suppressed means Resend refused to send to a known-bad address.
+ * Anything still in flight (sent, queued, delivery_delayed, ...) gives null: leave the row as it is.
+ */
+export function statusFromLastEvent(lastEvent: unknown): { type: DeliveryEventType; bounceType: string | null } | null {
+  switch (typeof lastEvent === "string" ? lastEvent.toLowerCase() : "") {
+    case "delivered":
+    case "opened":
+    case "clicked":
+      return { type: "delivered", bounceType: null };
+    case "bounced":
+      // The lookup does not say hard or soft, so it is not treated as a hard bounce (no do-not-mail entry).
+      return { type: "bounced", bounceType: "Unknown" };
+    case "suppressed":
+      return { type: "bounced", bounceType: "Suppressed" };
+    case "complained":
+      return { type: "complained", bounceType: null };
+    default:
+      return null;
+  }
 }
