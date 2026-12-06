@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { budgetLine, campaignHealth, campaignLabel, pct, rate, type Budget, type CampaignRow } from "@/lib/email/delivery";
 import { EmailComposer } from "./EmailComposer";
+import { EmailRecipients } from "./EmailRecipients";
 
 type Kind = "announcement" | "reminder" | "digest" | "openings" | "verification" | "password_reset";
 
@@ -58,6 +59,8 @@ export default function AdminEmailTab() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>("announcement");
   const [preview, setPreview] = useState<StatusResponse["sample"]>();
+  /** Delivery row whose recipients are open ("kind|campaign"). */
+  const [openRow, setOpenRow] = useState<string | null>(null);
   const load = useCallback(async (k: Kind) => {
     const { data, error } = await invoke<StatusResponse>("email-status", { preview: k });
     if (error || !data) {
@@ -132,10 +135,21 @@ export default function AdminEmailTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {info.delivery.campaigns.map((c) => (
-                    <tr key={`${c.kind}|${c.campaign}`} className="border-t border-border">
+                  {info.delivery.campaigns.map((c) => {
+                    const rowKey = `${c.kind}|${c.campaign}`;
+                    const open = openRow === rowKey;
+                    return (
+                    <tr key={rowKey} className={`border-t border-border ${open ? "bg-muted/50" : ""}`}>
                       <td className="py-1.5 pr-4">
-                        {campaignLabel(c)}{" "}
+                        <button
+                          type="button"
+                          className="text-left font-medium underline decoration-border underline-offset-4 hover:decoration-foreground"
+                          aria-expanded={open}
+                          aria-controls="email-recipients"
+                          onClick={() => setOpenRow(open ? null : rowKey)}
+                        >
+                          {campaignLabel(c)}
+                        </button>{" "}
                         {campaignHealth(c) === "stop" && <Badge variant="warning">Stop and check</Badge>}
                       </td>
                       <td className="py-1.5 pr-4">{c.total}{c.failed > 0 ? ` (+${c.failed} failed)` : ""}</td>
@@ -145,11 +159,23 @@ export default function AdminEmailTab() {
                       <td className="py-1.5 pr-4">{c.waiting}</td>
                       <td className="py-1.5">{c.last_sent ? new Date(c.last_sent).toLocaleDateString() : ""}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
+          {info.delivery.campaigns.length > 0 && !openRow && (
+            <p className="text-meta text-muted-foreground">Click an email to see who got it and what happened to each one.</p>
+          )}
+          {(() => {
+            const c = info.delivery.campaigns.find((x) => `${x.kind}|${x.campaign}` === openRow);
+            return c ? (
+              <div id="email-recipients">
+                <EmailRecipients key={openRow} campaign={c} invoke={invoke} onChanged={() => void load(kind)} />
+              </div>
+            ) : null;
+          })()}
           <p className="text-meta text-muted-foreground">
             Stop a campaign if bounces pass 2% or anyone reports spam. Replies from students go to the reply-to inbox, not here.
           </p>
