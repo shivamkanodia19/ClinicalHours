@@ -15,12 +15,13 @@ import {
   SummaryList,
 } from "@/components/layout";
 import { Button } from "@/components/ui/button";
+import { NATIONAL_FAQS, NATIONAL_HEADING, NATIONAL_INTRO, NATIONAL_TITLE, nationalDescription, topCities } from "@/lib/seo/nationalHubCopy";
 import { Crumbs, FaqList, ListingRow, Stat, StateLinkGrid, StatusAnswerBlock } from "@/components/seo/SeoParts";
 import { hubStatusSummary } from "@/lib/seo/hubStatus";
 import { loadDatasetSummary, loadStateDetail } from "@/lib/seo/hubData";
 import { trackFilterChanged } from "@/lib/tracking";
 import { STATE_BY_SLUG, cityHubPath } from "@/lib/seo/usStates";
-import { CITY_MIN_LISTINGS, typeBreakdown } from "@/lib/seo/aggregate";
+import { CITY_MIN_LISTINGS } from "@/lib/seo/aggregate";
 import { stateDescription, stateFaqs, stateIntro, stateTitle } from "@/lib/seo/hubCopy";
 import {
   OPPORTUNITY_TYPE_LABEL,
@@ -49,10 +50,9 @@ function StatesIndex() {
     staleTime: 10 * 60_000,
   });
 
-  const title = "Clinical Volunteering & Clinical Hours by State";
-  const description = data
-    ? `Browse ${fmt(data.total)} hospitals, clinics, hospices and EMT programs across ${data.statesCovered} states and territories where pre-med, pre-PA and pre-nursing students can find clinical hours. Free.`
-    : "Browse hospitals, clinics, hospices and EMT programs in every US state where pre-med, pre-PA and pre-nursing students can find clinical hours. Free.";
+  const title = NATIONAL_TITLE;
+  const description = nationalDescription(data ?? null);
+  const cities = useMemo(() => (data ? topCities(data) : []), [data]);
   const crumbs = [
     { name: "Home", path: "/" },
     { name: "Clinical volunteering", path: "/clinical-volunteering" },
@@ -70,6 +70,7 @@ function StatesIndex() {
             ),
           ]
         : []),
+      faqJsonLd(NATIONAL_FAQS),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [data, description],
@@ -80,12 +81,8 @@ function StatesIndex() {
       <SEO title={title} description={description} path="/clinical-volunteering" jsonLd={jsonLd} />
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
-        title="Find clinical hours in your state"
-        description={
-          data
-            ? `ClinicalHours lists ${typeBreakdown(data.byType, OPPORTUNITY_TYPE_PLURAL)} across ${data.statesCovered} states and territories. Pick a state to see every site and the cities with the most options.`
-            : "Pick a state to see every hospital, clinic, hospice and EMT program we list, and the cities with the most options."
-        }
+        title={NATIONAL_HEADING}
+        description={NATIONAL_INTRO}
         actions={
           <Button asChild variant="outline">
             <Link to="/opportunities?view=map">See them on a map</Link>
@@ -116,9 +113,30 @@ function StatesIndex() {
             <Stat label="States and territories" value={String(data.statesCovered)} />
           </StatRow>
 
-          <Section spacing="sm" aria-labelledby="states">
+          {cities.length > 0 && (
+            <Section spacing="sm" aria-labelledby="cities">
+              <SectionHeading id="cities" title="Largest cities" />
+              <ul className="grid gap-2 text-body sm:grid-cols-2 lg:grid-cols-3">
+                {cities.map((c) => (
+                  <li key={c.path}>
+                    <Link className="link" to={c.path}>
+                      {`Clinical volunteering in ${c.name}, ${c.abbr}`}
+                    </Link>{" "}
+                    <span className="text-muted-foreground">({fmt(c.count)})</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+
+          <Section spacing="sm" divider={cities.length > 0} aria-labelledby="states">
             <SectionHeading id="states" title="Every state we list" description="Sorted by how many places we have in each." />
             <StateLinkGrid states={data.states} />
+          </Section>
+
+          <Section spacing="sm" divider aria-labelledby="national-faq">
+            <SectionHeading id="national-faq" title="Common questions about clinical volunteering" />
+            <FaqList faqs={NATIONAL_FAQS} />
           </Section>
 
           <Section spacing="sm" divider aria-labelledby="next">

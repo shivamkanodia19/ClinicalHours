@@ -64,6 +64,7 @@ import {
 import { parseGuide, formatGuideDate, type Guide } from "../src/lib/seo/guides";
 import { renderGuideMarkdown } from "../src/lib/seo/markdown";
 import { isImportLocation, placeLabel } from "../src/lib/seo/location";
+import { NATIONAL_FAQS, NATIONAL_HEADING, NATIONAL_INTRO, NATIONAL_TITLE, nationalDescription, topCities } from "../src/lib/seo/nationalHubCopy";
 import { TRACKER_DESCRIPTION, TRACKER_FAQ, TRACKER_HEADING, TRACKER_SESSION_FIELDS, TRACKER_TITLE } from "../src/lib/seo/trackerCopy";
 import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
@@ -449,12 +450,13 @@ ${s ? `<ul>${s.states.map((st) => `<li>${a(`/clinical-volunteering/${st.slug}`, 
 }
 
 function statesIndexPage(s: DatasetSummary): PageSpec {
-  const title = "Clinical Volunteering & Clinical Hours by State";
-  const description = `Browse ${fmt(s.total)} hospitals, clinics, hospices and EMT programs across ${s.statesCovered} states and territories where pre-med, pre-PA and pre-nursing students can find clinical hours. Free.`;
+  const title = NATIONAL_TITLE;
+  const description = nationalDescription(s);
   const crumbs = [
     { name: "Home", path: "/" },
     { name: "Clinical volunteering", path: "/clinical-volunteering" },
   ];
+  const cities = topCities(s);
   return {
     path: "/clinical-volunteering",
     title: withBrand(title),
@@ -466,8 +468,11 @@ function statesIndexPage(s: DatasetSummary): PageSpec {
         s.states.map((x) => ({ name: `Clinical volunteering in ${x.name}`, path: `/clinical-volunteering/${x.slug}` })),
         "States",
       ),
+      faqJsonLd(NATIONAL_FAQS),
     ],
-    body: `${crumbsHtml(crumbs)}<h1>Find clinical hours in your state</h1><p>${esc(description)}</p>
+    body: `${crumbsHtml(crumbs)}<h1>${esc(NATIONAL_HEADING)}</h1><p>${esc(NATIONAL_INTRO)}</p>
+<h2>Largest cities</h2><ul>${cities.map((c) => `<li>${a(c.path, `Clinical volunteering in ${c.name}, ${c.abbr}`)} (${fmt(c.count)})</li>`).join("")}</ul>
+<h2>Every state</h2>
 <table><thead><tr><th>State</th><th>Listings</th><th>Top cities</th></tr></thead><tbody>${s.states
       .map(
         (x) =>
@@ -478,7 +483,9 @@ function statesIndexPage(s: DatasetSummary): PageSpec {
               .join(", "),
           )}</td></tr>`,
       )
-      .join("")}</tbody></table>`,
+      .join("")}</tbody></table>
+${faqsHtml(NATIONAL_FAQS)}
+<p>${a("/guides/how-to-get-clinical-hours", "How to get clinical hours")} · ${a("/guides/what-counts-as-clinical-experience", "What counts as clinical experience")} · ${a("/clinical-hours-tracker", "How to log clinical hours")}</p>`,
   };
 }
 
