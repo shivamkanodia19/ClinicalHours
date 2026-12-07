@@ -54,10 +54,17 @@ const APPLICATION_LOG: {
   { slot: 2, date: "Jan 12", text: "Orientation", at: 2 },
 ];
 
-/** Fade up from slightly below. Used by every block that arrives in the sheet. */
+/** Cross-fade in place (no sliding), so stage changes read as calm swaps, not jumps. */
 const show = (on: boolean) => ({
-  animate: on ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 },
-  transition: { duration: 0.4, ease: EASE },
+  animate: { opacity: on ? 1 : 0 },
+  transition: { duration: 0.25, ease: EASE },
+  initial: false as const,
+});
+
+/** Later sections are drawn faintly before their step, so the sheet never looks half-built. */
+const preview = (on: boolean) => ({
+  animate: { opacity: on ? 1 : 0.35 },
+  transition: { duration: 0.25, ease: EASE },
   initial: false as const,
 });
 
@@ -87,7 +94,7 @@ function JourneyPanel({ stage, layoutStage, className }: { stage: number; layout
             {i === tab && (
               <motion.span
                 layoutId={`tab-${uid}`}
-                transition={{ duration: 0.3, ease: EASE }}
+                transition={{ duration: 0.25, ease: EASE }}
                 className="absolute inset-x-0 -bottom-px h-0.5 bg-foreground"
               />
             )}
@@ -145,7 +152,7 @@ function JourneyPanel({ stage, layoutStage, className }: { stage: number; layout
       >
         {/* Zone B: hours. */}
         {layoutStage >= 3 && (
-          <motion.div {...show(stage >= 3)} className="border-t border-border bg-surface px-4 py-4 md:px-5">
+          <motion.div {...preview(stage >= 3)} className="border-t border-border bg-surface px-4 py-4 md:px-5">
             <div className="flex h-8 items-center gap-4 text-ui">
               <span className="w-12 shrink-0 font-mono text-meta text-muted-foreground">Jan 14</span>
               <span className="min-w-0 flex-1 truncate text-foreground">
@@ -161,7 +168,7 @@ function JourneyPanel({ stage, layoutStage, className }: { stage: number; layout
               <motion.div
                 initial={false}
                 animate={{ scaleX: stage >= 3 ? 0.9 : 0.86 }}
-                transition={{ duration: 0.7, ease: EASE, delay: 0.25 }}
+                transition={{ duration: 0.5, ease: EASE }}
                 style={{ transformOrigin: "left" }}
                 className="h-full w-full rounded-full bg-primary"
               />
@@ -171,7 +178,7 @@ function JourneyPanel({ stage, layoutStage, className }: { stage: number; layout
 
         {/* Zone C: one journal line. */}
         {layoutStage >= 4 && (
-          <motion.div {...show(stage >= 4)} className="border-t border-border bg-surface px-4 py-4 md:px-5">
+          <motion.div {...preview(stage >= 4)} className="border-t border-border bg-surface px-4 py-4 md:px-5">
             <div className="flex gap-4 text-ui">
               <span className="w-12 shrink-0 pt-0.5 font-mono text-meta text-muted-foreground">Jan 14</span>
               <p className="font-display text-body leading-snug text-foreground">

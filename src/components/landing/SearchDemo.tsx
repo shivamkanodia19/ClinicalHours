@@ -134,8 +134,9 @@ export function SearchDemo({ className }: { className?: string }) {
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
+    // Threshold 0: only stop (and reset) once the sheet is fully off-screen, so the reset is never seen.
     const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), {
-      threshold: 0.35,
+      threshold: 0,
     });
     io.observe(el);
     const onVis = () => setVisible(document.visibilityState === "visible");
@@ -251,8 +252,8 @@ export function SearchDemo({ className }: { className?: string }) {
             <motion.li
               key={`${city}-${i}`}
               initial={false}
-              animate={i < shown ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
-              transition={{ duration: 0.28, ease: EASE }}
+              animate={{ opacity: i < shown ? 1 : 0 }}
+              transition={{ duration: 0.25, ease: EASE }}
               className={cn(
                 "relative flex h-[4.25rem] items-center gap-3 overflow-hidden border-b border-border px-4 last:border-b-0 md:h-[4.75rem] md:px-5",
                 i >= 2 && "max-sm:hidden",
@@ -264,7 +265,7 @@ export function SearchDemo({ className }: { className?: string }) {
                   aria-hidden="true"
                   initial={{ x: "-100%" }}
                   animate={{ x: "100%" }}
-                  transition={{ duration: 0.9, ease: "linear", repeat: Infinity }}
+                  transition={{ duration: 1.6, ease: "linear", repeat: Infinity }}
                   className="pointer-events-none absolute inset-y-0 left-0 w-full bg-[linear-gradient(90deg,transparent,hsl(var(--primary)/0.08),transparent)]"
                 />
               )}
@@ -275,7 +276,7 @@ export function SearchDemo({ className }: { className?: string }) {
                   aria-hidden="true"
                   initial={{ opacity: active ? 1 : 0 }}
                   animate={{ opacity: 0 }}
-                  transition={{ duration: 1.1, ease: EASE }}
+                  transition={{ duration: 0.8, ease: EASE }}
                   className={cn("pointer-events-none absolute inset-0", FLASH[r.status.tone])}
                 />
               )}
@@ -286,8 +287,8 @@ export function SearchDemo({ className }: { className?: string }) {
               <motion.span
                 aria-hidden="true"
                 initial={false}
-                animate={saved === i ? { scale: [1, 1.35, 1], opacity: 1 } : { scale: 1, opacity: 0 }}
-                transition={{ duration: 0.4, ease: EASE }}
+                animate={{ opacity: saved === i ? 1 : 0 }}
+                transition={{ duration: 0.25, ease: EASE }}
                 className="relative inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[0.6875rem] font-medium text-primary-foreground max-sm:hidden"
               >
                 <Bookmark className="h-3 w-3 fill-current" />
