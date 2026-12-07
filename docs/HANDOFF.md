@@ -190,3 +190,4 @@ Every agent that ships something must update this file in the same PR: current s
 - Updated 2026-12-02: round 7 (#90) and reliability audit (#92) plus eight fix batches (#93 to #100) merged; three migrations applied; signed-out gates verified live; AEO first pass and prompt set added; production waits on the Vercel daily limit.
 - Updated 2026-12-02: rebased on #88; recorded the round 7 overlay view, the unapplied `seo_requirement_slugs` migration and the in-flight list.
 - Updated 2026-12-02: first handoff written. Added `CLAUDE.md`, `docs/README.md`, seven briefs. AEO light diagnosis recorded in `docs/briefs/aeo-investigation.md`.
+- Updated 2026-12-06 (home motion): the "One listing" example sheet now always shows its hours and journal rows (faint until their step), so it no longer looks half-built. Landing demos fade in place instead of sliding; no bounce on "Saved"; the hero demo resets only when fully off screen. Files: `src/components/landing/`.
