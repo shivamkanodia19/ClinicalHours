@@ -468,7 +468,7 @@ const Opportunities = () => {
               </Select>
             </div>
 
-            <div className={cn("flex gap-2 lg:flex-col lg:gap-2", near || zipLoc ? "shrink-0" : "min-w-0 flex-[1.4] lg:flex-none")}>
+            <div className={cn("flex gap-2 lg:flex-col lg:gap-2", near || zipLoc ? "shrink-0" : "min-w-max flex-[1.4] lg:min-w-0 lg:flex-none")}>
               <span className="mb-[-0.125rem] hidden text-ui font-medium text-foreground lg:block">Location</span>
               {near || zipLoc ? (
                 <div className="flex shrink-0 items-center gap-1 rounded-md border border-border-strong bg-primary-soft pl-3 text-ui text-foreground">
@@ -524,7 +524,7 @@ const Opportunities = () => {
               )}
             </div>
 
-            <div className="shrink-0 lg:shrink">
+            <div className="order-first shrink-0 lg:order-none lg:shrink">
               <span className="mb-1.5 hidden text-ui font-medium text-foreground lg:block">Status</span>
               <button
                 type="button"
