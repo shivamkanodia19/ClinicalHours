@@ -124,7 +124,7 @@ const Enterprise = () => {
     e.preventDefault();
     document
       .getElementById("problem")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      ?.scrollIntoView({ block: "start" });
   };
 
   return (

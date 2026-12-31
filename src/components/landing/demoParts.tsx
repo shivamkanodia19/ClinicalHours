@@ -40,7 +40,7 @@ export function DrawnRule({ className }: { className?: string }) {
       initial={reduce ? false : { scaleX: 0 }}
       whileInView={{ scaleX: 1 }}
       viewport={{ once: true, margin: "0px 0px -10% 0px" }}
-      transition={{ duration: 1, ease: EASE }}
+      transition={{ duration: 0.6, ease: EASE }}
       style={{ transformOrigin: "left" }}
       className={cn("block h-px w-full bg-foreground", className)}
     />
@@ -64,10 +64,10 @@ export function StatusSlot({ status, className }: { status: RowStatus; className
       <AnimatePresence initial={false}>
         <motion.span
           key={`${status.tone}-${status.label}-${status.sub ?? ""}`}
-          initial={{ y: "70%", opacity: 0 }}
+          initial={{ y: "30%", opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: "-70%", opacity: 0 }}
-          transition={{ duration: 0.26, ease: EASE }}
+          exit={{ y: "-30%", opacity: 0 }}
+          transition={{ duration: 0.22, ease: EASE }}
           className="absolute inset-0 flex flex-col items-end justify-center gap-0.5"
         >
           <span

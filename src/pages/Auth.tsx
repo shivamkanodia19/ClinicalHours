@@ -883,7 +883,7 @@ const Auth = () => {
 
       <div className="mb-6">
         <h1 className="font-display text-h2 font-medium text-foreground">
-          {isSignup ? "Create your free account" : "Sign in to ClinicalHours"}
+          {isSignup ? "Create your free account" : "Welcome back"}
         </h1>
         <p className="mt-2 text-ui text-muted-foreground">
           {isSignup
@@ -902,6 +902,14 @@ const Auth = () => {
           <TabsTrigger value="signin">Sign in</TabsTrigger>
           <TabsTrigger value="signup">Sign up</TabsTrigger>
         </TabsList>
+
+        {googleButton}
+
+        <div className="my-6 flex items-center gap-3" role="separator">
+          <span className="h-px flex-1 bg-border" />
+          <span className="text-meta text-muted-foreground">or use email</span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
 
         <TabsContent value="signin" className="mt-0">
           <SignInForm
@@ -981,14 +989,6 @@ const Auth = () => {
           />
         </TabsContent>
       </Tabs>
-
-      <div className="my-6 flex items-center gap-3" role="separator">
-        <span className="h-px flex-1 bg-border" />
-        <span className="text-meta text-muted-foreground">or</span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
-
-      {googleButton}
 
       {!isGuest && (
         <p className="mt-6 text-center text-ui text-muted-foreground">

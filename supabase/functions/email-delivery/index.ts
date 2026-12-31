@@ -10,6 +10,8 @@ import { statusFromLastEvent } from "../_shared/email/webhook.ts";
  *     -> asks Resend for the current status of up to 20 emails that have no delivery report yet and records it.
  *        { checked, updated: { delivered, bounced, complained }, still_waiting, next_offset, done }
  *        Call again with next_offset until done. Paced for Resend's API limit.
+ *   POST { action: "activity", id }
+ *     -> { rows }: one student's link clicks and site activity in the 7 days after that email.
  */
 
 const KINDS = ["announcement", "reminder", "digest", "openings", "saved_alert", "verification", "password_reset"];
@@ -24,11 +26,22 @@ serve(async (req: Request): Promise<Response> => {
   if ("response" in guard) return guard.response;
   const cors = guard.cors;
 
-  let body: { action?: string; kind?: string; campaign?: string; status?: string; offset?: number } = {};
+  let body: { action?: string; kind?: string; campaign?: string; status?: string; offset?: number; id?: string } = {};
   try {
     body = await req.json();
   } catch {
     return json({ error: "Invalid JSON body" }, 400, cors);
+  }
+
+  if (body.action === "activity") {
+    const id = String(body.id ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return json({ error: "id is required" }, 400, cors);
+    const { data, error } = await admin.rpc("email_recipient_activity", { p_log_id: id });
+    if (error) {
+      console.error("[email-delivery] activity failed", error.message);
+      return json({ error: "Could not load activity (is migration 20261227000100 applied?)" }, 500, cors);
+    }
+    return json({ rows: data ?? [] }, 200, cors);
   }
   const kind = String(body.kind ?? "");
   const campaign = String(body.campaign ?? "").slice(0, 200);

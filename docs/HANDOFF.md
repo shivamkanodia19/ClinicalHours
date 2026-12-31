@@ -1,6 +1,6 @@
 # ClinicalHours handoff (start here)
 
-Last updated: 2026-12-06. Owner: Shivam Kanodia. Site: https://www.clinicalhours.org. Repo: shivamkanodia19/ClinicalHours.
+Last updated: 2026-12-30. Owner: Shivam Kanodia. Site: https://www.clinicalhours.org. Repo: shivamkanodia19/ClinicalHours.
 
 1. ClinicalHours is a free directory of about 26,500 US hospitals, clinics and hospices, plus an hours tracker and journal, for pre-med, pre-PA and pre-nursing students.
 2. Most visitors come from search, look once, and leave. A small group logs hours every week.
@@ -97,6 +97,7 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 | Directory data | About 26.5k listings; 165 confirmed positive statuses after the 2026-12-02 accuracy pass (was 1,329). About 19% ever checked. | V (docs) |
 | Crawler | One real Actions run (50 pages) green; 07:17 UTC schedule had not fired as of 12-02 evening. Verify it ran on 12-03. | V |
 | MCP `/mcp` | Healthy, six tools. Not in the registry yet. | V |
+| Database load | Fixed 2026-12-30, see changelog. Check `cron.job_run_details` for new "job startup timeout" rows before trusting it. | V (SQL) |
 | Map | Works again after the Mapbox token swap. Round 7 found it opens on a whole-world view. | V |
 | Account gate | Merged in #86. Signed-out gates (apply link, show more, 4th map card) verified on production 2026-12-02. Shown/click counts undercounted in Admin. | V (signed out) |
 | Ask us to check | Result and caps work. Round 7 (#90) makes a live result show on every screen right away and after reload (overlay view, tested in SQL as an authenticated student 2026-12-02). Not deployed or seen in a browser yet. | V (SQL), U (UI) |
@@ -174,10 +175,15 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-30 (database load): search engine traffic had been timing out the database since 2026-12-18 (1,330 cancelled queries on 2026-12-30, cron jobs and crawls failing). Listing pages now name their columns, so the view no longer builds the whole status map for one row (207 ms to 3 ms), and nearby search uses a latitude index (75 ms to 4 ms, same rows). Migration `20261231000100` applied. Do not `select("*")` from `opportunities_with_ratings`.
 - Updated 2026-12-06 (acquisition): added `docs/seo/2026-12-acquisition-and-search-plan.md` (sign-up channels, broad-search plan), two guides (shadowing hours, pre-med hours) linked from the clinical-hours and finding-shadowing guides, the campus outreach kit, keyword map rows and AEO prompts 21 to 23.
 - Updated 2026-12-06 (email): recorded that email is live (200 sent); added delivery tracking through a Resend webhook, a do-not-mail list, a daily budget that keeps 15 mails for account email, and a rebuilt password reset mail.
 - Updated 2026-12-06 (email rollout): migration `20261225000100` applied. Deployed `resend-webhook`, `send-password-reset`, `send-verification-email`, `send-announcement`, `email-status`, `send-notifications`. Resend webhook created. Still open: set `RESEND_WEBHOOK_SECRET` in Edge Functions secrets (until then delivery status does not update), and one live reset test on the site. New card layout with a solid button for all student mail. Older hospital-side senders are fixed in code but not deployed.
+- Updated 2026-12-06 (email engagement): Delivery table shows Opened, Clicked and Used the site (signed-in visit within 7 days). Each recipient shows what they did after the email, with a "See activity" list of link clicks and site events. Links in campaign and alert mail go through new function `email-click` (signed, no open redirect, scanner clicks not counted, utm tags added). Resend open tracking turned on for updates.clinicalhours.org and the webhook now takes `email.opened`. Migration `20261227000100` applied; deployed `email-click`, `resend-webhook`, `email-delivery`, `send-announcement`, `send-notifications`. Inbox vs spam folder cannot be measured.
 - Updated 2026-12-06 (email detail): Admin > Email > Delivery rows open a recipient list (status, bounce type, error, times, link to Resend) with filters, and a "Check with Resend" button that fills in status for mail with no report. Migration `20261226000100` applied; new function `email-delivery` deployed. Webhook secret set and working.
+- Updated 2026-12-06 (navigation): Back and Forward now return to where you were on the page (`ScrollToTop` saves positions per history entry and waits for lists to load). Expand and collapse panels (`CollapsibleContent`) and native show/hide sections (`<details>`, e.g. FAQs, "What the status words mean") slide open in 150ms instead of snapping. The `<details>` slide needs `interpolate-size` (Chrome today); other browsers keep the instant toggle.
+- Updated 2026-12-06 (scroll): in-page links and "jump to section" buttons now glide to the section instead of jumping (`scroll-behavior: smooth` on `html`). Turned off for reduced motion. Page changes still start at the top at once.
+- Updated 2026-12-06 (brand): `src/assets/logo.png` cropped to the mark (it had half its area as empty padding), so the logo reads at full size everywhere; nav and footer name 19px with a 28px/24px mark. Sign-in page: bigger logo, "Welcome back" heading, Google button above the email form.
 - Updated 2026-12-03 (program listed): unknown listings with a crawled volunteer page now read "Program listed" (site, Explore, tracker, connector); classifier follow-up for volunteer-only platform links on /careers pages, login-only links and VSys/Jotform/Formstack hosts. Migration `20261224000100` NOT applied yet.
 - Updated 2026-12-03 (student reports count): taking-volunteers answers queue a re-check and show as an anonymous count on the listing; Privacy page updated. Migration `20261224000200` NOT applied yet.
 - Updated 2026-12-03 (night): owner decisions shipped: links and results public (#122), coordinator emails (#123), existing-student popup (#44), tour look (#121, #125), admin dashboard accuracy (#124, migration applied); IndexNow sent all sitemap URLs.
@@ -188,3 +194,4 @@ Every agent that ships something must update this file in the same PR: current s
 - Updated 2026-12-02: round 7 (#90) and reliability audit (#92) plus eight fix batches (#93 to #100) merged; three migrations applied; signed-out gates verified live; AEO first pass and prompt set added; production waits on the Vercel daily limit.
 - Updated 2026-12-02: rebased on #88; recorded the round 7 overlay view, the unapplied `seo_requirement_slugs` migration and the in-flight list.
 - Updated 2026-12-02: first handoff written. Added `CLAUDE.md`, `docs/README.md`, seven briefs. AEO light diagnosis recorded in `docs/briefs/aeo-investigation.md`.
+- Updated 2026-12-06 (home motion): the "One listing" example sheet now always shows its hours and journal rows (faint until their step), so it no longer looks half-built. Landing demos fade in place instead of sliding; no bounce on "Saved"; the hero demo resets only when fully off screen. Files: `src/components/landing/`.
