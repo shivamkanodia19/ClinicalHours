@@ -38,7 +38,7 @@ No. Neither the AAMC (MD) nor AACOM (DO) publishes minimum hours. The AAMC's [sh
 
 Northwestern's advising office surveyed its own accepted applicants for 2024 and 2025 ([Northwestern](https://www.northwestern.edu/health-professions-advising/advising-tools/experiences/25-26-volunteering-and-shadowing-hours.pdf)):
 
-- Clinical volunteering: about 3 in 10 reported more than 200 hours, while 1 in 10 to 1 in 5 reported 50 or fewer.
+- Clinical volunteering: 3 to 4 in 10 reported more than 200 hours, while 1 in 10 to 1 in 5 reported 50 or fewer.
 - Non-clinical volunteering: about 4 in 10 reported more than 200 hours.
 - Shadowing: advisors suggest 25 to 50 hours, and 26 to 50 was the most common answer in 2025.
 
