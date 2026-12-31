@@ -219,6 +219,15 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        // Overflow is hidden only while it moves, so focus rings are not clipped once open.
+        "collapsible-down": {
+          from: { height: "0", overflow: "hidden" },
+          to: { height: "var(--radix-collapsible-content-height)", overflow: "hidden" },
+        },
+        "collapsible-up": {
+          from: { height: "var(--radix-collapsible-content-height)", overflow: "hidden" },
+          to: { height: "0", overflow: "hidden" },
+        },
         "fade-in": {
           from: { opacity: "0" },
           to: { opacity: "1" },
@@ -231,6 +240,8 @@ export default {
       animation: {
         "accordion-down": "accordion-down 0.15s ease-out",
         "accordion-up": "accordion-up 0.15s ease-out",
+        "collapsible-down": "collapsible-down 0.15s ease-out",
+        "collapsible-up": "collapsible-up 0.15s ease-out",
         // A 150ms fade for state changes. Reveal-style names are retired no-ops so nothing can
         // sit at partial opacity.
         "fade-in": "fade-in 150ms ease-out",

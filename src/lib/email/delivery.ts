@@ -12,6 +12,12 @@ export interface CampaignRow {
   /** Accepted by the provider, no delivery report yet. */
   waiting: number;
   last_sent: string | null;
+  /** Opened at least once (Resend's open pixel; an estimate, Apple Mail opens everything). */
+  opened?: number;
+  /** Clicked a link at least once (scanner clicks not counted). */
+  clicked?: number;
+  /** Used the site within 7 days after the email (any tracked visit while signed in). */
+  visited?: number;
 }
 
 export interface Budget {
@@ -74,6 +80,13 @@ export interface RecipientRow {
   claimed_at: string;
   event_at: string | null;
   provider_id: string | null;
+  first_opened_at?: string | null;
+  opens?: number;
+  first_clicked_at?: string | null;
+  clicks?: number;
+  /** First visit to the site (signed in) within 7 days after the email. */
+  visited_at?: string | null;
+  page_views?: number;
 }
 
 export type RecipientFilter = "all" | "delivered" | "bounced" | "complained" | "sent" | "failed";
@@ -118,4 +131,69 @@ export function recipientStatus(r: Pick<RecipientRow, "status" | "bounce_type" |
     default:
       return { label: "No report yet", tone: "muted", detail: "Resend accepted it. No delivery report has come back." };
   }
+}
+
+/** Count with its share of what was sent, e.g. "12 (6%)". */
+export function share(part: number | undefined, total: number): string {
+  const n = part ?? 0;
+  return n > 0 && total > 0 ? `${n} (${pct(rate(n, total))})` : String(n);
+}
+
+/** Short lines about what one student did after the email, newest signal last. Empty when nothing is known. */
+export function engagementLines(r: Pick<RecipientRow, "opens" | "clicks" | "visited_at" | "page_views">): string[] {
+  const out: string[] = [];
+  if ((r.opens ?? 0) > 0) out.push(r.opens === 1 ? "Opened" : `Opened ${r.opens} times`);
+  if ((r.clicks ?? 0) > 0) out.push(r.clicks === 1 ? "Clicked a link" : `Clicked ${r.clicks} links`);
+  if (r.visited_at) {
+    const pages = r.page_views ?? 0;
+    out.push(pages > 0 ? `Used the site (${pages} ${pages === 1 ? "page" : "pages"})` : "Used the site");
+  }
+  return out;
+}
+
+/** One row of email_recipient_activity: a link click or a site event. */
+export interface ActivityRow {
+  source: "click" | "site";
+  at: string;
+  what: string;
+  detail: string | null;
+  likely_bot: boolean;
+}
+
+const EVENT_WORDS: Record<string, string> = {
+  page_view: "Viewed a page",
+  login: "Signed in",
+  opportunity_viewed: "Looked at a place",
+  opportunity_search: "Searched",
+  filter_changed: "Changed filters",
+  opportunity_saved: "Saved a place",
+  opportunity_unsaved: "Unsaved a place",
+  tracker_status_changed: "Updated the tracker",
+  outbound_apply_click: "Went to apply",
+  apply_link_clicked: "Went to apply",
+  apply_started: "Started an application",
+  apply_submitted: "Sent an application",
+  hours_logged: "Logged hours",
+  hours_edited: "Edited hours",
+  profile_completed: "Finished their profile",
+  email_verified: "Confirmed their email",
+  tool_used: "Used a tool",
+};
+
+/** Plain words and a short path for one activity row. Noise events (errors, speed metrics) return null. */
+export function describeActivity(a: ActivityRow): { label: string; where: string; bot: boolean } | null {
+  if (a.source === "site" && ["client_error", "web_vitals", "identify"].includes(a.what)) return null;
+  const label = a.source === "click" ? "Clicked a link" : EVENT_WORDS[a.what] ?? a.what.replace(/_/g, " ");
+  let where = "";
+  if (a.detail) {
+    try {
+      const u = new URL(a.detail);
+      const host = u.hostname.replace(/^www\./, "");
+      const path = u.pathname === "/" ? "home page" : u.pathname;
+      where = /(^|\.)clinicalhours\.org$/.test(host) ? path : `${host}${u.pathname === "/" ? "" : u.pathname}`;
+    } catch {
+      where = a.detail.slice(0, 80);
+    }
+  }
+  return { label, where, bot: a.likely_bot };
 }

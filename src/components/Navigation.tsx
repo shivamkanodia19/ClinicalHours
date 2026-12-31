@@ -170,10 +170,10 @@ const Navigation = ({ overlay = false }: NavigationProps) => {
         <nav aria-label="Primary" className="container relative flex h-full items-center gap-4">
           <Link
             to={inStudentApp ? "/dashboard" : "/"}
-            className="flex shrink-0 items-center gap-2 rounded-sm text-[1.0625rem] font-semibold tracking-[-0.005em] text-foreground"
+            className="flex shrink-0 items-center gap-2.5 rounded-sm text-[1.1875rem] font-semibold tracking-[-0.005em] text-foreground"
             aria-label="ClinicalHours home"
           >
-            <img src={logo} alt="" width={24} height={24} className="h-6 w-6 object-contain" decoding="async" />
+            <img src={logo} alt="" width={28} height={28} className="h-7 w-7 object-contain" decoding="async" />
             <span>ClinicalHours</span>
           </Link>
 

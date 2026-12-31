@@ -58,7 +58,7 @@ export function ShiftsToConfirmCard({ onChanged }: { onChanged?: () => void }) {
     if (params.get("confirm") !== "1" || !available) return;
     setDismissed(false);
     setDismissedState(false);
-    root.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    root.current?.scrollIntoView({ block: "start" });
     const next = new URLSearchParams(params);
     next.delete("confirm");
     setParams(next, { replace: true });
