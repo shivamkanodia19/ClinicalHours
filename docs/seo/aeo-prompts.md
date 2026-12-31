@@ -38,6 +38,12 @@ Brand and comparison:
 19. ClinicalHours vs clinichours.org
 20. Is there an MCP server or API for hospital volunteer openings?
 
+Added 2026-12-06 (broad searches):
+
+21. How many shadowing hours do I need for medical school?
+22. What hours do pre-meds need before applying to medical school?
+23. Where can I get shadowing hours as a pre-med?
+
 ## Recording table
 
 | Date | Engine | Prompt # | Cited us? (yes/no) | Our URL cited | Recommended by name? | Who was cited instead (top 3) | Notes |

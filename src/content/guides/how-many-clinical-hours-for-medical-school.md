@@ -2,10 +2,10 @@
 title: "How Many Clinical Hours Do You Need for Medical School?"
 description: "No official minimum. Advisors suggest 100+ clinical hours as a floor, a few hundred as competitive, and 40 to 50 hours of shadowing. Sources included."
 slug: how-many-clinical-hours-for-medical-school
-updated: 2026-12-05
+updated: 2026-12-06
 category: "Hours & applications"
 summary: "No MD or DO school body sets a required number of clinical hours. University advisors commonly suggest at least 100 hours as a floor and describe a few hundred as competitive, alongside roughly 40 to 50 hours of shadowing. What matters most is steady, patient-facing experience over months or years that you can reflect on in your application."
-related: [how-to-get-clinical-hours, what-counts-as-clinical-experience, amcas-work-and-activities-hours]
+related: [premed-hours, how-many-shadowing-hours-for-medical-school, how-to-get-clinical-hours]
 faqs:
   - q: "Is there a minimum number of clinical hours for medical school?"
     a: "No. Neither the AAMC nor AACOM sets a minimum, and most medical schools do not publish one. Advising offices such as Johns Hopkins and Haverford state that there is no required number."
@@ -34,6 +34,8 @@ No. The AAMC, which runs the AMCAS application, does not publish a minimum numbe
 | Shadowing | 40–50 hours | [Harvard](https://careerservices.fas.harvard.edu/getting-experience-premed/) |
 | Shadowing | Most students shadow at least 50 hours | [Duke](https://advising.duke.edu/prehealth/prepare/gain-experience/) |
 | Volunteering (any) | At least a year before applying | [Northwestern](https://www.northwestern.edu/health-professions-advising/pre-health-paths/pre-medicine/faqs/) |
+
+For more on shadowing, including DO letter rules, see [how many shadowing hours you need](/guides/how-many-shadowing-hours-for-medical-school). For all hour types on one page, see [pre-med hours](/guides/premed-hours).
 
 Treat these as rough guides. Notre Dame notes that matriculants, especially those who take gap years, often report far more service, over 1,000 hours. A Brandeis advisor's analysis of her own applicants found no statistically significant difference in clinical hours between students who were accepted and those who were not ([Brandeis](https://www.brandeis.edu/academic-services/pre-health-advising/prepare/pdfs/why-an-obsession-with-clinical-hours-is-harmful-to-medical-school-applicants-3.pdf)).
 
