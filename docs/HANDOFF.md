@@ -1,6 +1,6 @@
 # ClinicalHours handoff (start here)
 
-Last updated: 2026-12-06. Owner: Shivam Kanodia. Site: https://www.clinicalhours.org. Repo: shivamkanodia19/ClinicalHours.
+Last updated: 2026-12-30. Owner: Shivam Kanodia. Site: https://www.clinicalhours.org. Repo: shivamkanodia19/ClinicalHours.
 
 1. ClinicalHours is a free directory of about 26,500 US hospitals, clinics and hospices, plus an hours tracker and journal, for pre-med, pre-PA and pre-nursing students.
 2. Most visitors come from search, look once, and leave. A small group logs hours every week.
@@ -97,6 +97,7 @@ Confidence: **V** verified live, **U** unit-tested only, **N** never seen in a b
 | Directory data | About 26.5k listings; 165 confirmed positive statuses after the 2026-12-02 accuracy pass (was 1,329). About 19% ever checked. | V (docs) |
 | Crawler | One real Actions run (50 pages) green; 07:17 UTC schedule had not fired as of 12-02 evening. Verify it ran on 12-03. | V |
 | MCP `/mcp` | Healthy, six tools. Not in the registry yet. | V |
+| Database load | Fixed 2026-12-30, see changelog. Check `cron.job_run_details` for new "job startup timeout" rows before trusting it. | V (SQL) |
 | Map | Works again after the Mapbox token swap. Round 7 found it opens on a whole-world view. | V |
 | Account gate | Merged in #86. Signed-out gates (apply link, show more, 4th map card) verified on production 2026-12-02. Shown/click counts undercounted in Admin. | V (signed out) |
 | Ask us to check | Result and caps work. Round 7 (#90) makes a live result show on every screen right away and after reload (overlay view, tested in SQL as an authenticated student 2026-12-02). Not deployed or seen in a browser yet. | V (SQL), U (UI) |
@@ -173,6 +174,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-30 (database load): search engine traffic had been timing out the database since 2026-12-18 (1,330 cancelled queries on 2026-12-30, cron jobs and crawls failing). Listing pages now name their columns, so the view no longer builds the whole status map for one row (207 ms to 3 ms), and nearby search uses a latitude index (75 ms to 4 ms, same rows). Migration `20261231000100` applied. Do not `select("*")` from `opportunities_with_ratings`.
 - Updated 2026-12-06 (email): recorded that email is live (200 sent); added delivery tracking through a Resend webhook, a do-not-mail list, a daily budget that keeps 15 mails for account email, and a rebuilt password reset mail.
 - Updated 2026-12-06 (email rollout): migration `20261225000100` applied. Deployed `resend-webhook`, `send-password-reset`, `send-verification-email`, `send-announcement`, `email-status`, `send-notifications`. Resend webhook created. Still open: set `RESEND_WEBHOOK_SECRET` in Edge Functions secrets (until then delivery status does not update), and one live reset test on the site. New card layout with a solid button for all student mail. Older hospital-side senders are fixed in code but not deployed.
 - Updated 2026-12-06 (email engagement): Delivery table shows Opened, Clicked and Used the site (signed-in visit within 7 days). Each recipient shows what they did after the email, with a "See activity" list of link clicks and site events. Links in campaign and alert mail go through new function `email-click` (signed, no open redirect, scanner clicks not counted, utm tags added). Resend open tracking turned on for updates.clinicalhours.org and the webhook now takes `email.opened`. Migration `20261227000100` applied; deployed `email-click`, `resend-webhook`, `email-delivery`, `send-announcement`, `send-notifications`. Inbox vs spam folder cannot be measured.
