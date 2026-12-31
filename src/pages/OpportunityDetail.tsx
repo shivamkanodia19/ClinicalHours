@@ -118,6 +118,11 @@ const ACCEPTANCE_LABEL: Record<string, string> = {
   low: "Competitive",
 };
 
+// Name the columns. "*" also asks for app_status, and to answer that the view builds a status map of the whole directory
+// (about 200 ms of database time per page view instead of 3). The status shown here comes from mcp_get_opportunity.
+const DETAIL_COLUMNS =
+  "id, name, type, slug, location, address, latitude, longitude, hours_required, acceptance_likelihood, description, requirements, phone, email, website, hospital_id, logo_url, avg_rating, review_count";
+
 function toDetail(row: Record<string, unknown>): DetailOpportunity {
   const num = (v: unknown) => (v == null ? null : Number(v));
   return {
@@ -251,9 +256,9 @@ const OpportunityDetail = () => {
     setOpportunity((prev) => (prev && (prev.slug === slug || prev.id === slug) ? prev : null));
     (async () => {
       try {
-        let { data, error } = await supabase.from("opportunities_with_ratings").select("*").eq("slug", slug).maybeSingle();
+        let { data, error } = await supabase.from("opportunities_with_ratings").select(DETAIL_COLUMNS).eq("slug", slug).maybeSingle();
         if (!data && !error && /^[0-9a-f-]{36}$/i.test(slug)) {
-          ({ data, error } = await supabase.from("opportunities_with_ratings").select("*").eq("id", slug).maybeSingle());
+          ({ data, error } = await supabase.from("opportunities_with_ratings").select(DETAIL_COLUMNS).eq("id", slug).maybeSingle());
         }
         if (error) throw error;
         if (cancelled) return;
