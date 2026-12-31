@@ -23,6 +23,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { validateOrigin, getCorsHeaders } from "../_shared/auth.ts";
 import { isBotUserAgent } from "../_shared/botUa.ts";
+import { BatchedLimit } from "../_shared/batchedLimit.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -32,6 +33,9 @@ const MAX_BATCH = 25;
 const MAX_METADATA_CHARS = 2000;
 const RATE_WINDOW_SECONDS = 60;
 const RATE_MAX_EVENTS = 120; // per session per minute (a real student is far below this)
+// Counted in memory first; the shared database count hears of a session or an address only once it gets busy.
+const sessionLimit = new BatchedLimit(RATE_WINDOW_SECONDS, RATE_MAX_EVENTS, 30);
+const ipLimit = new BatchedLimit(RATE_WINDOW_SECONDS, RATE_MAX_EVENTS * 10, 120);
 
 // Full taxonomy. Legacy names stay valid so the old client keeps working.
 const VALID_EVENT_TYPES = new Set([
@@ -311,6 +315,23 @@ async function userFromAuthHeader(
 const json = (body: unknown, status: number, cors: Record<string, string>) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors } });
 
+// Counts in this isolate; a busy key is also counted in the database, which works across isolates.
+// Fails open if the RPC errors.
+async function underLimit(admin: SupabaseClient, limit: BatchedLimit, key: string, max: number, events: number): Promise<boolean> {
+  const { allowed, report } = limit.add(key, events);
+  if (!allowed) return false;
+  if (report === 0) return true;
+  const { data, error } = await admin.rpc("reserve_edge_rate_limit", {
+    p_key: key,
+    p_window_seconds: RATE_WINDOW_SECONDS,
+    p_max: max,
+    p_delta: report,
+  });
+  if (error || (data as { allowed?: boolean } | null)?.allowed !== false) return true;
+  limit.block(key);
+  return false;
+}
+
 const handler = async (req: Request): Promise<Response> => {
   const origin = req.headers.get("origin");
   const cors = corsFor(origin);
@@ -452,29 +473,14 @@ const handler = async (req: Request): Promise<Response> => {
       for (let i = rows.length - 1; i >= 0; i--) if (rows[i].is_bot) rows.splice(i, 1);
     }
 
-    // DB-backed rate limit (works across isolates). Fails open if the RPC errors.
-    const rateKey = `track:${(rows[0].session_id as string)}`;
-    const { data: rl, error: rlErr } = await admin.rpc("reserve_edge_rate_limit", {
-      p_key: rateKey,
-      p_window_seconds: RATE_WINDOW_SECONDS,
-      p_max: RATE_MAX_EVENTS,
-      p_delta: rows.length,
-    });
-    if (!rlErr && rl && (rl as { allowed?: boolean }).allowed === false) {
-      return json({ success: false, error: "Rate limit exceeded" }, 429, cors);
-    }
-
-    // Second, session-independent cap on the network address (session ids are client-chosen, so rotating them
-    // defeats the limit above). Generous: shared campus/hospital networks send many real students.
+    // Two caps: one per session, and one on the network address (session ids are client-chosen, so rotating them
+    // defeats the first). The second is generous: shared campus/hospital networks send many real students.
     const hops = (req.headers.get("x-forwarded-for") ?? "").split(",").map((h) => h.trim()).filter(Boolean);
     const ip = req.headers.get("cf-connecting-ip")?.trim() || hops[hops.length - 1] || "unknown";
-    const { data: ipRl, error: ipRlErr } = await admin.rpc("reserve_edge_rate_limit", {
-      p_key: `track:ip:${ip}`,
-      p_window_seconds: RATE_WINDOW_SECONDS,
-      p_max: RATE_MAX_EVENTS * 10,
-      p_delta: rows.length,
-    });
-    if (!ipRlErr && ipRl && (ipRl as { allowed?: boolean }).allowed === false) {
+    if (
+      !(await underLimit(admin, sessionLimit, `track:${rows[0].session_id as string}`, RATE_MAX_EVENTS, rows.length)) ||
+      !(await underLimit(admin, ipLimit, `track:ip:${ip}`, RATE_MAX_EVENTS * 10, rows.length))
+    ) {
       return json({ success: false, error: "Rate limit exceeded" }, 429, cors);
     }
 
