@@ -175,6 +175,7 @@ Finish with: files changed, what you verified and how, what you could not verify
 
 Every agent that ships something must update this file in the same PR: current state, in flight, owner to-do, and one changelog line.
 
+- Updated 2026-12-30 (phone filters): on phones the "Open or opening soon" button covered the state filter in Explore. It now comes first in the row, and the row scrolls sideways.
 - Updated 2026-12-30 (database load): search engine traffic had been timing out the database since 2026-12-18 (1,330 cancelled queries on 2026-12-30, cron jobs and crawls failing). Listing pages now name their columns, so the view no longer builds the whole status map for one row (207 ms to 3 ms), and nearby search uses a latitude index (75 ms to 4 ms, same rows). Migration `20261231000100` applied. Do not `select("*")` from `opportunities_with_ratings`.
 - Updated 2026-12-06 (acquisition): added `docs/seo/2026-12-acquisition-and-search-plan.md` (sign-up channels, broad-search plan), two guides (shadowing hours, pre-med hours) linked from the clinical-hours and finding-shadowing guides, the campus outreach kit, keyword map rows and AEO prompts 21 to 23.
 - Updated 2026-12-06 (email): recorded that email is live (200 sent); added delivery tracking through a Resend webhook, a do-not-mail list, a daily budget that keeps 15 mails for account email, and a rebuilt password reset mail.
