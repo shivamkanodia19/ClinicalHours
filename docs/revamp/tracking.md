@@ -39,7 +39,7 @@ edge function `track` (verify_jwt = false)
     /opportunities/:slug/admin
   - source_channel from first_referrer_host + utm_*
   - metadata over 2,000 chars is replaced with {_dropped:"oversize"}
-  - DB rate limit: reserve_edge_rate_limit('track:<session>', 60s, 120 events)
+  - rate limit: 120 events a minute per session, 1200 per address, counted in memory; busy keys also via reserve_edge_rate_limit
   - upsert ON CONFLICT (event_id) DO NOTHING
         |
         v
