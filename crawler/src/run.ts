@@ -6,7 +6,7 @@ import "./env.ts";                       // must stay first: loads .env.local be
 import { pathToFileURL } from "node:url";
 import { CLASSIFIER_VERSION, classify } from "./classify/index.ts";
 import { computeCoverage } from "./coverage.ts";
-import { DryStore, emptyStats, type CoverageRow, pgDb, PgStore, type PageCheck, type PagePatch, type PageRow, type Db, type RunStats, type Store, type SystemRow } from "./db.ts";
+import { DryStore, emptyStats, type CoverageRow, pgDb, PgStore, type PageCheck, type PagePatch, type PageRow, type Db, type RunStats, type Store, type SystemRow, waitForDb } from "./db.ts";
 import { discoverSystem } from "./discover.ts";
 import { extract } from "./extract.ts";
 import { hostChanged } from "./fanout.ts";
@@ -317,6 +317,7 @@ async function main(): Promise<void> {
     store = new DryStore(systems);
   } else if (url) {
     db = pgDb(url);
+    await waitForDb(db, { log });
     store = new PgStore(db);
   } else if (useCli) {
     const cli = new CliDb({ projectRef: cliRef!, log });

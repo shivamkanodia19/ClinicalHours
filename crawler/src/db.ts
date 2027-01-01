@@ -102,6 +102,23 @@ export function pgDb(url: string): Db {
   };
 }
 
+/** The database or its pooler is up but too busy to let us in. A wrong password is not on this list: repeating it cannot help. */
+const BUSY = /EAUTHQUERY|connection to database not available|ECHECKOUTTIMEOUT|timeout exceeded when trying to connect|connection terminated|ECONNRESET|ETIMEDOUT|the database system is (?:starting up|shutting down|in recovery)/i;
+
+/** Waits for the free-tier database to accept a connection, for about seven minutes at most, before any work starts. */
+export async function waitForDb(db: Db, opts: { waitsMs?: number[]; log?: (s: string) => void } = {}): Promise<void> {
+  const { waitsMs = [30_000, 60_000, 120_000, 180_000], log = console.log } = opts;
+  for (let i = 0; ; i++) {
+    try { await db.query("SELECT 1"); return; }
+    catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      if (i >= waitsMs.length || !BUSY.test(msg)) throw e;
+      log(`warning: database busy (${msg}), trying again in ${waitsMs[i] / 1000}s`);
+      await new Promise((r) => setTimeout(r, waitsMs[i]));
+    }
+  }
+}
+
 const PATCH_COLS: (keyof PagePatch)[] = [
   "etag", "last_modified", "content_hash", "final_url", "http_status", "tier", "next_check_at", "last_fetched_at",
   "last_changed_at", "checked_at", "page_kind", "raw_status", "closed_reason", "opens_on", "closes_on", "apply_url",
