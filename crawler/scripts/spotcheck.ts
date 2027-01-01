@@ -11,7 +11,7 @@ import "../src/env.ts";
 import { appendFileSync } from "node:fs";
 import { classify } from "../src/classify/index.ts";
 import { computeCoverage, type Member } from "../src/coverage.ts";
-import { PgStore, pgDb } from "../src/db.ts";
+import { PgStore, pgDb, waitForDb } from "../src/db.ts";
 import { extract } from "../src/extract.ts";
 import { Fetcher } from "../src/fetch.ts";
 import { POSITIVE_STATUSES, summarizeSpotcheck, type SpotResult } from "../src/health.ts";
@@ -29,6 +29,7 @@ async function main(): Promise<void> {
   const db = pgDb(url);
   const store = new PgStore(db);
   try {
+    await waitForDb(db);
     const sample = await db.query<Sample>(
       `SELECT * FROM (
          SELECT DISTINCT ON (po.page_id) po.page_id, p.url, p.host, p.system_key, p.raw_status::text AS raw_status,

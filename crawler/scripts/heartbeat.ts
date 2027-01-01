@@ -6,7 +6,7 @@
  */
 import "../src/env.ts";
 import { appendFileSync } from "node:fs";
-import { pgDb } from "../src/db.ts";
+import { pgDb, waitForDb } from "../src/db.ts";
 import { evaluateHeartbeat, POSITIVE_STATUSES, type CronJob, type RunRow } from "../src/health.ts";
 
 async function main(): Promise<void> {
@@ -14,6 +14,7 @@ async function main(): Promise<void> {
   if (!url) { console.error("error: CRAWLER_DATABASE_URL is empty, so the heartbeat cannot check anything"); process.exit(1); }
   const db = pgDb(url);
   try {
+    await waitForDb(db);
     const runs = await db.query<RunRow>(
       `SELECT id, started_at, finished_at, pages_due, fetched, not_modified, errors, git_sha
          FROM crawl.runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 6`);
