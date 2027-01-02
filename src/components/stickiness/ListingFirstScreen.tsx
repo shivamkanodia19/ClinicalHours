@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SavedAlertToggleStandalone } from "@/components/tracker/SavedAlertToggle";
 import { STATUS_LOAD_ERROR, useListingStatus, useMyCheckState, useStudentReports } from "@/lib/stickiness/data";
-import { checkPanel, isProgramListed, needsCheck, primaryAction, statusLine, studentReportLines, type ListingApp } from "@/lib/stickiness/logic";
+import { applyLink, checkPanel, isProgramListed, needsCheck, primaryAction, statusLine, studentReportLines, type ListingApp } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { CheckOutcome } from "./CheckOutcome";
 import { useLiveCheck } from "./useLiveCheck";
@@ -140,16 +140,13 @@ export function ListingFirstScreen({
     </Button>
   );
 
-  const systemLink = known && known.scope === "system_wide" && (known.status === "accepting" || known.status === "rolling") ? (known.source_url ?? known.apply_url) : null;
-  // The direct application page, when the status carries one (and the system page link above is not already it).
-  // An unknown status with a program page we read: the page itself, and the application link when we have one.
-  const listed = isProgramListed(known);
-  const programPage = listed ? (known?.program_page_url ?? null) : null;
-  const directLink =
-    !systemLink && known && (known.status === "accepting" || known.status === "rolling" || listed) && known.apply_url ? known.apply_url : null;
+  // The application page (or the health-system page), when we have one. An unknown status with a program page we read also
+  // links that page.
+  const apply = applyLink(known);
+  const programPage = isProgramListed(known) ? (known?.program_page_url ?? null) : null;
   const gatedApply = !signedIn && !!onRequireApplyLink;
-  const linkText = systemLink ? "See the system page" : "Open the application page";
-  const shownLink = systemLink ?? directLink;
+  const linkText = apply?.system ? "See the system page" : "Open the application page";
+  const shownLink = apply?.url ?? null;
 
   return (
     <>

@@ -41,12 +41,13 @@ import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { useEmailConfigured } from "@/hooks/useEmailConfigured";
 import { signUpAlertHeading } from "@/lib/savedAlerts";
-import { signedOutCheckHeading } from "@/lib/stickiness/logic";
+import { applyLink, requirementRows, signedOutCheckHeading } from "@/lib/stickiness/logic";
+import { formatShortDate } from "@/lib/tracker/rows";
 import { logger } from "@/lib/logger";
 import { ListingFirstScreen, type FirstAction } from "@/components/stickiness/ListingFirstScreen";
 import { ListingSurvey } from "@/components/stickiness/ListingSurvey";
 import { announceFirstAction } from "@/components/onboarding/sheetSignal";
-import { trackListing, useQuestionCount } from "@/lib/stickiness/data";
+import { trackListing, useListingStatus, useQuestionCount } from "@/lib/stickiness/data";
 import { trackOpportunityViewed, trackOutboundApplyClick } from "@/lib/tracking";
 import { SITE_URL, absoluteUrl } from "@/lib/site";
 import { loadOpenPlaces } from "@/lib/seo/openPlaces";
@@ -294,6 +295,8 @@ const OpportunityDetail = () => {
   }, [slug]);
 
   const oppId = opportunity?.id;
+  // Same cached request the first screen makes: the apply link and what their page asks of applicants come with the status.
+  const listingStatus = useListingStatus(opportunity?.slug);
 
   // Reviews and questions collapse to one quiet line when the place has neither.
   const [communityOpen, setCommunityOpen] = useState(false);
@@ -416,7 +419,7 @@ const OpportunityDetail = () => {
 
   const onOutbound = (url: string | null | undefined, label: string) => {
     if (oppId) trackOutboundApplyClick(oppId, url, { source: "detail", label });
-    if (label === "website" || label === "found_link") markFirstAction("visit_website");
+    if (label === "website" || label === "found_link" || label === "apply_link") markFirstAction("visit_website");
   };
 
 
@@ -580,10 +583,87 @@ const OpportunityDetail = () => {
 
   // "Varies" says nothing; treat it as not listed so the line is either real or absent.
   const hoursKnown = hours && !/^(varies|vary|unknown|tbd|n\/a|none)\b/i.test(hours) ? hours : null;
+  const app = listingStatus.data ?? null;
+  const reqs = app?.requirements ?? null;
+  const reqRows = requirementRows(reqs);
+  const reqChecked = reqs?.checked_on ? `, checked ${formatShortDate(reqs.checked_on)}` : "";
+  const apply = applyLink(app);
+  // Without an application link, a page we read about this place. Never taken from a plain unknown status.
+  const volunteerPage = apply ? null : (app?.program_page_url ?? (app && app.status !== "unknown" ? app.source_url : null) ?? null);
+  const applyAnchor = (children: ReactNode, url: string, className?: string) => (
+    <a href={url} target="_blank" rel="noopener noreferrer" className={className} onClick={() => onOutbound(url, "apply_link")}>
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+  const linkButton = (label: string, url: string, variant: "default" | "outline" = "default") => (
+    <Button asChild variant={variant}>
+      {applyAnchor(
+        <>
+          {label}
+          <ExternalLink strokeWidth={1.75} aria-hidden="true" />
+        </>,
+        url,
+      )}
+    </Button>
+  );
+
+  // What their own page says about time wins over the imported hours field.
+  const commitment = [reqs?.hours, reqs?.shift].filter(Boolean).join(". ");
   // Openings now lead the page (ListingFirstScreen), so the box keeps only the two facts that are not there.
   const summary: Array<{ label: string; value: ReactNode }> = [
-    { label: "Typical commitment", value: hoursKnown ?? "Not listed. Ask the volunteer office." },
-    { label: "How to apply", value: methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office") },
+    {
+      label: "Typical commitment",
+      value: listingStatus.isLoading ? (
+        <Skeleton className="h-5 w-40" />
+      ) : commitment ? (
+        <>
+          {commitment}
+          <span className="mt-0.5 block text-meta text-muted-foreground">From their page{reqChecked}.</span>
+        </>
+      ) : (
+        (hoursKnown ?? (listingStatus.isError ? "Couldn't load. Ask the volunteer office." : "Not listed. Ask the volunteer office."))
+      ),
+    },
+    {
+      label: "How to apply",
+      value: apply
+        ? applyAnchor(apply.system ? "Through their health system's page" : "On their application page", apply.url, "link")
+        : (methodLabel ?? (websiteHost ? `Start on ${websiteHost}` : "Call or email the volunteer office")),
+    },
+  ];
+
+  const teenNote = app?.program === "teen_volunteer" ? " This is their teen (high school) program." : "";
+  const firstStep: { lead: string; body: string; action?: ReactNode } = apply
+    ? apply.system
+      ? {
+          lead: "Apply through their health system.",
+          body: `Its page says it covers every location.${teenNote}`,
+          action: linkButton("Open the system page", apply.url),
+        }
+      : { lead: "Start your application.", body: `The button opens their application page in a new tab.${teenNote}`, action: linkButton("Apply on their site", apply.url) }
+    : volunteerPage
+      ? {
+          lead: "Read their volunteer page.",
+          body: "It has their latest dates and steps.",
+          action: linkButton("Open their volunteer page", volunteerPage, "outline"),
+        }
+      : {
+          lead: "Find their volunteer or shadowing page.",
+          body: websiteUrl
+            ? "Start on their website and look for “Volunteer”, “Careers” or “Student programs”."
+            : "Search their name with “volunteer”, or call the main line and ask for volunteer services.",
+        };
+  const applySteps: Array<{ lead: string; body: string; action?: ReactNode }> = [
+    firstStep,
+    {
+      lead: "Contact the volunteer office.",
+      body: "Ask what's open, the minimum age, how many hours a week they expect and whether they offer shadowing.",
+    },
+    {
+      lead: "Save it so you don't lose track.",
+      body: "Saved places show up on your dashboard, and you can log hours there once you start.",
+    },
   ];
 
   const websiteButton = (full = false) =>
@@ -746,50 +826,60 @@ const OpportunityDetail = () => {
             {openHere && <OpenNearbyBlock open={openHere} />}
 
             <DetailSection id="requirements" title="Requirements">
-              {opportunity.requirements.length > 0 ? (
+              {opportunity.requirements.length > 0 && (
                 <ul className="max-w-prose list-disc space-y-1.5 pl-5 text-body text-foreground marker:text-muted-foreground">
                   {opportunity.requirements.map((r) => (
                     <li key={r}>{r}</li>
                   ))}
                 </ul>
+              )}
+              {reqRows.length > 0 ? (
+                <div className={cn("max-w-prose", opportunity.requirements.length > 0 && "mt-4")}>
+                  <SummaryList items={reqRows} />
+                  <p className="mt-3 text-meta text-muted-foreground">
+                    Read automatically from their page{reqChecked}. There may be more, so confirm before you apply.{" "}
+                    {reqs?.source_url && (
+                      <a href={reqs.source_url} target="_blank" rel="noopener noreferrer" className="link">
+                        See the page
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    )}
+                  </p>
+                </div>
+              ) : opportunity.requirements.length > 0 ? null : listingStatus.isLoading ? (
+                <Skeleton className="h-12 max-w-prose" />
               ) : (
                 <p className="max-w-prose text-body text-foreground">
-                  {requirementsBoilerplate(opportunity.type)}
+                  {listingStatus.isError
+                    ? "We couldn't load their requirements. Check their website before you apply."
+                    : requirementsBoilerplate(opportunity.type)}
                 </p>
               )}
             </DetailSection>
 
             <DetailSection id="how-to-apply" title="How to apply">
-              <ol className="max-w-prose space-y-4">
-                {[
-                  {
-                    lead: "Find their volunteer or shadowing page.",
-                    body: websiteUrl
-                      ? "Start on their website and look for “Volunteer”, “Careers” or “Student programs”."
-                      : "Search their name with “volunteer”, or call the main line and ask for volunteer services.",
-                  },
-                  {
-                    lead: "Contact the volunteer office.",
-                    body: "Ask what's open, the minimum age, how many hours a week they expect and whether they offer shadowing.",
-                  },
-                  {
-                    lead: "Save it so you don't lose track.",
-                    body: "Saved places show up on your dashboard, and you can log hours there once you start.",
-                  },
-                ].map((step, i) => (
-                  <li key={step.lead} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-3">
-                    <span
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-border-strong text-ui font-semibold tabular-nums text-foreground"
-                      aria-hidden="true"
-                    >
-                      {i + 1}
-                    </span>
-                    <p className="pt-0.5 text-body text-foreground">
-                      <span className="font-semibold">{step.lead}</span> <span className="text-muted-foreground">{step.body}</span>
-                    </p>
-                  </li>
-                ))}
-              </ol>
+              {listingStatus.isLoading ? (
+                <Skeleton className="h-40 max-w-prose" />
+              ) : (
+                <ol className="max-w-prose space-y-4">
+                  {applySteps.map((step, i) => (
+                    <li key={step.lead} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-3">
+                      <span
+                        className="flex h-7 w-7 items-center justify-center rounded-full border border-border-strong text-ui font-semibold tabular-nums text-foreground"
+                        aria-hidden="true"
+                      >
+                        {i + 1}
+                      </span>
+                      <div className="pt-0.5">
+                        <p className="text-body text-foreground">
+                          <span className="font-semibold">{step.lead}</span> <span className="text-muted-foreground">{step.body}</span>
+                        </p>
+                        {step.action && <div className="mt-3">{step.action}</div>}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
               <Callout className="mt-6 max-w-prose">
                 Call the volunteer office before you show up. Most sites need you to finish an orientation first.
               </Callout>
@@ -902,7 +992,9 @@ const OpportunityDetail = () => {
                 Applying
               </h2>
               <p className="mt-1 text-ui text-muted-foreground">
-                {websiteHost ? `Applications happen on ${websiteHost}, not here.` : "You apply by contacting them directly."}
+                {hostOf(apply?.url) || websiteHost
+                  ? `Applications happen on ${hostOf(apply?.url) || websiteHost}, not here.`
+                  : "You apply by contacting them directly."}
               </p>
               {/* Only "parked" (a for-sale or placeholder page) is reliable enough to warn about; broken and timeout are often false alarms. */}
               {websiteHost && opportunity.link_status === "parked" && (

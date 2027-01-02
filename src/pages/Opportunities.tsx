@@ -13,6 +13,7 @@ import { HospitalCard, HospitalCardSkeleton } from "@/components/HospitalCard";
 import { useAccountGate } from "@/components/opportunities/SignInPrompt";
 import { INTENT_EVENTS } from "@/components/opportunities/PendingIntentRunner";
 import { useSavedOpportunities } from "@/components/opportunities/useSavedOpportunities";
+import { useSiteStats } from "@/components/marketing/useSiteStats";
 import { useOpportunitySearch, type OpportunityFilters } from "@/components/opportunities/useOpportunitySearch";
 import { useStudentProfile } from "@/components/profile/useStudentProfile";
 import { profileCityState } from "@/components/profile/profileLogic";
@@ -36,7 +37,6 @@ import {
   resolveNear,
   typeLabel,
 } from "@/components/opportunities/opportunityUtils";
-import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { trackFeature, trackFilterChanged, trackOpportunitySearch, trackOpportunityViewed } from "@/lib/tracking";
@@ -192,13 +192,8 @@ const Opportunities = () => {
   const hasTabBar = !!user || isGuest;
   const saved = useSavedOpportunities("list");
 
-  const [catalogTotal, setCatalogTotal] = useState<number | null>(null);
-  useEffect(() => {
-    supabase
-      .from("opportunities")
-      .select("id", { count: "exact", head: true })
-      .then(({ count }) => setCatalogTotal(count ?? null));
-  }, []);
+  // The same count the home page shows: listed places only.
+  const catalogTotal = useSiteStats().opportunities;
 
   // ── Tracking: one search event per settled query ───────────────────
   const trackedSearchKey = useRef<string | null>(null);
@@ -379,7 +374,8 @@ const Opportunities = () => {
           className="mb-6 md:mb-8"
           title={headline}
           description={
-            catalogTotal ? (
+            // The national count never sits under a state heading.
+            catalogTotal && !stateCode ? (
               <>
                 <span className="tabular-nums text-foreground">{catalogTotal.toLocaleString()}</span> hospitals, clinics,
                 hospices and EMT programs. Search by name or city, or sort by distance from you.

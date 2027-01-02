@@ -16,7 +16,7 @@ import { TOOLS } from "@/components/tools/tools";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
-import { useOpportunityCount } from "@/hooks/useOpportunityCount";
+import { useSiteStats } from "@/components/marketing/useSiteStats";
 import { trackPremiumViewed } from "@/lib/tracking";
 
 /** "$9.99" from "$9.99/month". */
@@ -82,8 +82,7 @@ function PrimaryCta({ isPremium, signedIn }: { isPremium: boolean; signedIn: boo
 const Premium = () => {
   const { user } = useAuth();
   const { isPremium } = usePremiumStatus();
-  const opportunityCount = useOpportunityCount();
-  const countLabel = opportunityCount > 0 ? opportunityCount.toLocaleString("en-US") : "thousands of";
+  const countLabel = useSiteStats().opportunities?.toLocaleString("en-US") ?? "thousands of";
   const rows = useFeatureRows(countLabel);
 
   useEffect(() => {

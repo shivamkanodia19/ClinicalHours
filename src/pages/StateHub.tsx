@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { NATIONAL_FAQS, NATIONAL_HEADING, NATIONAL_INTRO, NATIONAL_TITLE, nationalDescription, topCities } from "@/lib/seo/nationalHubCopy";
 import { Crumbs, FaqList, ListingRow, Stat, StateLinkGrid, StatusAnswerBlock } from "@/components/seo/SeoParts";
 import { hubStatusSummary } from "@/lib/seo/hubStatus";
+import { openSearchHref } from "@/lib/seo/openings";
 import { loadDatasetSummary, loadStateDetail } from "@/lib/seo/hubData";
 import { trackFilterChanged } from "@/lib/tracking";
 import { STATE_BY_SLUG, cityHubPath } from "@/lib/seo/usStates";
@@ -284,7 +285,7 @@ function StatePage({ slug }: { slug: string }) {
 
           {statusSummary && (
             <div className="mt-12">
-              <StatusAnswerBlock place={st.name} summary={statusSummary} />
+              <StatusAnswerBlock place={st.name} summary={statusSummary} moreHref={openSearchHref(st.abbr)} />
             </div>
           )}
 
