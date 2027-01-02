@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 
 interface KeyboardShortcut {
   key: string;
@@ -11,8 +10,6 @@ interface KeyboardShortcut {
 }
 
 export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
-  const navigate = useNavigate();
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Don't trigger shortcuts when user is typing in inputs, textareas, or contenteditable elements
@@ -44,13 +41,14 @@ export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
   }, [shortcuts]);
 }
 
-// Common keyboard shortcuts for the app
+// Common keyboard shortcuts for the app.
+// Keep this to keys the browser does not use. Ctrl+P, Ctrl+D, Ctrl+H and Ctrl+O belong to the browser
+// (print, bookmark, history, open file). Dialogs close themselves on Escape.
 export function useAppKeyboardShortcuts() {
-  const navigate = useNavigate();
-
   useKeyboardShortcuts([
     {
       key: "/",
+      ctrlKey: false,
       action: () => {
         // Focus search input if available
         const searchInput = document.querySelector('input[type="text"][placeholder*="Search"], input[placeholder*="search"]') as HTMLInputElement;
@@ -60,42 +58,5 @@ export function useAppKeyboardShortcuts() {
       },
       description: "Focus search",
     },
-    {
-      key: "Escape",
-      action: () => {
-        // Close any open dialogs/modals
-        const closeButtons = document.querySelectorAll('[aria-label*="Close"], [aria-label*="close"], button[aria-label*="Cancel"]');
-        const lastCloseButton = Array.from(closeButtons).pop() as HTMLElement;
-        if (lastCloseButton) {
-          lastCloseButton.click();
-        }
-      },
-      description: "Close dialog/modal",
-    },
-    {
-      key: "h",
-      ctrlKey: true,
-      action: () => navigate("/"),
-      description: "Go to home",
-    },
-    {
-      key: "d",
-      ctrlKey: true,
-      action: () => navigate("/dashboard"),
-      description: "Go to dashboard",
-    },
-    {
-      key: "o",
-      ctrlKey: true,
-      action: () => navigate("/opportunities"),
-      description: "Go to opportunities",
-    },
-    {
-      key: "p",
-      ctrlKey: true,
-      action: () => navigate("/settings"),
-      description: "Go to settings",
-    },
   ]);
 }
-
