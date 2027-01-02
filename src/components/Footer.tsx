@@ -126,7 +126,7 @@ const Footer = () => {
         </div>
 
         <div className="mt-10 flex flex-col gap-1 border-t border-border pt-6 text-meta text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; {year} ClinicalHours. Free for students.</p>
+          <p>&copy; {year} ClinicalHours</p>
           <a
             href="https://logo.dev"
             target="_blank"

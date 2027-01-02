@@ -51,7 +51,7 @@ Round to a reasonable number and never pad. Your contact person is listed precis
 - **Show growth**: new responsibilities, training others, leadership.
 - For **most meaningful** entries, use the extra 1,325 characters to explain why the experience changed how you think about medicine.
 
-The free [AMCAS description generator](/amcas) can turn your log notes into a first draft that you then edit in your own voice.
+Our [AMCAS writer](/amcas) can turn your notes into a first draft. It is part of the paid Premium plan, and you should rewrite any draft in your own voice.
 
 ## Why keep a log from day one?
 

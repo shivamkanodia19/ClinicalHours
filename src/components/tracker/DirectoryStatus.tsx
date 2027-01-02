@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { trackFeature } from "@/lib/tracking";
 import { formatShortDate } from "@/lib/tracker/rows";
 import { checkedDay } from "@/lib/checkedDate";
-import { NOT_CONFIRMED, PROGRAM_LISTED, PROGRAM_LISTED_LINE } from "@/lib/stickiness/logic";
+import { NOT_CONFIRMED, PROGRAM_LISTED, PROGRAM_LISTED_LINE, parseRequirements, type ListingRequirements } from "@/lib/stickiness/logic";
 import { cn } from "@/lib/utils";
 import { tagBase } from "@/components/dashboard/types";
 
@@ -29,6 +29,10 @@ interface DirApplication {
   program_found?: boolean;
   /** That volunteer program page. */
   program_page_url?: string | null;
+  /** Which program the status is about. */
+  program?: string | null;
+  /** What their page asks of applicants (single-listing reads only). */
+  requirements?: ListingRequirements | null;
 }
 
 const STATUS_STYLE: Record<DirStatus, { label: string; cls: string }> = {
@@ -47,7 +51,7 @@ export function safeEmail(v: unknown): string | null {
 /** Directory data is treated as data: only whitelisted fields are read, URLs must be http(s). */
 function parse(res: unknown): DirApplication | null {
   const root = res as {
-    opportunity?: { application?: Record<string, unknown>; programs?: Array<Record<string, unknown>>; volunteer_email?: unknown; links?: Record<string, unknown> };
+    opportunity?: { application?: Record<string, unknown>; programs?: Array<Record<string, unknown>>; volunteer_email?: unknown; links?: Record<string, unknown>; requirements?: unknown };
     application?: Record<string, unknown>;
   } | null;
   const a = root?.opportunity?.application ?? root?.application;
@@ -69,6 +73,8 @@ function parse(res: unknown): DirApplication | null {
     volunteer_email: safeEmail(root?.opportunity?.volunteer_email),
     program_found: status === "unknown" && a.program_found === true,
     program_page_url: page && /^https?:\/\//i.test(page) ? page : null,
+    program: str(a.program),
+    requirements: parseRequirements(root?.opportunity?.requirements),
   };
 }
 

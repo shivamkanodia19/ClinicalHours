@@ -59,4 +59,4 @@ There is no official minimum for medical school. Johns Hopkins advisors say ther
 
 ## How should I track my hours?
 
-Log every shift as it happens: date, site, role, hours, and one sentence about a patient interaction that stayed with you. That note becomes the raw material for your AMCAS or CASPA descriptions later. The free [ClinicalHours tracker](/clinical-hours-tracker) does this on any device and can help you draft [AMCAS Work & Activities](/guides/amcas-work-and-activities-hours) entries.
+Log every shift as it happens: date, site, role, hours, and one sentence about a patient interaction that stayed with you. That note becomes the raw material for your AMCAS or CASPA descriptions later. The free [ClinicalHours tracker](/clinical-hours-tracker) does this on any device and exports your hours and notes, so you have them in front of you when you write your [AMCAS Work & Activities](/guides/amcas-work-and-activities-hours) entries.

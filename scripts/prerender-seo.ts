@@ -66,6 +66,8 @@ import { renderGuideMarkdown } from "../src/lib/seo/markdown";
 import { isImportLocation, placeLabel } from "../src/lib/seo/location";
 import { NATIONAL_FAQS, NATIONAL_HEADING, NATIONAL_INTRO, NATIONAL_TITLE, nationalDescription, topCities } from "../src/lib/seo/nationalHubCopy";
 import { TRACKER_DESCRIPTION, TRACKER_FAQ, TRACKER_HEADING, TRACKER_SESSION_FIELDS, TRACKER_TITLE } from "../src/lib/seo/trackerCopy";
+import { HOME_FAQS, HOME_HEADING, HOME_STEPS, HOME_TITLE, OPEN_NOW_CAVEAT, OPEN_NOW_HEADING, homeDescription, homeIntro, openNowAllYear, openNowLead } from "../src/lib/seo/homeCopy";
+import { groupByState, openingsPreview, openSearchHref, openSearchLabel, previewStatus, shortDate, splitOpenings, teenNote, type OpeningItem, type OpeningsSnapshot } from "../src/lib/seo/openings";
 import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
 import {
@@ -253,6 +255,8 @@ interface Data {
   statuses: Map<string, DirStatus>;
   /** Slugs whose listing pages may be indexed (src/lib/seo/indexable.ts). null = status fetch failed: index every listing. */
   confirmed: Set<string> | null;
+  /** Places Explore lists (hidden ones left out), for the home page total. null = could not be read. */
+  listed: number | null;
 }
 
 async function loadData(): Promise<Data | null> {
@@ -329,7 +333,18 @@ async function loadData(): Promise<Data | null> {
         warn("seo_requirement_slugs failed (indexing by status only):", (e as Error).message);
       }
     }
-    return { opps, agg: aggregate(opps), ratings, statuses, confirmed };
+    // Same query as useSiteStats, so the static home page and the live one show one number.
+    let listed: number | null = null;
+    try {
+      const res = await fetchWithRetry(`${url}/rest/v1/opportunities_with_ratings?select=id&suppressed=eq.false`, {
+        method: "HEAD",
+        headers: { apikey: key!, Authorization: `Bearer ${key}`, Prefer: "count=exact" },
+      });
+      listed = Number(res.headers.get("content-range")?.split("/")[1]) || null;
+    } catch (e) {
+      warn("listed count failed (home shows the all-rows total):", (e as Error).message);
+    }
+    return { opps, agg: aggregate(opps), ratings, statuses, confirmed, listed };
   } catch (e) {
     warn("opportunity fetch failed; only data-free pages are written:", (e as Error).message);
     return null;
@@ -363,75 +378,44 @@ function guideLinksHtml(guides: Guide[], n = 6): string {
     .join("")}</ul>`;
 }
 
-/** Mirrors the FAQ on src/pages/Home.tsx. Keep the two in sync. No numbers here: counts come from data. */
-const HOME_FAQS: Faq[] = [
-  {
-    q: "What is ClinicalHours?",
-    a: "ClinicalHours is a free website for pre-med, pre-PA and pre-nursing students. It lists hospitals, clinics, hospices and EMT programs across the United States, shows how to apply to volunteer, and lets you log clinical hours and journal entries in one place for your AMCAS or CASPA application.",
-  },
-  {
-    q: "How do I find clinical volunteering near me?",
-    a: "Search your city or ZIP on ClinicalHours. Add your city, ZIP code or location and results sort by distance; otherwise they are A to Z. Each one shows whether, clinic or hospice is taking volunteers. Open a listing to see the application link, then save it to your tracker. You do not need an account to search.",
-  },
-  {
-    q: "Does ClinicalHours show if a hospital is accepting volunteers?",
-    a: "Yes, where we can find it. A crawler reads each hospital's own volunteer page and records a status such as accepting, rolling or opening soon, with the date it was last checked. Programs change often, so confirm on the hospital's own site before you apply.",
-  },
-  {
-    q: "What counts as clinical experience for pre-med, pre-PA and pre-nursing students?",
-    a: "Clinical experience is time spent in a healthcare setting where you interact with patients or watch care happen up close. That includes hospital and hospice volunteering, scribing, EMT or CNA work, medical assistant roles and physician shadowing. Admissions committees want to see that you understand what patient care involves.",
-  },
-  {
-    q: "How many clinical hours do I need?",
-    a: "There is no official minimum for most medical schools, and many successful applicants report a few hundred hours gathered steadily over time. PA programs usually set explicit patient-care hour requirements, which range from none to a couple of thousand hours. Check each program you are applying to.",
-  },
-  {
-    q: "Is ClinicalHours free?",
-    a: "Yes. Searching every listing, the map, saving opportunities, tracking applications, logging hours and exporting them for AMCAS are free. An optional Premium plan adds AI writing tools such as the AMCAS description writer.",
-  },
-  {
-    q: "Do I need an account to search?",
-    a: "No. You can search and browse every opportunity without signing up. A free account lets you save opportunities, track application status, log hours and leave reviews for other students.",
-  },
-  {
-    q: "Can I track my hours and export them for my application?",
-    a: "Yes. The hour tracker keeps each experience with dates, hours, contact and notes. It exports everything in a format that maps to the AMCAS Work & Activities section, so you are not digging through old notes when applications open.",
-  },
-  {
-    q: "Does ClinicalHours work with ChatGPT and Claude?",
-    a: "Yes. A free connector lets you ask Claude or ChatGPT questions like which hospitals near you are taking volunteers. Answers come from the same directory, with each program's application status and the date it was checked. The connect page has setup steps for both.",
-  },
-  {
-    q: "How accurate are the listings?",
-    a: "Listings are built from public information about hospitals, clinics, hospices and EMT programs, and student reviews add first-hand detail. Volunteer programs change often, so confirm details with the site before applying. If something is out of date, tell us from any listing and we will fix it.",
-  },
-];
-
-function homePage(s: DatasetSummary | null, guides: Guide[]): PageSpec {
-  const total = s ? fmt(s.total) : "thousands of";
+/** Mirrors src/pages/Home.tsx: copy comes from src/lib/seo/homeCopy.ts, openings rows from openingsPreview. */
+function homePage(s: DatasetSummary | null, guides: Guide[], openings: OpeningsSnapshot | null, listed: number | null): PageSpec {
+  const total = s ? fmt(listed ?? s.total) : null;
   const states = s
     ? `<h2>Clinical volunteering by state</h2><ul>${s.states
         .slice(0, 20)
         .map((st) => `<li>${a(`/clinical-volunteering/${st.slug}`, st.name)} (${fmt(st.count)})</li>`)
         .join("")}</ul><p>${a("/clinical-volunteering", "See all states")}</p>`
     : `<p>${a("/clinical-volunteering", "Browse clinical volunteering by state")}</p>`;
-  const listings = s ? `${esc(total)} listings` : "Listings";
+  const rows = openings ? openingsPreview(openings.items, today) : [];
+  const openNow =
+    openings && rows.length
+      ? `<h2>${esc(OPEN_NOW_HEADING)}</h2>
+<p>${esc(openNowLead(fmt(openings.counts.accepting), fmt(openings.counts.opening_soon)) + openNowAllYear(fmt(openings.counts.rolling)))}. ${esc(OPEN_NOW_CAVEAT)}</p>
+<ul>${rows
+          .map(
+            (r) =>
+              `<li>${a(`/opportunities/${r.slug}`, r.name)}, ${esc(r.place)}: ${esc(previewStatus(r))} (checked ${esc(shortDate(r.checked_on!))})</li>`,
+          )
+          .join("")}</ul>
+<p>${a(OPENINGS_PATH, `See all ${fmt(openings.counts.accepting + openings.counts.opening_soon)} open or opening soon`)}</p>`
+      : "";
+  const steps = `<h2>How it works</h2><ol>${HOME_STEPS.map(
+    (x) => `<li><h3>${esc(x.title)}</h3><p>${esc(x.body)}</p>${x.link ? `<p>${a(x.link.to, x.link.label)}</p>` : ""}</li>`,
+  ).join("")}</ol>`;
   return {
     path: "/",
-    title: "ClinicalHours: Find clinical volunteering and shadowing near you",
-    description:
-      `Search ${total} hospitals, clinics, hospices and EMT programs for clinical volunteering, shadowing and clinical hours, with live volunteer application status. Free for pre-med, pre-PA and pre-nursing students.`,
+    title: HOME_TITLE,
+    description: homeDescription(total),
     jsonLd: [organizationJsonLd(), websiteJsonLd(), faqJsonLd(HOME_FAQS)],
-    body: `<h1>Find clinical volunteering near you. Track every hour.</h1>
-<p>A free directory of ${esc(total)} hospitals, clinics and hospices, with application links and live volunteer status. For pre-med, pre-PA and pre-nursing students.</p>
-<p>${a(OPENINGS_PATH, "Hospitals accepting volunteers now")} · ${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Free clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")} · ${a("/connect", "Use it in Claude or ChatGPT")}</p>
-<h2>What is ClinicalHours?</h2>
-<p>${esc(HOME_FAQS[0].a)}</p>
-<p><strong>Clinical hours</strong> are time you spend in a healthcare setting around patients, such as volunteering, scribing, EMT or CNA work, or shadowing.</p>
-<ul><li>${listings} in 50 states and DC</li><li>Free to search, save and log hours</li><li>Optional Premium adds AI writing tools</li></ul>
+    body: `<h1>${esc(HOME_HEADING)}</h1>
+<p>${esc(homeIntro(total))}</p>
+<p>${a(OPENINGS_PATH, "Hospitals accepting volunteers now")} · ${a("/opportunities", "Search opportunities")} · ${a("/clinical-hours-tracker", "Clinical hours tracker")} · ${a("/guides", "Guides")} · ${a("/data", "The data")} · ${a("/connect", "Use it in Claude or ChatGPT")}</p>
+${openNow}
+${steps}
 ${states}
 <h2>Guides</h2>${guideLinksHtml(guides, 8)}
-<h2>Free tools</h2><ul><li>${a("/clinical-hours-tracker", "Clinical hours tracker")}</li><li>${a("/opportunities", "Opportunity search")}</li><li>${a("/map", "Opportunity map")}</li><li>${a("/costs", "Application cost calculator")}</li></ul>
+<h2>Tools</h2><ul><li>${a("/clinical-hours-tracker", "Clinical hours tracker")}</li><li>${a("/opportunities", "Opportunity search")}</li><li>${a("/map", "Opportunity map")}</li><li>${a("/costs", "Application cost calculator")}</li></ul>
 ${faqsHtml(HOME_FAQS)}
 <p>Last updated ${esc(HOME_LAST_UPDATED)}. ${a("/connect", "Use ClinicalHours in Claude or ChatGPT")}.</p>`,
   };
@@ -493,7 +477,7 @@ function statePage(d: StateDetail): PageSpec {
   const path = `/clinical-volunteering/${d.slug}`;
   const title = stateTitle(d.name, d.count);
   const description = stateDescription(d, d.items);
-  const answer = statusAnswer(`${d.name}`, d.items);
+  const answer = statusAnswer(`${d.name}`, d.items, openSearchHref(d.abbr));
   const faqs = [...(answer?.faqs ?? []), ...stateFaqs(d)];
   const crumbs = [
     { name: "Home", path: "/" },
@@ -533,7 +517,7 @@ function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
   const title = cityTitle(c.name, d.abbr, items.length);
   const description = cityDescription(c.name, d.name, items.length, items);
   const nearby = d.cities.filter((x) => x.slug !== citySlug && x.count >= CITY_MIN_LISTINGS).slice(0, 8);
-  const answer = statusAnswer(`${c.name}, ${d.abbr}`, items);
+  const answer = statusAnswer(`${c.name}, ${d.abbr}`, items, openSearchHref(d.abbr, c.name));
   const faqs = [...(answer?.faqs ?? []), ...cityFaqs(c.name, d.name, items, nearby)];
   const crumbs = [
     { name: "Home", path: "/" },
@@ -565,7 +549,7 @@ ${faqsHtml(faqs)}`,
 const safeHttp = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : null);
 
 /** Answer-first block for a state or city hub (shared wording: src/lib/seo/hubStatus.ts). Null when none are confirmed. */
-function statusAnswer(place: string, items: StateDetail["items"]): { html: string; faqs: Faq[] } | null {
+function statusAnswer(place: string, items: StateDetail["items"], moreHref: string): { html: string; faqs: Faq[] } | null {
   const sum = hubStatusSummary(place, items, new Date().toISOString());
   if (!sum) return null;
   const html = `<h2>Volunteer application status in ${esc(place)}</h2><p>${esc(sum.answer)}</p>
@@ -574,7 +558,7 @@ function statusAnswer(place: string, items: StateDetail["items"]): { html: strin
       (r) =>
         `<tr><td>${a(`/opportunities/${r.slug}`, r.name)}</td><td>${esc(programLabel(r.program))}</td><td>${esc(r.statusLabel)}</td><td>${esc(r.when)}</td><td>${esc(r.checked)}</td></tr>`,
     )
-    .join("")}</tbody></table>${sum.hiddenRows > 0 ? `<p>${a(OPENINGS_PATH, "See every program with a confirmed status")}</p>` : ""}`;
+    .join("")}</tbody></table>${sum.hiddenRows > 0 ? `<p>${a(moreHref, openSearchLabel(place))}</p>` : ""}`;
   return { html, faqs: sum.faqs };
 }
 
@@ -859,24 +843,6 @@ function dataPage(s: DatasetSummary): PageSpec {
 const OPENINGS_PATH = "/volunteer-openings";
 const OPENINGS_TITLE = "Hospitals Accepting Volunteers Now";
 
-interface OpeningItem {
-  slug: string;
-  name: string;
-  place: string;
-  stateSlug: string | null;
-  stateName: string | null;
-  status: DirStatus["status"];
-  program: string;
-  opens_on?: string;
-  closes_on?: string;
-  checked_on?: string;
-}
-interface OpeningsSnapshot {
-  generatedAt: string;
-  counts: Record<DirStatus["status"], number>;
-  items: OpeningItem[]; // accepting + opening_soon only
-}
-
 function buildOpenings(data: Data): OpeningsSnapshot {
   const counts = { accepting: 0, rolling: 0, opening_soon: 0, closed: 0 };
   const items: OpeningItem[] = [];
@@ -884,7 +850,7 @@ function buildOpenings(data: Data): OpeningsSnapshot {
     const st = o.slug ? data.statuses.get(o.slug) : undefined;
     if (!st || !o.slug) continue;
     counts[st.status]++;
-    if (st.status !== "accepting" && st.status !== "opening_soon") continue;
+    if (st.status === "closed") continue;
     const pl = data.agg.placeById.get(o.id);
     items.push({
       slug: o.slug,
@@ -901,7 +867,7 @@ function buildOpenings(data: Data): OpeningsSnapshot {
   }
   items.sort(
     (x, y) =>
-      (x.status === y.status ? 0 : x.status === "accepting" ? -1 : 1) ||
+      STATUS_ORDER.indexOf(x.status) - STATUS_ORDER.indexOf(y.status) ||
       (x.stateName ?? "~").localeCompare(y.stateName ?? "~") ||
       x.name.localeCompare(y.name),
   );
@@ -922,7 +888,9 @@ function openingsPage(s: OpeningsSnapshot): PageSpec {
   const description = openingsDescription(s);
   const row = (i: OpeningItem) => {
     const when =
-      i.status === "accepting"
+      i.status === "rolling"
+        ? "rolling applications"
+        : i.status === "accepting"
         ? i.closes_on
           ? `deadline ${longDate(i.closes_on)}`
           : "open now"
@@ -933,8 +901,8 @@ function openingsPage(s: OpeningsSnapshot): PageSpec {
       i.checked_on ? ` (checked ${esc(longDate(i.checked_on))})` : ""
     }</li>`;
   };
-  const accepting = s.items.filter((i) => i.status === "accepting");
-  const soon = s.items.filter((i) => i.status === "opening_soon");
+  const { accepting, soon, rolling, teen } = splitOpenings(s.items);
+  const allAccepting = s.items.filter((i) => i.status === "accepting");
   const faqs: Faq[] = [
     {
       q: "Which hospitals are accepting volunteers right now?",
@@ -958,15 +926,19 @@ function openingsPage(s: OpeningsSnapshot): PageSpec {
     jsonLd: [
       collectionPageJsonLd({ name: OPENINGS_TITLE, description, path: OPENINGS_PATH }),
       breadcrumbJsonLd(crumbs),
-      itemListJsonLd(accepting.slice(0, 100).map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })), "Hospitals accepting volunteers"),
+      itemListJsonLd(allAccepting.slice(0, 100).map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })), "Hospitals accepting volunteers"),
       faqJsonLd(faqs),
     ],
     body: `${crumbsHtml(crumbs)}<h1>Hospitals accepting volunteers now</h1>
 <p>${esc(description)}</p>
-<p>Updated <time datetime="${esc(s.generatedAt.slice(0, 10))}">${esc(longDate(s.generatedAt))}</time>. Status comes from each hospital's own volunteer page; confirm there before you apply.</p>
+<p>Updated <time datetime="${esc(s.generatedAt.slice(0, 10))}">${esc(longDate(s.generatedAt))}</time>. Status comes from each hospital's own volunteer page; confirm there before you apply.${teen.length ? ` ${esc(teenNote(teen.length))}` : ""}</p>
 <h2>Accepting applications (${fmt(accepting.length)})</h2><ul>${accepting.map(row).join("")}</ul>
 <h2>Opening soon (${fmt(soon.length)})</h2><ul>${soon.map(row).join("")}</ul>
-<p>${fmt(s.counts.rolling)} more programs accept applications on a rolling basis; ${a("/opportunities", "search all opportunities")} or ${a("/clinical-volunteering", "browse by state")}.</p>
+<h2>Rolling applications (${fmt(rolling.length)})</h2>${groupByState(rolling)
+      .map(([state, list]) => `<details><summary>${esc(state)} (${fmt(list.length)})</summary><ul>${list.map(row).join("")}</ul></details>`)
+      .join("")}
+${teen.length ? `<h2>High school (teen) programs (${fmt(teen.length)})</h2><ul>${teen.map(row).join("")}</ul>` : ""}
+<p>${a("/opportunities", "Search all opportunities")} or ${a("/clinical-volunteering", "browse by state")}.</p>
 ${faqsHtml(faqs)}
 <p>${a("/connect", "Ask Claude or ChatGPT about openings")} · ${a("/clinical-hours-tracker", "Track your hours free")}</p>`,
   };
@@ -1072,7 +1044,9 @@ function llmsFull(s: DatasetSummary | null, guides: Guide[], openings: OpeningsS
       )} closed. Full list: ${SITE_URL}${OPENINGS_PATH}. Status is read from each hospital's own website; check dates are per listing.`,
       "",
     );
+    // The snapshot also holds rolling programs. This list stays accepting and opening soon; rolling is in the counts above.
     for (const i of openings.items) {
+      if (i.status !== "accepting" && i.status !== "opening_soon") continue;
       const when = i.status === "accepting" ? (i.closes_on ? `accepting, deadline ${i.closes_on}` : "accepting") : `opening soon${i.opens_on ? ` (${i.opens_on})` : ""}`;
       lines.push(`- [${i.name}](${SITE_URL}/opportunities/${i.slug}), ${i.place}: ${programLabel(i.program)}, ${when}${i.checked_on ? `, checked ${i.checked_on}` : ""}`);
     }
@@ -1149,14 +1123,15 @@ async function main(): Promise<void> {
   };
 
   // Static, data-free (or data-enhanced) pages.
-  safe("home", () => emit("index.html", homePage(summary, guides), pages, today));
+  let openings: OpeningsSnapshot | null = null;
+  if (data?.statuses.size) safe("openings snapshot", () => { openings = buildOpenings(data); });
+  safe("home", () => emit("index.html", homePage(summary, guides, openings, data?.listed ?? null), pages, today));
   safe("opportunities index", () => emit("opportunities.html", opportunitiesIndexPage(summary), pages, today));
   safe("tools", () => emit("tools.html", toolsPage(), pages, today));
   safe("tracker", () => emit("clinical-hours-tracker.html", trackerPage(), pages, today));
   safe("guides index", () => emit("guides.html", guidesIndexPage(guides), pages, today));
   for (const g of guides) safe(`guide ${g.slug}`, () => emit(`guides/${g.slug}.html`, guidePage(g, guides), pages, g.updated || today));
   for (const sp of shellPages()) safe(`shell ${sp.path}`, () => emit(`${sp.path.slice(1)}.html`, sp, pages, today));
-  let openings: OpeningsSnapshot | null = null;
 
   if (data && summary) {
     const { agg, opps, ratings, statuses, confirmed } = data;
@@ -1196,11 +1171,10 @@ async function main(): Promise<void> {
     }
     safe("open places", () => write(OPEN_PLACES_PATH.slice(1), JSON.stringify(openPlaces)));
     safe("data page", () => emit("data.html", dataPage(summary), pages, today));
-    if (statuses.size) {
+    if (openings) {
       safe("openings", () => {
-        openings = buildOpenings(data);
         write("seo-data/openings.json", JSON.stringify(openings));
-        emit("volunteer-openings.html", openingsPage(openings), pages, today);
+        emit("volunteer-openings.html", openingsPage(openings!), pages, today);
       });
     }
     safe("states index", () => emit("clinical-volunteering.html", statesIndexPage(summary), locations, today));

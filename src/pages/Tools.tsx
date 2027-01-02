@@ -10,7 +10,7 @@ import { usePath } from "@/components/profile/usePath";
 import { applicationSystem, showsAmcasTools } from "@/lib/path";
 import { PREMIUM_PRICE_LABEL } from "@/components/PremiumGate";
 import { Badge } from "@/components/ui/badge";
-import { useOpportunityCount } from "@/hooks/useOpportunityCount";
+import { useSiteStats } from "@/components/marketing/useSiteStats";
 import { usePremiumStatus } from "@/hooks/usePremiumStatus";
 import { absoluteUrl } from "@/lib/site";
 import { MAP_AVAILABLE } from "@/lib/mapbox";
@@ -45,13 +45,13 @@ function ToolRow({ tool, label }: { tool: ToolDef; label: string }) {
 }
 
 export default function Tools() {
-  const count = useOpportunityCount();
+  const count = useSiteStats().opportunities;
   const { isPremium } = usePremiumStatus();
   const path = usePath();
   const tools = toolsForPath(TOOLS, showsAmcasTools(path) ? "AMCAS" : applicationSystem(path).name, showsAmcasTools(path));
   const FREE_TOOLS = tools.filter(isFree);
   const PREMIUM_TOOLS = tools.filter(isPremiumTool);
-  const countText = count > 0 ? count.toLocaleString("en-US") : null;
+  const countText = count?.toLocaleString("en-US") ?? null;
 
   const jsonLd = [
     {
