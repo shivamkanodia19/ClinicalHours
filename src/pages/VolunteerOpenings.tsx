@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { EmptyState, PageHeader, PageShell, Section, SectionHeading, StatRow, StatSkeleton, TableSkeleton } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Crumbs, FaqList, Stat } from "@/components/seo/SeoParts";
 import { breadcrumbJsonLd, collectionPageJsonLd, faqJsonLd, type Faq } from "@/lib/seo/jsonld";
-import { loadOpenings, type OpeningItem } from "@/lib/seo/openings";
+import { groupByState, loadOpenings, splitOpenings, teenNote, type OpeningItem } from "@/lib/seo/openings";
 
 const PATH = "/volunteer-openings";
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -26,7 +27,9 @@ function OpeningRows({ items }: { items: OpeningItem[] }) {
     <ul className="divide-y divide-border rounded-lg border border-border bg-surface">
       {items.map((i) => {
         const when =
-          i.status === "accepting"
+          i.status === "rolling"
+            ? "Rolling applications"
+            : i.status === "accepting"
             ? i.closes_on
               ? `Deadline ${longDate(i.closes_on)}`
               : "Open now"
@@ -54,7 +57,7 @@ function OpeningRows({ items }: { items: OpeningItem[] }) {
   );
 }
 
-/** /volunteer-openings: hospitals whose volunteer programs are accepting applications or opening soon. */
+/** /volunteer-openings: volunteer programs that are accepting applications, opening soon or rolling. */
 export default function VolunteerOpenings() {
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["seo-openings"],
@@ -86,8 +89,7 @@ export default function VolunteerOpenings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [description],
   );
-  const accepting = data?.items.filter((i) => i.status === "accepting") ?? [];
-  const soon = data?.items.filter((i) => i.status === "opening_soon") ?? [];
+  const { accepting, soon, rolling, teen } = splitOpenings(data?.items ?? []);
 
   return (
     <PageShell>
@@ -95,7 +97,7 @@ export default function VolunteerOpenings() {
       <PageHeader
         breadcrumbs={<Crumbs items={crumbs} />}
         title="Hospitals accepting volunteers now"
-        description="Volunteer programs that are taking applications or opening soon. Status comes from each hospital's own volunteer page; confirm there before you apply."
+        description="Volunteer programs that are taking applications, including year-round, or opening soon. Status comes from each hospital's own volunteer page; confirm there before you apply."
       />
 
       {isLoading && (
@@ -122,6 +124,7 @@ export default function VolunteerOpenings() {
           </StatRow>
           <p className="mt-6 max-w-prose text-ui text-muted-foreground">
             Updated <time dateTime={data.generatedAt.slice(0, 10)}>{longDate(data.generatedAt)}</time>.
+            {teen.length > 0 && ` ${teenNote(teen.length)}`}
           </p>
 
           <Section spacing="sm" aria-labelledby="accepting">
@@ -136,13 +139,45 @@ export default function VolunteerOpenings() {
             </Section>
           )}
 
+          {rolling.length > 0 && (
+            <Section spacing="sm" divider aria-labelledby="rolling">
+              <SectionHeading
+                id="rolling"
+                title={`Rolling applications (${fmt(rolling.length)})`}
+                description="These take applications year-round. Open your state."
+              />
+              <div className="divide-y divide-border border-y border-border">
+                {groupByState(rolling).map(([state, list]) => (
+                  <details key={state} className="group">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-3 text-body font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+                      <span>
+                        {state} <span className="font-normal tabular-nums text-muted-foreground">({fmt(list.length)})</span>
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground group-open:rotate-180" strokeWidth={1.75} aria-hidden />
+                    </summary>
+                    <div className="pb-4">
+                      <OpeningRows items={list} />
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </Section>
+          )}
+
+          {teen.length > 0 && (
+            <Section spacing="sm" divider aria-labelledby="teen">
+              <SectionHeading id="teen" title={`High school (teen) programs (${fmt(teen.length)})`} />
+              <OpeningRows items={teen} />
+            </Section>
+          )}
+
           <Section spacing="sm" divider aria-labelledby="faq">
             <SectionHeading id="faq" title="Questions" />
             <FaqList faqs={faqs} />
             <ul className="mt-6 space-y-2 text-body">
               <li>
-                <Link className="link" to="/opportunities">
-                  Search all {fmt(data.counts.rolling)}+ programs with rolling applications
+                <Link className="link" to="/opportunities?open=1">
+                  Search open and opening soon places by state or distance
                 </Link>
               </li>
               <li>

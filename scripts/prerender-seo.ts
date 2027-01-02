@@ -67,7 +67,7 @@ import { isImportLocation, placeLabel } from "../src/lib/seo/location";
 import { NATIONAL_FAQS, NATIONAL_HEADING, NATIONAL_INTRO, NATIONAL_TITLE, nationalDescription, topCities } from "../src/lib/seo/nationalHubCopy";
 import { TRACKER_DESCRIPTION, TRACKER_FAQ, TRACKER_HEADING, TRACKER_SESSION_FIELDS, TRACKER_TITLE } from "../src/lib/seo/trackerCopy";
 import { HOME_FAQS, HOME_HEADING, HOME_STEPS, HOME_TITLE, OPEN_NOW_CAVEAT, OPEN_NOW_HEADING, homeDescription, homeIntro, openNowAllYear, openNowLead } from "../src/lib/seo/homeCopy";
-import { openingsPreview, previewStatus, shortDate, type OpeningItem, type OpeningsSnapshot } from "../src/lib/seo/openings";
+import { groupByState, openingsPreview, openSearchHref, openSearchLabel, previewStatus, shortDate, splitOpenings, teenNote, type OpeningItem, type OpeningsSnapshot } from "../src/lib/seo/openings";
 import { INDEXABLE_LISTINGS_PATH, isIndexableListing } from "../src/lib/seo/indexable";
 import type { UsState } from "../src/lib/seo/usStates";
 import {
@@ -255,6 +255,8 @@ interface Data {
   statuses: Map<string, DirStatus>;
   /** Slugs whose listing pages may be indexed (src/lib/seo/indexable.ts). null = status fetch failed: index every listing. */
   confirmed: Set<string> | null;
+  /** Places Explore lists (hidden ones left out), for the home page total. null = could not be read. */
+  listed: number | null;
 }
 
 async function loadData(): Promise<Data | null> {
@@ -331,7 +333,18 @@ async function loadData(): Promise<Data | null> {
         warn("seo_requirement_slugs failed (indexing by status only):", (e as Error).message);
       }
     }
-    return { opps, agg: aggregate(opps), ratings, statuses, confirmed };
+    // Same query as useSiteStats, so the static home page and the live one show one number.
+    let listed: number | null = null;
+    try {
+      const res = await fetchWithRetry(`${url}/rest/v1/opportunities_with_ratings?select=id&suppressed=eq.false`, {
+        method: "HEAD",
+        headers: { apikey: key!, Authorization: `Bearer ${key}`, Prefer: "count=exact" },
+      });
+      listed = Number(res.headers.get("content-range")?.split("/")[1]) || null;
+    } catch (e) {
+      warn("listed count failed (home shows the all-rows total):", (e as Error).message);
+    }
+    return { opps, agg: aggregate(opps), ratings, statuses, confirmed, listed };
   } catch (e) {
     warn("opportunity fetch failed; only data-free pages are written:", (e as Error).message);
     return null;
@@ -366,8 +379,8 @@ function guideLinksHtml(guides: Guide[], n = 6): string {
 }
 
 /** Mirrors src/pages/Home.tsx: copy comes from src/lib/seo/homeCopy.ts, openings rows from openingsPreview. */
-function homePage(s: DatasetSummary | null, guides: Guide[], openings: OpeningsSnapshot | null): PageSpec {
-  const total = s ? fmt(s.total) : null;
+function homePage(s: DatasetSummary | null, guides: Guide[], openings: OpeningsSnapshot | null, listed: number | null): PageSpec {
+  const total = s ? fmt(listed ?? s.total) : null;
   const states = s
     ? `<h2>Clinical volunteering by state</h2><ul>${s.states
         .slice(0, 20)
@@ -464,7 +477,7 @@ function statePage(d: StateDetail): PageSpec {
   const path = `/clinical-volunteering/${d.slug}`;
   const title = stateTitle(d.name, d.count);
   const description = stateDescription(d, d.items);
-  const answer = statusAnswer(`${d.name}`, d.items);
+  const answer = statusAnswer(`${d.name}`, d.items, openSearchHref(d.abbr));
   const faqs = [...(answer?.faqs ?? []), ...stateFaqs(d)];
   const crumbs = [
     { name: "Home", path: "/" },
@@ -504,7 +517,7 @@ function cityPage(d: StateDetail, citySlug: string): PageSpec | null {
   const title = cityTitle(c.name, d.abbr, items.length);
   const description = cityDescription(c.name, d.name, items.length, items);
   const nearby = d.cities.filter((x) => x.slug !== citySlug && x.count >= CITY_MIN_LISTINGS).slice(0, 8);
-  const answer = statusAnswer(`${c.name}, ${d.abbr}`, items);
+  const answer = statusAnswer(`${c.name}, ${d.abbr}`, items, openSearchHref(d.abbr, c.name));
   const faqs = [...(answer?.faqs ?? []), ...cityFaqs(c.name, d.name, items, nearby)];
   const crumbs = [
     { name: "Home", path: "/" },
@@ -536,7 +549,7 @@ ${faqsHtml(faqs)}`,
 const safeHttp = (u: string | null | undefined) => (u && /^https?:\/\//i.test(u) ? u : null);
 
 /** Answer-first block for a state or city hub (shared wording: src/lib/seo/hubStatus.ts). Null when none are confirmed. */
-function statusAnswer(place: string, items: StateDetail["items"]): { html: string; faqs: Faq[] } | null {
+function statusAnswer(place: string, items: StateDetail["items"], moreHref: string): { html: string; faqs: Faq[] } | null {
   const sum = hubStatusSummary(place, items, new Date().toISOString());
   if (!sum) return null;
   const html = `<h2>Volunteer application status in ${esc(place)}</h2><p>${esc(sum.answer)}</p>
@@ -545,7 +558,7 @@ function statusAnswer(place: string, items: StateDetail["items"]): { html: strin
       (r) =>
         `<tr><td>${a(`/opportunities/${r.slug}`, r.name)}</td><td>${esc(programLabel(r.program))}</td><td>${esc(r.statusLabel)}</td><td>${esc(r.when)}</td><td>${esc(r.checked)}</td></tr>`,
     )
-    .join("")}</tbody></table>${sum.hiddenRows > 0 ? `<p>${a(OPENINGS_PATH, "See every program with a confirmed status")}</p>` : ""}`;
+    .join("")}</tbody></table>${sum.hiddenRows > 0 ? `<p>${a(moreHref, openSearchLabel(place))}</p>` : ""}`;
   return { html, faqs: sum.faqs };
 }
 
@@ -837,7 +850,7 @@ function buildOpenings(data: Data): OpeningsSnapshot {
     const st = o.slug ? data.statuses.get(o.slug) : undefined;
     if (!st || !o.slug) continue;
     counts[st.status]++;
-    if (st.status !== "accepting" && st.status !== "opening_soon") continue;
+    if (st.status === "closed") continue;
     const pl = data.agg.placeById.get(o.id);
     items.push({
       slug: o.slug,
@@ -854,7 +867,7 @@ function buildOpenings(data: Data): OpeningsSnapshot {
   }
   items.sort(
     (x, y) =>
-      (x.status === y.status ? 0 : x.status === "accepting" ? -1 : 1) ||
+      STATUS_ORDER.indexOf(x.status) - STATUS_ORDER.indexOf(y.status) ||
       (x.stateName ?? "~").localeCompare(y.stateName ?? "~") ||
       x.name.localeCompare(y.name),
   );
@@ -875,7 +888,9 @@ function openingsPage(s: OpeningsSnapshot): PageSpec {
   const description = openingsDescription(s);
   const row = (i: OpeningItem) => {
     const when =
-      i.status === "accepting"
+      i.status === "rolling"
+        ? "rolling applications"
+        : i.status === "accepting"
         ? i.closes_on
           ? `deadline ${longDate(i.closes_on)}`
           : "open now"
@@ -886,8 +901,8 @@ function openingsPage(s: OpeningsSnapshot): PageSpec {
       i.checked_on ? ` (checked ${esc(longDate(i.checked_on))})` : ""
     }</li>`;
   };
-  const accepting = s.items.filter((i) => i.status === "accepting");
-  const soon = s.items.filter((i) => i.status === "opening_soon");
+  const { accepting, soon, rolling, teen } = splitOpenings(s.items);
+  const allAccepting = s.items.filter((i) => i.status === "accepting");
   const faqs: Faq[] = [
     {
       q: "Which hospitals are accepting volunteers right now?",
@@ -911,15 +926,19 @@ function openingsPage(s: OpeningsSnapshot): PageSpec {
     jsonLd: [
       collectionPageJsonLd({ name: OPENINGS_TITLE, description, path: OPENINGS_PATH }),
       breadcrumbJsonLd(crumbs),
-      itemListJsonLd(accepting.slice(0, 100).map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })), "Hospitals accepting volunteers"),
+      itemListJsonLd(allAccepting.slice(0, 100).map((i) => ({ name: i.name, path: `/opportunities/${i.slug}` })), "Hospitals accepting volunteers"),
       faqJsonLd(faqs),
     ],
     body: `${crumbsHtml(crumbs)}<h1>Hospitals accepting volunteers now</h1>
 <p>${esc(description)}</p>
-<p>Updated <time datetime="${esc(s.generatedAt.slice(0, 10))}">${esc(longDate(s.generatedAt))}</time>. Status comes from each hospital's own volunteer page; confirm there before you apply.</p>
+<p>Updated <time datetime="${esc(s.generatedAt.slice(0, 10))}">${esc(longDate(s.generatedAt))}</time>. Status comes from each hospital's own volunteer page; confirm there before you apply.${teen.length ? ` ${esc(teenNote(teen.length))}` : ""}</p>
 <h2>Accepting applications (${fmt(accepting.length)})</h2><ul>${accepting.map(row).join("")}</ul>
 <h2>Opening soon (${fmt(soon.length)})</h2><ul>${soon.map(row).join("")}</ul>
-<p>${fmt(s.counts.rolling)} more programs accept applications on a rolling basis; ${a("/opportunities", "search all opportunities")} or ${a("/clinical-volunteering", "browse by state")}.</p>
+<h2>Rolling applications (${fmt(rolling.length)})</h2>${groupByState(rolling)
+      .map(([state, list]) => `<details><summary>${esc(state)} (${fmt(list.length)})</summary><ul>${list.map(row).join("")}</ul></details>`)
+      .join("")}
+${teen.length ? `<h2>High school (teen) programs (${fmt(teen.length)})</h2><ul>${teen.map(row).join("")}</ul>` : ""}
+<p>${a("/opportunities", "Search all opportunities")} or ${a("/clinical-volunteering", "browse by state")}.</p>
 ${faqsHtml(faqs)}
 <p>${a("/connect", "Ask Claude or ChatGPT about openings")} · ${a("/clinical-hours-tracker", "Track your hours free")}</p>`,
   };
@@ -1025,7 +1044,9 @@ function llmsFull(s: DatasetSummary | null, guides: Guide[], openings: OpeningsS
       )} closed. Full list: ${SITE_URL}${OPENINGS_PATH}. Status is read from each hospital's own website; check dates are per listing.`,
       "",
     );
+    // The snapshot also holds rolling programs. This list stays accepting and opening soon; rolling is in the counts above.
     for (const i of openings.items) {
+      if (i.status !== "accepting" && i.status !== "opening_soon") continue;
       const when = i.status === "accepting" ? (i.closes_on ? `accepting, deadline ${i.closes_on}` : "accepting") : `opening soon${i.opens_on ? ` (${i.opens_on})` : ""}`;
       lines.push(`- [${i.name}](${SITE_URL}/opportunities/${i.slug}), ${i.place}: ${programLabel(i.program)}, ${when}${i.checked_on ? `, checked ${i.checked_on}` : ""}`);
     }
@@ -1104,7 +1125,7 @@ async function main(): Promise<void> {
   // Static, data-free (or data-enhanced) pages.
   let openings: OpeningsSnapshot | null = null;
   if (data?.statuses.size) safe("openings snapshot", () => { openings = buildOpenings(data); });
-  safe("home", () => emit("index.html", homePage(summary, guides, openings), pages, today));
+  safe("home", () => emit("index.html", homePage(summary, guides, openings, data?.listed ?? null), pages, today));
   safe("opportunities index", () => emit("opportunities.html", opportunitiesIndexPage(summary), pages, today));
   safe("tools", () => emit("tools.html", toolsPage(), pages, today));
   safe("tracker", () => emit("clinical-hours-tracker.html", trackerPage(), pages, today));

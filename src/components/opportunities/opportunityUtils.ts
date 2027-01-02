@@ -285,7 +285,7 @@ export function tokenColor(name: string, alpha = 1, fallback = "hsl(168, 76%, 42
 
 /** What a typical program asks for, by listing type. Shown only when the listing has no requirements of its own. */
 export function requirementsBoilerplate(type: string): string {
-  const lead = "They haven't listed any. ";
+  const lead = "We don't have their requirements on file. ";
   const tail = " Confirm with them before you apply.";
   switch (type) {
     case "hospice":

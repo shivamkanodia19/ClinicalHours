@@ -24,6 +24,94 @@ export interface ListingApp {
   program_found?: boolean;
   /** That volunteer program page. */
   program_page_url?: string | null;
+  /** Which program the status is about (general_volunteer, teen_volunteer, shadowing, ...). */
+  program?: string | null;
+  /** What their page asks of applicants. Null when we have none on file. */
+  requirements?: ListingRequirements | null;
+}
+
+/** Read off their page by the crawler (directory._requirements). An item that is absent is not stated there, not waived. */
+export interface ListingRequirements {
+  ages: number[];
+  hours: string | null;
+  shift: string | null;
+  references: number | null;
+  screening: string[];
+  immunizations: string[];
+  fee: string | null;
+  checked_on: string | null;
+  source_url: string | null;
+}
+
+const SCREENING_WORDS: Record<string, string> = {
+  background_check: "background check",
+  drug_screen: "drug screen",
+  tb_test: "TB test",
+  interview: "interview",
+  orientation: "orientation",
+  health_screening: "health screening",
+};
+const VACCINE_WORDS: Record<string, string> = {
+  flu: "flu",
+  mmr: "MMR",
+  varicella: "chickenpox",
+  hepatitis_b: "hepatitis B",
+  tdap: "Tdap",
+  covid: "COVID-19",
+};
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const listWords = (keys: unknown, words: Record<string, string>): string[] =>
+  Array.isArray(keys) ? keys.flatMap((k) => (typeof k === "string" && Object.prototype.hasOwnProperty.call(words, k) ? [words[k]] : [])) : [];
+
+/** Only whitelisted fields. Null when there is nothing to show. */
+export function parseRequirements(v: unknown): ListingRequirements | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const text = (x: unknown) => (typeof x === "string" && x.trim() ? capital(x.replace(/\s*\u2014\s*/g, ", ").trim()) : null);
+  const url = typeof r.source_url === "string" && /^https?:\/\//i.test(r.source_url) ? r.source_url : null;
+  const out: ListingRequirements = {
+    ages: Array.isArray(r.ages) ? r.ages.filter((a): a is number => Number.isInteger(a)) : [],
+    hours: text(r.hours),
+    shift: text(r.shift),
+    references: typeof r.references === "number" && r.references > 0 ? r.references : null,
+    screening: listWords(r.screening, SCREENING_WORDS),
+    immunizations: listWords(r.immunizations, VACCINE_WORDS),
+    fee: text(r.fee),
+    checked_on: typeof r.checked_on === "string" && /^\d{4}-\d{2}-\d{2}/.test(r.checked_on) ? r.checked_on.slice(0, 10) : null,
+    source_url: url,
+  };
+  const empty = !out.ages.length && !out.hours && !out.shift && !out.references && !out.screening.length && !out.immunizations.length && !out.fee;
+  return empty ? null : out;
+}
+
+/** Label and value rows. The words come from automatic reading, so screenings and vaccines are "mentioned", not "required". */
+export function requirementRows(r: ListingRequirements | null | undefined): Array<{ label: string; value: string }> {
+  if (!r) return [];
+  const rows: Array<[string, string | null]> = [
+    [r.ages.length > 1 ? "Ages named" : "Age named", r.ages.join(", ") || null],
+    ["Time commitment", r.hours],
+    ["Shifts", r.shift],
+    ["References", r.references ? (r.references > 1 ? `${r.references} references` : "A reference or recommendation") : null],
+    ["Screening mentioned", r.screening.length ? capital(r.screening.join(", ")) : null],
+    ["Vaccines mentioned", r.immunizations.length ? capital(r.immunizations.join(", ")) : null],
+    ["Fee", r.fee],
+  ];
+  return rows.flatMap(([label, value]) => (value ? [{ label, value }] : []));
+}
+
+/**
+ * The application link we can stand behind, or null. Only for places taking applications, or with a volunteer program page
+ * we read. A health-system status links the system page it was read from (`system`).
+ */
+export function applyLink(app: ListingApp | null | undefined): { url: string; system: boolean } | null {
+  if (!app) return null;
+  const open = app.status === "accepting" || app.status === "rolling";
+  if (open && app.scope === "system_wide") {
+    const url = app.source_url ?? app.apply_url;
+    return url ? { url, system: true } : null;
+  }
+  return (open || isProgramListed(app)) && app.apply_url ? { url: app.apply_url, system: false } : null;
 }
 
 /** The one phrase for "we have no answer", on cards, the listing, tracker chips, the dashboard and the list. "Varies" is only ever a time commitment. */

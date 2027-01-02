@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOME_FAQS, HOME_STEPS, homeIntro } from "./homeCopy";
-import { openingsPreview, previewStatus, shortDate, type OpeningItem } from "./openings";
+import { groupByState, openingsPreview, openSearchHref, previewStatus, shortDate, splitOpenings, type OpeningItem } from "./openings";
 
 const item = (over: Partial<OpeningItem>): OpeningItem => ({
   slug: over.name ?? "a",
@@ -28,6 +28,21 @@ describe("home page openings preview", () => {
         item({ name: "Current", stateName: "Nevada", closes_on: "2027-01-02" }),
       ]),
     ).toEqual(["Current"]);
+  });
+
+  it("shows only accepting or opening soon, never rolling, closed or teen-only programs", () => {
+    // The snapshot holds rolling programs too. Every row here is dated, current and in its own state.
+    expect(
+      names([
+        item({ name: "Rolling", stateName: "California", status: "rolling" }),
+        item({ name: "Rolling with dates", stateName: "Florida", status: "rolling", opens_on: "2027-02-01", closes_on: "2027-03-01" }),
+        item({ name: "Closed", stateName: "New York", status: "closed" }),
+        item({ name: "Teen accepting", stateName: "Ohio", program: "teen_volunteer" }),
+        item({ name: "Teen opening", stateName: "Illinois", program: "teen_volunteer", status: "opening_soon", opens_on: "2027-01-03" }),
+        item({ name: "Accepting" }),
+        item({ name: "Opening soon", stateName: "Georgia", status: "opening_soon", opens_on: "2027-01-11" }),
+      ]),
+    ).toEqual(["Accepting", "Opening soon"]);
   });
 
   it("shows one place per state and puts the next opening last", () => {
@@ -64,5 +79,31 @@ describe("home page copy", () => {
     expect(all).toContain("AMCAS (for MD schools)");
     expect(all).toContain("CASPA (for PA schools)");
     expect(all).not.toContain("\u2014");
+  });
+});
+
+const row = (status: string, program = "general_volunteer", stateName: string | null = "Texas") => ({ status, program, stateName });
+
+describe("splitOpenings", () => {
+  it("lists rolling programs and keeps high school programs apart", () => {
+    const s = splitOpenings([
+      row("accepting"), row("opening_soon"), row("rolling"), row("rolling", "student_volunteer"),
+      row("accepting", "teen_volunteer"), row("rolling", "teen_volunteer"),
+    ]);
+    expect([s.accepting.length, s.soon.length, s.rolling.length, s.teen.length]).toEqual([1, 1, 2, 2]);
+  });
+});
+
+describe("groupByState", () => {
+  it("sorts states A to Z with unplaced last", () => {
+    const groups = groupByState([row("rolling", "x", null), row("rolling"), row("rolling", "x", "Ohio"), row("rolling")]);
+    expect(groups.map(([s, l]) => [s, l.length])).toEqual([["Ohio", 1], ["Texas", 2], ["Other", 1]]);
+  });
+});
+
+describe("openSearchHref", () => {
+  it("uses the filter that includes rolling", () => {
+    expect(openSearchHref("TX")).toBe("/opportunities?open=1&state=TX");
+    expect(openSearchHref("TX", "Fort Worth")).toBe("/opportunities?open=1&state=TX&q=Fort%20Worth");
   });
 });

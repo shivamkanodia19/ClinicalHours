@@ -1,6 +1,7 @@
 /**
  * The openings snapshot (/seo-data/openings.json), written at build time by scripts/prerender-seo.ts from
- * public.seo_directory_statuses. Read by /volunteer-openings and the home page.
+ * public.seo_directory_statuses. It holds every status but closed. Read by /volunteer-openings and the home page.
+ * The grouping and links here are shared with the prerender and the hub pages, so users and crawlers see the same lists.
  */
 import { TOP_STATES } from "../../components/marketing/topStates";
 
@@ -22,7 +23,7 @@ export interface OpeningItem {
 export interface OpeningsSnapshot {
   generatedAt: string;
   counts: Record<OpeningStatus, number>;
-  items: OpeningItem[]; // accepting + opening_soon only
+  items: OpeningItem[]; // everything but closed
 }
 
 export async function loadOpenings(): Promise<OpeningsSnapshot> {
@@ -33,20 +34,22 @@ export async function loadOpenings(): Promise<OpeningsSnapshot> {
   return data;
 }
 
+export const TEEN_PROGRAM = "teen_volunteer";
+
 const HOSPITAL = /hospital|medical center/i;
 
 /**
- * The few openings shown on the home page. Only dated rows that are still current: no past deadlines or opening
- * dates, and no high-school programs. One per state so one health system can't fill the list; larger states and
- * hospitals come first. The next program to open takes the last row.
+ * The few openings shown on the home page. The snapshot also holds rolling programs, so status is checked by name:
+ * only accepting or opening soon. No teen-only programs, and only dated rows that are still current (no past
+ * deadlines or opening dates). One per state so one health system can't fill the list; larger states and hospitals
+ * come first. The next program to open takes the last row.
  */
 export function openingsPreview(items: OpeningItem[], today: string, limit = 4): OpeningItem[] {
-  const current = items.filter(
-    (i) =>
-      i.program !== "teen_volunteer" &&
-      !!i.checked_on &&
-      (i.status === "accepting" ? !i.closes_on || i.closes_on >= today : i.status === "opening_soon" && !!i.opens_on && i.opens_on >= today),
-  );
+  const current = items.filter((i) => {
+    if (i.status !== "accepting" && i.status !== "opening_soon") return false;
+    if (i.program === TEEN_PROGRAM || !i.checked_on) return false;
+    return i.status === "accepting" ? !i.closes_on || i.closes_on >= today : !!i.opens_on && i.opens_on >= today;
+  });
   const stateRank = (i: OpeningItem) => {
     const n = TOP_STATES.findIndex((s) => s.name === i.stateName);
     return n < 0 ? TOP_STATES.length : n;
@@ -79,3 +82,44 @@ export function shortDate(d: string): string {
 
 /** "Accepting" or "Opens Jan 11": the words used on listing chips. */
 export const previewStatus = (i: OpeningItem): string => (i.status === "accepting" ? "Accepting" : `Opens ${shortDate(i.opens_on!)}`);
+
+/* Grouping and links for /volunteer-openings and the hub pages. */
+
+interface Opening {
+  status: string;
+  program: string;
+  stateName?: string | null;
+}
+
+/** High school programs get their own list, so they do not pad the ones college students scan. */
+export function splitOpenings<T extends Opening>(items: T[]) {
+  const rest = items.filter((i) => i.program !== TEEN_PROGRAM);
+  return {
+    accepting: rest.filter((i) => i.status === "accepting"),
+    soon: rest.filter((i) => i.status === "opening_soon"),
+    rolling: rest.filter((i) => i.status === "rolling"),
+    teen: items.filter((i) => i.program === TEEN_PROGRAM),
+  };
+}
+
+/** [state name, places], states A to Z, places with no state last. */
+export function groupByState<T extends Opening>(items: T[]): Array<[string, T[]]> {
+  const groups = new Map<string, T[]>();
+  for (const i of items) {
+    const key = i.stateName || "Other";
+    const list = groups.get(key);
+    if (list) list.push(i);
+    else groups.set(key, [i]);
+  }
+  return [...groups].sort(([a], [b]) => Number(a === "Other") - Number(b === "Other") || a.localeCompare(b));
+}
+
+/** Explains why the section totals are smaller than the counts at the top. */
+export const teenNote = (n: number) =>
+  `The counts include ${n.toLocaleString("en-US")} high school (teen) ${n === 1 ? "program, which is" : "programs, which are"} listed separately.`;
+
+/** Explore filtered to open and opening soon (rolling included) for one state, or one city in it. */
+export const openSearchHref = (stateAbbr: string, city?: string) =>
+  `/opportunities?open=1&state=${stateAbbr}${city ? `&q=${encodeURIComponent(city)}` : ""}`;
+
+export const openSearchLabel = (place: string) => `See every program in ${place} that is open or opening soon`;

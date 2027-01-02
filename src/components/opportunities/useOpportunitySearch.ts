@@ -192,7 +192,8 @@ async function fetchPage(filters: OpportunityFilters, offset: number) {
     // is applied (the page already knows the unfiltered catalog size); a radius search has no cheap total.
     let total: number | null = null;
     if (offset === 0 && filters.radius == null && (q || filters.type)) {
-      let cq = supabase.from("opportunities").select("id", { count: "exact", head: true });
+      // Listed places only, like the distance search itself.
+      let cq = supabase.from("opportunities_with_ratings").select("id", { count: "exact", head: true }).eq("suppressed", false);
       if (filters.type) cq = cq.eq("type", filters.type);
       cq = applyQuery(cq, q);
       const { count } = await cq;

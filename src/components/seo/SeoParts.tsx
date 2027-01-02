@@ -9,6 +9,7 @@ import { stateHubPath } from "@/lib/seo/usStates";
 import { programLabel, type HubStatusSummary } from "@/lib/seo/hubStatus";
 import { openNearbyHeading, type OpenNearby } from "@/lib/seo/listingCopy";
 import { statusSentence } from "@/lib/seo/hubStatus";
+import { openSearchLabel } from "@/lib/seo/openings";
 import { TOP_STATES, stateHref } from "@/components/marketing/topStates";
 
 /** Visual breadcrumb trail (pair with breadcrumbJsonLd for the structured version). */
@@ -163,7 +164,7 @@ export function FindNearYou({ className }: { className?: string }) {
 }
 
 /** Answer-first status block for a hub (same words as the prerender). Renders nothing when no listing is confirmed. */
-export function StatusAnswerBlock({ place, summary }: { place: string; summary: HubStatusSummary | null }) {
+export function StatusAnswerBlock({ place, summary, moreHref }: { place: string; summary: HubStatusSummary | null; moreHref: string }) {
   if (!summary) return null;
   return (
     <section aria-labelledby="hub-status" className="mb-10 max-w-3xl">
@@ -201,8 +202,8 @@ export function StatusAnswerBlock({ place, summary }: { place: string; summary: 
       </div>
       {summary.hiddenRows > 0 && (
         <p className="mt-3 text-ui">
-          <Link to="/volunteer-openings" className="link">
-            See every program with a confirmed status
+          <Link to={moreHref} className="link">
+            {openSearchLabel(place)}
           </Link>
         </p>
       )}
