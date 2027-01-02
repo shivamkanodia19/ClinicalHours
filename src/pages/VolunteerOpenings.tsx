@@ -6,24 +6,7 @@ import { EmptyState, PageHeader, PageShell, Section, SectionHeading, StatRow, St
 import { Button } from "@/components/ui/button";
 import { Crumbs, FaqList, Stat } from "@/components/seo/SeoParts";
 import { breadcrumbJsonLd, collectionPageJsonLd, faqJsonLd, type Faq } from "@/lib/seo/jsonld";
-
-type Status = "accepting" | "rolling" | "opening_soon" | "closed";
-interface OpeningItem {
-  slug: string;
-  name: string;
-  place: string;
-  stateName: string | null;
-  status: Status;
-  program: string;
-  opens_on?: string;
-  closes_on?: string;
-  checked_on?: string;
-}
-interface OpeningsSnapshot {
-  generatedAt: string;
-  counts: Record<Status, number>;
-  items: OpeningItem[];
-}
+import { loadOpenings, type OpeningItem } from "@/lib/seo/openings";
 
 const PATH = "/volunteer-openings";
 const fmt = (n: number) => n.toLocaleString("en-US");
@@ -37,15 +20,6 @@ const longDate = (d: string) => {
   const t = new Date(`${d.slice(0, 10)}T00:00:00Z`);
   return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 };
-
-/** Written by scripts/prerender-seo.ts at build time from public.seo_directory_statuses. */
-async function loadOpenings(): Promise<OpeningsSnapshot> {
-  const res = await fetch("/seo-data/openings.json", { headers: { Accept: "application/json" } });
-  if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) throw new Error("openings unavailable");
-  const data = (await res.json()) as OpeningsSnapshot;
-  if (!Array.isArray(data.items)) throw new Error("openings malformed");
-  return data;
-}
 
 function OpeningRows({ items }: { items: OpeningItem[] }) {
   return (
